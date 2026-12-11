@@ -52,7 +52,7 @@ Author: Claude · 2026-12-11 · Companion to SPEC_WhitePaper_v0.2 · Status: DRA
 ## Phase 2: GPU speed and lazy light cones (weeks 3 to 6)
 - Port the tick kernel to the RTX 5070 (CuPy, Numba-CUDA or Taichi; Grok picks and justifies it in a PROPOSAL). The Python version stays as the reference that the GPU version must match bit for bit.
 - Move to 3D. Grok and ChatGPT write PROPOSAL_3DRule comparing integer lattice Boltzmann with a 3D lattice gas (white paper open question 3) before coding.
-- Cone mode: answer "region R at tick t" by computing only the cone from genesis; record the answer as a claim with a sparse-Merkle root.
+- Cone mode: answer "region R at tick t" by computing only the cone from genesis; record the answer as a claim with a Merkle root for every tick layer of the cone, so audits and disputes stay local.
 - Observer accounts: generate a keypair, derive a home cell from the public key, render around it.
 - **Demo:** "fly" an observer through an effectively unbounded universe, rendering as you go.
 - **Exit test:**
@@ -61,7 +61,7 @@ Author: Claude · 2026-12-11 · Companion to SPEC_WhitePaper_v0.2 · Status: DRA
   3. Benchmark (cell updates per second, ticks per second at 256^3, hashing cost) published in 03_Simulation_Runs, replacing the white paper's estimates.
 
 ## Phase 3: Proof of Simulation (weeks 6 to 10)
-- Region assignment, worker signatures, region Merkle commitments, challenges revealed only after the commitment deadline (next-block hash under proof of authority; a beacon such as drand or auditor commit-reveal once producers are untrusted), random-cell spot audits, duplicate computation of a random subset of regions with Merkle bisection disputes, credit scores.
+- Region assignment, worker signatures, region Merkle commitments, challenges revealed only after the commitment deadline (next-block hash under proof of authority; a beacon such as drand or auditor commit-reveal once producers are untrusted), random-cell spot audits, duplicate computation of a random subset of regions with Merkle bisection disputes, a challenge window with historical fraud proofs and rollback, credit scores.
 - At least two honest workers (Chris's PC plus a cloud container) and two deliberately cheating workers: a "lazy" one that corrupts many cells and a "sneaky" one that corrupts a single cell.
 - Optional teaching extra: post each block's state root to a local Ethereum devnet (Anvil) with a tiny Solidity contract.
 - **Demo:** a dashboard showing which machine computed which region, audits passing, and both cheaters being caught.
@@ -70,6 +70,7 @@ Author: Claude · 2026-12-11 · Companion to SPEC_WhitePaper_v0.2 · Status: DRA
   2. Measured spot-audit detection rate for the lazy cheater matches 1 - (1 - f)^k within statistical error over at least 1,000 trials.
   3. Whenever the sneaky cheater's region is duplicated, bisection finds the bad cell, every time.
   4. Spot audits cost under 1% of compute; total overhead including duplicates is measured and reported.
+  5. A bad transition planted so that it slips past audits is later caught by a historical challenge inside the challenge window, and the chain rolls back to the last correct block and recomputes.
 
 ## Phase 4: Light and gravity (weeks 8 to 14, overlaps Phase 3)
 - CONTRACT_Electromagnetism (Yee scheme in fixed point, aiming for an exactly reversible update; open question 4), then CONTRACT_Gravity as a field obeying a wave equation at speed c.

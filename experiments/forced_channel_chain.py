@@ -83,8 +83,9 @@ def run(seed_byte: int, W: int, H: int, ticks: int, burn: int) -> dict:
     assert mid_parent_world is not None
     blk = c.blocks[mid]
     hist = c.blocks[:mid]
+    anchor = hist[-1].hash()  # in practice: the verifier's own replay or a published checkpoint hash
     # External checkpoint: the parent state is authenticated against the header history and genesis commitment.
-    F.validate_checkpoint(mid_parent_world, hist, blk, seed, W, H + 2, A, D, walls)  # honest block accepted
+    F.validate_checkpoint(mid_parent_world, hist, blk, seed, W, H + 2, A, D, walls, trusted_parent_hash=anchor)  # honest block accepted
     forgeries = {
         "direction": replace(blk, force_dir=1),
         "threshold": replace(blk, force_threshold=blk.force_threshold * 2),
@@ -104,13 +105,13 @@ def run(seed_byte: int, W: int, H: int, ticks: int, burn: int) -> dict:
     i = next(i for i in range(len(cells) - 1) if cells[i] != cells[i + 1] and not (cells[i] | cells[i + 1]) & 64)
     cells[i], cells[i + 1] = cells[i + 1], cells[i]
     try:
-        F.validate_checkpoint(swapped, hist, blk, seed, W, H + 2, A, D, walls)
+        F.validate_checkpoint(swapped, hist, blk, seed, W, H + 2, A, D, walls, trusted_parent_hash=anchor)
         caught["substituted parent state, same totals"] = "ACCEPTED"
     except L.InvalidBlock as e:
         caught["substituted parent state, same totals"] = f"rejected: {e}"
     for name, f in forgeries.items():
         try:
-            F.validate_checkpoint(mid_parent_world, hist, f, seed, W, H + 2, A, D, walls)
+            F.validate_checkpoint(mid_parent_world, hist, f, seed, W, H + 2, A, D, walls, trusted_parent_hash=anchor)
             caught[name] = "ACCEPTED"
         except L.InvalidBlock as e:
             caught[name] = f"rejected: {e}"

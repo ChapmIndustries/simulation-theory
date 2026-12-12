@@ -205,7 +205,7 @@ def test_other_producer_bytes_allowed(chain):
 def test_checkpoint_accepts_honest_and_rejects_substituted_state(chain):
     world = _checkpoint(chain, 6)
     hist = chain.blocks[:6]
-    F.validate_checkpoint(world, hist, chain.blocks[6], SEED, W, HGT, A, D, WALLS)
+    F.validate_checkpoint(world, hist, chain.blocks[6], SEED, W, HGT, A, D, WALLS, trusted_parent_hash=hist[-1].hash())
     # same mass and momentum, different arrangement: swap two different fluid cells
     swapped = world.copy()
     c = swapped.cells
@@ -213,7 +213,7 @@ def test_checkpoint_accepts_honest_and_rejects_substituted_state(chain):
     c[i], c[i + 1] = c[i + 1], c[i]
     assert L.totals(swapped) == L.totals(world)
     with pytest.raises(L.InvalidBlock, match="state root"):
-        F.validate_checkpoint(swapped, hist, chain.blocks[6], SEED, W, HGT, A, D, WALLS)
+        F.validate_checkpoint(swapped, hist, chain.blocks[6], SEED, W, HGT, A, D, WALLS, trusted_parent_hash=hist[-1].hash())
 
 
 def test_checkpoint_authenticates_seed_history_and_parameters(chain):
@@ -221,15 +221,15 @@ def test_checkpoint_authenticates_seed_history_and_parameters(chain):
     hist = chain.blocks[:6]
     blk = chain.blocks[6]
     with pytest.raises(L.InvalidBlock, match="genesis commitment"):
-        F.validate_checkpoint(world, hist, blk, bytes(32), W, HGT, A, D, WALLS)
+        F.validate_checkpoint(world, hist, blk, bytes(32), W, HGT, A, D, WALLS, trusted_parent_hash=hist[-1].hash())
     with pytest.raises(L.InvalidBlock, match="genesis commitment"):
-        F.validate_checkpoint(world, hist, blk, SEED, W, HGT, A, D + 1, WALLS)
+        F.validate_checkpoint(world, hist, blk, SEED, W, HGT, A, D + 1, WALLS, trusted_parent_hash=hist[-1].hash())
     with pytest.raises(L.InvalidBlock, match="hash-linked"):
-        F.validate_checkpoint(world, hist[:3] + hist[4:], blk, SEED, W, HGT, A, D, WALLS)
+        F.validate_checkpoint(world, hist[:3] + hist[4:], blk, SEED, W, HGT, A, D, WALLS, trusted_parent_hash=hist[-1].hash())
     with pytest.raises(L.InvalidBlock, match="genesis header"):
-        F.validate_checkpoint(world, hist[1:], blk, SEED, W, HGT, A, D, WALLS)
+        F.validate_checkpoint(world, hist[1:], blk, SEED, W, HGT, A, D, WALLS, trusted_parent_hash=hist[-1].hash())
     with pytest.raises(L.InvalidBlock):
-        F.validate_checkpoint(world, [], blk, SEED, W, HGT, A, D, WALLS)
+        F.validate_checkpoint(world, [], blk, SEED, W, HGT, A, D, WALLS, trusted_parent_hash=bytes(32))
 
 
 def test_cumulative_overflow_is_an_invalid_transition(chain):
@@ -279,3 +279,46 @@ def test_other_header_fields_forged_rejected(chain, name):
     world = _checkpoint(chain, 6)
     with pytest.raises(L.InvalidBlock):
         F.validate(world, chain.blocks[5], EXTRA_FORGERIES[name](chain.blocks[6]), SEED)
+
+
+def test_self_consistent_forged_history_fails_without_the_trusted_anchor(chain):
+    """Review round 2, P1-03-R2: rebuild headers 1..5 around a substituted state. Every link and the parent root are
+    then consistent, so only the trusted parent hash can refuse it."""
+    world = _checkpoint(chain, 6)
+    fake = world.copy()
+    c = fake.cells
+    i = next(i for i in range(len(c) - 1) if c[i] != c[i + 1] and not (c[i] | c[i + 1]) & lg.OBSTACLE)
+    c[i], c[i + 1] = c[i + 1], c[i]
+    forged = [chain.blocks[0]]
+    for b in chain.blocks[1:6]:
+        root = L.state_root(fake) if b.height == 5 else b.state_root
+        forged.append(replace(b, parent_hash=forged[-1].hash(), state_root=root))
+    # the forged history is internally consistent and matches the fake state, but ends at a different hash
+    _, nxt, _, fired = F.step(fake, SEED, 5, K, THR)
+    child = F.block_for(nxt, forged[-1], (0, 0), fired, K, THR)
+    with pytest.raises(L.InvalidBlock, match="trusted parent hash"):
+        F.validate_checkpoint(fake, forged, child, SEED, W, HGT, A, D, WALLS, trusted_parent_hash=chain.blocks[5].hash())
+    with pytest.raises(L.InvalidBlock, match="trusted parent hash"):
+        F.validate_checkpoint(world, chain.blocks[:6], chain.blocks[6], SEED, W, HGT, A, D, WALLS,
+                              trusted_parent_hash=chain.blocks[5].hash().hex())  # type: ignore[arg-type]
+
+
+def test_checkpoint_history_must_keep_ruleset_and_force_parameters(chain):
+    world = _checkpoint(chain, 6)
+    hist = list(chain.blocks[:6])
+    hist[2] = replace(hist[2], force_threshold=0)
+    for j in range(3, 6):
+        hist[j] = replace(hist[j], parent_hash=hist[j - 1].hash())
+    blk = replace(chain.blocks[6], parent_hash=hist[-1].hash())
+    with pytest.raises(L.InvalidBlock, match="genesis force parameters"):
+        F.validate_checkpoint(world, hist, blk, SEED, W, HGT, A, D, WALLS, trusted_parent_hash=hist[-1].hash())
+
+
+def test_ruleset_1_encode_is_strict():
+    plain = L.Chain.start(SEED, W, HGT, A, D, WALLS)
+    plain.advance()
+    b = plain.blocks[1]
+    for bad in (replace(b, height=True), replace(b, momentum=(1, 2, 3)), replace(b, mass=1 << 64),
+                replace(b, producer="p" * 32)):
+        with pytest.raises(L.InvalidBlock):
+            bad.encode()

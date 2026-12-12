@@ -136,7 +136,9 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
   exactly 32 bytes of type bytes); a header that cannot be encoded is invalid. A transition whose cumulative firings
   or force impulse would leave u64 / i64 is invalid (never wrapped).
 - **Checkpoints.** Validation from a state received from outside first authenticates it: genesis commitment from seed and
-  parameters, hash-linked header history, and the parent's state root and totals (`validate_checkpoint`).
+  parameters, hash-linked header history that keeps ruleset 3 and the genesis force parameters, a trusted parent hash the
+  history must end at (hash links alone can be forged around a fabricated state), and the parent's state root and totals
+  (`validate_checkpoint`).
 - **Evidence.** Four 5,136-block channel-flow chains replayed from genesis by the reference validator; forged direction,
   threshold, firing count, hidden force, a balanced forgery of firings + impulse + momentum, and a forged state root are
   each rejected (`runs/2026-12-12_forced_channel_chain.md`).

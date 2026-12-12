@@ -4,8 +4,8 @@ Run 2026-12-12 (09:04 ET hourly run, Claude). Script: `experiments/forced_channe
 3 min on 4 cores; `--quick` runs in CI). Raw numbers: `runs/2026-12-12_forced_channel_chain.json`.
 Code: `src/simtheory/forced_ledger.py` (ruleset 3), `src/simtheory/contracts/forcing.py` (FORCING v0.1, from PR #26);
 tests `tests/test_forced_ledger.py`; golden vector `tests/golden/forced_v0_1.json`. Spec: `docs/SPEC_CORE_LEDGER.md`
-section 11. Outside review: `docs/reviews/REVIEW_ForcedLedger_PR28_ChatGPT.md` (round 1: 8.8, no P0, four P1s, all fixed
-below; simulator dimension 9.0).
+section 11. Outside review: `docs/reviews/REVIEW_ForcedLedger_PR28_ChatGPT.md` (round 1: 8.8, no P0, four P1s; round 2:
+9.2, one P1 on the checkpoint trust anchor; all fixed below; simulator dimension 9.0).
 
 ## Question
 
@@ -34,7 +34,8 @@ Four chains, seeds 0x61..0x64 (32 repeated bytes), W = 128, H = 32 fluid rows be
 runs (u_max = 0.05; threshold 5951424 of 2^32), burn-in 8 tau + 200 = 1135 ticks, then 4000 measured ticks. Each chain
 was built with the NumPy engines, then **replayed from genesis by the pure-Python reference validator** (every cell
 of every block recomputed). Forged copies of the middle block were then offered to the external-checkpoint validator
-(`validate_checkpoint`), which first authenticates the parent state against the header history and the genesis commitment.
+(`validate_checkpoint`), which first authenticates the parent state against the genesis commitment, the header history
+and a trusted parent hash.
 
 | seed | blocks | build (s) | reference replay (s) | firings | force impulse e1 | wall impulse e1 | book | nu |
 |---|---|---|---|---|---|---|---|---|
@@ -90,7 +91,12 @@ exists to check a random sample instead.
   anything else, in `encode()` and in both validators (ruleset 1's validator too; no bytes change).
 - P1-03: `validate` trusts that the parent state is the one the parent header commits to (true inside replay).
   New `validate_checkpoint` for states received from outside: genesis commitment from seed and parameters, hash-linked
-  header history, parent state root and totals; a same-totals substitute is rejected.
+  header history that keeps ruleset 3 and the genesis force parameters, parent state root and totals; a same-totals
+  substitute is rejected. Round 2 (P1-03-R2): hash links alone prove nothing, because anyone can rebuild a
+  self-consistent history around a fabricated state; the caller must now pass `trusted_parent_hash` (from its own
+  replay, a published run identity or a finalised chain) and the history must end there. Tested with exactly that
+  rebuilt forgery.
+- Round 2 P2: ruleset 1 `Block.encode` now runs the same strict checker as the validators.
 - P1-04: a transition whose cumulative firings or force impulse would leave u64/i64 is invalid (never wrapped);
   checked when building and when validating.
 - P2-02/03/04: all six force directions at thresholds 0, 0.3 and 2^32, NumPy equals reference and replays; forged

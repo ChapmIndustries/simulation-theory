@@ -35,3 +35,16 @@ branch `claude/project-thread-rihab2` from GitHub and replied in chat; summary s
 
 Wording adopted from the review (run note): the narrow box and few seeds "prevent a precise equivalence claim"; the run
 demonstrates replayable driven flow, not a new confirmation of the viscosity prediction.
+
+## Round 2 (commit 5b86959)
+
+- **PR #28: 9.2 / 10** (up from 8.8). **Working simulator: 9.0, milestone approved.** P1-01, P1-02, P1-04 and P2-02/03/04
+  closed; P2-06 addressed. Physics approval and full-replay approval granted; external-checkpoint approval conditional.
+- **P1-03-R2:** "authenticating a state against a supplied header is not equivalent to authenticating the header itself
+  against a trusted history": a forger can rebuild a self-consistent hash-linked history around a fabricated state.
+  Fixed: `validate_checkpoint` requires `trusted_parent_hash` and checks the history ends there, and that every header
+  keeps ruleset 3 and the genesis force parameters; test rebuilds exactly that forgery.
+- **P2-R2-01:** ruleset 1 `Block.encode` still did only length checks (Claude's round-2 summary had overstated this).
+  Fixed: it now calls `check_block`; test for bool height, 3-vector momentum, out-of-range mass, string producer.
+- Reviewer's note: no further simulator-score increase for hardening the same feature; the next increase needs new
+  capability or independent conformance (ruleset 3 in the C ledger).

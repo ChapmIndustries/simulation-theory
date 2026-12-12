@@ -225,10 +225,15 @@ def validate(parent_world: L.World, parent: ForcedBlock, block: ForcedBlock, see
 
 def validate_checkpoint(parent_world: L.World, headers: list[ForcedBlock], block: ForcedBlock, seed: bytes,
                         width: int, height: int, a: int, d: int,
-                        obstacles: frozenset[tuple[int, int]] = frozenset()) -> L.World:
-    """Validate `block` from an externally supplied checkpoint (review of PR #28, P1-03).
+                        obstacles: frozenset[tuple[int, int]] = frozenset(), *,
+                        trusted_parent_hash: bytes) -> L.World:
+    """Validate `block` from an externally supplied checkpoint (review of PR #28, P1-03 and P1-03-R2).
 
-    `headers` = blocks 0..n-1 of the chain. Authenticates, before recomputing anything:
+    `headers` = blocks 0..n-1 of the chain; `trusted_parent_hash` = the hash of block n-1 obtained from a source the
+    caller already trusts (its own earlier full replay, a published run identity, a finalised chain). Hash links alone
+    prove nothing: anyone can build a self-consistent header history whose last state root matches a fabricated state.
+    The trust anchor is that hash. Authenticates, before recomputing anything:
+      - the anchor: headers[-1].hash() == trusted_parent_hash (so the whole linked history is the trusted one);
       - the seed and force parameters: headers[0] is a genesis header whose parent_hash is the ruleset 3 commitment
         to (seed, box, density, obstacles, k, threshold);
       - the header history: every header is canonical and hash-linked to its predecessor with consecutive heights;
@@ -249,7 +254,11 @@ def validate_checkpoint(parent_world: L.World, headers: list[ForcedBlock], block
         cur.check()
         if cur.parent_hash != prev.hash() or cur.height != prev.height + 1:
             raise L.InvalidBlock("header history is not hash-linked")
+        if cur.ruleset != RULESET_FHP1_FORCED_V1 or (cur.force_dir, cur.force_threshold) != (g.force_dir, g.force_threshold):
+            raise L.InvalidBlock("header history leaves ruleset 3 or its genesis force parameters")
     parent = headers[-1]
+    if type(trusted_parent_hash) is not bytes or parent.hash() != trusted_parent_hash:
+        raise L.InvalidBlock("header history does not end at the trusted parent hash")
     if (parent_world.width, parent_world.height) != (width, height):
         raise L.InvalidBlock("checkpoint box size mismatch")
     if L.state_root(parent_world) != parent.state_root:

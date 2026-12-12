@@ -120,8 +120,7 @@ class Block:
     producer: bytes = ZERO32
 
     def encode(self) -> bytes:
-        if len(self.parent_hash) != 32 or len(self.state_root) != 32 or len(self.producer) != 32:
-            raise InvalidBlock("hash fields must be exactly 32 bytes")
+        check_block(self)  # canonical types and wire ranges (same checker as the validators)
         return (
             self.parent_hash
             + u64(self.height)

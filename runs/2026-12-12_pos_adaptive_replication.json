@@ -1,0 +1,23 @@
+{
+ "r1": {
+  "n": 12800,
+  "planted": 781,
+  "slashed": 0,
+  "reported": 781,
+  "pred": 3984.375,
+  "mean": 3981.2915625,
+  "lo": 3972.010683060113,
+  "hi": 3990.572441939887,
+  "pass": true
+ },
+ "r2": {
+  "pulls": 1000,
+  "wrong": 104,
+  "escapes": 0,
+  "expected": 0.1699495861436917,
+  "two_sided": 1.0,
+  "mean_advantage": -4000.0,
+  "pass": true
+ },
+ "imbalances": 0
+}

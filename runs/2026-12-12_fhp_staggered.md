@@ -94,3 +94,5 @@ Divided by chi = 3 d (1 - d) as in `fhp_green_kubo` (c(t) -> A / t):
 The same steps applied to ordinary shear modes reproduce the reviewed ordinary-mode value (0.00070 with the sound
 pair). Total estimate A = 0.00106, so a logarithmic slope b = 2A = 0.0021. This is Claude's derivation and has
 not been reviewed; it uses Boltzmann diffusivities and ignores the wave-number dependence of D_perp.
+
+(stub so the registration commit cites the script) Tie-source check: `experiments/fhp_tie_source.py`, registered before any run; results follow in `runs/2026-12-12_fhp_tie_source.md`.

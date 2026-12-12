@@ -53,7 +53,7 @@ def box_times(n: int, ticks: int) -> list[float]:
 
 
 def cone_time(n: int, p: int, tick: int) -> tuple[float, int]:
-    eng = FC.FastCone(SEED, A, D, width=n, height=n)
+    eng = FC.FastCone(SEED, A, D, width=n, height=n, box_switch=False)
     region = [(n // 2 + x, n // 2 + y) for x in range(p) for y in range(p)]
     dt = clock(lambda: eng.render(region, tick))
     return dt, eng.stats.genesis_cells + eng.stats.cells_computed

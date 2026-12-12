@@ -12,6 +12,10 @@ from dataclasses import dataclass, field, replace
 from simtheory.contracts import lattice_gas as lg
 
 RULESET_FHP1_V1 = 1
+
+
+class InvalidBlock(Exception):
+    pass
 ZERO32 = bytes(32)
 
 
@@ -115,6 +119,8 @@ class Block:
     producer: bytes = ZERO32
 
     def encode(self) -> bytes:
+        if len(self.parent_hash) != 32 or len(self.state_root) != 32 or len(self.producer) != 32:
+            raise InvalidBlock("hash fields must be exactly 32 bytes")
         return (
             self.parent_hash
             + u64(self.height)
@@ -130,6 +136,18 @@ class Block:
 
     def hash(self) -> bytes:
         return H(b"st-block", self.encode())
+
+
+def genesis_params_hash(seed: bytes, width: int, height: int, a: int, d: int,
+                        obstacles: frozenset[tuple[int, int]] = frozenset()) -> bytes:
+    """Commitment to everything genesis and every later tick depend on (spec section 6).
+
+    Used as the genesis block's parent_hash, so the seed is bound into the whole chain.
+    """
+    if len(seed) != 32:
+        raise ValueError("seed must be 32 bytes")
+    mask = b"".join(i64(q) + i64(r) for q, r in sorted(obstacles))
+    return H(b"st-genesis-par", seed + u32(width) + u32(height) + u32(a) + u32(d) + H(b"st-obstacles", mask))
 
 
 def genesis_world(seed: bytes, width: int, height: int, a: int, d: int,
@@ -152,10 +170,11 @@ def genesis_world(seed: bytes, width: int, height: int, a: int, d: int,
     return World(width, height, cells)
 
 
-def block_for(world: World, parent: Block | None, impulse: tuple[int, int]) -> Block:
+def block_for(world: World, parent: Block | None, impulse: tuple[int, int],
+              genesis_params: bytes = ZERO32) -> Block:
     m, p1, p2 = totals(world)
     if parent is None:
-        return Block(ZERO32, 0, RULESET_FHP1_V1, state_root(world), m, (p1, p2), (0, 0))
+        return Block(genesis_params, 0, RULESET_FHP1_V1, state_root(world), m, (p1, p2), (0, 0))
     cum = (parent.obstacle_impulse[0] + impulse[0], parent.obstacle_impulse[1] + impulse[1])
     return Block(parent.hash(), parent.height + 1, parent.ruleset, state_root(world), m, (p1, p2), cum)
 
@@ -170,7 +189,8 @@ class Chain:
     def start(cls, seed: bytes, width: int, height: int, a: int, d: int,
               obstacles: frozenset[tuple[int, int]] = frozenset()) -> "Chain":
         w = genesis_world(seed, width, height, a, d, obstacles)
-        return cls(seed, w, [block_for(w, None, (0, 0))])
+        g = genesis_params_hash(seed, width, height, a, d, obstacles)
+        return cls(seed, w, [block_for(w, None, (0, 0), g)])
 
     def advance(self) -> Block:
         tick = self.blocks[-1].height
@@ -181,15 +201,14 @@ class Chain:
         return b
 
 
-class InvalidBlock(Exception):
-    pass
-
-
 def validate(parent_world: World, parent: Block, block: Block, seed: bytes) -> World:
     """Recompute the transition from the parent state and check every rule (spec section 7).
 
     Returns the recomputed world on success; raises InvalidBlock otherwise.
     """
+    for name in ("parent_hash", "state_root", "producer"):
+        if len(getattr(block, name)) != 32:
+            raise InvalidBlock(f"{name} must be exactly 32 bytes")
     if block.parent_hash != parent.hash():
         raise InvalidBlock("parent hash mismatch")
     if block.height != parent.height + 1:
@@ -217,9 +236,14 @@ def validate(parent_world: World, parent: Block, block: Block, seed: bytes) -> W
 
 def replay(chain: Chain, width: int, height: int, a: int, d: int,
            obstacles: frozenset[tuple[int, int]] = frozenset()) -> bool:
-    """Re-run from genesis and confirm every block validates."""
+    """Re-run from genesis and confirm every block validates.
+
+    The genesis block's parent_hash must equal the commitment to (seed, box, density, obstacles),
+    so a validator cannot be handed a different seed for the same chain.
+    """
     w = genesis_world(chain.seed, width, height, a, d, obstacles)
-    if block_for(w, None, (0, 0)) != chain.blocks[0]:
+    g = genesis_params_hash(chain.seed, width, height, a, d, obstacles)
+    if block_for(w, None, (0, 0), g) != chain.blocks[0]:
         raise InvalidBlock("genesis mismatch")
     for parent, blk in zip(chain.blocks, chain.blocks[1:]):
         w = validate(w, parent, blk, chain.seed)

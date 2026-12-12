@@ -52,7 +52,7 @@ Block n holds tick n → n+1. Header fields, encoded in this order and hashed wi
 
 | Field | Type | Meaning |
 |---|---|---|
-| parent_hash | 32 bytes | hash of block n−1 (genesis: 32 zero bytes) |
+| parent_hash | 32 bytes | hash of block n−1; for genesis, the genesis-parameter commitment of section 6 |
 | height | u64 | n (genesis = 0) |
 | ruleset | u32 | rule-set version |
 | state_root | 32 bytes | root of the state after this block |
@@ -65,7 +65,7 @@ Phase 3 adds worker commitments, audit randomness source and audit results after
 
 ## 6. Genesis (seeded airdrop)
 
-Inputs: seed, W, Hgt, density numerator a and denominator d (`u32`, 0 ≤ a ≤ d), and an obstacle mask (list of (q, r), possibly empty). For every fluid cell and channel i: `u = u64 from first 8 bytes of H(person=b"st-genesis", seed ‖ i64 q ‖ i64 r ‖ u8 i)`; channel occupied iff `u mod d < a`. (Modulo bias is below 2^-32 for d < 2^32 and accepted for teaching; documented.) Genesis records seed, W, Hgt, a, d, the obstacle mask hash and the resulting totals. Block 0 is genesis; its state_root is the airdrop state.
+Inputs: seed, W, Hgt, density numerator a and denominator d (`u32`, 0 ≤ a ≤ d), and an obstacle mask (list of (q, r), possibly empty). For every fluid cell and channel i: `u = u64 from first 8 bytes of H(person=b"st-genesis", seed ‖ i64 q ‖ i64 r ‖ u8 i)`; channel occupied iff `u mod d < a`. (Modulo bias is below 2^-32 for d < 2^32 and accepted for teaching; documented.) Genesis commits to its inputs: `genesis_params = H(person=b"st-genesis-par", seed ‖ u32 W ‖ u32 Hgt ‖ u32 a ‖ u32 d ‖ H(person=b"st-obstacles", concatenation of i64 q ‖ i64 r for obstacle cells sorted by (q, r)))` is block 0's parent_hash, so the seed that drives every later tie bit is bound into the chain (a validator handed a different seed fails at genesis). Block 0's state_root is the airdrop state and its totals are the invariants. All 32-byte header fields must be exactly 32 bytes; a header of any other length is invalid.
 
 ## 7. Validation (what makes a block acceptable)
 

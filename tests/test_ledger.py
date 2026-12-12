@@ -114,6 +114,22 @@ def test_cell_address_is_deterministic_and_distinct():
     assert L.cell_address(1, 2) != L.cell_address(2, 1)
 
 
+def test_a_seed_is_bound_into_genesis():
+    # Codex review on PR 5: two seeds that give the same airdrop must still give different genesis blocks.
+    a = L.Chain.start((2997).to_bytes(32, "little"), 4, 4, 1, 100)
+    b = L.Chain.start((7216).to_bytes(32, "little"), 4, 4, 1, 100)
+    assert a.blocks[0].hash() != b.blocks[0].hash()
+
+
+def test_replay_rejects_wrong_seed():
+    ch = L.Chain.start(SEED, 8, 8, 1, 2)
+    for _ in range(3):
+        ch.advance()
+    forged = L.Chain(bytes(32), ch.world, ch.blocks)
+    with pytest.raises(L.InvalidBlock, match="genesis"):
+        L.replay(forged, 8, 8, 1, 2)
+
+
 # ---- adversarial blocks (roadmap Phase 1 exit test 5) ------------------------
 
 @pytest.fixture
@@ -179,6 +195,13 @@ def test_rejects_wrong_obstacle_impulse(honest):
     forged = replace(blk, obstacle_impulse=(blk.obstacle_impulse[0] + 1, blk.obstacle_impulse[1]))
     with pytest.raises(L.InvalidBlock):
         L.validate(pw, parent, forged, SEED)
+
+
+@pytest.mark.parametrize("producer", [b"", bytes(33)])
+def test_rejects_producer_of_wrong_width(honest, producer):
+    pw, parent, blk, _ = honest
+    with pytest.raises(L.InvalidBlock, match="producer"):
+        L.validate(pw, parent, replace(blk, producer=producer), SEED)
 
 
 def test_rejects_wrong_parent(honest):

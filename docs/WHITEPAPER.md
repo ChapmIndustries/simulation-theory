@@ -15,6 +15,8 @@
 
 - **Quantum walk circuits and a hardware plan (runs/2026-12-12_walk_hardware_plan.md).** Gate-model circuits reproduce the exact integer walk (CI). In noisy simulation of IBM Heron snapshots the textbook cycle encoding is noise-dominated; a "steps taken" encoding (105 to 183 two-qubit gates for t = 4 to 7) keeps a clear quantum signal. Quantum and classical walks coincide up to t = 3, so the first hardware point is t = 4. Hardware run needs an IBM Quantum account.
 
+- **First preregistered physics test passes (runs/2026-12-12_fhp_sound_prereg.md).** FHP-I sound speed at density 1/4, 2 boxes × 3 directions × 8 seeds: 0.7078 ± 0.0013 vs 1/√2 = 0.7071 (+0.10%), direction spread 0.25%, all five contract criteria pass. Faithful ticks are now ~13x faster (tie hash only for head-on pairs, bit-exact).
+
 ## Changes since v0.5
 
 Two relayed re-checks of v0.5 arrived: ChatGPT's physics re-check (REVIEW_Physics_v0.5_ChatGPT, top model, verdict "revise", 8.0 / 8.0) and Gemini's fact-check (REVIEW_FactCheck_v0.5_Gemini, everything verified except one citation). Grok's re-check could not run (grok.com was signed out). The five Phase 0 decisions were taken by the team.

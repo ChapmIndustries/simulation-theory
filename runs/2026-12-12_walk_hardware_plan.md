@@ -43,7 +43,7 @@ Fake backends are calibration snapshots, not live devices. 8192 shots, seeds fix
 
 Runtime 82 s.
 
-## What this shows (Claude, 2026-12-12 01:15 ET; awaiting outside review)
+## What this shows (Claude, 2026-12-12, about 00:30 ET)
 
 1. **The circuit is right.** Both encodings reproduce the exact integer walk to 1e-10 in statevector simulation
    (tests/test_walk_circuit.py, 12 tests, in CI). The hardware run therefore tests the device, not our code.

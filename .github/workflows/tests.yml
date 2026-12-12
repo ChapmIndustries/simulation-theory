@@ -28,6 +28,8 @@ jobs:
       - run: ST_SANITIZE=1 python -m pytest -q tests/test_c_impl.py
       - name: C ledger rebuilds a forced channel chain block for block (ruleset 3, quick mode)
         run: PYTHONPATH=src python experiments/forced_chain_c_replication.py --quick
+      - name: C ledger rebuilds all four published 5,136-block chains; tip hashes must equal the published identities
+        run: PYTHONPATH=src python experiments/forced_chain_c_replication.py --tips
   pytest:
     runs-on: ubuntu-latest
     strategy:

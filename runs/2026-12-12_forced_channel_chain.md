@@ -109,7 +109,7 @@ exists to check a random sample instead.
 
 - Ruleset 3 is a team draft (decided by team, Chris may override). It has one implementation plus the NumPy engine
   (bit-exact, tested). Update, same day: the C ledger now implements it and rebuilt all four chains from their
-  parameters with identical tip hashes (`runs/2026-12-12_forced_chain_c_replication.md`); the JavaScript ledger
-  does not implement it yet.
+  parameters with identical tip hashes (`runs/2026-12-12_forced_chain_c_replication.md`); and the JavaScript ledger
+  implements it too (golden vector and differential tests).
 - One constant force. A time-varying drive (the sine-mode forcing the science track asks for) needs a committed
   schedule; the header already carries the per-block parameters so that extension changes the rule, not the layout.

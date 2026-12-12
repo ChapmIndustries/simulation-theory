@@ -286,7 +286,7 @@ def dump(records: list[dict[str, Any]], path: str) -> None:
 def calibration_path(records_path: str) -> str:
     """Where the calibration snapshot of a run file is stored: <run>.calibration.json.gz next to <run>.jsonl.
 
-    Never the records path itself: a substring replace of ".jsonl" returned the input unchanged for a path
+    Never the same path string as the records file (aliases through links are not examined): a substring replace of ".jsonl" returned the input unchanged for a path
     without that suffix, and the calibration file then overwrote the records (Codex review of PR #28).
     """
     stem = records_path[: -len(".jsonl")] if records_path.endswith(".jsonl") else records_path

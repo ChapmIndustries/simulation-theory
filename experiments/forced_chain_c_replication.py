@@ -8,10 +8,13 @@ every block itself, and compares what it prints with the published identity:
   - the tip line must equal the published tip hash, cumulative firings, force impulse and obstacle impulse at the
     terminal height (the tip hash binds every earlier header, back to the genesis commitment);
   - then the C chain with one mid-chain field changed by one unit must be rejected by `--verify --forced` at that block.
-A match means two independent programs agree on every one of 4 x 5,135 transitions (the hash chain binds them all).
+Under the collision resistance of the header and state commitments, equal tip hashes mean the two separately written
+programs agree on all 4 x 5,135 committed state transitions. That is cross-implementation reproducibility for these
+workloads; it is not universal equivalence, independent authorship, or new evidence about the physics.
 
-Usage: python experiments/forced_chain_c_replication.py [--quick]     (needs a C compiler; --quick: one short chain
-compared block by block with the Python reference instead of the published runs)
+Usage: python experiments/forced_chain_c_replication.py [--quick | --tips]     (needs a C compiler)
+  --quick  one short chain compared block by block with the Python engine instead of the published runs
+  --tips   all four published chains rebuilt at full size, identities compared; no replay or tampering (CI, ~2 min)
 """
 
 from __future__ import annotations
@@ -30,8 +33,6 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 
 from simtheory import forced_ledger as F  # noqa: E402
 
-A, D, K = 1, 4, 0
-
 
 def build() -> str:
     cc = shutil.which(os.environ.get("CC", "cc")) or shutil.which("gcc") or shutil.which("clang")
@@ -43,17 +44,23 @@ def build() -> str:
     return out
 
 
-def c_chain(binary: str, seed: bytes, W: int, H: int, thr: int, ticks: int) -> tuple[list[str], str]:
+def c_chain(binary: str, seed: bytes, W: int, H: int, a: int, d: int, k: int, thr: int, ticks: int) -> tuple[list[str], str]:
     walls = ";".join(f"{q},{r}" for r in (0, H + 1) for q in range(W))
-    out = subprocess.run([binary, "--forced", str(K), str(thr), seed.hex(), str(W), str(H + 2), str(A), str(D),
+    out = subprocess.run([binary, "--forced", str(k), str(thr), seed.hex(), str(W), str(H + 2), str(a), str(d),
                           str(ticks), walls], check=True, capture_output=True, text=True).stdout
     return out.splitlines(), walls
 
 
-def c_verify(binary: str, seed: bytes, W: int, H: int, thr: int, walls: str, lines: list[str]) -> str:
-    p = subprocess.run([binary, "--verify", "--forced", str(K), str(thr), seed.hex(), str(W), str(H + 2), str(A),
-                        str(D), walls], input="\n".join(lines) + "\n", capture_output=True, text=True)
-    return p.stdout.strip()
+def c_verify(binary: str, seed: bytes, W: int, H: int, a: int, d: int, k: int, thr: int, walls: str,
+             lines: list[str]) -> str:
+    """Verdict of the C validator. Exit status must agree with the verdict: 0 with "ok N", 4 with "reject N";
+    anything else (bad input, broken invariant, crash) aborts the script instead of counting as a rejection."""
+    p = subprocess.run([binary, "--verify", "--forced", str(k), str(thr), seed.hex(), str(W), str(H + 2), str(a),
+                        str(d), walls], input="\n".join(lines) + "\n", capture_output=True, text=True)
+    verdict = p.stdout.strip()
+    if (p.returncode, verdict.split(" ")[0]) not in ((0, "ok"), (4, "reject")):
+        sys.exit(f"C validator failed: exit {p.returncode}, stdout {verdict!r}, stderr {p.stderr.strip()!r}")
+    return verdict
 
 
 def tamper(lines: list[str], n: int, field: int) -> list[str]:
@@ -65,37 +72,49 @@ def tamper(lines: list[str], n: int, field: int) -> list[str]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--tips", action="store_true",
+                    help="rebuild all four published chains in C and compare the identities only (CI; no replay, no JSON)")
     args = ap.parse_args()
     binary = build()
     ok = True
     if args.quick:
-        seed, W, H, thr, ticks = bytes([7]) * 32, 32, 8, 1 << 28, 60
-        lines, walls = c_chain(binary, seed, W, H, thr, ticks)
-        c = F.ForcedChain.start(seed, W, H + 2, A, D, K, thr, frozenset((q, r) for q in range(W) for r in (0, H + 1)))
+        seed, W, H, a, d, k, thr, ticks = bytes([7]) * 32, 32, 8, 1, 4, 0, 1 << 28, 60
+        lines, walls = c_chain(binary, seed, W, H, a, d, k, thr, ticks)
+        c = F.ForcedChain.start(seed, W, H + 2, a, d, k, thr, frozenset((q, r) for q in range(W) for r in (0, H + 1)))
         for _ in range(ticks):
             c.advance_fast()
         same = [ln.split()[1] for ln in lines] == [b.hash().hex() for b in c.blocks]
-        rej = c_verify(binary, seed, W, H, thr, walls, tamper(lines, 30, 8))
+        accept = c_verify(binary, seed, W, H, a, d, k, thr, walls, lines)
+        rej = c_verify(binary, seed, W, H, a, d, k, thr, walls, tamper(lines, 30, 8))
         print(f"quick: {ticks + 1} block hashes C == Python: {same}; firings {c.blocks[-1].force_firings}; "
-              f"C verify of its own chain: {c_verify(binary, seed, W, H, thr, walls, lines)}; tampered firings: {rej}")
-        ok = same and rej == "reject 30" and c.blocks[-1].force_firings > 0
+              f"C verify of its own chain: {accept}; tampered firings: {rej}")
+        ok = same and accept == f"ok {ticks}" and rej == "reject 30" and c.blocks[-1].force_firings > 0
     else:
         pub = json.load(open(os.path.join(ROOT, "runs", "2026-12-12_forced_channel_chain.json")))
         results = []
         for r in pub["runs"]:
-            seed = bytes.fromhex(r["seed"][:2]) * 32
+            # Only the declared inputs of the published record are used: full seed, box, density, direction, threshold.
+            seed = bytes.fromhex(r["seed_hex"])
+            if len(seed) != 32:
+                sys.exit("published seed is not 32 bytes")
+            a, d, k = r["a"], r["d"], r["k"]
             t0 = time.time()
-            lines, walls = c_chain(binary, seed, r["W"], r["H"], r["threshold"], r["terminal_height"])
+            lines, walls = c_chain(binary, seed, r["W"], r["H"], a, d, k, r["threshold"], r["terminal_height"])
             dt = time.time() - t0
             tip = lines[-1].split()
             match = (int(tip[0]) == r["terminal_height"] and tip[1] == r["tip_hash"] and int(tip[8]) == r["firings"]
                      and [int(tip[9]), int(tip[10])] == r["force_impulse"]
                      and [int(tip[6]), int(tip[7])] == r["obstacle_impulse"] and len(lines) == r["blocks"])
+            if args.tips:
+                print(f"seed {r['seed']}: {len(lines)} blocks in {dt:.1f} s, tip {tip[1][:16]}... "
+                      f"{'equals' if match else 'DIFFERS FROM'} the published identity")
+                ok = ok and match
+                continue
             mid = r["terminal_height"] // 2
             t0 = time.time()
-            accept = c_verify(binary, seed, r["W"], r["H"], r["threshold"], walls, lines)
+            accept = c_verify(binary, seed, r["W"], r["H"], a, d, k, r["threshold"], walls, lines)
             vt = time.time() - t0
-            rejections = {name: c_verify(binary, seed, r["W"], r["H"], r["threshold"], walls, tamper(lines, mid, f))
+            rejections = {name: c_verify(binary, seed, r["W"], r["H"], a, d, k, r["threshold"], walls, tamper(lines, mid, f))
                           for name, f in (("firings +1", 8), ("force impulse +1", 9), ("momentum +1", 4), ("mass +1", 3))}
             good = match and accept == f"ok {r['terminal_height']}" and all(v == f"reject {mid}" for v in rejections.values())
             ok = ok and good
@@ -103,8 +122,9 @@ def main() -> None:
                             "tip_matches_published_identity": match, "c_build_s": round(dt, 1), "c_verify": accept,
                             "c_verify_s": round(vt, 1), "tampered_mid_block": rejections})
             print(json.dumps(results[-1]))
-        with open(os.path.join(ROOT, "runs", "2026-12-12_forced_chain_c_replication.json"), "w") as fh:
-            json.dump({"all_match": ok, "runs": results}, fh, indent=1)
+        if not args.tips:
+            with open(os.path.join(ROOT, "runs", "2026-12-12_forced_chain_c_replication.json"), "w") as fh:
+                json.dump({"all_match": ok, "runs": results}, fh, indent=1)
     print("PASS" if ok else "FAIL")
     sys.exit(0 if ok else 1)
 

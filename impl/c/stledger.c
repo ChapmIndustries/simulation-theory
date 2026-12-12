@@ -22,7 +22,12 @@
  *     streaming, direction K in 0..5, integer THRESHOLD in 0..2^32. The genesis commitment and every
  *     header carry the force parameters; each line gains three fields:
  *       ... impulse1 impulse2 force_firings force_impulse1 force_impulse2   (all cumulative)
- *   stledger --force-draw SEED_HEX TICK Q R   prints "key draw" of the forcing PRF (decimal)
+ *   stledger --force-draw SEED_HEX TICK Q R   prints "key draw" of the forcing PRF (decimal; TICK is u64)
+ *   stledger --book K PARENT_FIRINGS FIRED PARENT_IMPULSE DELTA   one step of the cumulative books at any
+ *     values, including the edges of u64 / i64: prints "firings f1 f2 impulse" or "invalid" (exit 3)
+ *   stledger --headers [--forced K THRESHOLD] SEED_HEX ...   prints "height <header bytes in hex>" per block
+ *   In --verify input a line may end with " producer=<64 hex>" (opaque metadata, bound by the hashes;
+ *     absent = 32 zero bytes; genesis must be zero). Unreadable input, NUL bytes and over-long lines reject.
  *   stledger --collide-table            every (byte, tie bit) -> post-collision byte, 128 x 2 lines
  *   stledger --hash PERSON HEX          H(person, bytes) for any input length
  *   stledger --seed-from PERSON DATA   prints H(person, data) as hex (for test seeds)
@@ -261,6 +266,21 @@ static unsigned force_cell(unsigned s, uint64_t key, uint64_t tick, int64_t q, i
     return s ^ ((1u << src) | (1u << k));
 }
 
+/* a + b in i64, or 0 if the sum leaves i64 (no signed overflow is ever evaluated). */
+static int add_i64(int64_t a, int64_t b, int64_t *out) {
+    if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b)) return 0;
+    *out = a + b;
+    return 1;
+}
+/* Cumulative firings after `fired` more in direction k, or 0 if the cumulative impulse 2 * firings * c_k would
+ * leave i64: firings <= 2^62 - 1 when a component of c_k is +1, <= 2^62 otherwise (exactly the reference's rule:
+ * a header that cannot be encoded is invalid, never wrapped). */
+static int force_accumulate(int k, uint64_t parent, uint64_t fired, uint64_t *out) {
+    uint64_t fmax = (DQ[k] > 0 || DR[k] > 0) ? (uint64_t)INT64_MAX / 2 : (uint64_t)1 << 62;
+    if (parent > fmax || fired > fmax - parent) return 0;
+    *out = parent + fired;
+    return 1;
+}
 /* Cumulative impulse component 2 * firings * c for c in {-1, 0, 1}, without signed overflow at -2^63. */
 static int64_t force_impulse(uint64_t firings, int c) {
     if (c == 0) return 0;
@@ -311,15 +331,19 @@ typedef struct {
     int64_t f1, f2;
 } header_t;
 
+static void header_encode(const header_t *h, bytes_t *b) {
+    put(b, h->parent, 32); put_u64(b, h->height); put_u32(b, h->ruleset); put(b, h->root, 32);
+    put_u64(b, h->mass); put_i64(b, h->p1); put_i64(b, h->p2); put_i64(b, h->i1); put_i64(b, h->i2);
+    put(b, h->producer, 32);
+    if (h->ruleset == 3) {
+        put_u8(b, h->fdir); put_u64(b, h->fthr); put_u64(b, h->ffired); put_i64(b, h->f1); put_i64(b, h->f2);
+    }
+    /* 148 bytes for ruleset 1, 181 for ruleset 3 */
+    if (b->n != 32 + 8 + 4 + 32 + 8 + 8 * 4 + 32 + (h->ruleset == 3 ? 1 + 8 * 4 : 0)) { fprintf(stderr, "header length\n"); exit(3); }
+}
 static void header_hash(const header_t *h, uint8_t out[32]) {
     bytes_t b = {0};
-    put(&b, h->parent, 32); put_u64(&b, h->height); put_u32(&b, h->ruleset); put(&b, h->root, 32);
-    put_u64(&b, h->mass); put_i64(&b, h->p1); put_i64(&b, h->p2); put_i64(&b, h->i1); put_i64(&b, h->i2);
-    put(&b, h->producer, 32);
-    if (h->ruleset == 3) {
-        put_u8(&b, h->fdir); put_u64(&b, h->fthr); put_u64(&b, h->ffired); put_i64(&b, h->f1); put_i64(&b, h->f2);
-    }
-    if (b.n != 32 + 8 + 4 + 32 + 8 + 8 * 4 + 32 + (h->ruleset == 3 ? 1 + 8 * 4 : 0)) { fprintf(stderr, "header length\n"); exit(3); }
+    header_encode(h, &b);
     H("st-block", b.p, b.n, out);
     free(b.p);
 }
@@ -347,16 +371,65 @@ static void format_block(const header_t *h, char *out, size_t cap) {
         snprintf(out + n, cap - (size_t)n, " %llu %lld %lld", (unsigned long long)h->ffired, (long long)h->f1, (long long)h->f2);
 }
 
+static int hexval(char c);
+static int parse_hex(const char *s, size_t len, uint8_t *out, size_t n);
+
+/* Read one text line strictly. 1 = a line, 0 = clean end of input, -1 = unusable input: a read error
+ * (not the same thing as end of input), an embedded NUL byte, or a line longer than the buffer. */
+static int read_line(char *buf, size_t cap) {
+    size_t n = 0;
+    int c;
+    while ((c = fgetc(stdin)) != EOF && c != '\n') {
+        if (c == 0 || n + 1 >= cap) return -1;
+        buf[n++] = (char)c;
+    }
+    if (c == EOF) {
+        if (ferror(stdin)) return -1;
+        if (n == 0) return 0;
+    }
+    if (n && buf[n - 1] == '\r') n--;
+    buf[n] = '\0';
+    return 1;
+}
+
+static int g_dump_headers = 0; /* --headers: print "height <encoded header bytes in hex>" instead of the fields */
+
 /* Print mode: write the line. Verify mode: read the next claimed line and compare. Returns
- * 1 to continue, 0 at end of input (verify), -1 on a mismatch (verify). */
-static int emit_block(const header_t *h, int verify) {
+ * 1 to continue, 0 at end of input (verify), -1 on a mismatch or unusable input (verify).
+ * The producer field is opaque metadata the physics does not determine (spec section 5): a claimed line may
+ * end with " producer=<64 hex digits>"; it is then taken into the recomputed header, so it is bound by the
+ * block hash and by every later parent hash. Without the token the producer is 32 zero bytes. Genesis must
+ * have the zero producer, as in the reference. */
+static int emit_block(header_t *h, int verify) {
     char mine[384], claim[768];
-    format_block(h, mine, sizeof mine);
-    if (!verify) { printf("%s\n", mine); return 1; }
-    if (!fgets(claim, sizeof claim, stdin)) return 0;
-    size_t L = strlen(claim);
-    while (L && (claim[L - 1] == '\n' || claim[L - 1] == '\r')) claim[--L] = '\0';
-    if (strcmp(mine, claim)) {
+    if (!verify) {
+        if (g_dump_headers) {
+            bytes_t b = {0};
+            header_encode(h, &b);
+            printf("%llu ", (unsigned long long)h->height);
+            hexout(b.p, b.n);
+            printf("\n");
+            free(b.p);
+            return 1;
+        }
+        format_block(h, mine, sizeof mine);
+        printf("%s\n", mine);
+        return 1;
+    }
+    int got = read_line(claim, sizeof claim);
+    if (got == 0) return 0;
+    int bad = got < 0;
+    if (!bad) {
+        char *sp = strrchr(claim, ' ');
+        if (sp && !strncmp(sp + 1, "producer=", 9)) {
+            static const uint8_t zero[32] = {0};
+            if (!parse_hex(sp + 10, strlen(sp + 10), h->producer, 32)) bad = 1;
+            else if (h->height == 0 && memcmp(h->producer, zero, 32)) bad = 1;
+            *sp = '\0';
+        }
+    }
+    if (!bad) format_block(h, mine, sizeof mine);
+    if (bad || strcmp(mine, claim)) {
         printf("reject %llu\n", (unsigned long long)h->height);
         return -1;
     }
@@ -395,6 +468,15 @@ static int parse_int(const char *s, long long *out) {
     errno = 0;
     *out = strtoll(s, &end, 10);
     return errno == 0 && end != s && *end == '\0';
+}
+
+/* Canonical unsigned decimal in 0..2^64 - 1 (ticks are u64 in FORCING v0.1). */
+static int parse_u64(const char *s, unsigned long long *out) {
+    char *end;
+    if (!(*s >= '0' && *s <= '9') || (s[0] == '0' && s[1] != '\0')) return 0;
+    errno = 0;
+    *out = strtoull(s, &end, 10);
+    return errno == 0 && *end == '\0';
 }
 
 /* Parse "q,r;q,r;..." strictly: every entry is two decimal integers, no empty entries. */
@@ -475,29 +557,55 @@ int main(int argc, char **argv) {
     }
     if (argc == 6 && !strcmp(argv[1], "--force-draw")) {
         uint8_t sd[32];
-        long long t, q, r;
-        if (!parse_hex(argv[2], strlen(argv[2]), sd, 32) || !parse_int(argv[3], &t) || t < 0 ||
+        unsigned long long t;
+        long long q, r;
+        if (!parse_hex(argv[2], strlen(argv[2]), sd, 32) || !parse_u64(argv[3], &t) ||
             !parse_int(argv[4], &q) || !parse_int(argv[5], &r)) { fprintf(stderr, "bad parameters\n"); return 2; }
         uint64_t key = force_key(sd);
         printf("%llu %llu\n", (unsigned long long)key, (unsigned long long)force_draw(key, (uint64_t)t, q, r));
         return 0;
     }
-    /* --verify reads a chain (one header line per block, genesis first, in the format this
-     * program prints) from stdin, recomputes every block and rejects at the first difference. */
-    int verify = argc >= 2 && !strcmp(argv[1], "--verify");
-    if (verify) { argv++; argc--; }
-    /* --forced K THRESHOLD selects ruleset 3; both must be canonical decimals in range (0..5, 0..2^32). */
-    int forced = argc >= 2 && !strcmp(argv[1], "--forced");
-    long long FK = 0, FT = 0;
-    if (forced) {
-        if (argc < 4 || !parse_int(argv[2], &FK) || !parse_int(argv[3], &FT) || FK < 0 || FK > 5 || FT < 0 ||
-            FT > 0x100000000LL) { fprintf(stderr, "bad force parameters (K 0..5, THRESHOLD 0..2^32)\n"); return 2; }
-        argv[3] = argv[0];
-        argv += 3; argc -= 3;
+    if (argc == 7 && !strcmp(argv[1], "--book")) {
+        /* Consensus arithmetic at the wire boundaries, directly testable (the simulator never gets there):
+         * --book K PARENT_FIRINGS FIRED PARENT_IMPULSE DELTA prints "firings f1 f2 impulse" after one
+         * transition, or "invalid" (exit 3) when a cumulative field would leave its wire range. */
+        long long k, pi, di;
+        unsigned long long pf, fd, nf;
+        int64_t ni;
+        if (!parse_int(argv[2], &k) || k < 0 || k > 5 || !parse_u64(argv[3], &pf) || !parse_u64(argv[4], &fd) ||
+            !parse_int(argv[5], &pi) || !parse_int(argv[6], &di)) { fprintf(stderr, "bad parameters\n"); return 2; }
+        uint64_t f64;
+        if (!force_accumulate((int)k, pf, fd, &f64) || !add_i64(pi, di, &ni)) { printf("invalid\n"); return 3; }
+        nf = f64;
+        printf("%llu %lld %lld %lld\n", nf, (long long)force_impulse(f64, DQ[k]), (long long)force_impulse(f64, DR[k]),
+               (long long)ni);
+        return 0;
     }
-    if ((!verify && (argc < 7 || argc > 8)) || (verify && (argc < 6 || argc > 7))) {
-        fprintf(stderr, "usage: %s [--forced K THRESHOLD] SEED_HEX W H A D TICKS [q,r;q,r;...]\n"
-                        "       %s --verify [--forced K THRESHOLD] SEED_HEX W H A D [q,r;...] < chain\n", argv[0], argv[0]);
+    /* Leading options, in any order, each at most once:
+     *   --verify                 read a chain (one line per block, genesis first, in the format this program
+     *                            prints) from stdin, recompute every block, reject at the first difference;
+     *   --forced K THRESHOLD     ruleset 3; canonical decimals in range (K 0..5, THRESHOLD 0..2^32);
+     *   --headers                generate mode only: print every encoded header in hex.
+     * argv[0] stays the program name throughout; an unknown or repeated option is a usage error. */
+    int verify = 0, forced = 0, bad_opts = 0;
+    long long FK = 0, FT = 0;
+    const char *prog = argv[0];
+    while (argc >= 2 && argv[1][0] == '-' && argv[1][1] == '-') {
+        int used = 1;
+        if (!strcmp(argv[1], "--verify") && !verify) verify = 1;
+        else if (!strcmp(argv[1], "--headers") && !g_dump_headers) g_dump_headers = 1;
+        else if (!strcmp(argv[1], "--forced") && !forced) {
+            if (argc < 4 || !parse_int(argv[2], &FK) || !parse_int(argv[3], &FT) || FK < 0 || FK > 5 || FT < 0 ||
+                FT > 0x100000000LL) { fprintf(stderr, "bad force parameters (K 0..5, THRESHOLD 0..2^32)\n"); return 2; }
+            forced = 1;
+            used = 3;
+        } else { bad_opts = 1; break; }
+        argv += used; argc -= used;
+    }
+    if (verify && g_dump_headers) { fprintf(stderr, "--headers is for generate mode\n"); return 2; }
+    if (bad_opts || (!verify && (argc < 7 || argc > 8)) || (verify && (argc < 6 || argc > 7))) {
+        fprintf(stderr, "usage: %s [--headers] [--forced K THRESHOLD] SEED_HEX W H A D TICKS [q,r;q,r;...]\n"
+                        "       %s --verify [--forced K THRESHOLD] SEED_HEX W H A D [q,r;...] < chain\n", prog, prog);
         return 2;
     }
     const char *obs_arg = verify ? (argc == 7 ? argv[6] : "") : (argc == 8 ? argv[7] : "");
@@ -631,24 +739,24 @@ int main(int argc, char **argv) {
         c.ruleset = h.ruleset;
         state_root(cur, (uint32_t)W, (uint32_t)Hh, c.root);
         totals(cur, n, &c.mass, &c.p1, &c.p2);
-        c.i1 = h.i1 + di1;
-        c.i2 = h.i2 + di2;
         c.fdir = h.fdir;
         c.fthr = h.fthr;
-        /* Each firing adds exactly 2 * (DQ[k], DR[k]). A cumulative impulse that would leave i64 makes the
-         * transition invalid, never wrapped, exactly as in the reference: firings <= 2^62 - 1 when a
-         * component of the direction is +1, <= 2^62 otherwise (unreachable in practice). */
-        uint64_t fmax = (DQ[FK] > 0 || DR[FK] > 0) ? (uint64_t)INT64_MAX / 2 : (uint64_t)1 << 62;
-        if (fired > fmax || h.ffired > fmax - fired) {
-            fprintf(stderr, "force impulse leaves the wire range at block %llu\n", (unsigned long long)c.height);
+        /* Cumulative books are accumulated with checked arithmetic: a transition whose obstacle impulse,
+         * firing count or force impulse would leave its wire range is invalid, never wrapped (section 11). */
+        if (!add_i64(h.i1, di1, &c.i1) || !add_i64(h.i2, di2, &c.i2) ||
+            !force_accumulate((int)FK, h.ffired, fired, &c.ffired)) {
+            fprintf(stderr, "a cumulative book leaves the wire range at block %llu\n", (unsigned long long)c.height);
             rc = 3;
             goto done;
         }
-        c.ffired = h.ffired + fired;
         c.f1 = force_impulse(c.ffired, DQ[FK]);
         c.f2 = force_impulse(c.ffired, DR[FK]);
-        /* Book: mass constant; momentum + obstacle impulse - force impulse constant (section 11). */
-        if (c.mass != h.mass || c.p1 + c.i1 - c.f1 != h.p1 + h.i1 - h.f1 || c.p2 + c.i2 - c.f2 != h.p2 + h.i2 - h.f2) {
+        /* Book (section 11): mass constant; momentum + obstacle impulse - force impulse constant. Evaluated per
+         * transition, dP + dI_obstacle - 2 * fired * c_k == 0, where every term is bounded by 12 * 2^32 (at most
+         * 2^32 cells, six unit channels each), so no intermediate can overflow even when the cumulative fields
+         * sit at the edge of i64 (ChatGPT review of PR #29, P1-01). */
+        int64_t df1 = 2 * (int64_t)fired * DQ[FK], df2 = 2 * (int64_t)fired * DR[FK];
+        if (c.mass != h.mass || (c.p1 - h.p1) + di1 - df1 != 0 || (c.p2 - h.p2) + di2 - df2 != 0) {
             fprintf(stderr, "conservation broken at block %llu\n", (unsigned long long)c.height);
             rc = 3;
             goto done;

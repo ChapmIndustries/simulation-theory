@@ -227,3 +227,98 @@ def test_js_genesis_rejects_what_python_and_c_reject():
             except (ValueError, OverflowError):
                 py = "rejected"
             assert py == want, name
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_js_genesis_commitment_with_a_very_large_obstacle_list():
+    """150,000 obstacles: more than a JavaScript engine accepts as spread arguments (ChatGPT review of PR #29)."""
+    from simtheory import ledger as L
+
+    obst = frozenset((q, r) for r in range(3) for q in range(50000))
+    script = (
+        "const L=require(process.argv[1]);const o=[];for(let r=0;r<3;r++)for(let q=0;q<50000;q++)o.push([q,r]);"
+        "console.log(L.hex(L.genesisParamsHash(new Uint8Array(32),65536,4,1,2,o)));"
+    )
+    p = subprocess.run([NODE, "-e", script, str(ROOT / "viewer" / "stledger.js")],
+                       capture_output=True, text=True, timeout=120, check=True)
+    assert p.stdout.strip() == L.genesis_params_hash(bytes(32), 65536, 4, 1, 2, obst).hex()
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_js_forced_ledger_agrees_with_python_on_fresh_worlds():
+    """Ruleset 3 in JavaScript (third implementation of SPEC_CoreLedger section 11): every block hash and firing
+    count of fresh chains, all six directions, thresholds from never to always, plus the PRF at the domain edges."""
+    import random
+
+    from simtheory import forced_ledger as F
+    from simtheory.contracts import forcing
+
+    rng = random.Random(29)
+    cases = []
+    for k in range(6):
+        thr = [0, 1 << 32, rng.randrange(1 << 32), 1 << 30, (1 << 32) - 1, 1 << 31][k]
+        w, h = rng.randint(4, 11), rng.randint(4, 11)
+        cells = [(q, r) for q in range(w) for r in range(h)]
+        cases.append({"seed": rng.randbytes(32).hex(), "w": w, "h": h, "a": rng.randint(1, 3), "d": 4, "k": k,
+                      "thr": thr, "obst": [list(c) for c in rng.sample(cells, len(cells) // 6)], "ticks": 12})
+    want = []
+    for c in cases:
+        ch = F.ForcedChain.start(bytes.fromhex(c["seed"]), c["w"], c["h"], c["a"], c["d"], c["k"], c["thr"],
+                                 frozenset(map(tuple, c["obst"])))
+        for _ in range(c["ticks"]):
+            ch.advance()
+        want.append([[b.hash().hex(), b.force_firings, b.encode().hex()] for b in ch.blocks])
+    assert sum(w[-1][1] for w in want) > 50  # the force really fires in these chains
+    lo, hi = -(1 << 63), (1 << 63) - 1
+    pts = [[0, 0, 0], [(1 << 64) - 1, lo, hi], [1 << 63, hi, lo], [12345, -1, -1], [(1 << 64) - 2, 7, lo]]
+    key = forcing.key_from_seed(bytes(range(32)))
+    script = (
+        "const L=require(process.argv[1]);const cs=JSON.parse(process.argv[2]);const pts=JSON.parse(process.argv[3]);"
+        "const chains=cs.map(c=>{const ch=L.startForcedChain(L.fromHex(c.seed),c.w,c.h,c.a,c.d,c.k,c.thr,c.obst);"
+        "for(let i=0;i<c.ticks;i++)L.advanceForced(ch);"
+        "const ok=ch.blocks.slice(1).every((b,i)=>L.validateForced(ch.worlds[i],ch.blocks[i],b,ch.seed).ok);"
+        "return {ok,rows:ch.blocks.map(b=>[L.hex(L.blockHash(b)),b.forceFirings,L.hex(L.encodeBlock(b))])};});"
+        "const s=new Uint8Array(32).map((_,i)=>i);const key=L.forceKey(s);"
+        "console.log(JSON.stringify({chains,key:key.toString(),"
+        "draws:pts.map(([t,q,r])=>L.forceDraw(key,BigInt(t),BigInt(q),BigInt(r)))}));"
+    )
+    p = subprocess.run([NODE, "-e", script, str(ROOT / "viewer" / "stledger.js"), json.dumps(cases),
+                        json.dumps([[str(x) for x in pt] for pt in pts])],
+                       capture_output=True, text=True, timeout=300, check=True)
+    out = json.loads(p.stdout)
+    assert [c["rows"] for c in out["chains"]] == want
+    assert all(c["ok"] for c in out["chains"])
+    assert int(out["key"]) == key
+    assert out["draws"] == [forcing.draw(key, *pt) for pt in pts]
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_js_forced_validator_names_each_forgery():
+    """The same forgeries the Python validator rejects (runs/2026-12-12_forced_channel_chain.md), in JavaScript."""
+    script = r"""
+const L=require(process.argv[1]);const s=L.blake2b256("st-js-check",L.ascii("forced"));
+const walls=[];for(const r of [0,9])for(let q=0;q<16;q++)walls.push([q,r]);
+const c=L.startForcedChain(s,16,10,1,3,0,1<<30,walls);for(let i=0;i<8;i++)L.advanceForced(c);
+const pw=c.worlds[7],par=c.blocks[7],b=c.blocks[8];
+const v=(x)=>L.validateForced(pw,par,x,s).why;
+console.log(JSON.stringify({fired:b.forceFirings,honest:v(b),
+ direction:v({...b,forceDir:1}),threshold:v({...b,forceThreshold:b.forceThreshold*2}),
+ firings:v({...b,forceFirings:b.forceFirings+1}),
+ hidden:v({...b,forceFirings:0,forceImpulse:[0,0]}),
+ balanced:v({...b,forceFirings:b.forceFirings+1,forceImpulse:[b.forceImpulse[0]+2,b.forceImpulse[1]],momentum:[b.momentum[0]+2,b.momentum[1]]}),
+ impulseOnly:v({...b,forceImpulse:[b.forceImpulse[0]+2,b.forceImpulse[1]]}),
+ root:v({...b,stateRoot:new Uint8Array(32)}),mass:v({...b,mass:b.mass+1}),
+ ruleset:v({...b,ruleset:1}),producer:v({...b,producer:new Uint8Array(32).fill(9)}),
+ floatDir:v({...b,forceDir:0.5}),wrongParams:(()=>{const o=L.startForcedChain(s,16,10,1,3,1,1<<30,walls);
+   return L.hex(o.blocks[0].parentHash)!==L.hex(c.blocks[0].parentHash);})()}));
+"""
+    p = subprocess.run([NODE, "-e", script, str(ROOT / "viewer" / "stledger.js")],
+                       capture_output=True, text=True, timeout=120, check=True)
+    out = json.loads(p.stdout)
+    assert out["fired"] > 0 and out["honest"] == "valid" and out["producer"] == "valid" and out["wrongParams"] is True
+    assert out["direction"] == out["threshold"] == "force parameters differ from the genesis commitment"
+    assert out["firings"] == out["hidden"] == out["balanced"] == "force firing count does not match the recomputation"
+    assert out["impulseOnly"].startswith("momentum plus obstacle impulse minus force impulse changed")
+    assert out["root"].startswith("state root does not match")
+    assert out["mass"].startswith("mass changed")
+    assert out["ruleset"] == "ruleset mismatch" and out["floatDir"] == "force fields out of range"

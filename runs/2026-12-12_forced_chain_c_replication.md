@@ -22,16 +22,18 @@ field of block 2,567 raised by one.
 
 | seed | blocks | C tip hash equals published tip hash | firings, force impulse, obstacle impulse equal | C build | C replay | 4 tampered copies |
 |---|---|---|---|---|---|---|
-| 61..61 | 5,136 | yes (a1bf0b9a...00d5) | yes | 24.9 s | ok, 24.4 s | all rejected at 2,567 |
-| 62..62 | 5,136 | yes (0aceed09...ce68) | yes | 23.9 s | ok, 22.3 s | all rejected at 2,567 |
-| 63..63 | 5,136 | yes (0b37979f...9aba) | yes | 22.3 s | ok, 23.6 s | all rejected at 2,567 |
-| 64..64 | 5,136 | yes (b727760c...798d) | yes | 24.2 s | ok, 27.8 s | all rejected at 2,567 |
+| 61..61 | 5,136 | yes (a1bf0b9a...00d5) | yes | 25.1 s | ok, 26.7 s | all rejected at 2,567 |
+| 62..62 | 5,136 | yes (0aceed09...ce68) | yes | 24.6 s | ok, 24.1 s | all rejected at 2,567 |
+| 63..63 | 5,136 | yes (0b37979f...9aba) | yes | 24.6 s | ok, 23.7 s | all rejected at 2,567 |
+| 64..64 | 5,136 | yes (b727760c...798d) | yes | 24.8 s | ok, 26.5 s | all rejected at 2,567 |
 
 Tampered fields: cumulative firings, force impulse (first component), momentum (first component), mass.
 
 Each tip hash commits to its parent hash and so to every earlier header, and each header commits to the state root of
-its 4,352 cells. Equal tip hashes therefore mean the two programs agree on all 4 x 5,135 transitions, about 89 million
-cell updates and 19,766 force firings, bit for bit.
+its 4,352 cells. Under the collision resistance of those commitments, equal tip hashes establish agreement on all
+4 x 5,135 = 20,540 committed state transitions (89,390,080 cell updates, 19,621 force firings). This is
+cross-implementation deterministic reproducibility for these workloads. It says nothing about transient buffers
+inside either program, other initial conditions, or the physics.
 
 Timing, one core of the cloud container, for context only: C builds or replays a chain in about 24 s; the pure-Python
 reference replay took about 128 s per chain in the original run. Both hash every cell every block.
@@ -40,7 +42,25 @@ reference replay took about 128 s per chain in the original run. Both hash every
 
 - Shows: ruleset 3 as written in the spec is implementable twice with identical bytes; the published chains are
   reproducible by a stranger with a C compiler and no Python.
-- Does not show: independence of authorship (both implementations were written by Claude from the same spec; a third
-  implementation by another agent is the open step), or anything new about the physics (same chains, same viscosity).
-- CI runs the quick mode (one 61-block chain compared hash by hash with the Python engine, plus a tampered copy) on
-  every push; the full run above takes about 6 minutes and is rerun by hand.
+- Does not show: independence of authorship (all implementations were written by Claude from the same spec, so a
+  shared misreading of the spec would pass; an implementation by another author is the open step), independent
+  execution by a third party, universal equivalence of the programs, or anything new about the physics (same
+  chains, same viscosity).
+- The script uses only the inputs the published record declares (`seed_hex`, box, `a`, `d`, `k`, `threshold`), and
+  treats any validator exit other than 0 with "ok" or 4 with "reject" as a failure of the script.
+- CI, on every push: the quick mode (one 61-block chain compared hash by hash with the Python engine, replayed, and a
+  tampered copy rejected) and `--tips` (all four published chains rebuilt at full size in C, identities compared,
+  about 2 minutes). The replay and tampering of the full chains (about 6 minutes in total) is rerun by hand.
+
+## After review (ChatGPT and Grok, same day)
+
+Neither found a P0. Fixed in the same pull request, none of which changes a byte of any chain (the table above is
+from the rerun on the fixed code):
+- C conservation book evaluated per transition (bounded terms) and cumulative obstacle impulse accumulated with
+  checked arithmetic, so no signed overflow can be evaluated even at the edge of i64; direct boundary tests of the
+  cumulative books through `--book`, compared with the reference's header check.
+- The C validator accepts any producer (`producer=<hex>` on a line), as the reference does, and binds it.
+- `--force-draw` takes the whole u64 tick range; `--headers` prints the encoded header for byte-level comparison;
+  options in any order; NUL bytes, over-long lines and read errors reject instead of ending the input.
+- Ruleset 3 added to the JavaScript ledger as a third implementation (golden vector with all 181 header bytes, six
+  fresh chains equal to Python block for block, each forgery rejected by name).

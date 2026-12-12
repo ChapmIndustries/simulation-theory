@@ -144,9 +144,15 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
   each rejected (`runs/2026-12-12_forced_channel_chain.md`).
 - **Second implementation.** `impl/c/stledger.c --forced K THRESHOLD` implements ruleset 3 independently (own BLAKE2b
   key derivation, PRF, header layout and book) and `--verify --forced` replays a chain. CI (`tests/test_c_impl.py`, under
-  the address and undefined-behaviour sanitizers) checks the golden vector, every printed header field of 38 randomised
+  the address and undefined-behaviour sanitizers) checks the golden vector, all 11 printed fields and every encoded header byte (`--headers`) of 38 randomised
   chains (all six directions, thresholds 0, 1, 2^32 − 1 and 2^32), the PRF at negative coordinates, rejection of each of
-  the 11 fields changed by one unit, rejection of wrong force parameters at block 0, and a 150-block channel chain
-  produced by the NumPy engine and accepted by the C validator.
-- **Open.** The JavaScript ledger does not implement ruleset 3 yet. A time-varying force needs a committed schedule and
+  the 11 fields changed by one unit, rejection of wrong force parameters at block 0, a 150-block channel chain
+  produced by the NumPy engine and accepted by the C validator, chains with arbitrary producers, and the cumulative
+  books at the edges of u64 and i64 (`--book`).
+- **Third implementation.** `viewer/stledger.js` implements ruleset 3 as well (BigInt PRF, own header encoding and
+  validator); `viewer/check_golden.js` and `tests/test_js_viewer.py` check the golden vector including all 181 header
+  bytes, six fresh chains against Python block for block, and the named rejection of each forgery. CI also rebuilds the
+  four published 5,136-block chains in C on every push and compares their tip hashes with the published identities.
+- **Open.** All three implementations were written by Claude from this spec; an implementation by another author is the
+  remaining independence step. The explorer page does not show forced chains yet. A time-varying force needs a committed schedule and
   its own impulse rule (I = 2 Σ_t f_t c_{k_t}), as a new ruleset. Review: `docs/reviews/REVIEW_ForcedLedger_PR28_ChatGPT.md`.

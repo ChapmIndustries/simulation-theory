@@ -224,7 +224,8 @@ def test_rejects_long_or_non_ascii_personalisation(binary, person):
 
 # --- Ruleset 3 (forced ledger, SPEC_CoreLedger section 11) in the C implementation -----------------
 # The C side has its own force PRF (8-byte BLAKE2b key, SplitMix64 mixing), header layout and book.
-# Every one of the 11 printed fields of every block must equal the Python reference.
+# All 11 printed fields of every block must equal the Python reference; the fields that are not printed (parent hash,
+# ruleset, producer, force direction and threshold) are compared byte for byte through --headers below.
 
 def run_c_forced(binary, k, threshold, seed: bytes, w, h, a, d, ticks, obstacles=()):
     args = [str(binary), "--forced", str(k), str(threshold), seed.hex(), str(w), str(h), str(a), str(d), str(ticks)]
@@ -285,7 +286,7 @@ def _forced_cases(n=30, rng_seed=20261212_3):
 
 @pytest.mark.parametrize("case", _forced_cases(),
                          ids=lambda c: f"k{c[0]}-thr{c[1]}-{c[3]}x{c[4]}-{c[5]}/{c[6]}-t{c[7]}-o{len(c[8])}")
-def test_forced_differential_every_header_field(binary, case):
+def test_forced_differential_all_11_printed_fields(binary, case):
     k, thr, seed, w, h, a, d, ticks, obstacles = case
     assert run_c_forced(binary, k, thr, seed, w, h, a, d, ticks, obstacles) == \
         python_forced_rows(k, thr, seed, w, h, a, d, ticks, obstacles)
@@ -302,18 +303,28 @@ def test_forced_threshold_zero_has_ruleset_1_states_but_its_own_hashes(binary):
 
 
 def test_forced_draw_matches_the_reference_prf(binary):
-    """Key and 32-bit draw, including negative coordinates (two's complement) and the largest tick."""
+    """Key and 32-bit draw over the whole contract domain: ticks are u64 (0 .. 2^64 - 1), coordinates i64
+    (two's complement for negatives)."""
     from simtheory.contracts import forcing
     rng = random.Random(7)
-    pts = [(0, 0, 0), (1, -1, -1), ((1 << 63) - 1, -(1 << 63), (1 << 63) - 1)]
-    pts += [(rng.randrange(1 << 63), rng.randrange(-(1 << 63), 1 << 63), rng.randrange(-(1 << 63), 1 << 63))
-            for _ in range(40)]
+    lo, hi = -(1 << 63), (1 << 63) - 1
+    pts = [(0, 0, 0), (1, -1, -1), ((1 << 63) - 1, lo, hi), (1 << 63, hi, lo), ((1 << 64) - 2, -1, lo),
+           ((1 << 64) - 1, lo, lo), ((1 << 64) - 1, hi, hi)]
+    pts += [(rng.randrange(1 << 64), rng.randrange(lo, hi + 1), rng.randrange(lo, hi + 1)) for _ in range(40)]
     for i, (t, q, r) in enumerate(pts):
         seed = rng.randbytes(32) if i else bytes(32)
         out = subprocess.run([str(binary), "--force-draw", seed.hex(), str(t), str(q), str(r)],
                              capture_output=True, text=True, check=True).stdout.split()
         key = forcing.key_from_seed(seed)
         assert [int(x) for x in out] == [key, forcing.draw(key, t, q, r)], (t, q, r)
+
+
+@pytest.mark.parametrize("args", [
+    [str(1 << 64), "0", "0"], ["-1", "0", "0"], ["01", "0", "0"], ["+1", "0", "0"], ["1", str(1 << 63), "0"],
+    ["1", "0", str(-(1 << 63) - 1)],
+])
+def test_forced_draw_rejects_out_of_domain_inputs(binary, args):
+    assert subprocess.run([str(binary), "--force-draw", "00" * 32, *args], capture_output=True).returncode == 2
 
 
 FORCED_VERIFY = (4, 1 << 30, bytes(range(32)), 7, 6, 1, 3)
@@ -379,7 +390,194 @@ def test_forced_channel_from_the_numpy_engine_verifies_in_c(binary):
     ["--forced", "0", "1.5", "00" * 32, "8", "8", "1", "2", "1"],            # not an integer
     ["--forced", "0"],                                                       # missing threshold
     ["--forced", "0", "1", "00" * 32, "8", "8", "1", "2"],                   # missing TICKS
-    ["--force-draw", "00" * 32, "-1", "0", "0"],                             # negative tick
+    ["--forced", "0", "1", "--forced", "0", "1", "00" * 32, "8", "8", "1", "2", "1"],  # option given twice
+    ["--bogus", "00" * 32, "8", "8", "1", "2", "1"],                         # unknown option
+    ["--verify", "--headers", "00" * 32, "8", "8", "1", "2"],                # --headers is generate-only
 ])
 def test_forced_rejects_bad_input(binary, args):
     assert subprocess.run([str(binary), *args], capture_output=True).returncode == 2
+
+
+# --- Added after the reviews of PR #29 (ChatGPT P1-01, P1-02, P2-01..07; Grok P2s) ------------------
+
+I64_MAX, I64_MIN = (1 << 63) - 1, -(1 << 63)
+OFFSETS = [(1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1)]
+
+
+def _book(binary, k, parent_firings, fired, parent_impulse, delta):
+    p = subprocess.run([str(binary), "--book", str(k), str(parent_firings), str(fired), str(parent_impulse),
+                        str(delta)], capture_output=True, text=True)
+    assert (p.returncode, p.stdout.strip() == "invalid") in ((0, False), (3, True)), (p.returncode, p.stdout, p.stderr)
+    return None if p.returncode else [int(x) for x in p.stdout.split()]
+
+
+def _py_book(k, parent_firings, fired, parent_impulse, delta):
+    """What the Python reference decides: the new header must encode (u64 firings, i64 impulses) or is invalid."""
+    f = parent_firings + fired
+    a, b = OFFSETS[k]
+    vals = [f, 2 * f * a, 2 * f * b, parent_impulse + delta]
+    ok = 0 <= f < 1 << 64 and all(I64_MIN <= v <= I64_MAX for v in vals[1:])
+    parent_ok = all(I64_MIN <= 2 * parent_firings * c <= I64_MAX for c in (a, b))
+    return vals if ok and parent_ok else None
+
+
+@pytest.mark.parametrize("k", range(6))
+def test_cumulative_books_at_the_wire_boundaries(binary, k):
+    """Consensus arithmetic at the edges of u64 / i64, under UBSan: accepted exactly when the reference's header
+    would still encode, never wrapped. Positive direction: firings <= 2^62 - 1; negative-only (k = 3, 4): <= 2^62;
+    mixed sign (k = 2, 5): the positive component binds."""
+    top = 1 << 62
+    cases = [(top - 1, 0, 0, 0), (top - 2, 1, 0, 0), (top - 1, 1, 0, 0), (top, 0, 0, 0), (top, 1, 0, 0),
+             (0, top - 1, 0, 0), (0, top, 0, 0), (0, top + 1, 0, 0), (top + 1, 0, 0, 0), ((1 << 64) - 1, 1, 0, 0),
+             (5, 7, I64_MAX - 1, 1), (5, 7, I64_MAX, 1), (5, 7, I64_MAX, 0), (5, 7, I64_MIN + 1, -1),
+             (5, 7, I64_MIN, -1), (5, 7, I64_MIN, 0), (5, 7, I64_MAX, I64_MIN), (5, 7, I64_MIN, I64_MAX),
+             (5, 7, I64_MAX, I64_MAX), (5, 7, I64_MIN, I64_MIN), (0, 0, 0, 0)]
+    for case in cases:
+        assert _book(binary, k, *case) == _py_book(k, *case), (k, case)
+    positive = any(c > 0 for c in OFFSETS[k])
+    assert (_book(binary, k, top, 0, 0, 0) is None) == positive  # the asymmetric bound, stated outright
+
+
+def test_cumulative_book_rule_agrees_with_the_python_header_check():
+    """_py_book above is the reference's rule: ForcedBlock.check() refuses exactly the headers it calls invalid."""
+    from simtheory import forced_ledger as F
+    for k in range(6):
+        for firings in ((1 << 62) - 1, 1 << 62):
+            a, b = OFFSETS[k]
+            blk = F.ForcedBlock(bytes(32), 1, 3, bytes(32), 0, (0, 0), (0, 0), k, 1, firings,
+                                (2 * firings * a, 2 * firings * b))
+            try:
+                blk.check()
+                ok = True
+            except L.InvalidBlock:
+                ok = False
+            assert ok == (_py_book(k, firings, 0, 0, 0) is not None), (k, firings)
+
+
+def _producer_chain(k, thr, seed, w, h, a, d, ticks, obstacles, producers):
+    """A valid reference chain whose non-genesis blocks carry producers; rows gain a producer=<hex> token."""
+    from dataclasses import replace
+
+    from simtheory import forced_ledger as F
+    c = F.ForcedChain.start(seed, w, h, a, d, k, thr, frozenset(obstacles))
+    for t in range(ticks):
+        c.advance()
+        c.blocks[-1] = replace(c.blocks[-1], producer=producers(t + 1))
+    assert F.replay(c, w, h, a, d, k, thr, frozenset(obstacles))  # the reference accepts it
+    return [_forced_row(b) + ([] if b.producer == bytes(32) else [f"producer={b.producer.hex()}"]) for b in c.blocks]
+
+
+def test_forced_verify_accepts_valid_chains_with_any_producers(binary):
+    """The producer is opaque metadata (spec section 5): the Python validator accepts any 32 bytes there, so the
+    C validator must too (ChatGPT review of PR #29, P1-02). Different producers on successive blocks, some zero."""
+    k, thr, seed, w, h, a, d = FORCED_VERIFY
+    rows = _producer_chain(k, thr, seed, w, h, a, d, 10, {(2, 2)},
+                           lambda n: bytes(32) if n % 4 == 0 else L.H(b"st-xmachine", bytes([n])))
+    assert sum(len(r) == 12 for r in rows) == 8
+    out = _verify_forced(binary, k, thr, seed, w, h, a, d, rows, ((2, 2),))
+    assert out.returncode == 0 and out.stdout.strip() == "ok 10", out.stdout
+    zero_written_out = [r + ["producer=" + "00" * 32] if len(r) == 11 and r[0] != "0" else r for r in rows]
+    assert _verify_forced(binary, k, thr, seed, w, h, a, d, zero_written_out, ((2, 2),)).stdout.strip() == "ok 10"
+
+
+@pytest.mark.parametrize("mutation", ["other producer", "dropped producer", "short hex", "upper junk", "at genesis"])
+def test_forced_verify_binds_the_producer(binary, mutation):
+    """A producer changed without recomputing the block hash and every later link is rejected at that block."""
+    k, thr, seed, w, h, a, d = FORCED_VERIFY
+    rows = _producer_chain(k, thr, seed, w, h, a, d, 8, (), lambda n: bytes([n]) * 32)
+    at = 5
+    if mutation == "other producer":
+        rows[at][11] = "producer=" + "ab" * 32
+    elif mutation == "dropped producer":
+        rows[at] = rows[at][:11]
+    elif mutation == "short hex":
+        rows[at][11] = rows[at][11][:-2]
+    elif mutation == "upper junk":
+        rows[at][11] = rows[at][11][:-1] + "g"
+    else:
+        at = 0
+        rows[0] = rows[0] + ["producer=" + "01" * 32]
+    out = _verify_forced(binary, k, thr, seed, w, h, a, d, rows)
+    assert out.returncode == 4 and out.stdout.strip() == f"reject {at}"
+
+
+def test_plain_verify_accepts_producers_too(binary):
+    from dataclasses import replace
+    seed = bytes(range(32))
+    c = L.Chain.start(seed, 6, 6, 1, 2, frozenset())
+    for t in range(5):
+        c.advance()
+        c.blocks[-1] = replace(c.blocks[-1], producer=bytes([t + 1]) * 32)
+    assert L.replay(c, 6, 6, 1, 2)
+    rows = [[str(b.height), b.hash().hex(), b.state_root.hex(), str(b.mass), str(b.momentum[0]), str(b.momentum[1]),
+             str(b.obstacle_impulse[0]), str(b.obstacle_impulse[1])]
+            + ([] if b.height == 0 else [f"producer={b.producer.hex()}"]) for b in c.blocks]
+    out = subprocess.run([str(binary), "--verify", seed.hex(), "6", "6", "1", "2"], input=_lines(rows),
+                         capture_output=True, text=True)
+    assert out.returncode == 0 and out.stdout.strip() == "ok 5"
+
+
+@pytest.mark.parametrize("forced", [False, True])
+def test_every_encoded_header_byte_matches_python(binary, forced):
+    """--headers prints the encoded header itself (148 bytes for ruleset 1, 181 for ruleset 3): parent hash,
+    ruleset, producer, force direction and threshold are compared directly, not only through the block hash."""
+    from simtheory import forced_ledger as F
+    seed = bytes(range(32))
+    obst = ((2, 2), (5, 1))
+    if forced:
+        c = F.ForcedChain.start(seed, 7, 6, 1, 3, 4, 1 << 30, frozenset(obst))
+        args = ["--headers", "--forced", "4", str(1 << 30)]
+    else:
+        c = L.Chain.start(seed, 7, 6, 1, 3, frozenset(obst))
+        args = ["--headers"]
+    for _ in range(9):
+        c.advance()
+    out = subprocess.run([str(binary), *args, seed.hex(), "7", "6", "1", "3", "9", "2,2;5,1"],
+                         capture_output=True, text=True, check=True).stdout.split("\n")
+    got = [line.split() for line in out if line]
+    assert got == [[str(b.height), b.encode().hex()] for b in c.blocks]
+    assert len(got[0][1]) == 2 * (181 if forced else 148)
+
+
+def test_options_in_either_order(binary):
+    k, thr, seed, w, h, a, d = FORCED_VERIFY
+    rows = python_forced_rows(k, thr, seed, w, h, a, d, 3)
+    out = subprocess.run([str(binary), "--forced", str(k), str(thr), "--verify", seed.hex(), "7", "6", "1", "3"],
+                         input=_lines(rows), capture_output=True, text=True)
+    assert out.returncode == 0 and out.stdout.strip() == "ok 3"
+
+
+@pytest.mark.parametrize("corrupt", ["nul byte", "nul then junk", "over-long line", "binary"])
+def test_verify_rejects_unusable_input(binary, corrupt):
+    """A NUL byte must not hide trailing bytes from the comparison, and an over-long line is not silently split."""
+    seed = bytes(range(32))
+    rows = python_rows(seed, 6, 6, 1, 2, 4)
+    lines = [" ".join(r).encode() for r in rows]
+    if corrupt == "nul byte":
+        lines[2] += b"\x00"
+    elif corrupt == "nul then junk":
+        lines[2] += b"\x00 99"
+    elif corrupt == "over-long line":
+        lines[2] += b" " * 2000
+    else:
+        lines[2] = bytes(range(1, 256)).replace(b"\n", b"")
+    out = subprocess.run([str(binary), "--verify", seed.hex(), "6", "6", "1", "2"], input=b"\n".join(lines) + b"\n",
+                         capture_output=True)
+    assert out.returncode == 4 and out.stdout.strip() == b"reject 2"
+
+
+def test_verify_accepts_a_last_line_without_newline_and_crlf(binary):
+    seed = bytes(range(32))
+    rows = python_rows(seed, 6, 6, 1, 2, 4)
+    text = "\r\n".join(" ".join(r) for r in rows)
+    out = subprocess.run([str(binary), "--verify", seed.hex(), "6", "6", "1", "2"], input=text,
+                         capture_output=True, text=True)
+    assert out.returncode == 0 and out.stdout.strip() == "ok 4"
+
+
+def test_published_forced_runs_declare_their_full_inputs():
+    """The replication script reads only declared inputs: a full 32-byte seed, density, direction, threshold."""
+    pub = json.loads((ROOT / "runs/2026-12-12_forced_channel_chain.json").read_text())
+    for r in pub["runs"]:
+        assert len(bytes.fromhex(r["seed_hex"])) == 32 and r["seed_hex"].startswith(r["seed"])
+        assert {"a", "d", "k", "threshold", "W", "H", "terminal_height", "tip_hash"} <= r.keys()

@@ -37,5 +37,20 @@ const x = JSON.parse(fs.readFileSync(path.join(dir, "xmachine_1000.json")));
     c.worlds[t - 1] = null; // keep memory flat over 1,000 blocks
   }
 }
+// Ruleset 3 (forced ledger): genesis commitment, genesis hash, block 12 hash, firings and all 181 header bytes.
+const f = JSON.parse(fs.readFileSync(path.join(dir, "forced_v0_1.json")));
+{
+  const seed = L.fromHex(f.seed);
+  const walls = [];
+  for (const r of [0, f.height - 1]) for (let q = 0; q < f.width; q++) walls.push([q, r]);
+  const c = L.startForcedChain(seed, f.width, f.height, f.a, f.d, f.k, f.threshold, walls);
+  check("forced genesis params", L.hex(c.blocks[0].parentHash), f.genesis_params);
+  check("forced genesis block hash", L.hex(L.blockHash(c.blocks[0])), f.genesis_block_hash);
+  for (let t = 0; t < 12; t++) L.advanceForced(c);
+  check("forced block hash 12", L.hex(L.blockHash(c.blocks[12])), f.block_hash_12);
+  check("forced firings 12", c.blocks[12].forceFirings, f.force_firings_12);
+  check("forced header 12", L.hex(L.encodeBlock(c.blocks[12])), f.header_12);
+  for (let t = 0; t < 12; t++) check("forced validate " + (t + 1), L.validateForced(c.worlds[t], c.blocks[t], c.blocks[t + 1], seed).ok, true);
+}
 console.log(JSON.stringify(out));
 process.exit(out.failures.length ? 1 : 0);

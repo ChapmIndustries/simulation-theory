@@ -127,24 +127,29 @@ class FastCone:
         rmax = max(c[1] for c in region)
         self.stats = st = Stats()
 
+        w0, h0 = qmax - qmin + 1, rmax - rmin + 1
+        if self.box_switch and self.width is not None:
+            # Box mode: every checkpoint covers every cone, so the start tick is known before any
+            # window is materialised; decide cone versus box first (no oversized copy).
+            starts = [c.tick for c in self.checkpoints if c.tick <= tick]
+            kk = tick - max(starts, default=0)
+            cone_cells = sum((w0 + 2 * j) * (h0 + 2 * j) for j in range(kk + 1))
+            if cone_cells > self.width * self.height * (kk + 1):
+                return self._render_box(region, tick)
+
         arr = None
         for cp in sorted(self.checkpoints, key=lambda c: -c.tick):
             if cp.tick > tick:
                 continue
             k = tick - cp.tick
-            arr = self._window(cp, qmin - k, rmin - k, qmax - qmin + 1 + 2 * k, rmax - rmin + 1 + 2 * k)
+            arr = self._window(cp, qmin - k, rmin - k, w0 + 2 * k, h0 + 2 * k)
             if arr is not None:
                 st.start_tick, st.checkpoint_cells = cp.tick, arr.size
                 break
         k = tick - st.start_tick
         q0, r0 = qmin - k, rmin - k
-        if self.box_switch and self.width is not None:
-            w0, h0 = qmax - qmin + 1, rmax - rmin + 1
-            cone_cells = sum((w0 + 2 * j) * (h0 + 2 * j) for j in range(k + 1))
-            if cone_cells > self.width * self.height * (k + 1):
-                return self._render_box(region, tick)
         if arr is None:
-            arr = self._genesis(q0, r0, qmax - qmin + 1 + 2 * k, rmax - rmin + 1 + 2 * k)
+            arr = self._genesis(q0, r0, w0 + 2 * k, h0 + 2 * k)
             st.genesis_cells = arr.size
         st.layer_sizes.append(arr.size)
 

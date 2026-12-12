@@ -56,6 +56,7 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | FHP-I shear viscosity (preregistered) | `python experiments/fhp_viscosity_prereg.py` | `runs/2026-12-12_fhp_viscosity_prereg.md` | ~40 min |
 | Where the viscosity excess comes from (preregistered) | `python experiments/fhp_viscosity_sources.py --workers 4` | `runs/2026-12-12_fhp_viscosity_sources.md` | ~25 min on 4 cores |
 | Viscosity: box size versus wavelength (preregistered) | `python experiments/fhp_viscosity_boxsize.py --workers 4` | `runs/2026-12-12_fhp_viscosity_boxsize.md` | ~40 min on 4 cores |
+| Viscosity by a second method: forced Poiseuille channel (preregistered) | `python experiments/fhp_poiseuille.py --workers 4` (`--quick` in CI) | `runs/2026-12-12_fhp_poiseuille.md` | ~15 min on 4 cores |
 | Light-cone cost (exact counts) | `python experiments/cone_cost.py` | `runs/2026-12-12_cone_cost.md` | <1 min |
 | Cone versus whole-box crossover | `python experiments/cone_crossover.py` (`--quick` in CI) | `runs/2026-12-12_cone_crossover.md` | ~10 min |
 | Observer flight: a camera's whole viewing history costs one light cone | `python experiments/observer_flight.py` (`--quick` in CI) | `runs/2026-12-12_observer_flight.md` | ~1 min |

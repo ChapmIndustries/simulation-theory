@@ -617,8 +617,15 @@ def publish(data: dict[int, np.ndarray], res: dict) -> None:
 
 def main() -> None:
     args = sys.argv[1:]
-    what = next((a for a in args if not a.startswith("--")), "all")
-    workers = int(args[args.index("--workers") + 1]) if "--workers" in args else os.cpu_count() or 1
+    workers = os.cpu_count() or 1
+    if "--workers" in args:
+        i = args.index("--workers")
+        workers = int(args[i + 1])
+        del args[i:i + 2]
+    stages = [a for a in args if not a.startswith("--")]
+    what = stages[0] if stages else "all"
+    if len(stages) > 1 or what not in ("theory", "run", "analyse", "audit", "all"):
+        raise SystemExit("usage: fhp_tail_box.py [theory|run|analyse|audit|all] [--workers N] [--pilot]")
     pilot = "--pilot" in args
     plan, ticks = (PILOT, T_PILOT) if pilot else (BOXES, T_RUN)
     if what in ("theory", "all"):

@@ -1,10 +1,21 @@
-# Roadmap v0.6: from idea to a working ledger universe
+# Roadmap v0.7: from idea to a working ledger universe
 
-Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.6 · Status: DRAFT · Supersedes v0.5 · Repo: https://github.com/ChapmIndustries/simulation-theory
+Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.7 · Status: DRAFT · Supersedes v0.6 · Repo: https://github.com/ChapmIndustries/simulation-theory
 
 **Rule for every phase:** it ends with a demo Chris can run and watch, and a measurable exit test. If a phase fails its exit test, we stop and rethink before moving on. Every exit test a machine can check runs as an automated CI job from Phase 1 on (per Grok's review, that is all of them except Phase 0's rubric and Phase 6's newcomer test). Week numbers are rough guesses that assume the AI team does most of the work and Chris spends a few hours a week reviewing, pasting hand-offs and merging; they will be re-estimated after Phase 1. Grok's engineering review judges them 30% to 50% optimistic, so the table shows both a target and a likely duration. **Confidence is low:** none of these numbers comes from a measured task yet, and the Phase 2 benchmark could move Phases 4 and 5 by weeks in either direction.
 
 ---
+
+## Changes since v0.6
+
+Status after the night of 2026-12-11/12 (all evidence in the repo; README "Reproduce every result" table).
+
+1. **Phase 1 is nearly done.** Exit tests 1, 1b and 5 run in CI. Tests 3 and 4 passed as preregistrations (sound 0.7078 ± 0.0013 vs 0.7071; viscosity 0.692 ± 0.011 vs 0.665). Test 2 is met in a weaker form: 1,000 block hashes on a 32 × 32 box with obstacles agree between this container (Python 3.13) and CI (3.11, 3.12, 3.13); the 256 × 256 run on Chris's PC is still to do. Missing: the obstacle-flow demo and viewer, and an outside re-run of the two physics scripts.
+2. **Phase 1 viscosity, extra finding.** The viscosity rises at long wavelength (2D long-time tails, second preregistered test). Exit test 4's pass mark stands, but any quoted viscosity now states its wavelength.
+3. **Phase 2 started early on CPU.** Cone mode is bit-exact with box mode (exit test 2 met in 2D), with a NumPy cone engine, checkpoints and a measured crossover (a cone query beats the whole box until the cone is 0.4 to 0.8 of the box width). No GPU work yet (needs Chris's PC).
+4. **Phase 3 started early in simulation.** Exit tests 1, 2, 3 and 6 are met in the simulators (`pos`, `pos_net`): unpredictable post-commit challenges, catch rates matching the closed forms, bisection always finding the bad cell. Exit test 5's rollback is built for box mode (`rollback`), exact, at 0.04% to 14% of a full replay. Independent workers, authenticated halos, adversarial openings, colluding duplicates and the beacon state machine are modelled. Not yet: two real machines, forced errors and credit, cone-mode claims.
+5. **Phase 3 exit test 4 corrected.** "Spot audits cost under 1%" is false for small regions: audits cost 6k/n of a region's tie hashes. The test now reads: measured audit cost follows 6k/n, and is under 1% for regions of at least ~38,400 cells or with the ruleset-2 tie-bit function.
+6. **Phase 5 head start.** An exact integer quantum walk, its gate circuits (checked in CI) and a noisy-hardware plan exist; the first IBM run is t = 4 in the "steps" encoding and waits on an IBM Quantum account.
 
 ## Changes since v0.5
 
@@ -100,7 +111,7 @@ Status on 2026-12-11 (10:15 PM ET): white paper and roadmap at v0.6. All three v
   1. Challenges cannot be predicted before commitment (a test worker that tries to pre-compute only audited cells fails).
   2. Measured spot-audit detection rate for the lazy cheater matches 1 - (1 - f)^k within statistical error over at least 1,000 trials.
   3. Whenever the sneaky cheater's region is duplicated, bisection finds the bad cell, every time; with d = 10%, a sneaky cheater active every tick is caught within 44 ticks in at least 99% of trials.
-  4. Spot audits cost under 1% of compute; total overhead including duplicates is measured and reported.
+  4. Measured spot-audit cost follows 6k/n of a region's tie hashes and is under 1% for the chosen region size (at least ~38,400 cells for k = 64) or with the ruleset-2 tie-bit function; total overhead including duplicates is measured and reported. (Corrected in v0.7: v0.6 said under 1% outright.)
   5. A bad transition planted so that it slips past audits is later caught by a historical challenge inside the challenge window, and the chain rolls back to the last correct block and recomputes; in cone mode, only claims that depended on the bad one are invalidated.
   6. The intermittent cheater gains no advantage from guessing: its detection rate per cheating tick matches d within statistical error.
   7. Auditors who miss forced errors lose credit, and the measured forced-error catch rate is reported.

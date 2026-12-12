@@ -18,9 +18,12 @@ Findings (run: python3 experiments/integer_yee_1d.py, about 1 minute):
   to 10^6 ticks. With the checkerboard component removed first (variant
   "1/1 round, no-cb"), the mode stays exactly zero and energy stays bounded.
   (Found by the automated Codex review on PR 4.)
-- Courant numbers below 1 need rounding. The rounding injects energy, which
-  grows steadily (trend of +14% to +46% per 10,000 ticks). Reversibility alone
-  does NOT prevent energy drift.
+- Courant numbers below 1 need rounding. With the round-half-UP rule used here
+  ((2x + den) // (2 den)), energy grows steadily (trend of +14% to +46% per
+  10,000 ticks). Reversibility alone does NOT prevent energy drift.
+  CORRECTION (2026-12-12, experiments/integer_yee_rounding.py): that drift comes
+  from the rounding BIAS. With unbiased round-half-to-even, the scheme's own
+  discrete energy stays within about 0.1% over 100,000 ticks in this 1D test.
 Energy is checked at every tick (extrema) and its trend is a least-squares fit,
 so oscillation and secular drift are reported separately.
 In 2D and 3D, Yee is only stable for Courant numbers up to 1/sqrt(2) and

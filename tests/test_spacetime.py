@@ -186,3 +186,102 @@ def test_eviction_bad_width():
         st.evict_to_skins([([(0, 0)], 2)], 0)
     with pytest.raises(ValueError):
         st.evict_interior(-1)
+    with pytest.raises(ValueError):
+        st.evict_to_skins([([(0, 0)], 2), ([(5, 0)], 1)])
+    with pytest.raises(ValueError):
+        st.evict_to_skins([([(0, 0)], 1)])
+    with pytest.raises(ValueError):
+        st.evict_to_skins([])
+    with pytest.raises(ValueError):
+        st.evict_to_skins([([(0, 0)], 2)], 1.5)
+
+
+def B(R):
+    return 3 * R * R + 3 * R + 1
+
+
+def test_width_one_minimal_counterexample():
+    # Stationary one-cell observer: width 1 forgets the genesis origin, which tick 2 needs again.
+    for width, expect in ((1, True), (2, False)):
+        st = S.Spacetime(SEED, 1, 4)
+        for t in range(3):
+            st.render([(0, 0)], t)
+            st.evict_to_skins([([(0, 0)], t)], width)
+        assert (st.total.recomputed > 0) is expect
+
+
+@pytest.mark.parametrize("r", [0, 2, 3])
+def test_closed_form_cone_and_skin_counts(r):
+    # Stationary hexagon of radius r: cone V = sum_j B(r + j); skin S = B(r + T) + B(r + T - 1).
+    st = S.Spacetime(SEED, 1, 4)
+    frame = hexagon(0, 0, r)
+    for T in range(12):
+        st.render(frame, T)
+        st.evict_to_skins([(frame, T)])
+        assert st.cells_seen == sum(B(r + j) for j in range(T + 1))
+        assert st.cells_stored == (B(r) if T == 0 else B(r + T) + B(r + T - 1))
+    assert st.total.recomputed == 0
+
+
+def test_hex_distance_matches_axial_formula():
+    rng = random.Random(5)
+    for _ in range(20):
+        region = list({(rng.randrange(-9, 9), rng.randrange(-9, 9)) for _ in range(rng.randrange(1, 5))})
+        reach = rng.randrange(0, 6)
+        q0, r0, dist = S._hex_distance(region, reach)
+        for y in range(dist.shape[0]):
+            for x in range(dist.shape[1]):
+                q, r = q0 + x, r0 + y
+                d = min(max(abs(q - a), abs(r - b), abs(q - a + r - b)) for a, b in region)
+                assert dist[y, x] == min(d, reach + 1)
+
+
+def test_three_converging_observers_and_a_late_joiner_match_reference():
+    st = S.Spacetime(SEED, 1, 4, OBST)
+    pos = [(-8, 0), (8, 0), (0, 8)]
+    for t in range(10):
+        frames = [(hexagon(q, r, 1), t) for q, r in pos]
+        if t >= 5:
+            frames.append((lshape(-2, -2, 4), t))  # joins across the merged skins, stays put
+        for reg, _ in frames:
+            assert st.render(reg, t) == C.LazyUniverse(SEED, 1, 4, OBST).render(reg, t)
+        st.evict_to_skins(frames)
+        pos = [(q + (q < 0) - (q > 0), r - (r > 0)) for q, r in pos]  # one step toward the origin
+    assert st.total.recomputed == 0
+
+
+def test_outside_the_hypotheses_recomputation_is_possible_but_answers_stay_exact():
+    # (a) A frame that shrinks breaks causal containment; (b) an observer dropped from the registry.
+    st = S.Spacetime(SEED, 1, 4)
+    big, small = hexagon(0, 0, 4), [(0, 0)]
+    assert not S.causally_contained(big, small) and S.causally_contained(small, big)
+    st.render(big, 0)
+    st.render(small, 1)
+    st.evict_to_skins([(small, 1)])
+    assert st.render([(4, 0)], 1) == C.LazyUniverse(SEED, 1, 4).render([(4, 0)], 1)
+    assert st.stats.recomputed > 0
+    st = S.Spacetime(SEED, 1, 4)
+    a, b = hexagon(0, 0, 1), hexagon(20, 0, 1)
+    for t in range(4):
+        st.render(a, t)
+        st.render(b, t)
+        st.evict_to_skins([(a, t)] if t == 3 else [(a, t), (b, t)])
+    st.render(b, 4)
+    assert st.stats.recomputed > 0
+
+
+def test_eviction_frees_tiles_and_memory_follows_the_skin():
+    full = S.Spacetime(SEED, 1, 4, audit=False)
+    skin = S.Spacetime(SEED, 1, 4, audit=False)
+    frame = hexagon(0, 0, 2)
+    for t in range(40):
+        full.render(frame, t)
+        skin.render(frame, t)
+        skin.evict_to_skins([(frame, t)])
+    assert full.total.cells_computed == skin.total.cells_computed  # no recomputation, audit off
+    assert skin.bytes_stored * 5 < full.bytes_stored
+    assert skin.render(frame, 40) == full.render(frame, 40)
+    with pytest.raises(ValueError):
+        _ = skin.cells_seen
+    with pytest.raises(ValueError):
+        skin.evict_interior(2)

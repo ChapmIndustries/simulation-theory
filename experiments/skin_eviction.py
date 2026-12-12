@@ -11,7 +11,9 @@ Predictions (skin theorem, stated in Spacetime.evict_to_skins before the full ru
   P1  skins, width 2, any frame shape, any number of observers: zero recomputation, so total compute
       equals the no-eviction run.
   P2  skins, width 1: recomputes (2 is the smallest width that works).
-  P3  peak memory under skins grows like T^2 (cone surface), not T^3 (cone volume).
+  P3  stored cells equal the closed forms (cone: sum_j B(r + j); skin: B(r + T) + B(r + T - 1), with
+      B(R) = 3R^2 + 3R + 1, stationary or moving camera alike), and allocated storage bytes (audit off)
+      grow like T^2 under skins, T^3 without; compute is identical.
   P4  a second observer that joins late, deep inside the first one's past cone, recomputes nothing.
 Measured, not predicted (outside the theorem): the observer-blind policy on non-convex frames and
 merging cones, cameras faster than light, and the cost of a query into the past (a rewind).
@@ -29,6 +31,7 @@ import json
 import math
 import random
 import time
+import tracemalloc
 
 from simtheory import spacetime as S
 
@@ -72,31 +75,51 @@ def walk(kind: str, T: int, seed: int) -> list[tuple[int, int]]:
     return out
 
 
-def fly(observers, T: int, shape: str, width: int | None, policy: str = "skins") -> dict:
+def fly(observers, T: int, shape: str, width: int | None, policy: str = "skins", audit: bool = True,
+        trace: bool = False) -> dict:
     """observers: list of (path kind, seed, start offset[, first tick]). Each renders every tick from
-    its first tick on; the chosen policy evicts after each tick."""
+    its first tick on; the chosen policy evicts after each tick. audit=False drops the record of
+    every computed cell, so bytes measure the renderer's real storage; trace=True also records the
+    peak of all NumPy/Python allocations (tracemalloc) over the run."""
     fn, size = SHAPES[shape]
     paths = []
     for kind, seed, (dq, dr), *start in observers:
-        paths.append(([(q + dq, r + dr) for q, r in walk(kind, T, seed)], start[0] if start else 0))
-    st = S.Spacetime(SEED, A, D)
-    peak = 0
+        path = [(q + dq, r + dr) for q, r in walk(kind, T, seed)]
+        for t in range(1, len(path)):
+            if kind == "random sub-luminal walk":  # the theorem's hypothesis, checked frame by frame
+                assert S.causally_contained(fn(*path[t - 1], size), fn(*path[t], size))
+        paths.append((path, start[0] if start else 0))
+    if trace:
+        tracemalloc.start()
+    st = S.Spacetime(SEED, A, D, audit=audit)
+    cells_before = cells_after = bytes_after = 0
     t0 = time.perf_counter()
     for t in range(T + 1):
         frames = [(fn(*p[t], size), t) for p, start in paths if t >= start]
         for reg, _ in frames:
             st.render(reg, t)
+        cells_before = max(cells_before, st.cells_stored)
         if width is not None:
             if policy == "skins":
                 st.evict_to_skins(frames, width)
             else:
                 st.evict_interior(width)
-        peak = max(peak, st.cells_stored)
+        cells_after = max(cells_after, st.cells_stored)
+        bytes_after = max(bytes_after, st.bytes_stored)
     wall = time.perf_counter() - t0
+    peak_alloc = None
+    if trace:
+        peak_alloc = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
     tot = st.total
-    return {"computed": tot.genesis_cells + tot.cells_computed, "recomputed": tot.recomputed,
-            "seen": st.cells_seen, "peak_stored": peak, "final_stored": st.cells_stored,
-            "wall_s": round(wall, 2)}
+    out = {"computed": tot.genesis_cells + tot.cells_computed,
+           "peak_cells_before_eviction": cells_before, "peak_cells_after_eviction": cells_after,
+           "peak_bytes_after_eviction": bytes_after, "wall_s": round(wall, 2)}
+    if audit:
+        out.update(recomputed=tot.recomputed, seen=st.cells_seen)
+    if trace:
+        out["peak_traced_bytes"] = peak_alloc
+    return out
 
 
 def rewind(T: int) -> dict:
@@ -112,6 +135,11 @@ def rewind(T: int) -> dict:
     return {"T": T, "rewind_to": T // 2, "recomputed": st.stats.recomputed,
             "own_cone": S.hex_cone_cells(past, T // 2),
             "computed": st.stats.genesis_cells + st.stats.cells_computed}
+
+
+def bfun(R: int) -> int:
+    """Cells in a hexagon of radius R."""
+    return 3 * R * R + 3 * R + 1
 
 
 def fit_exponent(xs, ys):
@@ -145,11 +173,18 @@ def main() -> None:
             res["P1_P2"].append({"shape": f"two hexagons {sep} apart", "seed": seed, "T": T0, "width": 2,
                                  "no_eviction_computed": base["computed"], **r})
     for T in Ts:
-        base = fly([(sub, 0, (0, 0))], T, "hexagon r=3", None)
-        r = fly([(sub, 0, (0, 0))], T, "hexagon r=3", 2)
-        res["P3"].append({"T": T, "volume": base["peak_stored"], "skin_peak": r["peak_stored"],
-                          "ratio": round(base["peak_stored"] / r["peak_stored"], 1), "recomputed": r["recomputed"],
-                          "wall_full_s": base["wall_s"], "wall_skin_s": r["wall_s"]})
+        hexr = 3
+        base = fly([(sub, 0, (0, 0))], T, "hexagon r=3", None, audit=False, trace=True)
+        r = fly([(sub, 0, (0, 0))], T, "hexagon r=3", 2, audit=False, trace=True)
+        res["P3"].append({
+            "T": T, "cone_cells": base["peak_cells_after_eviction"], "skin_cells": r["peak_cells_after_eviction"],
+            "cone_formula": sum(bfun(hexr + j) for j in range(T + 1)),
+            "skin_formula": bfun(hexr + T) + bfun(hexr + T - 1),
+            "bytes_full": base["peak_bytes_after_eviction"], "bytes_skin": r["peak_bytes_after_eviction"],
+            "bytes_ratio": round(base["peak_bytes_after_eviction"] / r["peak_bytes_after_eviction"], 1),
+            "traced_peak_full": base["peak_traced_bytes"], "traced_peak_skin": r["peak_traced_bytes"],
+            "same_compute": base["computed"] == r["computed"],
+            "wall_full_s": base["wall_s"], "wall_skin_s": r["wall_s"]})
     for seed in seeds:
         late = [(sub, 2 * seed, (0, 0)), (sub, 2 * seed + 1, (3, 2), T0 // 2)]
         r = fly(late, T0, "hexagon r=3", 2)
@@ -173,13 +208,16 @@ def main() -> None:
     p1 = all(x["recomputed"] == 0 and x["computed"] == x["no_eviction_computed"]
              for x in res["P1_P2"] if x["width"] >= 2)
     p2 = all(x["recomputed"] > 0 for x in res["P1_P2"] if x["width"] == 1)
-    k_vol = fit_exponent([x["T"] for x in res["P3"]], [x["volume"] for x in res["P3"]])
-    k_skin = fit_exponent([x["T"] for x in res["P3"]], [x["skin_peak"] for x in res["P3"]])
-    p3 = all(x["recomputed"] == 0 for x in res["P3"]) and k_skin < 2.2 and k_vol > 2.5
+    Tx = [x["T"] for x in res["P3"]]
+    k_vol = fit_exponent(Tx, [x["bytes_full"] for x in res["P3"]])
+    k_skin = fit_exponent(Tx, [x["bytes_skin"] for x in res["P3"]])
+    exact = all(x["cone_cells"] == x["cone_formula"] and x["skin_cells"] == x["skin_formula"] for x in res["P3"])
+    p3 = exact and all(x["same_compute"] for x in res["P3"]) and k_skin < 2.2 and k_vol > 2.5
     p4 = all(x["recomputed"] == 0 and x["computed"] == x["no_eviction_computed"] for x in res["P4"])
     res["rewind"] = rewind(T0)
-    res["verdict"] = {"P1": p1, "P2": p2, "P3": p3, "P3_volume_exponent": round(k_vol, 2),
-                      "P3_skin_exponent": round(k_skin, 2), "P4": p4}
+    res["verdict"] = {"P1": p1, "P2": p2, "P3": p3, "P3_cell_counts_match_closed_form": exact,
+                      "P3_bytes_exponent_full": round(k_vol, 2), "P3_bytes_exponent_skin": round(k_skin, 2),
+                      "P4": p4}
     print(json.dumps(res["verdict"]))
     print("rewind", res["rewind"])
     for key in ("P3", "P4", "other"):

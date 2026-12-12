@@ -59,7 +59,7 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Light-cone cost (exact counts) | `python experiments/cone_cost.py` | `runs/2026-12-12_cone_cost.md` | <1 min |
 | Cone versus whole-box crossover | `python experiments/cone_crossover.py` (`--quick` in CI) | `runs/2026-12-12_cone_crossover.md` | ~10 min |
 | Observer flight: a camera's whole viewing history costs one light cone | `python experiments/observer_flight.py` (`--quick` in CI) | `runs/2026-12-12_observer_flight.md` | ~1 min |
-| Skin eviction: keep only a cone's surface, never recompute | `python experiments/skin_eviction.py` (`--quick` in CI) | `runs/2026-12-12_skin_eviction.md` | ~1 min |
+| Skin eviction: keep only a cone's surface, never recompute | `python experiments/skin_eviction.py` (`--quick` in CI) | `runs/2026-12-12_skin_eviction.md` | ~3 min |
 | Flow past a disc with an exact momentum ledger (picture) | `python experiments/obstacle_flow.py` (needs matplotlib for the image; `--quick` in CI) | `runs/2026-12-12_obstacle_flow.md` | ~1 min |
 | Lazy tie bits (13x faster, bit-exact) | `python experiments/lazy_tiebits.py` | `runs/2026-12-12_lazy_tiebits.md` | ~1 min |
 | Tie-bit PRF speed (ruleset-2 proposal) | `python experiments/tiebit_prf.py` | `docs/PROPOSAL_TieBitPRF_v0.1.md` | ~1 min |

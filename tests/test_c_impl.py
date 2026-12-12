@@ -123,3 +123,93 @@ def test_obstacle_order_and_duplicates_do_not_matter(binary):
 ])
 def test_rejects_bad_input(binary, args):
     assert subprocess.run([str(binary), *args], capture_output=True).returncode == 2
+
+
+# --- Added after the Gemini review of v0.3 (REVIEW_CoreLedger_v0.3_Gemini_2026-12-12) -------------
+
+def _lines(rows):
+    return "".join(" ".join(r) + "\n" for r in rows)
+
+
+def test_verify_mode_accepts_the_reference_chain(binary):
+    seed = bytes(range(32))
+    obst = ((2, 2), (5, 1))
+    chain = _lines(python_rows(seed, 7, 6, 1, 3, 12, frozenset(obst)))
+    out = subprocess.run([str(binary), "--verify", seed.hex(), "7", "6", "1", "3", "2,2;5,1"],
+                         input=chain, capture_output=True, text=True)
+    assert out.returncode == 0 and out.stdout.strip() == "ok 12"
+
+
+@pytest.mark.parametrize("field", range(8))
+def test_verify_mode_rejects_any_tampered_field(binary, field):
+    """Spec 7: recompute, don't trust. Change one field of block 6 by one unit: rejected at 6."""
+    seed = bytes(range(32))
+    rows = python_rows(seed, 7, 6, 1, 3, 12, frozenset({(2, 2)}))
+    v = rows[6][field]
+    rows[6][field] = (v[:-1] + ("0" if v[-1] != "0" else "1")) if field in (1, 2) else str(int(v) + 1)
+    out = subprocess.run([str(binary), "--verify", seed.hex(), "7", "6", "1", "3", "2,2"],
+                         input=_lines(rows), capture_output=True, text=True)
+    assert out.returncode == 4 and out.stdout.strip() == "reject 6"
+
+
+def test_verify_mode_rejects_a_chain_built_from_another_seed(binary):
+    rows = python_rows(bytes(32), 6, 6, 1, 2, 3)
+    out = subprocess.run([str(binary), "--verify", bytes([1] * 32).hex(), "6", "6", "1", "2"],
+                         input=_lines(rows), capture_output=True, text=True)
+    assert out.returncode == 4 and out.stdout.strip() == "reject 0"
+
+
+def test_exhaustive_collision_table(binary):
+    """All 64 fluid and 64 obstacle bytes, both tie bits, against the reference contract."""
+    from simtheory.contracts import lattice_gas as lg
+    out = subprocess.run([str(binary), "--collide-table"], capture_output=True, text=True).stdout.split("\n")
+    got = {(int(a), int(b)): int(c) for a, b, c in (line.split() for line in out if line)}
+    assert len(got) == 256
+    assert got == {(s, b): lg.collide(s, b) for s in range(128) for b in range(2)}
+
+
+@pytest.mark.parametrize("person", ["", "st-leaf", "st-genesis-par", "sixteen-bytes-xx"])
+def test_hash_every_length_across_block_boundaries(binary, person):
+    """Lengths 0..300 cover the 128- and 256-byte BLAKE2b block boundaries exactly."""
+    rng = random.Random(len(person))
+    for n in list(range(0, 20)) + [127, 128, 129, 147, 148, 149, 255, 256, 257, 300]:
+        data = rng.randbytes(n)
+        out = subprocess.run([str(binary), "--hash", person, data.hex()], capture_output=True, text=True)
+        assert out.stdout.strip() == L.H(person.encode(), data).hex(), (person, n)
+
+
+@pytest.mark.parametrize("k", [8, 16])
+def test_obstacle_lists_of_exactly_one_and_two_hash_blocks(binary, k):
+    """8 and 16 obstacles make the st-obstacles input exactly 128 and 256 bytes."""
+    obst = tuple((q, 0) for q in range(k))
+    seed = bytes(range(1, 33))
+    assert run_c(binary, seed, 17, 5, 1, 3, 4, obst) == python_rows(seed, 17, 5, 1, 3, 4, frozenset(obst))
+
+
+def test_transposed_box_has_a_different_root(binary):
+    seed = bytes(range(32))
+    a = run_c(binary, seed, 4, 6, 0, 1, 0)
+    b = run_c(binary, seed, 6, 4, 0, 1, 0)
+    assert a[0][2] != b[0][2]  # same 24 empty cells, different W x Hgt: roots must differ
+
+
+@pytest.mark.parametrize("args", [
+    ["00" * 32, "8", "3", "1", "2", "1"],            # Hgt below 4
+    ["00" * 32, "8", "8", "0", "0", "1"],            # d = 0
+    ["00" * 32, "65537", "8", "1", "2", "0"],        # side above 65536
+    ["00" * 32, "8", "8", "1", "2", "1", "-1,0"],    # negative coordinate
+    ["00" * 32, "8", "8", "1", "2", "1", "1,2foo"],  # trailing junk in an obstacle
+    ["00" * 32, "8", "8", "1", "2", "1", "1,2;;3,4"],  # empty entry
+    ["-1" + "00" * 31, "8", "8", "1", "2", "1"],     # sign in the seed
+    [" 0" + "00" * 31, "8", "8", "1", "2", "1"],     # space in the seed
+    ["00" * 32, " 8", "8", "1", "2", "1"],           # leading space in a number
+])
+def test_rejects_more_bad_input(binary, args):
+    assert subprocess.run([str(binary), *args], capture_output=True).returncode == 2
+
+
+def test_reference_rejects_oversized_box_and_wide_density():
+    with pytest.raises(ValueError):
+        L.genesis_params_hash(bytes(32), 65537, 8, 1, 2)
+    with pytest.raises((ValueError, OverflowError)):
+        L.genesis_world(bytes(32), 8, 8, 1, 1 << 32)

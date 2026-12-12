@@ -341,11 +341,14 @@ class RegionVerdict:
 
 
 def well_formed_opening(op) -> bool:
-    """Structure check at the untrusted boundary: (value 0..255, list of 32-byte hashes or None)."""
+    """Structure check at the untrusted boundary: (value 0..127, list of 32-byte hashes or None).
+
+    A state byte with bit 7 set is invalid wherever it is received (SPEC_CoreLedger v0.3 section 2).
+    """
     if not isinstance(op, tuple | list) or len(op) != 2:
         return False
     val, proof = op
-    if type(val) is not int or not 0 <= val <= 255 or not isinstance(proof, list):
+    if type(val) is not int or not 0 <= val <= 0x7F or not isinstance(proof, list):
         return False
     return all(x is None or (isinstance(x, bytes) and len(x) == 32) for x in proof)
 

@@ -75,7 +75,8 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 no dependencies: its own BLAKE2b from RFC 7693, the collision rule written from the spec text, and no
 code shared with the Python reference. `tests/test_c_impl.py` compiles it and requires every header
 field of every block to match the reference on the golden vectors (including 1,000 blocks recorded
-on another machine) and on 43 random boxes. CI builds it with `-Werror` under the address and
+on another machine) and on 45 boxes; its `--verify` mode recomputes a chain and rejects any tampered
+field; the full collision table and BLAKE2b block boundaries are checked exhaustively. CI builds it with `-Werror` under the address and
 undefined-behaviour sanitizers. To run it by hand:
 
 ```

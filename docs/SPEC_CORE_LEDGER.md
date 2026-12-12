@@ -14,7 +14,11 @@ v0.3 changes **no bytes**: every golden hash from v0.2 still holds, and ruleset 
 4. **Obstacle list.** Duplicates are ignored; every obstacle must lie inside the box. v0.2 allowed out-of-box obstacles, which changed the genesis commitment without changing any state: two chains with different identities and identical physics. The Python reference, both cone engines and the C implementation now reject them (section 6).
 5. **Header totals** count particles in obstacle cells too (they sit there for one tick between bounce and stream), and the cumulative obstacle impulse is the sum over ticks of p_before − p_after over obstacle cells (section 5).
 6. **Coordinates in hashes** (leaf, tie bit, genesis) are the in-box coordinates 0 ≤ q < W, 0 ≤ r < Hgt, never unwrapped ones (sections 3 and 4).
-7. New section 10: **conformance**, i.e. what a further implementation must pass, and how the two current ones are cross-checked in CI.
+7. **Box size cap.** 4 ≤ W, Hgt ≤ 65536, so W·Hgt ≤ 2^32 cells and mass ≤ 6·2^32 fits easily in u64 (section 2). v0.2 gave no upper bound.
+8. **Bit 7.** A state byte with bit 7 set is invalid wherever a state byte is received (worker openings, halos, checkpoints). In box mode it cannot arise, because every state is genesis or recomputed (section 2).
+9. **producer** is opaque 32 bytes in ruleset 1: validators hash it as given and attach no meaning; its key format is fixed when proof of authority is built, as a ruleset bump (section 5).
+10. New section 10: **conformance**, i.e. what a further implementation must pass, and how the two current ones are cross-checked in CI.
+11. Review: Gemini read v0.3 and the C code from Drive (REVIEW_CoreLedger_v0.3_Gemini_2026-12-12, 04_Research_Notes). Its byte-level findings (items 7 to 9, the stale comment it rated P0, strict input parsing, a verify mode, exhaustive and boundary vectors) are fixed in this version; see section 10.
 
 Everything in v0.2's "Changes since v0.1" still stands: seeded airdrop genesis; keyless cells (observers later derive a home cell from a public key); integers only; 2D FHP lattice gas first, box mode, periodic, optional obstacles; custom off-chain ledger with Ethereum optional; occupation bits instead of token objects. (Decided by team 2026-12-12, Chris may override.)
 
@@ -27,9 +31,9 @@ Everything in v0.2's "Changes since v0.1" still stands: seeded airdrop genesis; 
 
 ## 2. Lattice and cell state (Phase 1)
 
-- **Box.** Width W and height Hgt (both `u32`, both ≥ 4), periodic in q and r: cell (q, r) with 0 ≤ q < W, 0 ≤ r < Hgt; neighbours wrap modulo W and Hgt. (A periodic axial box is a sheared parallelogram on screen; that is fine for physics and only affects display.)
+- **Box.** Width W and height Hgt (both `u32`, 4 ≤ W, Hgt ≤ 65536), periodic in q and r: cell (q, r) with 0 ≤ q < W, 0 ≤ r < Hgt; neighbours wrap modulo W and Hgt. (A periodic axial box is a sheared parallelogram on screen; that is fine for physics and only affects display.)
 - **Channels.** Six moving channels i = 0..5 with axial offsets (1,0), (0,1), (−1,1), (−1,0), (0,−1), (1,−1). Channel i+3 mod 6 is opposite channel i. No rest channel in RULESET 1 (sound speed 1/√2 then applies; white paper 4.1).
-- **Cell state.** One byte: bits 0..5 are channel occupancies n_i ∈ {0,1}; bit 6 is the obstacle flag; bit 7 must be 0. Particles may sit in an obstacle cell for one tick: they stream in, are reflected by the collide step, and stream back out (section 4).
+- **Cell state.** One byte: bits 0..5 are channel occupancies n_i ∈ {0,1}; bit 6 is the obstacle flag; bit 7 must be 0, and a byte with bit 7 set is invalid wherever a state byte is received (openings, halos, checkpoints). Particles may sit in an obstacle cell for one tick: they stream in, are reflected by the collide step, and stream back out (section 4).
 - **Integer momentum.** In the lattice basis (e1, e2) the channel velocities are the integer pairs above, so a cell's momentum is p = Σ n_i · c_i, an integer pair. Mass = Σ n_i.
 - **Cell address (identifier only).** `addr(q, r) = H(person=b"st-cell", u32 ruleset ‖ i64 q ‖ i64 r ‖ u64 layer)` with layer = 0 in box mode. Cells are keyless: no key can sign for a cell; only the contract changes it.
 
@@ -62,7 +66,7 @@ Block 0 is genesis. Block n (n ≥ 1) holds the transition from state n−1 to s
 | mass | u64 | total particles after this block, obstacle cells included |
 | momentum_e1, momentum_e2 | i64, i64 | total particle momentum after this block, obstacle cells included |
 | obstacle_impulse_e1, _e2 | i64, i64 | cumulative momentum given to obstacles since genesis: sum over ticks and obstacle cells of p_before − p_after of the collide step; zero at genesis |
-| producer | 32 bytes | in proof of authority: H of the coordinator's public key (zero bytes in tests) |
+| producer | 32 bytes | opaque in ruleset 1 (zero bytes in tests): hashed as given, no meaning attached; proof of authority will define it (H of the coordinator's public key, key format then fixed) with a ruleset bump |
 
 Phase 3 adds worker commitments, audit randomness source and audit results after these fields (rule-set bump).
 
@@ -100,7 +104,9 @@ An implementation conforms to ruleset 1 if, for the same inputs, it produces the
 
 1. **Hash.** RFC 7693 Appendix A vector (BLAKE2b-512 of "abc"), plus one personalised 32-byte hash (`H("st-xmachine", "v1")`).
 2. **Golden vectors.** `tests/golden/ledger_v0_2.json` (8 × 8 box, one obstacle: genesis root, root and block hash after 10 ticks) and `tests/golden/xmachine_1000.json` (32 × 32 box, 5 obstacles, block hashes every 100 blocks to 1,000, first recorded on another machine).
-3. **Differential run.** Every header field of every block (height, block hash, state root, mass, both momentum components, both cumulative impulse components) equal to the reference over 43 boxes: 3 edge cases (empty, full, a wall across the box) and 40 random ones (sizes 4 to 13, odd and even, densities 0 to 1, up to a quarter of cells as obstacles, up to 25 ticks).
-4. **Bad input rejected:** short seed, box below 4, a > d, obstacle outside the box.
+3. **Exhaustive and boundary vectors.** All 128 × 2 (byte, tie bit) collision outcomes (64 fluid, 64 obstacle bytes); hashes of inputs of every length 0 to 19 and 127 to 129, 147 to 149, 255 to 257 and 300 bytes under four personalisations (BLAKE2b block boundaries); obstacle lists of exactly 8 and 16 cells (128- and 256-byte `st-obstacles` inputs); a transposed box (4 × 6 versus 6 × 4) must give a different root.
+4. **Verification.** A conforming validator recomputes and rejects: given a reference chain it accepts; changing any one of the eight header fields of one block by one unit is rejected at that block; a chain built from another seed is rejected at genesis.
+5. **Differential run.** Every header field of every block (height, block hash, state root, mass, both momentum components, both cumulative impulse components) equal to the reference over 45 boxes: 3 edge cases, 2 obstacle-boundary cases (empty, full, a wall across the box) and 40 random ones (sizes 4 to 13, odd and even, densities 0 to 1, up to a quarter of cells as obstacles, up to 25 ticks).
+6. **Bad input rejected:** short seed, sign or space in the seed, box side below 4 or above 65536, a > d, d = 0, a or d above 2^32 − 1, obstacle outside the box or negative, junk after a number, an empty obstacle entry.
 
-Status 2026-12-12: the C implementation passes all four (`tests/test_c_impl.py`, 52 checks), compiled with `-Wall -Wextra -Werror -pedantic` and run under the address and undefined-behaviour sanitizers in CI. Mutation check: four planted single-line bugs in the C code (tie-bit rotation direction swapped, Merkle odd-node rule changed, tie bit taken from bit 1, one triple collision disabled) were each caught by the suite. It was written by the same agent that wrote the reference (Claude), from this spec's text, so it is independent in code but not in authorship; a third implementation by another agent (Grok, from this spec alone) would remove that caveat.
+Status 2026-12-12: the C implementation passes all six (`tests/test_c_impl.py`, 82 checks), compiled with `-Wall -Wextra -Werror -pedantic` and run under the address and undefined-behaviour sanitizers in CI. Mutation check: six planted single-line bugs in the C code (tie-bit rotation direction swapped, Merkle odd-node rule changed, tie bit taken from bit 1, one triple collision disabled, verifier comparison disabled, BLAKE2b buffer boundary off by one) were each caught by 9 to 60 checks. It was written by the same agent that wrote the reference (Claude), from this spec's text, so it is independent in code but not in authorship; a third implementation by another agent (Grok, from this spec alone) would remove that caveat.

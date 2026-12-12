@@ -14,10 +14,15 @@
  *     OBSTACLES  "q,r;q,r;..." (optional)
  *   Prints one line per block, genesis first:
  *     height block_hash state_root mass p1 p2 impulse1 impulse2
+ *   stledger --verify SEED_HEX W H A D [OBSTACLES] < chain
+ *     reads a chain in the format above, recomputes every block (spec 7: recompute, don't trust)
+ *     and prints "ok N" (exit 0) or "reject HEIGHT" at the first differing line (exit 4)
+ *   stledger --collide-table            every (byte, tie bit) -> post-collision byte, 128 x 2 lines
+ *   stledger --hash PERSON HEX          H(person, bytes) for any input length
  *   stledger --seed-from PERSON DATA   prints H(person, data) as hex (for test seeds)
  *   stledger --selftest                 RFC 7693 Appendix A vector ("abc", BLAKE2b-512)
  *
- * Integers only. Exit status 0 on success, 2 on bad input, 3 on a broken invariant.
+ * Integers only. Exit status 0 on success, 2 on bad input, 3 on a broken invariant, 4 on a rejected chain.
  */
 #include <errno.h>
 #include <stdint.h>
@@ -100,8 +105,10 @@ static void b2b_init(b2b_ctx *ctx, size_t outlen, const char *person) {
     P[2] = 1;               /* fanout */
     P[3] = 1;               /* depth */
     if (person) {
-        size_t n = strlen(person);
+        size_t n = strlen(person); /* person strings are ASCII literals: no embedded NUL */
         if (n > 16) { fprintf(stderr, "personalisation longer than 16 bytes\n"); exit(2); }
+        for (size_t i = 0; i < n; i++)
+            if ((unsigned char)person[i] >= 0x80) { fprintf(stderr, "personalisation must be ASCII\n"); exit(2); }
         memcpy(&P[48], person, n);
     }
     for (int i = 0; i < 8; i++) ctx->h[i] = B2B_IV[i] ^ load64(&P[8 * i]);
@@ -273,36 +280,91 @@ static void totals(const uint8_t *cells, size_t n, uint64_t *mass, int64_t *p1, 
 
 static void hexout(const uint8_t *d, size_t n) { for (size_t i = 0; i < n; i++) printf("%02x", d[i]); }
 
-static void print_block(const header_t *h) {
+static void format_block(const header_t *h, char *out, size_t cap) {
     uint8_t bh[32];
+    char hx[65], rx[65];
     header_hash(h, bh);
-    printf("%llu ", (unsigned long long)h->height);
-    hexout(bh, 32); printf(" "); hexout(h->root, 32);
-    printf(" %llu %lld %lld %lld %lld\n", (unsigned long long)h->mass, (long long)h->p1, (long long)h->p2,
-           (long long)h->i1, (long long)h->i2);
+    for (int i = 0; i < 32; i++) { sprintf(hx + 2 * i, "%02x", bh[i]); sprintf(rx + 2 * i, "%02x", h->root[i]); }
+    snprintf(out, cap, "%llu %s %s %llu %lld %lld %lld %lld", (unsigned long long)h->height, hx, rx,
+             (unsigned long long)h->mass, (long long)h->p1, (long long)h->p2, (long long)h->i1, (long long)h->i2);
 }
 
-/* ---------------- input parsing ---------------- */
-
-static int parse_hex(const char *s, uint8_t *out, size_t n) {
-    if (strlen(s) != 2 * n) return 0;
-    for (size_t i = 0; i < n; i++) {
-        unsigned v;
-        if (sscanf(s + 2 * i, "%2x", &v) != 1) return 0;
-        out[i] = (uint8_t)v;
+/* Print mode: write the line. Verify mode: read the next claimed line and compare. Returns
+ * 1 to continue, 0 at end of input (verify), -1 on a mismatch (verify). */
+static int emit_block(const header_t *h, int verify) {
+    char mine[256], claim[512];
+    format_block(h, mine, sizeof mine);
+    if (!verify) { printf("%s\n", mine); return 1; }
+    if (!fgets(claim, sizeof claim, stdin)) return 0;
+    size_t L = strlen(claim);
+    while (L && (claim[L - 1] == '\n' || claim[L - 1] == '\r')) claim[--L] = '\0';
+    if (strcmp(mine, claim)) {
+        printf("reject %llu\n", (unsigned long long)h->height);
+        return -1;
     }
     return 1;
 }
 
+/* ---------------- input parsing ---------------- */
+
+static int hexval(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+/* Exactly 2n hex digits, nothing else (no sign, no whitespace; Gemini review). */
+static int parse_hex(const char *s, size_t len, uint8_t *out, size_t n) {
+    if (len != 2 * n) return 0;
+    for (size_t i = 0; i < n; i++) {
+        int hi = hexval(s[2 * i]), lo = hexval(s[2 * i + 1]);
+        if (hi < 0 || lo < 0) return 0;
+        out[i] = (uint8_t)(hi * 16 + lo);
+    }
+    return 1;
+}
+
+typedef struct { int64_t q, r; } qr_t;
+
 /* Parse a whole decimal string as a signed 64-bit integer; 0 on any junk or overflow. */
 static int parse_int(const char *s, long long *out) {
     char *end;
+    if (!((*s >= '0' && *s <= '9') || *s == '-')) return 0; /* no leading space or '+' */
     errno = 0;
     *out = strtoll(s, &end, 10);
     return errno == 0 && end != s && *end == '\0';
 }
 
-typedef struct { int64_t q, r; } qr_t;
+/* Parse "q,r;q,r;..." strictly: every entry is two decimal integers, no empty entries. */
+static int parse_obstacles(const char *spec, long long W, long long Hh, qr_t **obs, size_t *nobs) {
+    size_t len = strlen(spec);
+    char *s = malloc(len + 1);
+    if (!s) return 0;
+    memcpy(s, spec, len + 1);
+    int ok = 1;
+    char *tok = s;
+    for (;;) {
+        char *semi = strchr(tok, ';');
+        if (semi) *semi = '\0';
+        char *comma = strchr(tok, ',');
+        long long q, r;
+        if (!comma) { ok = 0; break; }
+        *comma = '\0';
+        if (!parse_int(tok, &q) || !parse_int(comma + 1, &r) || q < 0 || r < 0 || q >= W || r >= Hh) {
+            ok = 0;
+            break;
+        }
+        qr_t *grown = realloc(*obs, (*nobs + 1) * sizeof **obs);
+        if (!grown) { ok = 0; break; }
+        *obs = grown;
+        (*obs)[(*nobs)++] = (qr_t){q, r};
+        if (!semi) break;
+        tok = semi + 1;
+    }
+    free(s);
+    return ok;
+}
 static int cmp_qr(const void *a, const void *b) {
     const qr_t *x = a, *y = b;
     if (x->q != y->q) return x->q < y->q ? -1 : 1;
@@ -335,40 +397,54 @@ int main(int argc, char **argv) {
         hexout(d, 32); printf("\n");
         return 0;
     }
-    if (argc < 7 || argc > 8) {
-        fprintf(stderr, "usage: %s SEED_HEX W H A D TICKS [q,r;q,r;...]\n", argv[0]);
+    if (argc == 4 && !strcmp(argv[1], "--hash")) { /* H(person, bytes) for arbitrary-length inputs */
+        size_t len = strlen(argv[3]);
+        uint8_t *buf = malloc(len / 2 + 1), d[32];
+        if (!buf || len % 2 || !parse_hex(argv[3], len, buf, len / 2)) { fprintf(stderr, "bad hex\n"); return 2; }
+        H(argv[2], buf, len / 2, d);
+        hexout(d, 32); printf("\n");
+        free(buf);
+        return 0;
+    }
+    if (argc == 2 && !strcmp(argv[1], "--collide-table")) {
+        /* One line per (byte, tie bit) for all 64 fluid and 64 obstacle bytes: "in bit out". */
+        for (unsigned st = 0; st < 128; st++)
+            for (unsigned b = 0; b < 2; b++) printf("%u %u %u\n", st, b, collide(st, b));
+        return 0;
+    }
+    /* --verify reads a chain (one header line per block, genesis first, in the format this
+     * program prints) from stdin, recomputes every block and rejects at the first difference. */
+    int verify = argc >= 2 && !strcmp(argv[1], "--verify");
+    if (verify) { argv++; argc--; }
+    if ((!verify && (argc < 7 || argc > 8)) || (verify && (argc < 6 || argc > 7))) {
+        fprintf(stderr, "usage: %s SEED_HEX W H A D TICKS [q,r;q,r;...]\n"
+                        "       %s --verify SEED_HEX W H A D [q,r;...] < chain\n", argv[0], argv[0]);
         return 2;
     }
+    const char *obs_arg = verify ? (argc == 7 ? argv[6] : "") : (argc == 8 ? argv[7] : "");
     uint8_t seed[32];
-    if (!parse_hex(argv[1], seed, 32)) { fprintf(stderr, "seed must be 64 hex chars\n"); return 2; }
-    long long W, Hh, A, D, T;
+    if (!parse_hex(argv[1], strlen(argv[1]), seed, 32)) { fprintf(stderr, "seed must be 64 hex chars\n"); return 2; }
+    long long W, Hh, A, D, T = 0;
     /* Every integer must parse completely; a and d are u32 in the genesis commitment (spec 6),
-     * so a value above 2^32 - 1 is rejected rather than truncated (Codex review, PR #23). */
+     * so a value above 2^32 - 1 is rejected rather than truncated (Codex review, PR #23).
+     * Box sides are capped at 65536 (spec v0.3 section 2), so W*Hgt <= 2^32 and totals fit. */
     if (!parse_int(argv[2], &W) || !parse_int(argv[3], &Hh) || !parse_int(argv[4], &A) ||
-        !parse_int(argv[5], &D) || !parse_int(argv[6], &T) ||
-        W < 4 || Hh < 4 || W > 100000 || Hh > 100000 || D <= 0 || D > 0xFFFFFFFFLL || A < 0 || A > D || T < 0) {
+        !parse_int(argv[5], &D) || (!verify && !parse_int(argv[6], &T)) ||
+        W < 4 || Hh < 4 || W > 65536 || Hh > 65536 || D <= 0 || D > 0xFFFFFFFFLL || A < 0 || A > D || T < 0) {
         fprintf(stderr, "bad parameters\n");
         return 2;
     }
     size_t n = (size_t)W * (size_t)Hh;
 
-    /* Obstacles: parse, reduce modulo the box, sort by (q, r), drop duplicates. */
+    /* Obstacles: parse strictly, reject any outside the box, sort by (q, r), drop duplicates. */
     qr_t *obs = NULL;
     size_t nobs = 0;
-    if (argc == 8 && argv[7][0]) {
-        char *s = malloc(strlen(argv[7]) + 1);
-        if (!s) { perror("malloc"); return 2; }
-        strcpy(s, argv[7]);
-        for (char *tok = strtok(s, ";"); tok; tok = strtok(NULL, ";")) {
-            long long q, r;
-            if (sscanf(tok, "%lld,%lld", &q, &r) != 2 || q < 0 || r < 0 || q >= W || r >= Hh) {
-                fprintf(stderr, "bad obstacle '%s' (must lie inside the box)\n", tok);
-                return 2;
-            }
-            obs = realloc(obs, (nobs + 1) * sizeof *obs);
-            obs[nobs++] = (qr_t){q, r};
+    if (obs_arg[0]) {
+        if (!parse_obstacles(obs_arg, W, Hh, &obs, &nobs)) {
+            fprintf(stderr, "bad obstacle list (entries q,r inside the box, separated by ';')\n");
+            free(obs);
+            return 2;
         }
-        free(s);
         qsort(obs, nobs, sizeof *obs, cmp_qr);
         size_t u = 0;
         for (size_t k = 0; k < nobs; k++)
@@ -381,7 +457,7 @@ int main(int argc, char **argv) {
     {
         bytes_t b = {0};
         for (size_t k = 0; k < nobs; k++) { put_i64(&b, obs[k].q); put_i64(&b, obs[k].r); }
-        H("st-obstacles", b.p, b.n, obs_hash);
+        H("st-obstacles", b.p ? b.p : (const uint8_t *)"", b.n, obs_hash);
         free(b.p);
         bytes_t g = {0};
         put(&g, seed, 32); put_u32(&g, (uint32_t)W); put_u32(&g, (uint32_t)Hh);
@@ -415,9 +491,11 @@ int main(int argc, char **argv) {
     h.ruleset = 1;
     state_root(cur, (uint32_t)W, (uint32_t)Hh, h.root);
     totals(cur, n, &h.mass, &h.p1, &h.p2);
-    print_block(&h);
+    int rc = 0, st = emit_block(&h, verify);
+    if (st < 0) { rc = 4; goto done; }
+    if (st == 0) { printf("reject 0 (empty chain)\n"); rc = 4; goto done; }
 
-    for (long long t = 0; t < T; t++) {
+    for (long long t = 0; verify || t < T; t++) {
         /* The block at height t+1 is produced by the tick whose index is t = parent height. */
         int64_t di1 = 0, di2 = 0;
         for (long long r = 0; r < Hh; r++)
@@ -430,7 +508,8 @@ int main(int argc, char **argv) {
                 if (s & OBST) { di1 += b1 - a1; di2 += b2 - a2; }
                 else if (popcount6(s) != popcount6(o) || b1 != a1 || b2 != a2) {
                     fprintf(stderr, "collision broke a cell invariant at (%lld,%lld)\n", q, r);
-                    return 3;
+                    rc = 3;
+                    goto done;
                 }
                 post[k] = (uint8_t)o;
             }
@@ -455,11 +534,15 @@ int main(int argc, char **argv) {
         c.i2 = h.i2 + di2;
         if (c.mass != h.mass || c.p1 + c.i1 != h.p1 + h.i1 || c.p2 + c.i2 != h.p2 + h.i2) {
             fprintf(stderr, "conservation broken at block %llu\n", (unsigned long long)c.height);
-            return 3;
+            rc = 3;
+            goto done;
         }
-        print_block(&c);
+        st = emit_block(&c, verify);
+        if (st < 0) { rc = 4; goto done; }
+        if (st == 0) { printf("ok %lld\n", t); break; } /* t blocks after genesis all matched */
         h = c;
     }
+done:
     free(cur); free(post); free(nxt); free(obs);
-    return 0;
+    return rc;
 }

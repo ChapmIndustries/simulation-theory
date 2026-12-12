@@ -7,6 +7,7 @@ name = "simtheory"
 version = "0.0.1"
 description = "Universe simulation: space-time as a ledger, physics laws as contracts"
 requires-python = ">=3.11"
+license = {text = "Apache-2.0"}
 dependencies = []
 
 [project.optional-dependencies]

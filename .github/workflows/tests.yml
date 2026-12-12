@@ -30,6 +30,23 @@ jobs:
         run: PYTHONPATH=src python experiments/forced_chain_c_replication.py --quick
       - name: C ledger rebuilds all four published 5,136-block chains; tip hashes must equal the published identities
         run: PYTHONPATH=src python experiments/forced_chain_c_replication.py --tips
+  go-implementation:
+    # Fourth implementation, written by Grok from the specification alone (Go, own BLAKE2b).
+    # Golden vectors, block-boundary vectors, a differential run against the Python reference, and
+    # all four published 5,136-block chains (tip hashes must equal the published identities).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+      - run: pip install --require-hashes -r requirements/ci.lock
+      - run: test -z "$(gofmt -l impl/go)"
+      - run: ST_GO_FULL=1 python -m pytest -q -rs tests/test_go_impl.py
   pytest:
     runs-on: ubuntu-latest
     strategy:

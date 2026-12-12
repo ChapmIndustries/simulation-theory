@@ -83,6 +83,17 @@ def test_cross_machine_1000_blocks(binary):
         assert rows[int(height)][1] == want, f"block {height}"
 
 
+def test_obstacle_list_on_a_hash_block_boundary(binary):
+    """Obstacle lists of 8, 16, 24 cells encode to whole 128-byte BLAKE2b blocks; the last block must be
+    the final one (RFC 7693). The Go implementation got this wrong as first written; pinned for all."""
+    g = json.loads((ROOT / "tests/golden/obstacle_block_boundary.json").read_text())
+    for case in g["cases"]:
+        rows = run_c(binary, bytes.fromhex(g["seed"]), g["width"], g["height"], g["a"], g["d"], 3,
+                     [tuple(o) for o in case["obstacles"]])
+        assert rows[0][1] == case["genesis_block_hash"], case["obstacle_bytes"]
+        assert rows[3][1] == case["block_hash_3"], case["obstacle_bytes"]
+
+
 def _cases(n=40, rng_seed=20261212):
     rng = random.Random(rng_seed)
     cases = [  # edge cases first: empty, full, smallest box, one obstacle row

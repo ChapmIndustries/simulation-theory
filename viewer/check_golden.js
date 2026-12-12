@@ -55,5 +55,15 @@ const f = JSON.parse(fs.readFileSync(path.join(dir, "forced_v0_1.json")));
   for (const d of f.prf.draws) check("forced prf draw t=" + d.t, L.forceDraw(key, BigInt(d.t), BigInt(d.q), BigInt(d.r)), d.draw);
   for (let t = 0; t < 12; t++) check("forced validate " + (t + 1), L.validateForced(c.worlds[t], c.blocks[t], c.blocks[t + 1], seed).ok, true);
 }
+{
+  // Obstacle lists that encode to whole 128-byte BLAKE2b blocks (the fault found in the Go implementation).
+  const b = JSON.parse(fs.readFileSync(path.join(dir, "obstacle_block_boundary.json")));
+  for (const k of b.cases) {
+    const c = L.startChain(L.fromHex(b.seed), b.width, b.height, b.a, b.d, k.obstacles);
+    check("boundary genesis " + k.obstacle_bytes, L.hex(L.blockHash(c.blocks[0])), k.genesis_block_hash);
+    for (let t = 0; t < 3; t++) L.advance(c);
+    check("boundary block 3 " + k.obstacle_bytes, L.hex(L.blockHash(c.blocks[3])), k.block_hash_3);
+  }
+}
 console.log(JSON.stringify(out));
 process.exit(out.failures.length ? 1 : 0);

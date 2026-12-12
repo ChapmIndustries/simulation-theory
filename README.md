@@ -45,6 +45,7 @@ tests/                    pytest tests; every contract needs worked-example test
 runs/                     small, reproducible run outputs (large outputs go to Drive)
 docs/                     white paper, roadmap, specs and contract specs (mirrors of the Drive docs)
 viewer/                   browser explorer: stledger.js (third ledger implementation) and explorer.html
+impl/go/                  fourth ledger implementation, written by Grok from the spec alone (see impl/go/README.md)
 ```
 
 ## Roadmap

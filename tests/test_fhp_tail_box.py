@@ -147,7 +147,8 @@ def test_amendment_lines_flag_a_box_dependent_transient(monkeypatch, tmp_path):
         return out
 
     same = tb.amendment_lines(data(0.0), dict(res))
-    assert any("cancellation consistent" in x for x in same) and any("strong confirmation" in x for x in same)
+    assert any("cancellation consistent" in x for x in same)
+    assert any("stricter reading" in x and "CANCELLATION" not in x for x in same)
     differ = tb.amendment_lines(data(2e-5), dict(res))
     assert any("CANCELLATION NOT SHOWN" in x for x in differ)
 

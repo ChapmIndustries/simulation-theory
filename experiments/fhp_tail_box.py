@@ -79,7 +79,38 @@ boxes, 14.7 for T2), which set the number of seeds. The existing L = 128 data of
 0.0049) had been seen. The windows were chosen before the pilot and not changed after it. Team decisions (Chris may
 override): windows, the 0.5 power rule, the two boxes, the decay-rate scales.
 
-Usage: python experiments/fhp_tail_box.py [theory|run|analyse|all] [--workers N] [--pilot]
+AMENDMENT 1 (committed while the run was in progress and before any registered result was computed or read;
+prompted by the outside reviews of the registration: ChatGPT P1-TAIL-01..05, P2-TAIL-06..08, Grok P1). The run, the
+seeds, the windows, T1, T2 and the original reading rule above are unchanged and are reported as registered. This
+is a pilot-informed preregistration: the pilot amplitudes listed above were seen; production seeds are separate.
+Added, all computed by `amendment_lines`:
+  S1 (theory sensitivity, P1-TAIL-01 and -03): a second template from the FULL linearised propagator of the
+     occupations, G_ab(k, t) = V M(k)^t V^T / 3 (V = the channels' Cartesian velocities) and, for the staggered
+     field, w_a (S_a M(q))^t w_a / 4, with no eigenvalue cutoff and no projector approximation
+     (`prediction_full`). The sum keeps the registered restriction |k| <= 0.7, and that restriction is physics, not
+     convenience: summed over the whole Brillouin zone the momentum propagator would count the staggered modes a
+     second time (a staggered momentum IS momentum at wave vector K_a) and with the wrong vertex, g / rho instead
+     of the measured v / 2; the first draft of this amendment did that and gave a kernel that never decays. The
+     cutoff is varied instead (0.5 and 1.0). The full form is unscaled Boltzmann, so it is compared with the
+     registered UNSCALED template: R1 and R2 against both, and the ratio of the templates' norms on each window. A
+     difference between them measures the error of the hydrodynamic-projector approximation.
+  S2 (P2-TAIL-06): R1 and R2 with the sound damping scaled by 1.0 and by 1.12 instead of 1.0585.
+  C1 (P1-TAIL-02; is the transient really the same in both boxes?): mean over lags 8..31, which are outside every
+     test window, of [c_128 - c_64] - [full_128 - full_64], with its 95% interval. T1's assumption predicts 0. If
+     the interval excludes 0, T1 is reported with the flag CANCELLATION NOT SHOWN.
+  G1 (P1-TAIL-05): exact replay of one seed in 100 of each box (seeds divisible by 100) with the kernel's state
+     output; the final state must have the registered particle number, zero momentum and zero for all three
+     staggered momenta. Any failure voids the run.
+  Stricter reading (P1-TAIL-04), reported next to the original "Overall" line:
+     T1 SEEN, T2 SEEN: strong confirmation.  T1 SEEN, T2 UNDECIDED: difference signal confirmed, absolute amplitude
+     unresolved.  T1 SEEN, T2 MISMATCH or ABSENT: difference signal confirmed, full model incomplete.  T1 ABSENT:
+     registered difference amplitude excluded (an amplitude of 1 is excluded; that is not proof of no tail).
+     T1 MISMATCH: quantitative prediction fails.  T1 UNDECIDED: primary test inconclusive.
+  Provenance (P2-TAIL-07): the result file records SHA-256 of the kernel source and of each template, the compiler
+     version and flags.
+Not done here, named as the follow-up: a third box size (L = 192) as an independent replication of the box law.
+
+Usage: python experiments/fhp_tail_box.py [theory|run|analyse|audit|all] [--workers N] [--pilot]
 """
 
 from __future__ import annotations
@@ -138,8 +169,10 @@ def box_vectors(L: int) -> np.ndarray:
 
 
 def prediction(L: int, maxlag: int = MAXLAG, scale_ord: float = SCALE_ORD, scale_stag: float = SCALE_STAG,
-               kmax: float = 0.7, d: float = D) -> dict[str, np.ndarray]:
-    """Finite-box mode-coupling kernels, lags 0..maxlag: ordinary and staggered parts of c_xy and c_n."""
+               kmax: float = 0.7, d: float = D, scale_snd: float | None = None) -> dict[str, np.ndarray]:
+    """Finite-box mode-coupling kernels, lags 0..maxlag: ordinary and staggered parts of c_xy and c_n.
+    scale_snd (Amendment 1, S2) scales the sound damping separately; by default it equals scale_ord."""
+    scale_snd = scale_ord if scale_snd is None else scale_snd
     t = np.arange(maxlag + 1, dtype=float)
     chi, chi_s, rho = 3 * d * (1 - d), 4 * d * (1 - d), 6 * d
     g, v = (1 - 2 * d) / (2 * (1 - d)), st.vertex(d)
@@ -160,7 +193,7 @@ def prediction(L: int, maxlag: int = MAXLAG, scale_ord: float = SCALE_ORD, scale
             i_t = max(slow, key=lambda i: abs((cv @ th) @ vec[:, i]) / np.linalg.norm(vec[:, i]))
             lam = w[next(i for i in slow if i != i_t)]
             e_t = np.exp(scale_ord * math.log(abs(w[i_t])) * t)
-            e_s = np.exp(scale_ord * math.log(abs(lam)) * t) * np.cos(np.angle(lam) * t)
+            e_s = np.exp(scale_snd * math.log(abs(lam)) * t) * np.cos(np.angle(lam) * t)
             gxx = th[0] ** 2 * e_t + kh[0] ** 2 * e_s
             gyy = th[1] ** 2 * e_t + kh[1] ** 2 * e_s
             gxy = th[0] * th[1] * e_t + kh[0] * kh[1] * e_s
@@ -179,6 +212,42 @@ def prediction(L: int, maxlag: int = MAXLAG, scale_ord: float = SCALE_ORD, scale
     pre_o, pre_s = g * g * chi / rho ** 2 / n, v * v * chi_s ** 2 / (2 * chi) / n
     return {"ord_xy": pre_o * o_xy, "ord_n": pre_o * o_n,
             "stag_xy": pre_s * (J_AXIS[:, 0] ** 2) @ s_axis, "stag_n": pre_s * (J_AXIS[:, 1] ** 2) @ s_axis}
+
+
+def prediction_full(L: int, maxlag: int = MAXLAG, kmax: float = 0.7, d: float = D) -> np.ndarray:
+    """Amendment 1, S1: c(t) (mean of the two stresses) from the full linearised Boltzmann propagator at every
+    wave vector with |k| <= kmax (ordinary modes) or |q| <= kmax (staggered modes): no eigenvalue cutoff, no
+    projectors, no scaling. Batched matrix powers, no eigen-decomposition."""
+    chi, chi_s, rho = 3 * d * (1 - d), 4 * d * (1 - d), 6 * d
+    g, v = (1 - 2 * d) / (2 * (1 - d)), st.vertex(d)
+    cv, jac = np.array(CVEC), bd.jacobian(d)
+    ks = box_vectors(L)[1:]
+    ks = ks[np.linalg.norm(ks, axis=1) <= kmax]
+    phase = np.exp(-1j * (ks @ cv.T))                                    # (K, 6)
+    m = phase[:, :, None] * jac[None]                                    # (K, 6, 6): collide, then stream
+    x = np.broadcast_to(cv.astype(complex), (len(ks), 6, 2)).copy()      # M^t V^T
+    ms, ys, ws = [], [], []
+    for a in range(3):
+        w = np.array(gk.STAGGERED[a][1], dtype=complex)
+        ms.append((np.exp(-1j * st.staggered_k(a))[None, :] * phase)[:, :, None] * jac[None])
+        ys.append(np.broadcast_to(w, (len(ks), 6)).copy())
+        ws.append(w)
+    out = np.zeros(maxlag + 1)
+    pre_o, pre_s = g * g * chi / rho ** 2 / (L * L), v * v * chi_s ** 2 / (2 * chi) / (L * L)
+    for t in range(maxlag + 1):
+        gm = np.einsum("ia,kib->kab", cv, x) / 3                         # G_ab(k, t)
+        xy = (gm[:, 0, 0] * gm[:, 1, 1].conj() + gm[:, 0, 1] * gm[:, 1, 0].conj()).real.sum()
+        nn = 0.5 * (abs(gm[:, 0, 0]) ** 2 + abs(gm[:, 1, 1]) ** 2 - abs(gm[:, 0, 1]) ** 2
+                    - abs(gm[:, 1, 0]) ** 2).sum()
+        stag = 0.0
+        for a in range(3):
+            stag += float((abs(ys[a] @ ws[a] / 4) ** 2).sum())           # both stresses: sum_c j_{a,c}^2 = 1
+        out[t] = (pre_o * (xy + nn) + pre_s * stag) / 2
+        if t < maxlag:
+            x = np.einsum("kij,kjb->kib", m, x)
+            for a in range(3):
+                ys[a] = np.einsum("kij,kj->ki", ms[a], ys[a])
+    return out
 
 
 def total(p: dict[str, np.ndarray]) -> np.ndarray:
@@ -208,6 +277,30 @@ def templates() -> dict:
             RAW.mkdir(parents=True, exist_ok=True)
             np.savez(cache, **_TEMPLATES)
     return _TEMPLATES
+
+
+_AMEND: dict | None = None
+
+
+def amendment_templates() -> dict:
+    """Amendment 1 templates (S1, S2), cached next to RAW in their own file."""
+    global _AMEND
+    if _AMEND is None:
+        cache = RAW / "templates_amendment1.npz"
+        if cache.exists():
+            z = np.load(cache)
+            _AMEND = {k: z[k] for k in z.files}
+        else:
+            _AMEND = {}
+            for L in BOXES:
+                _AMEND[f"full_{L}"] = prediction_full(L)
+                _AMEND[f"full05_{L}"] = prediction_full(L, kmax=0.5)
+                _AMEND[f"full10_{L}"] = prediction_full(L, kmax=1.0)
+                _AMEND[f"snd100_{L}"] = total(prediction(L, scale_snd=1.0))
+                _AMEND[f"snd112_{L}"] = total(prediction(L, scale_snd=1.12))
+            RAW.mkdir(parents=True, exist_ok=True)
+            np.savez(cache, **_AMEND)
+    return _AMEND
 
 
 def amplitude(c: np.ndarray, m: np.ndarray, window: tuple[int, int]) -> float:
@@ -425,13 +518,93 @@ def analyse(data: dict[int, np.ndarray]) -> tuple[list[str], dict]:
     return lines, res
 
 
+def strict_reading(v1: str, v2: str) -> str:
+    """Amendment 1 (ChatGPT P1-TAIL-04)."""
+    a, b = v1.split(" ")[0], v2.split(" ")[0]
+    if a == "SEEN":
+        return {"SEEN": "strong confirmation", "UNDECIDED": "difference signal confirmed, absolute amplitude "
+                "unresolved"}.get(b, "difference signal confirmed, full model incomplete")
+    return {"ABSENT": "registered difference amplitude excluded (not proof of no tail)",
+            "MISMATCH": "quantitative prediction fails", "UNDECIDED": "primary test inconclusive"}[a]
+
+
+def amendment_lines(data: dict[int, np.ndarray], res: dict) -> list[str]:
+    tm, am = templates(), amendment_templates()
+    c = {L: data[L].mean(axis=1) for L in data}
+    n1, n2 = len(c[128]), len(c[64])
+
+    def r1(m128: np.ndarray, m64: np.ndarray) -> tuple[float, float]:
+        m = m128 - m64
+        a1, h1 = gk.mean_ci([amplitude(x, m, W_DIFF) for x in c[128]])
+        a2, h2 = gk.mean_ci([amplitude(x, m, W_DIFF) for x in c[64]])
+        return gk.welch(a1, h1 / gk.t975(n1 - 1), n1, a2, h2 / gk.t975(n2 - 1), n2)
+
+    def r2(m: np.ndarray) -> tuple[float, float]:
+        return gk.mean_ci([amplitude(x, m, W_LATE) for x in c[128]])
+
+    def norm(m: np.ndarray, w: tuple[int, int]) -> float:
+        return float(np.linalg.norm(m[w[0]:w[1] + 1]))
+
+    lines = ["Amendment 1:"]
+    full_d, boltz_d = am["full_128"] - am["full_64"], tm["boltz_128"] - tm["boltz_64"]
+    lines.append(f"- S1 template norms, full propagator / registered unscaled: T1 window {norm(full_d, W_DIFF) / norm(boltz_d, W_DIFF):.3f}"
+                 f", T2 window {norm(am['full_128'], W_LATE) / norm(tm['boltz_128'], W_LATE):.3f}")
+    for name, pair in (("S1 full propagator (unscaled)", (am["full_128"], am["full_64"])),
+                       ("S1 full propagator, cutoff 0.5", (am["full05_128"], am["full05_64"])),
+                       ("S1 full propagator, cutoff 1.0", (am["full10_128"], am["full10_64"])),
+                       ("S1 registered form, unscaled", (tm["boltz_128"], tm["boltz_64"])),
+                       ("S2 sound damping scale 1.00", (am["snd100_128"], am["snd100_64"])),
+                       ("S2 sound damping scale 1.12", (am["snd112_128"], am["snd112_64"]))):
+        a, h = r1(*pair)
+        b, hb = r2(pair[0])
+        lines.append(f"- {name}: R1 = {a:.3f} ± {h:.3f}; R2 = {b:.3f} ± {hb:.3f}")
+    d128 = (c[128][:, 8:32] - am["full_128"][8:32]).mean(axis=1)
+    d64 = (c[64][:, 8:32] - am["full_64"][8:32]).mean(axis=1)
+    m1, h1 = gk.mean_ci(d128)
+    m2, h2 = gk.mean_ci(d64)
+    dd, dh = gk.welch(m1, h1 / gk.t975(n1 - 1), n1, m2, h2 / gk.t975(n2 - 1), n2)
+    shown = abs(dd) <= dh
+    res["C1"] = [dd, dh, shown]
+    lines.append(f"- C1 transient beyond the full-propagator prediction, lags 8..31 (units 1e-6): L = 128 {m1 * 1e6:+.2f} ± "
+                 f"{h1 * 1e6:.2f}; L = 64 {m2 * 1e6:+.2f} ± {h2 * 1e6:.2f}; difference {dd * 1e6:+.2f} ± {dh * 1e6:.2f}"
+                 f"  ->  {'cancellation consistent' if shown else 'CANCELLATION NOT SHOWN'}")
+    res["strict"] = strict_reading(res["T1"], res["T2"]) + ("" if shown else " (CANCELLATION NOT SHOWN)")
+    lines.append(f"- stricter reading: {res['strict']}")
+    return lines
+
+
+def audit_job(job: tuple[int, int, int]) -> bool:
+    """G1 of Amendment 1: replay one seed exactly and check every conserved quantity of the final state."""
+    L, seed_i, ticks = job
+    seed = seed_i.to_bytes(32, "little")
+    cells = evolve(equilibrium_zero(seed, L), gk.key_for(seed, "burn"), BURN)
+    final = evolve(cells, gk.key_for(seed, "run"), ticks)
+    sums, _, counts = acf_sums(cells, gk.key_for(seed, "run"), MAXLAG, MAXLAG)  # same key: same first ticks
+    del sums, counts
+    return (gk.totals(final) == (round(6 * D * L * L), 0, 0)
+            and gk.staggered_momenta(final, BURN + ticks) == (0, 0, 0)
+            and gk.staggered_momenta(cells, BURN) == (0, 0, 0))
+
+
+def provenance() -> dict:
+    import hashlib
+    cc = shutil.which(os.environ.get("CC", "cc")) or "cc"
+    version = subprocess.run([cc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
+    both = {**templates(), **amendment_templates()}
+    return {"kernel_source_sha256": hashlib.sha256(KERNEL_SRC.read_bytes()).hexdigest(),
+            "compiler": version, "native_flags": bool(os.environ.get("ST_FHP_NATIVE")),
+            "template_sha256": {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest()
+                                for k, v in sorted(both.items())}}
+
+
 def publish(data: dict[int, np.ndarray], res: dict) -> None:
     tm = templates()
     blocks = {str(L): [data[L][i:i + BLOCK].mean(axis=0).tolist() for i in range(0, len(data[L]), BLOCK)]
               for L in data}
     with gzip.open(KERNELS, "wt") as f:
         json.dump({"note": f"mean kernels (c_xy, c_n), lags 0..{MAXLAG}, per block of {BLOCK} consecutive seeds",
-                   "blocks": blocks, "templates": {k: v.tolist() for k, v in tm.items()}}, f)
+                   "blocks": blocks, "templates": {k: v.tolist() for k, v in {**tm, **amendment_templates()}.items()}},
+                  f)
     per_seed = {}
     for L in data:
         cc = data[L].mean(axis=1)
@@ -439,7 +612,7 @@ def publish(data: dict[int, np.ndarray], res: dict) -> None:
             "seeds": list(BOXES[L]), "c0": cc[:, 0].tolist(),
             "a_diff": [amplitude(x, tm["pred_128"] - tm["pred_64"], W_DIFF) for x in cc],
             "a_late": [amplitude(x, tm[f"pred_{L}"], W_LATE) for x in cc]}
-    OUT.write_text(json.dumps({"result": res, "per_seed": per_seed}, indent=1) + "\n")
+    OUT.write_text(json.dumps({"result": res, "provenance": provenance(), "per_seed": per_seed}, indent=1) + "\n")
 
 
 def main() -> None:
@@ -466,9 +639,24 @@ def main() -> None:
                 done += 1
                 if done % 500 == 0 or done == len(jobs):
                     print(f"{done}/{len(jobs)} jobs, {time.time() - t0:.0f} s", flush=True)
+    if what in ("audit", "all"):
+        jobs = [(L, s, ticks) for L in plan for s in plan[L] if s % 100 == 0 or pilot and s % 8 == 0]
+        with Pool(workers) as pool:
+            ok = pool.map(audit_job, jobs)
+        (RAW / f"audit_{ticks}.json").write_text(json.dumps({"seeds": len(jobs), "pass": all(ok)}))
+        print(f"G1 exact replay of {len(jobs)} seeds: {'PASS' if all(ok) else 'FAIL'}")
     if what in ("analyse", "all"):
         data = {L: load(L, plan[L], ticks) for L in plan}
         lines, res = analyse(data)
+        lines += amendment_lines(data, res)
+        audit = RAW / f"audit_{ticks}.json"
+        if audit.exists():
+            ok = json.loads(audit.read_text())
+            res["G1"] = ok
+            lines.append(f"- G1 exact replay of {ok['seeds']} seeds: {'PASS' if ok['pass'] else 'FAIL (run void)'}")
+        else:
+            lines.append("- G1 exact replay: NOT RUN YET (python experiments/fhp_tail_box.py audit)")
+        res["lines"] = lines
         print("\n".join(lines))
         if not pilot:
             publish(data, res)

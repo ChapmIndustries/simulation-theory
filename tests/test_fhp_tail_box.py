@@ -103,3 +103,55 @@ def test_registered_constants():
     assert (tb.T_RUN, tb.BURN, tb.MAXLAG, tb.W_DIFF, tb.W_LATE, tb.POWER) == (4_000_000, 4_000, 512, (32, 256),
                                                                              (96, 384), 0.5)
     assert tb.SCALE_ORD == pytest.approx(1.0585, abs=1e-4) and tb.SCALE_STAG == 1.025
+
+
+# ---------------------------------------------------------------- Amendment 1
+
+def test_full_propagator_template_is_close_to_the_registered_form_at_late_lags():
+    """S1: the hydrodynamic-projector approximation costs about 10% at lags 48..128 and more at short lags."""
+    full = tb.prediction_full(64, 200)
+    reg = tb.total(tb.prediction(64, 200, scale_ord=1.0, scale_stag=1.0))
+    for t in (48, 64, 96, 192):
+        assert 0.9 < full[t] / reg[t] < 1.2
+    assert full[16] / reg[16] > 1.3
+    wide = tb.prediction_full(64, 200, kmax=1.0)
+    assert np.allclose(wide[64:], full[64:], rtol=0.02)      # the cutoff does not matter at late lags
+
+
+def test_strict_reading_table():
+    assert tb.strict_reading("SEEN", "SEEN") == "strong confirmation"
+    assert "unresolved" in tb.strict_reading("SEEN", "UNDECIDED (UNDERPOWERED)")
+    assert "incomplete" in tb.strict_reading("SEEN", "MISMATCH")
+    assert "incomplete" in tb.strict_reading("SEEN", "ABSENT")
+    assert "excluded" in tb.strict_reading("ABSENT", "SEEN")
+    assert "fails" in tb.strict_reading("MISMATCH", "SEEN")
+    assert "inconclusive" in tb.strict_reading("UNDECIDED (UNDERPOWERED)", "SEEN")
+
+
+def test_amendment_lines_flag_a_box_dependent_transient(monkeypatch, tmp_path):
+    lines, res = _synthetic(monkeypatch, tmp_path, signal=1.0, transient=5e-5)
+    tm = tb.templates()
+    am = {}
+    for L in (128, 64):
+        for name in ("full", "full05", "full10", "snd100", "snd112"):
+            am[f"{name}_{L}"] = tm[f"pred_{L}"]
+    monkeypatch.setattr(tb, "_AMEND", am)
+    lags = np.arange(tb.MAXLAG + 1)
+    rng = np.random.default_rng(1)
+
+    def data(extra_128: float) -> dict:
+        out = {}
+        for L, n in ((128, 40), (64, 60)):
+            local = (5e-5 + (extra_128 if L == 128 else 0.0)) * np.exp(-lags / 20.0)
+            out[L] = tm[f"pred_{L}"] + local + rng.normal(0, 2e-7, size=(n, 2, tb.MAXLAG + 1))
+        return out
+
+    same = tb.amendment_lines(data(0.0), dict(res))
+    assert any("cancellation consistent" in x for x in same) and any("strong confirmation" in x for x in same)
+    differ = tb.amendment_lines(data(2e-5), dict(res))
+    assert any("CANCELLATION NOT SHOWN" in x for x in differ)
+
+
+def test_audit_replays_a_seed_and_checks_all_six_conserved_quantities(monkeypatch):
+    monkeypatch.setattr(tb, "BURN", 50)
+    assert tb.audit_job((64, 5, 600)) is True

@@ -109,6 +109,13 @@ An implementation conforms to ruleset 1 if, for the same inputs, it produces the
 5. **Differential run.** Every header field of every block (height, block hash, state root, mass, both momentum components, both cumulative impulse components) equal to the reference over 45 boxes: 3 edge cases (empty, full, a wall across the box), 2 obstacle-boundary cases (8 and 16 obstacles) and 40 random ones (sizes 4 to 13, odd and even, densities 0 to 1, up to a quarter of cells as obstacles, up to 25 ticks).
 6. **Bad input rejected:** short seed, sign or space in the seed, non-canonical decimals (leading zero, "-0"), a personalisation longer than 16 bytes or not ASCII, box side below 4 or above 65536, a > d, d = 0, a or d above 2^32 − 1, obstacle outside the box or negative, junk after a number, an empty obstacle entry.
 
+**The verify tool (added 2026-12-12, after a validator was written from this document by another author).** Checks 4 and 6 are run through a command-line tool, and its behaviour is part of conformance so that any implementation can be driven by the same test suite:
+
+- *Chain text.* One line per block, genesis first. Fields separated by exactly one space, no other white space: height, block hash and state root (64 lower-case hex digits each), mass, two momentum components, two cumulative obstacle-impulse components; ruleset 3 adds cumulative firings and two force-impulse components (8 or 11 fields). All integers are canonical decimals (no leading zero, no "+", no "-0"). An optional last field `producer=<64 hex digits>` gives the producer; absent means 32 zero bytes. Genesis must have the zero producer.
+- *Verdict.* Standard output starts with `ok N` (exit status 0), where N is the height of the last block, or `reject N` (exit status 4), where N is the zero-based position of the first line that is not the valid block of that height. A line that is not well formed (wrong number of fields, a blank line, a non-canonical number, a value outside its type) is rejected at its position like any other invalid block: a chain is data from an untrusted party. Empty input is `reject 0`. Text after the number on the verdict line is a note for people.
+- *Arguments.* Unusable arguments (item 6, and too few or too many) give exit status 2 and a message on standard error, in generate and verify modes alike. Exit status 2 is never used for bad chain text.
+- A prefix of a valid chain is valid.
+
 Also required of every implementation: 60° rotation symmetry of the collision table (`tests/test_ledger.py`, roadmap Phase 1 exit test 3), and rejection of any received state byte with bit 7 set (`tests/test_pos_net.py`).
 
 Status 2026-12-12: the C implementation passes all six (`tests/test_c_impl.py`, 86 checks), compiled with `-Wall -Wextra -Werror -pedantic` and run under the address and undefined-behaviour sanitizers in CI. Mutation check: six planted single-line bugs in the C code (tie-bit rotation direction swapped, Merkle odd-node rule changed, tie bit taken from bit 1, one triple collision disabled, verifier comparison disabled, BLAKE2b buffer boundary off by one) were each caught by 9 to 60 checks. It was written by the same agent that wrote the reference (Claude), from this spec's text, so it is independent in code but not in authorship; a third implementation by another agent (Grok, from this spec alone) would remove that caveat.
@@ -165,8 +172,7 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
   encoder, block builder and validators, never rounded (tested). Python and C cover the full wire range.
 - **Fourth implementation, by another author.** `impl/go/main.go` was written by Grok (xAI) on 2026-12-12 from this
   document, the lattice-gas contract and the three golden vector files only, with its own BLAKE2b; it read no project
-  code. It is a chain generator for rulesets 1 and 3 (no validator, no input rejection, so it covers conformance checks
-  1 to 3 and 5 for generation, not 4 and 6). Result of testing it (`tests/test_go_impl.py`, `impl/go/README.md`): every
+  code. Its first version was a chain generator for rulesets 1 and 3 only. Result of testing it (`tests/test_go_impl.py`, `impl/go/README.md`): every
   rule of the ledger (genesis, collision, streaming, forcing, books, header bytes) came out right from the text alone.
   One fault was found, in its BLAKE2b, not in its reading of the spec: a message of exactly 128, 256, ... bytes got a
   wrong digest, which changes the genesis commitment of any chain with 8, 16, 24, ... obstacles, including all four
@@ -180,6 +186,19 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
   W − 1; a cell's obstacle flag is a fixed property of the cell, copied from its own previous byte, and never moves;
   the text form of an obstacle list on a command line (`q,r;q,r;...`) is a convention of the tools, not part of the
   ledger, and only the sorted, de-duplicated set enters the commitment.
-- **Open.** The Go implementation has no validator, so rejection behaviour (section 7, section 10 items 4 and 6) is
-  still checked only in implementations written by Claude. The explorer page does not show forced chains yet. A time-varying force needs a committed schedule and
+- **Validator by another author.** Grok then wrote a validator into the same Go file, again from this document alone.
+  Its first version agreed with the C validator on accepting or rejecting every well-formed chain in 1,620 comparisons
+  (honest chains, each header field changed by one unit, wrong seed, box, direction or threshold, changed producer,
+  missing and truncated blocks) and differed in 455 of them only in how the result is reported: which number to print
+  for a wrong height, and whether malformed chain text is a rejection or a usage error. The specification had never
+  said. Section 10 now does ("The verify tool"), and Grok's second version follows it: the same 1,620 comparisons give
+  the same verdict and exit status as C in every case, and all 24 unusable-argument cases exit with status 2 in both.
+  Further cases added afterwards, and the Codex review of the pull request, found that its line parser accepted
+  extra white space, upper-case hex and fields after the producer, and that an over-long line ended in a usage error.
+  Grok replaced its parser; the over-long line is handled by a five-line change by Claude, marked in the source. All
+  of these are now tests. Its conservation book uses wrapping 64-bit arithmetic, which cannot differ from the checked
+  arithmetic of C for values recomputed from a real box, but the 64-bit edge cases of `--book` are tested only in C
+  and Python.
+- **Open.** A language-neutral file of tampered chains with expected verdicts, so a new implementation can be checked
+  without the Python test code. The explorer page does not show forced chains yet. A time-varying force needs a committed schedule and
   its own impulse rule (I = 2 Σ_t f_t c_{k_t}), as a new ruleset. Review: `docs/reviews/REVIEW_ForcedLedger_PR28_ChatGPT.md`.

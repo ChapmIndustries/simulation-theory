@@ -1,17 +1,19 @@
-// Fourth implementation of the Simulation Theory core ledger (rulesets 1 and 3).
+// Fourth implementation of the Simulation Theory core ledger (rulesets 1 and 3):
+// chain generator and validator (--verify).
 //
 // Written by Grok (xAI) on 2026-12-12 from the written specification alone:
-// docs/SPEC_CORE_LEDGER.md, docs/contracts/CONTRACT_LatticeGas_v0.1.md and the three
-// golden vector files at commit 1e86054, without reading any project source code.
-// Standard library only; BLAKE2b is Grok's own, from RFC 7693.
+// docs/SPEC_CORE_LEDGER.md, docs/contracts/CONTRACT_LatticeGas_v0.1.md and the golden
+// vector files, without reading any project source code. Standard library only;
+// BLAKE2b is Grok's own, from RFC 7693.
 //
-// Changes made by Claude after testing: gofmt, this header, and one correction in
-// blake2bState.Write (marked there). The as-received text is the previous commit.
-// This program generates chains for valid command lines; it does not implement the
-// input rejection of spec section 10 or a validator (see impl/go/README.md).
+// Changes made by Claude to the received text: gofmt, this header, and the handling of an
+// over-long input line in verify mode (marked there). parseLine and isLowerHex are Grok's
+// own replacement after the first test round.
+// The as-received text is the previous commit. History and test results: impl/go/README.md.
 package main
 
 import (
+	"bufio"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
@@ -21,7 +23,7 @@ import (
 	"strings"
 )
 
-// ==================== BLAKE2b ====================
+// ==================== BLAKE2b (corrected final-block handling) ====================
 
 var iv = [8]uint64{
 	0x6A09E667F3BCC908, 0xBB67AE8584CAA73B,
@@ -119,11 +121,7 @@ func newBlake2b(nn int, person []byte) *blake2bState {
 }
 
 func (st *blake2bState) Write(data []byte) {
-	// Corrected by Claude after differential testing (see impl/go/README.md): a full
-	// buffer is compressed only once more input arrives, so that a message whose
-	// length is a non-zero multiple of 128 bytes ends in a block with the final flag
-	// set (RFC 7693 section 3.3). As received, such a message got an extra all-zero
-	// final block and a wrong digest (e.g. the obstacle list of 8, 16, 24... cells).
+	// Corrected: compress full buffer only when more input follows (RFC 7693)
 	for len(data) > 0 {
 		if st.buflen == 128 {
 			st.t += 128
@@ -161,15 +159,13 @@ func Hnn(nn int, person string, data []byte) []byte {
 	return st.Sum()
 }
 
-// ==================== Ledger ====================
+// ==================== Ledger core ====================
 
 var dirs = [6][2]int64{{1, 0}, {0, 1}, {-1, 1}, {-1, 0}, {0, -1}, {1, -1}}
 
-// Collision table: for fluid low 6 bits, [b=0, b=1]
 var collideTable [64][2]byte
 
 func init() {
-	// From CONTRACT table
 	tableStr := `
 0x00 -> 0x00, 0x00
 0x01 -> 0x01, 0x01
@@ -252,15 +248,9 @@ func init() {
 
 type Point struct{ q, r int64 }
 
-func putU32(b []byte, v uint32) {
-	binary.LittleEndian.PutUint32(b, v)
-}
-func putU64(b []byte, v uint64) {
-	binary.LittleEndian.PutUint64(b, v)
-}
-func putI64(b []byte, v int64) {
-	binary.LittleEndian.PutUint64(b, uint64(v))
-}
+func putU32(b []byte, v uint32) { binary.LittleEndian.PutUint32(b, v) }
+func putU64(b []byte, v uint64) { binary.LittleEndian.PutUint64(b, v) }
+func putI64(b []byte, v int64)  { binary.LittleEndian.PutUint64(b, uint64(v)) }
 
 func stateRoot(state []byte, W, Hgt uint32) []byte {
 	n := int(W * Hgt)
@@ -268,7 +258,7 @@ func stateRoot(state []byte, W, Hgt uint32) []byte {
 	idx := 0
 	for r := uint32(0); r < Hgt; r++ {
 		for q := uint32(0); q < W; q++ {
-			buf := make([]byte, 8+8+1)
+			buf := make([]byte, 17)
 			putI64(buf[0:8], int64(q))
 			putI64(buf[8:16], int64(r))
 			buf[16] = state[idx]
@@ -288,7 +278,7 @@ func stateRoot(state []byte, W, Hgt uint32) []byte {
 		}
 		leaves = next
 	}
-	buf := make([]byte, 4+4+32)
+	buf := make([]byte, 40)
 	putU32(buf[0:4], W)
 	putU32(buf[4:8], Hgt)
 	copy(buf[8:], leaves[0])
@@ -335,7 +325,7 @@ func cellMom(s byte) (m1, m2 int64) {
 }
 
 func tieBit(seed []byte, t uint64, q, r int64) byte {
-	buf := make([]byte, 32+8+8+8)
+	buf := make([]byte, 56)
 	copy(buf[0:32], seed)
 	putU64(buf[32:40], t)
 	putI64(buf[40:48], q)
@@ -370,7 +360,6 @@ func nextState(state []byte, W, Hgt uint32, seed []byte, t uint64, ruleset uint3
 		for qq := uint32(0); qq < W; qq++ {
 			s := state[idx]
 			if s&0x40 != 0 {
-				// obstacle bounce
 				before1, before2 := cellMom(s)
 				ps := bounce(s)
 				post[idx] = ps
@@ -378,7 +367,6 @@ func nextState(state []byte, W, Hgt uint32, seed []byte, t uint64, ruleset uint3
 				dImp1 += before1 - after1
 				dImp2 += before2 - after2
 			} else {
-				// fluid
 				b := tieBit(seed, t, int64(qq), int64(rr))
 				low := s & 0x3f
 				post[idx] = collideTable[low][b]
@@ -386,17 +374,15 @@ func nextState(state []byte, W, Hgt uint32, seed []byte, t uint64, ruleset uint3
 			idx++
 		}
 	}
-	// stream
 	newState = make([]byte, n)
 	idx = 0
 	for rr := uint32(0); rr < Hgt; rr++ {
 		for qq := uint32(0); qq < W; qq++ {
 			var ns byte
-			obs := state[idx] & 0x40 // own obstacle flag
+			obs := state[idx] & 0x40
 			for i := 0; i < 6; i++ {
 				sq := int64(qq) - dirs[i][0]
 				sr := int64(rr) - dirs[i][1]
-				// wrap
 				sq = ((sq % int64(W)) + int64(W)) % int64(W)
 				sr = ((sr % int64(Hgt)) + int64(Hgt)) % int64(Hgt)
 				sidx := int(sr)*int(W) + int(sq)
@@ -413,11 +399,10 @@ func nextState(state []byte, W, Hgt uint32, seed []byte, t uint64, ruleset uint3
 		for rr := uint32(0); rr < Hgt; rr++ {
 			for qq := uint32(0); qq < W; qq++ {
 				s := newState[idx]
-				if s&0x40 == 0 { // fluid
+				if s&0x40 == 0 {
 					opp := (k + 3) % 6
 					if s&(1<<opp) != 0 && s&(1<<k) == 0 {
 						if forceDraw(key, t, int64(qq), int64(rr)) < threshold {
-							// fire
 							s &^= 1 << opp
 							s |= 1 << k
 							newState[idx] = s
@@ -439,10 +424,6 @@ func genesis(seed []byte, W, Hgt uint32, a, d uint32, obstacles []Point) (state 
 	state = make([]byte, n)
 	obsSet := make(map[Point]bool)
 	for _, p := range obstacles {
-		if p.q < 0 || p.q >= int64(W) || p.r < 0 || p.r >= int64(Hgt) {
-			fmt.Fprintln(os.Stderr, "obstacle outside")
-			os.Exit(1)
-		}
 		obsSet[p] = true
 	}
 	idx := 0
@@ -454,7 +435,7 @@ func genesis(seed []byte, W, Hgt uint32, a, d uint32, obstacles []Point) (state 
 			} else {
 				var s byte
 				for i := 0; i < 6; i++ {
-					buf := make([]byte, 32+8+8+1)
+					buf := make([]byte, 49)
 					copy(buf[0:32], seed)
 					putI64(buf[32:40], int64(q))
 					putI64(buf[40:48], int64(r))
@@ -470,7 +451,6 @@ func genesis(seed []byte, W, Hgt uint32, a, d uint32, obstacles []Point) (state 
 			idx++
 		}
 	}
-	// params
 	obsList := make([]Point, 0, len(obsSet))
 	for p := range obsSet {
 		obsList = append(obsList, p)
@@ -489,7 +469,7 @@ func genesis(seed []byte, W, Hgt uint32, a, d uint32, obstacles []Point) (state 
 		obsBuf = append(obsBuf, b...)
 	}
 	obsHash := H("st-obstacles", obsBuf)
-	parBuf := make([]byte, 32+4+4+4+4+32)
+	parBuf := make([]byte, 80)
 	copy(parBuf[0:32], seed)
 	putU32(parBuf[32:36], W)
 	putU32(parBuf[36:40], Hgt)
@@ -501,7 +481,7 @@ func genesis(seed []byte, W, Hgt uint32, a, d uint32, obstacles []Point) (state 
 }
 
 func blockHash(parent []byte, height uint64, ruleset uint32, sroot []byte, mass uint64, m1, m2, oi1, oi2 int64, producer []byte, k byte, thresh, firings uint64, fi1, fi2 int64) []byte {
-	var buf []byte
+	buf := make([]byte, 0, 200)
 	buf = append(buf, parent...)
 	b := make([]byte, 8)
 	putU64(b, height)
@@ -544,76 +524,278 @@ func blockHash(parent []byte, height uint64, ruleset uint32, sroot []byte, mass 
 	return H("st-block", buf)
 }
 
+// ==================== Argument parsing (section 10 item 6) ====================
+
+func dieUsage(msg string) {
+	fmt.Fprintln(os.Stderr, msg)
+	os.Exit(2)
+}
+
+func parseCanonicalUint(s string, bits int) (uint64, bool) {
+	if s == "" || s == "0" {
+		return 0, s == "0"
+	}
+	if s[0] == '-' || s[0] == '+' || s[0] == '0' || strings.ContainsAny(s, " \t") {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(s, 10, bits)
+	if err != nil {
+		return 0, false
+	}
+	if strconv.FormatUint(v, 10) != s {
+		return 0, false
+	}
+	return v, true
+}
+
+func parseCanonicalInt(s string, bits int) (int64, bool) {
+	if s == "" || s == "0" || s == "-0" {
+		return 0, s == "0"
+	}
+	if s[0] == '+' || strings.ContainsAny(s, " \t") {
+		return 0, false
+	}
+	neg := false
+	if s[0] == '-' {
+		neg = true
+		s = s[1:]
+		if s == "" || s[0] == '0' {
+			return 0, false
+		}
+	} else if s[0] == '0' && len(s) > 1 {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(s, 10, bits)
+	if err != nil {
+		return 0, false
+	}
+	if neg {
+		if v > 1<<(bits-1) {
+			return 0, false
+		}
+		return -int64(v), true
+	}
+	if v >= 1<<(bits-1) {
+		return 0, false
+	}
+	return int64(v), true
+}
+
+func parseObstacles(s string, W, Hgt uint32) []Point {
+	if s == "" {
+		return nil
+	}
+	var res []Point
+	parts := strings.Split(s, ";")
+	for _, p := range parts {
+		if p == "" {
+			dieUsage("empty obstacle entry")
+		}
+		qr := strings.Split(p, ",")
+		if len(qr) != 2 {
+			dieUsage("bad obstacle")
+		}
+		q, ok1 := parseCanonicalInt(qr[0], 64)
+		r, ok2 := parseCanonicalInt(qr[1], 64)
+		if !ok1 || !ok2 {
+			dieUsage("bad obstacle number")
+		}
+		if q < 0 || q >= int64(W) || r < 0 || r >= int64(Hgt) {
+			dieUsage("obstacle outside box")
+		}
+		res = append(res, Point{q, r})
+	}
+	return res
+}
+
+func parseSeed(s string) []byte {
+	if len(s) != 64 {
+		dieUsage("seed must be 64 hex digits")
+	}
+	for _, c := range s {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			dieUsage("seed has non-hex")
+		}
+	}
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		dieUsage("bad seed")
+	}
+	return b
+}
+
+// ==================== Main ====================
+
+type ChainLine struct {
+	height   uint64
+	hash     []byte
+	root     []byte
+	mass     uint64
+	m1, m2   int64
+	oi1, oi2 int64
+	firings  uint64
+	fi1, fi2 int64
+	producer []byte
+	hasForce bool
+}
+
+func parseLine(line string, expectForce bool) (ChainLine, bool) {
+	if strings.TrimSpace(line) != line || strings.Contains(line, "  ") || strings.Contains(line, "\t") {
+		return ChainLine{}, false
+	}
+	fields := strings.Split(line, " ")
+	if len(fields) < 8 {
+		return ChainLine{}, false
+	}
+	h, ok := parseCanonicalUint(fields[0], 64)
+	if !ok {
+		return ChainLine{}, false
+	}
+	if !isLowerHex(fields[1]) || !isLowerHex(fields[2]) {
+		return ChainLine{}, false
+	}
+	hash, err1 := hex.DecodeString(fields[1])
+	root, err2 := hex.DecodeString(fields[2])
+	if err1 != nil || err2 != nil || len(hash) != 32 || len(root) != 32 {
+		return ChainLine{}, false
+	}
+	mass, ok1 := parseCanonicalUint(fields[3], 64)
+	m1, ok2 := parseCanonicalInt(fields[4], 64)
+	m2, ok3 := parseCanonicalInt(fields[5], 64)
+	oi1, ok4 := parseCanonicalInt(fields[6], 64)
+	oi2, ok5 := parseCanonicalInt(fields[7], 64)
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 {
+		return ChainLine{}, false
+	}
+	cl := ChainLine{height: h, hash: hash, root: root, mass: mass, m1: m1, m2: m2, oi1: oi1, oi2: oi2, producer: make([]byte, 32)}
+	idx := 8
+	if expectForce {
+		if len(fields) < 11 {
+			return ChainLine{}, false
+		}
+		fir, okf := parseCanonicalUint(fields[8], 64)
+		fi1, okf1 := parseCanonicalInt(fields[9], 64)
+		fi2, okf2 := parseCanonicalInt(fields[10], 64)
+		if !okf || !okf1 || !okf2 {
+			return ChainLine{}, false
+		}
+		cl.firings = fir
+		cl.fi1 = fi1
+		cl.fi2 = fi2
+		cl.hasForce = true
+		idx = 11
+	}
+	if idx < len(fields) {
+		if !strings.HasPrefix(fields[idx], "producer=") {
+			return ChainLine{}, false
+		}
+		ph := fields[idx][9:]
+		if len(ph) != 64 || !isLowerHex(ph) {
+			return ChainLine{}, false
+		}
+		pb, err := hex.DecodeString(ph)
+		if err != nil {
+			return ChainLine{}, false
+		}
+		cl.producer = pb
+	}
+	if idx+1 < len(fields) {
+		return ChainLine{}, false
+	}
+	return cl, true
+}
+
+func isLowerHex(s string) bool {
+	for _, c := range s {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
 func main() {
 	args := os.Args[1:]
-	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage")
-		os.Exit(1)
-	}
+	verify := false
 	forced := false
 	var k byte
 	var threshold uint64
-	if args[0] == "--forced" {
+	i := 0
+	if len(args) > 0 && args[0] == "--verify" {
+		verify = true
+		i++
+	}
+	if i < len(args) && args[i] == "--forced" {
 		forced = true
-		if len(args) < 8 {
-			fmt.Fprintln(os.Stderr, "usage: ledger --forced K THRESHOLD SEED_HEX W H A D TICKS [OBSTACLES]")
-			os.Exit(1)
+		if i+2 >= len(args) {
+			dieUsage("missing K THRESHOLD")
 		}
-		kk, _ := strconv.ParseUint(args[1], 10, 8)
+		kk, ok := parseCanonicalUint(args[i+1], 8)
+		if !ok || kk > 5 {
+			dieUsage("bad K")
+		}
 		k = byte(kk)
-		threshold, _ = strconv.ParseUint(args[2], 10, 64)
-		args = args[3:]
+		th, ok := parseCanonicalUint(args[i+2], 64)
+		if !ok || th > 1<<32 {
+			dieUsage("bad THRESHOLD")
+		}
+		threshold = th
+		i += 3
 	}
-	if len(args) < 6 {
-		fmt.Fprintln(os.Stderr, "usage: ledger SEED_HEX W H A D TICKS [OBSTACLES]")
-		os.Exit(1)
+	if i+5 > len(args) {
+		dieUsage("usage")
 	}
-	seedHex := args[0]
-	if len(seedHex) != 64 {
-		fmt.Fprintln(os.Stderr, "seed must be 64 hex")
-		os.Exit(1)
+	seed := parseSeed(args[i])
+	W64, okW := parseCanonicalUint(args[i+1], 32)
+	H64, okH := parseCanonicalUint(args[i+2], 32)
+	a64, oka := parseCanonicalUint(args[i+3], 32)
+	d64, okd := parseCanonicalUint(args[i+4], 32)
+	if !okW || !okH || !oka || !okd {
+		dieUsage("bad number")
 	}
-	seed, err := hex.DecodeString(seedHex)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "bad seed")
-		os.Exit(1)
+	W, Hgt := uint32(W64), uint32(H64)
+	a, d := uint32(a64), uint32(d64)
+	if W < 4 || W > 65536 || Hgt < 4 || Hgt > 65536 {
+		dieUsage("box side out of range")
 	}
-	W64, _ := strconv.ParseUint(args[1], 10, 32)
-	H64, _ := strconv.ParseUint(args[2], 10, 32)
-	a64, _ := strconv.ParseUint(args[3], 10, 32)
-	d64, _ := strconv.ParseUint(args[4], 10, 32)
-	ticks64, _ := strconv.ParseUint(args[5], 10, 64)
-	W, Hgt, a, d := uint32(W64), uint32(H64), uint32(a64), uint32(d64)
-	ticks := int(ticks64)
-	var obstacles []Point
-	if len(args) > 6 {
-		obsStr := args[6]
-		if obsStr != "" {
-			parts := strings.Split(obsStr, ";")
-			for _, p := range parts {
-				if p == "" {
-					continue
-				}
-				qr := strings.Split(p, ",")
-				if len(qr) != 2 {
-					fmt.Fprintln(os.Stderr, "bad obstacle")
-					os.Exit(1)
-				}
-				qq, _ := strconv.ParseInt(qr[0], 10, 64)
-				rr, _ := strconv.ParseInt(qr[1], 10, 64)
-				obstacles = append(obstacles, Point{qq, rr})
-			}
+	if d == 0 || a > d {
+		dieUsage("bad a/d")
+	}
+	var ticks uint64
+	obsStr := ""
+	if !verify {
+		if i+6 > len(args) {
+			dieUsage("missing TICKS")
+		}
+		t, okt := parseCanonicalUint(args[i+5], 64)
+		if !okt {
+			dieUsage("bad TICKS")
+		}
+		ticks = t
+		if i+6 < len(args) {
+			obsStr = args[i+6]
+		}
+		if i+7 < len(args) {
+			dieUsage("too many arguments")
+		}
+	} else {
+		if i+5 < len(args) {
+			obsStr = args[i+5]
+		}
+		if i+6 < len(args) {
+			dieUsage("too many arguments")
 		}
 	}
+	obstacles := parseObstacles(obsStr, W, Hgt)
 	ruleset := uint32(1)
 	if forced {
 		ruleset = 3
 	}
-	// genesis
+
 	state, params := genesis(seed, W, Hgt, a, d, obstacles)
 	var parent []byte
 	if forced {
-		frcBuf := make([]byte, 32+1+8)
+		frcBuf := make([]byte, 41)
 		copy(frcBuf[0:32], params)
 		frcBuf[32] = k
 		putU64(frcBuf[33:41], threshold)
@@ -621,33 +803,147 @@ func main() {
 	} else {
 		parent = params
 	}
-	producer := make([]byte, 32) // zeros
+	producer0 := make([]byte, 32)
 	mass, m1, m2 := computeTotals(state, W, Hgt)
 	var oi1, oi2 int64
 	var firings uint64
 	var fi1, fi2 int64
 	sroot := stateRoot(state, W, Hgt)
-	bh := blockHash(parent, 0, ruleset, sroot, mass, m1, m2, oi1, oi2, producer, k, threshold, firings, fi1, fi2)
-	// print genesis
-	printLine(0, bh, sroot, mass, m1, m2, oi1, oi2, ruleset, firings, fi1, fi2)
+	bh := blockHash(parent, 0, ruleset, sroot, mass, m1, m2, oi1, oi2, producer0, k, threshold, firings, fi1, fi2)
 	fkey := uint64(0)
 	if forced {
 		fkey = forceKey(seed)
 	}
-	for n := 1; n <= ticks; n++ {
-		t := uint64(n - 1)
-		ns, di1, di2, df, dfi1, dfi2 := nextState(state, W, Hgt, seed, t, ruleset, k, threshold, fkey)
-		state = ns
-		oi1 += di1
-		oi2 += di2
-		firings += df
-		fi1 += dfi1
-		fi2 += dfi2
-		mass, m1, m2 = computeTotals(state, W, Hgt)
-		sroot = stateRoot(state, W, Hgt)
-		bh = blockHash(bh, uint64(n), ruleset, sroot, mass, m1, m2, oi1, oi2, producer, k, threshold, firings, fi1, fi2)
-		printLine(uint64(n), bh, sroot, mass, m1, m2, oi1, oi2, ruleset, firings, fi1, fi2)
+
+	if !verify {
+		printLine(0, bh, sroot, mass, m1, m2, oi1, oi2, ruleset, firings, fi1, fi2)
+		for n := uint64(1); n <= ticks; n++ {
+			t := n - 1
+			ns, di1, di2, df, dfi1, dfi2 := nextState(state, W, Hgt, seed, t, ruleset, k, threshold, fkey)
+			state = ns
+			oi1 += di1
+			oi2 += di2
+			firings += df
+			fi1 += dfi1
+			fi2 += dfi2
+			mass, m1, m2 = computeTotals(state, W, Hgt)
+			sroot = stateRoot(state, W, Hgt)
+			bh = blockHash(bh, n, ruleset, sroot, mass, m1, m2, oi1, oi2, producer0, k, threshold, firings, fi1, fi2)
+			printLine(n, bh, sroot, mass, m1, m2, oi1, oi2, ruleset, firings, fi1, fi2)
+		}
+		return
 	}
+
+	// verify mode
+	scanner := bufio.NewScanner(os.Stdin)
+	expectedHeight := uint64(0)
+	prevMass := mass
+	prevM1, prevM2 := m1, m2
+	prevOI1, prevOI2 := oi1, oi2
+	prevFI1, prevFI2 := fi1, fi2
+	prevFirings := firings
+	prevBH := bh
+	prevState := state
+	linePos := uint64(0)
+	sawAny := false
+
+	for scanner.Scan() {
+		sawAny = true
+		line := scanner.Text()
+		// blank lines are not well-formed block lines
+		if strings.TrimSpace(line) == "" {
+			fmt.Printf("reject %d\n", linePos)
+			os.Exit(4)
+		}
+		cl, ok := parseLine(line, forced)
+		if !ok {
+			fmt.Printf("reject %d\n", linePos)
+			os.Exit(4)
+		}
+		if cl.height != expectedHeight {
+			fmt.Printf("reject %d\n", linePos)
+			os.Exit(4)
+		}
+		if expectedHeight == 0 {
+			if !bytesEqual(cl.hash, bh) || !bytesEqual(cl.root, sroot) ||
+				cl.mass != mass || cl.m1 != m1 || cl.m2 != m2 ||
+				cl.oi1 != oi1 || cl.oi2 != oi2 ||
+				(forced && (cl.firings != firings || cl.fi1 != fi1 || cl.fi2 != fi2)) ||
+				!bytesEqual(cl.producer, producer0) {
+				fmt.Printf("reject %d\n", linePos)
+				os.Exit(4)
+			}
+		} else {
+			t := expectedHeight - 1
+			ns, di1, di2, df, dfi1, dfi2 := nextState(prevState, W, Hgt, seed, t, ruleset, k, threshold, fkey)
+			newOI1 := prevOI1 + di1
+			newOI2 := prevOI2 + di2
+			newFirings := prevFirings + df
+			newFI1 := prevFI1 + dfi1
+			newFI2 := prevFI2 + dfi2
+			newMass, newM1, newM2 := computeTotals(ns, W, Hgt)
+			newRoot := stateRoot(ns, W, Hgt)
+			newBH := blockHash(prevBH, expectedHeight, ruleset, newRoot, newMass, newM1, newM2, newOI1, newOI2, cl.producer, k, threshold, newFirings, newFI1, newFI2)
+			if !bytesEqual(cl.hash, newBH) || !bytesEqual(cl.root, newRoot) ||
+				cl.mass != newMass || cl.m1 != newM1 || cl.m2 != newM2 ||
+				cl.oi1 != newOI1 || cl.oi2 != newOI2 ||
+				(forced && (cl.firings != newFirings || cl.fi1 != newFI1 || cl.fi2 != newFI2)) {
+				fmt.Printf("reject %d\n", linePos)
+				os.Exit(4)
+			}
+			if cl.mass != prevMass {
+				fmt.Printf("reject %d\n", linePos)
+				os.Exit(4)
+			}
+			if forced {
+				if cl.m1+cl.oi1-cl.fi1 != prevM1+prevOI1-prevFI1 ||
+					cl.m2+cl.oi2-cl.fi2 != prevM2+prevOI2-prevFI2 {
+					fmt.Printf("reject %d\n", linePos)
+					os.Exit(4)
+				}
+			} else {
+				if cl.m1+cl.oi1 != prevM1+prevOI1 || cl.m2+cl.oi2 != prevM2+prevOI2 {
+					fmt.Printf("reject %d\n", linePos)
+					os.Exit(4)
+				}
+			}
+			prevState = ns
+			prevMass = newMass
+			prevM1, prevM2 = newM1, newM2
+			prevOI1, prevOI2 = newOI1, newOI2
+			prevFI1, prevFI2 = newFI1, newFI2
+			prevFirings = newFirings
+			prevBH = newBH
+		}
+		expectedHeight++
+		linePos++
+	}
+	if err := scanner.Err(); err != nil {
+		// Changed by Claude (Codex review of PR 30): a line too long for the scanner, or a
+		// read error, is bad chain text, so it is a rejection at that position (spec section
+		// 10, "The verify tool"), not a usage error. As received this printed "read error"
+		// and exited with status 2.
+		fmt.Printf("reject %d\n", linePos)
+		os.Exit(4)
+	}
+	if !sawAny {
+		fmt.Printf("reject 0\n")
+		os.Exit(4)
+	}
+	fmt.Printf("ok %d\n", expectedHeight-1)
+	os.Exit(0)
+}
+
+func bytesEqual(a, b []byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func printLine(h uint64, bh, sr []byte, mass uint64, m1, m2, oi1, oi2 int64, ruleset uint32, fir uint64, fi1, fi2 int64) {

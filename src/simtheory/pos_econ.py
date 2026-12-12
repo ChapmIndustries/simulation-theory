@@ -167,16 +167,36 @@ class Settlement:
     canary: Cell | None = None
     canary_reported: bool = False
     final_wrong: bool = False         # set by the caller, which knows the truth
+    dup_canary_faults: list[str] = field(default_factory=list)  # duplicates that missed a canary
 
 
 def play_tick(books: Books, params: Params, tick: N.Tick, workers: dict[int, N.Worker],
               beacon: bytes, duplicates: dict[int, list[N.Worker]] | None = None,
               canaries: dict[int, Cell] | None = None, audit_duplicates: bool = True,
-              commit_time: int | None = None) -> dict[int, Settlement]:
+              commit_time: int | None = None,
+              dup_canaries: dict[str, Cell] | None = None) -> dict[int, Settlement]:
     """Run one tick of ``pos_net`` for the given regions and settle it in ``books``.
 
     Regions without a worker are simply not part of this tick's settlement. Each worker and each
-    duplicate must already hold the bond. Returns the settlement per region."""
+    duplicate must already hold the bond. Returns the settlement per region.
+
+    Canary sequence for a primary (this is the model behind the closed form with A - x): the
+    planter first serves the job with one bad opening. A worker that reports that cell is paid
+    ``canary_reward``, is then served the honest openings and does the job as usual, so on a
+    canary tick an honest worker earns reward + canary_reward and pays for the wasted partial
+    attempt x on top of its normal work. A worker that commits a root on the bad opening is
+    slashed and its region is left for reassignment.
+
+    ``dup_canaries`` (worker id -> parent cell) does the same for duplicates: a selected
+    duplicate with a planned canary is screened before the audit; one that does not report it
+    is slashed and dropped, so the next duplicate in the list takes over.
+
+    Bounties: a slashed primary's bounty goes to the duplicate only when the duplicate's
+    evidence was needed, i.e. the spot audit and the openings had not already caught the
+    primary. Otherwise it goes to the auditors. (A duplicate computes after the challenge is
+    public; if it were paid regardless, a duplicate in the cheater's cartel could stay silent
+    when the spot audit misses and "report" only when the cheater is caught anyway, handing
+    part of the bond back to the cartel. Grok review of PR #33.)"""
     duplicates = duplicates or {}
     canaries = canaries or {}
     for w in [*workers.values(), *(d for ds in duplicates.values() for d in ds)]:
@@ -209,6 +229,26 @@ def play_tick(books: Books, params: Params, tick: N.Tick, workers: dict[int, N.W
             refusals[ri] = c.evidence
         tick.commit(now, w, c)
     tick.reveal_beacon(tick.beacon_round, tick.beacon_round, beacon)
+    # Screen selected duplicates that have a planned canary (they compute only after the beacon).
+    assert tick.challenge is not None
+    for ri in list(duplicates):
+        if ri not in workers or not (dup_canaries and P.is_duplicated(tick.challenge, ri, tick.d_ppm)):
+            continue
+        kept = []
+        for dw in duplicates[ri]:
+            cell = dup_canaries.get(dw.wid)
+            if cell is None:
+                kept.append(dw)
+                continue
+            dc = dw.compute(tick.job(ri), CanaryStore(tick.store, cell))
+            books.spend(dw.wid, dc.cost)
+            if dc.root is None and dc.evidence == cell:
+                books.mint(dw.wid, params.canary_reward)
+                kept.append(dw)
+            else:
+                books.slash(dw.wid, AUDITORS, params.bounty_ppm)
+                out[ri].dup_canary_faults.append(dw.wid)
+        duplicates = {**duplicates, ri: kept}
     verdicts = tick.audit(tick.beacon_round, duplicates=dict(duplicates), refusals=refusals,
                           audit_duplicates=audit_duplicates)
     for v in verdicts:
@@ -225,7 +265,8 @@ def play_tick(books: Books, params: Params, tick: N.Tick, workers: dict[int, N.W
         if v.duplicate_worker is not None and v.duplicate_worker in by_id:
             books.mint(v.duplicate_worker, params.dup_reward)
         if v.caught:
-            to = v.duplicate_worker if (v.caught_by_duplicate or v.failed_dispute) else None
+            needed = not (v.caught_by_spot or v.bad_opening or v.withheld or v.missed_commit)
+            to = v.duplicate_worker if needed else None
             s2.slashed = sum(books.slash(w.wid, to or AUDITORS, params.bounty_ppm))
             s2.reason = "caught"
         elif v.finalizable:

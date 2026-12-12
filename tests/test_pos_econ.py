@@ -251,3 +251,45 @@ def test_store_fault_does_not_cost_the_honest_worker_its_bond(world):
     s = E.play_tick(b, PRM, t, {0: w}, BEACON)[0]
     assert s.reason == "store-fault" and s.verdict.refused == cell
     assert (s.paid, s.slashed, b.bond["w"]) == (0, 0, PRM.bond)
+
+
+def test_bounty_goes_to_duplicate_only_when_its_evidence_was_needed(world):
+    """Grok review of PR #33: no bounty sniping by a cartel duplicate once the spot audit has
+    caught the primary anyway."""
+    c, d = N.FlipCheater("c", 64), N.Worker("d")
+    b = books_for(c, d)
+    s = E.play_tick(b, PRM, new_tick(world, k=64, d_ppm=P.PPM), {0: c}, BEACON, {0: [d]})[0]
+    assert s.verdict.caught_by_spot and s.verdict.caught_by_duplicate
+    assert b.balance[E.AUDITORS] == 2000 and b.balance["d"] == 15_000 + PRM.dup_reward
+
+
+def test_cartel_pays_at_least_the_burned_share_when_its_duplicate_reports(world):
+    """Self-dealing: even if primary and duplicate are one party, the burned share is lost."""
+    c, d = N.FlipCheater("c", 1), N.Worker("d")
+    b = books_for(c, d)
+    before = b.worth("c") + b.worth("d")
+    E.play_tick(b, PRM, new_tick(world, k=0, d_ppm=P.PPM), {0: c}, BEACON, {0: [d]})
+    spent = b.expense["c"] + b.expense["d"]
+    assert b.worth("c") + b.worth("d") + spent - before == PRM.dup_reward - 3000
+
+
+def test_griefing_duplicates_pay_a_bond_each_and_never_cost_the_primary_its_bond(world):
+    w = N.Worker("w")
+    liars = [N.FlipCheater(f"g{i}", 2, salt=bytes([i])) for i in range(3)]
+    b = books_for(w, *liars)
+    s = E.play_tick(b, PRM, new_tick(world, k=0, d_ppm=P.PPM), {0: w}, BEACON, {0: liars})[0]
+    assert s.reason == "unresolved" and b.bond["w"] == PRM.bond
+    assert all(b.bond[x.wid] == 0 for x in liars) and b.burned == 3 * 3000
+
+
+def test_duplicate_canary_slashes_a_trusting_duplicate_and_the_next_one_takes_over(world):
+    c = N.FlipCheater("c", 1)
+    lazy, d = N.TrustingWorker("l"), N.Worker("d")
+    t = new_tick(world, k=0, d_ppm=P.PPM)
+    cell = N.halo(t.job(0).cells, W, H)[7]
+    b = books_for(c, lazy, d)
+    s = E.play_tick(b, PRM, t, {0: c}, BEACON, {0: [lazy, d]}, dup_canaries={"l": cell, "d": cell})[0]
+    assert s.dup_canary_faults == ["l"] and b.bond["l"] == 0
+    assert s.verdict.duplicate_worker == "d" and s.reason == "caught"
+    assert b.balance["d"] == 15_000 + PRM.canary_reward + 2000 + PRM.dup_reward
+    b.check()

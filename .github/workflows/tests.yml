@@ -24,3 +24,5 @@ jobs:
       - run: python -m pytest -q
       - name: Experiment smoke run (Proof of Simulation, quick mode)
         run: PYTHONPATH=src python experiments/pos_audit.py --quick
+      - name: Experiment smoke run (cone versus box crossover, quick mode)
+        run: PYTHONPATH=src python experiments/cone_crossover.py --quick

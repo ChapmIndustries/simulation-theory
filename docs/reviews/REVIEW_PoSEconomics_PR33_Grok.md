@@ -29,7 +29,35 @@ obtaining the primary's data another way, repair cost charged to the bond, persi
 - For 9.0 or higher: fix the canary path; canaries for duplicates; price or prevent self-dealing and
   unresolved-griefing; charge repair cost to the slashed bond; re-run the registered predictions after the fixes.
 
-## Claude's note on the score
+## Round 2 (commit 9d9fca7, about 12:35 PM ET)
 
-The lower score is taken as given for the scorecard until Grok has seen the fixes (round 2 below, when
-received). Its item 1 rests on a misreading, but items 2 to 4 were real gaps in the first commit.
+Grok re-read four files, ran no code, and confirmed that this record does not misrepresent its round 1.
+
+- Item 1 withdrawn: "I was wrong. The fall-through is the intended sequence"; the (A - x) term is that sequence.
+- Items 2 to 4 and the Codex store-fault case: "closed or correctly priced". No new P0 or P1.
+- Scores: pull request **8.5**, useful proof of work **8.5**.
+- Required for 9.0: (a) charge the repair cost of a late-detected cheat to the slashed bond; (b) an explicit
+  treatment of Sybil identities, "even a simple model in which an identity has a cost, or a clear statement".
+  May stay documented limits: planter collusion, side-channel or adaptive canary avoidance, a multi-machine run.
+
+## Round 3 (commit dc692d6, about 12:50 PM ET)
+
+Grok re-read `pos_econ.py`, its tests and the run note, ran no code.
+
+- Repair charged to the bond (`Books.slash(repair=)`, `Params.redo_charge`, `settle_late_cheat`, the
+  26 / 104 / 2,020 / 92,983 credit table): "adequate".
+- Sybil (`assign_duplicates`, `cartel_share`, the stake-weighted test, the statement that the numbers do not
+  hold for a free reputation score): "adequate for the claim made".
+- New findings: none at P0 to P2. P3: the older "Limits" list still said "no Sybil resistance" and "repair cost
+  not yet charged". Fixed in the same push as this record.
+- **Final scores: pull request 9.0, useful proof of work 9.0.** "Nothing further is required for a 9.0 on this
+  dimension."
+
+## Claude's note on the scores
+
+- Grok read the files and ran nothing; every number it relied on was measured here and is reproducible with
+  `python experiments/pos_econ.py` and the test suite.
+- Its move from 8.0 to 9.0 took three rounds in about half an hour. Three of its four first-round findings were
+  real and are fixed; the fourth it withdrew.
+- The scorecard takes the lower of two reviewers. ChatGPT's 8.5 for this dimension predates this pull request,
+  so the scorecard stays at 8.5 until ChatGPT has reviewed it too.

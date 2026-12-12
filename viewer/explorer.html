@@ -117,7 +117,7 @@ function restart() {
   $("seed").disabled = p.golden;
   S.chain = L.startChain(seed, p.w, p.h, p.a, p.d, p.obstacles);
   S.a = p.a; S.d = p.d; S.obstacles = p.obstacles; S.golden = p.golden;
-  S.view = 0; S.pick = null; S.tamper = null; S.verdicts = [null]; S.localRun = null;
+  S.view = 0; S.pick = null; S.tamper = null; S.verdicts = [null]; S.localRun = null; S.post = null;
   S.coneT = Math.min(S.coneT, Math.max(1, Math.floor(Math.min(p.w, p.h) / 2) - 1));
   layout(); render();
 }
@@ -130,7 +130,7 @@ function tick() {
   if (!v.ok) { S.playing = false; $("verdict").innerHTML = `<span class="bad">Producer bug: ${v.why}</span>`; return; }
   c.worlds.push(next); c.blocks.push(b); S.verdicts.push("ok");
   if (c.worlds.length > 400) c.worlds[c.worlds.length - 401] = null; // keep memory bounded
-  S.view = c.blocks.length - 1; S.tamper = null;
+  S.view = c.blocks.length - 1; S.tamper = null; S.post = null;
   render();
 }
 
@@ -206,9 +206,9 @@ function arrowSVG(byte, label) {
 // ------------------------------------------------------------------ panels
 function render() {
   const c = S.chain, t = S.view, b = c.blocks[t];
-  const world = (S.tamper && t === c.blocks.length - 1 && S.tamper.world) || c.worlds[t];
+  const world = (S.tamper && t === c.blocks.length - 1 && S.tamper.world) || (S.post && t === c.blocks.length - 1 && S.post) || c.worlds[t];
   $("scrub").max = c.blocks.length - 1; $("scrub").value = t;
-  $("viewing").textContent = S.tamper ? `forged block ${t + 1} (not added to the chain)` : `block ${t} of ${c.blocks.length - 1}` + (world ? "" : " (world dropped from memory)");
+  $("viewing").textContent = S.post ? `tick ${t} after collide, before stream (not a block); press Step to finish the tick` : S.tamper ? `forged block ${t + 1} (not added to the chain)` : `block ${t} of ${c.blocks.length - 1}` + (world ? "" : " (world dropped from memory)");
   if (world) drawWorld(world);
   else { const ctx = $("cv").getContext("2d"); ctx.clearRect(0, 0, $("cv").width, $("cv").height); ctx.fillStyle = "#5d666d"; ctx.font = "16px system-ui"; ctx.fillText("This block's cells were dropped from memory to save space; its header is still shown.", 20, 40); }
   const blk = S.tamper ? S.tamper.block : b;
@@ -220,7 +220,7 @@ function render() {
   let verdict;
   if (S.tamper) verdict = `<span class="bad">Rejected.</span> The validator re-ran the contract from block ${blk.height - 1} and found: ${S.tamper.why}.`;
   else if (t === 0) verdict = `Genesis block. Its parent hash commits to the seed, box size, density and obstacles, so nobody can swap the seed later.`;
-  else verdict = S.verdicts[t] === "ok" ? `<span class="ok">Valid.</span> Re-computed independently from block ${t - 1}: same state root, same totals.` : `<span class="bad">${S.verdicts[t]}</span>`;
+  else verdict = S.verdicts[t] === "ok" ? `<span class="ok">Valid.</span> The validator re-computed it from block ${t - 1}: same state root, same totals.` : `<span class="bad">${S.verdicts[t]}</span>`;
   if (S.golden && t === 10 && !S.tamper) {
     const match = L.hex(L.blockHash(b)) === "5e845bd04402612861f7367c10464ec995b97a86abb67dfefa46e9fd02ba0284";
     verdict += match ? ` <span class="ok">Matches the Python golden hash for block 10.</span>` : ` <span class="bad">Does not match the Python golden hash.</span>`;
@@ -256,7 +256,12 @@ function renderCell() {
       `${exp === got ? " This cell is unchanged; the forgery is elsewhere (red ring)." : ""}</p>`;
     return;
   }
-  const world = c.worlds[t];
+  const world = S.post || c.worlds[t];
+  if (S.post) {
+    const b = world.cells[r * G.w + q];
+    $("cell").innerHTML = `<p style="margin:0 0 6px">Cell (${q}, ${r}) after the collide stage of tick ${t}, before streaming:</p>${arrowSVG(c.worlds[t].cells[r * G.w + q], "before collide")}${arrowSVG(b, "after collide")}<p class="muted" style="margin:4px 0 0">Streaming will now send each of these particles to the neighbour it points at.</p>`;
+    return;
+  }
   if (!world) { $("cell").textContent = "This block's cells were dropped from memory; pick a later block."; return; }
   const s = world.cells[r * G.w + q];
   const addr = L.blake2b256("st-cell", new Uint8Array([1, 0, 0, 0, ...i64le(q), ...i64le(r), 0, 0, 0, 0, 0, 0, 0, 0]));
@@ -302,7 +307,7 @@ const LESSONS = [
     <p class="muted">The genesis block commits to the seed, so a trusted chain cannot have its seed swapped later. Nothing stops anyone starting a different chain with a different seed; it just has different hashes.</p>`],
   ["5. Cheat and get caught", () => {
     const q = S.quiz;
-    const opts = ["The mass check", "The momentum check", "Both conservation checks", "Neither: only re-running the contract catches it"];
+    const opts = ["The mass check", "The momentum check", "Both conservation checks", "Neither: re-running the contract catches it"];
     return `<p>Play the dishonest producer. Each button forges the next block in a different way and hands it to the validator.</p>
     <p><b>Predict first.</b> A producer moves one particle one extra cell in its own direction. Which check catches it?</p>
     <div class="row" style="flex-direction:column;align-items:flex-start;gap:4px">${opts.map((o, i) => `<button data-quiz="${i}" style="text-align:left">${o}</button>`).join("")}</div>
@@ -318,7 +323,7 @@ const LESSONS = [
     <div class="row"><label>T = <input id="coneT" type="range" min="1" max="${Math.max(1, Math.floor(Math.min(G.w, G.h) / 2) - 1)}" value="${T}" style="vertical-align:middle"> ${T}</label>
       <button id="localRun">Compute picked cell at tick ${S.view} + ${T} from its cone only</button></div>
     ${lr ? `<p>${lr}</p>` : ""}
-    <p>So to compute one place exactly, a simulator needs only its cone, not the rest of the universe; local rendering is exact, not an approximation. Cost still grows with the size and duration of what you look at. For an observer that moves at most one cell per tick, each earlier view's cone lies inside the last view's cone (triangle inequality), so the project's renderer reuses that work and a whole trip costs the same cells as its final view.</p>
+    <p>So to compute one place exactly, a simulator needs only its cone, not the rest of the universe; local rendering is exact, not an approximation. Cost still grows with the size and duration of what you look at. For a point observer (or a fixed-size viewport carried along) that moves at most one cell per tick, each earlier view's cone lies inside the last view's cone (triangle inequality), so the project's renderer reuses that work: a whole trip needs the same unique space-time cells as its final view, though bookkeeping overhead comes on top.</p>
     <p class="muted">The cone is hexagonal because the lattice is: this is a discrete causal bound, not relativity. The page still runs the whole box, because block headers commit to every cell. The cone-limited engines are <code>src/simtheory/lightcone.py</code> and <code>spacetime.py</code>.</p>`;
   }],
   ["7. What this shows", () => `<p>You have explored a small, deterministic lattice universe whose evolution is kept and verified as a ledger: every particle is an integer token, every law is a local contract, every tick is a block anyone can replay, and any place can be computed from its light cone alone.</p>
@@ -334,9 +339,8 @@ function renderLesson() {
   const hc = $("halfCollide");
   if (hc) hc.onclick = () => {
     const c = S.chain, t = c.blocks.length - 1; S.view = t; S.tamper = null;
-    const { post } = L.step(c.worlds[t], c.seed, t);
-    render(); drawWorld(post);
-    $("viewing").textContent = `tick ${t} after collide, before stream (not a block); press Step to finish the tick`;
+    S.post = L.step(c.worlds[t], c.seed, t).post;
+    render();
   };
   const lrb = $("localRun");
   if (lrb) lrb.onclick = () => {
@@ -350,11 +354,11 @@ function renderLesson() {
     const full = w.cells[r * G.w + q];
     S.localRun = `Cell (${q}, ${r}) at tick ${t + T}: from its cone alone, byte ${local.byte}; from the whole box, byte ${full}. ` +
       (local.byte === full ? `<span class="ok">Identical.</span>` : `<span class="bad">Different (bug).</span>`) +
-      ` Cone: ${local.updates} cell updates; whole box: ${local.boxUpdates} (${(local.boxUpdates / local.updates).toFixed(1)}x more).`;
+      ` Cell-collision evaluations: cone ${local.updates}, whole box ${local.boxUpdates} (${(local.boxUpdates / local.updates).toFixed(1)}x more). This counts computational work, not measured time; real speed depends on implementation overhead.`;
     render();
   };
 }
-$("tabs").onclick = (e) => { const l = e.target.dataset.l; if (l !== undefined) { S.lesson = +l; S.tamper = null; S.localRun = null; if (S.lesson === 5 && !S.pick) S.pick = [G.w >> 1, G.h >> 1]; render(); } };
+$("tabs").onclick = (e) => { const l = e.target.dataset.l; if (l !== undefined) { S.lesson = +l; S.tamper = null; S.localRun = null; S.post = null; if (S.lesson === 5 && !S.pick) S.pick = [G.w >> 1, G.h >> 1]; render(); } };
 $("lesson").onclick = (e) => {
   const d = e.target.dataset;
   if (d.cheat) cheat(d.cheat);
@@ -365,6 +369,7 @@ $("lesson").onclick = (e) => {
 function cheat(kind) {
   const c = S.chain;
   if (S.view !== c.blocks.length - 1) S.view = c.blocks.length - 1;
+  S.post = null;
   const t = c.blocks.length - 1, parent = c.blocks[t], pw = c.worlds[t];
   const { next, impulse } = L.step(pw, c.seed, t);
   const forged = { width: next.width, height: next.height, cells: next.cells.slice() };
@@ -399,13 +404,13 @@ $("play").onclick = () => {
   if (S.playing) { const loop = () => { if (!S.playing) return; tick(); timer = setTimeout(loop, 60); }; loop(); } else clearTimeout(timer);
 };
 $("step").onclick = () => tick();
-$("scrub").oninput = (e) => { S.view = +e.target.value; S.tamper = null; render(); };
+$("scrub").oninput = (e) => { S.view = +e.target.value; S.tamper = null; S.post = null; S.localRun = null; render(); };
 $("restart").onclick = restart;
 $("preset").onchange = restart;
 $("cv").onclick = (e) => {
   const rect = $("cv").getBoundingClientRect();
   const p = pickAt((e.clientX - rect.left) * $("cv").width / rect.width, (e.clientY - rect.top) * $("cv").height / rect.height);
-  if (p) { S.pick = p; render(); if (S.tamper) drawWorld(S.tamper.world); }
+  if (p) { S.pick = p; S.localRun = null; render(); }
 };
 restart();
 </script>

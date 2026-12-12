@@ -169,6 +169,7 @@
 
   // ---------------------------------------------------------------- ledger
   const PREFIX_RAND = new Uint8Array(32 + 8 + 16);
+  /** Callers must pass a 32-byte seed; step, validate and coneReplay check it once per call. */
   function tieBit(seed, tick, q, r) {
     PREFIX_RAND.set(seed, 0); PREFIX_RAND.set(u64(tick), 32); PREFIX_RAND.set(i64(q), 40); PREFIX_RAND.set(i64(r), 48);
     return blake2b256("st-rand", PREFIX_RAND)[0] & 1;
@@ -230,6 +231,7 @@
   }
   /** One tick: collide every cell with its tie bit, then stream to neighbours. */
   function step(world, seed, tick) {
+    checkSeed(seed);
     const { width: w, height: h, cells } = world;
     const post = new Uint8Array(w * h);
     let i1 = 0, i2 = 0;
@@ -269,9 +271,11 @@
     };
   }
   /** Recompute the transition from the parent; report the first rule a block breaks.
-   * Accepts exactly the blocks ledger.validate accepts. It checks the conservation rules before the
+   * Accepts the same well-formed blocks as ledger.validate within JavaScript's safe-integer domain
+   * (|x| < 2^53; Python allows full 64-bit fields), given a valid parent state and seed. It checks the conservation rules before the
    * state root (Python checks the root first) so the explorer can name the rule a forgery breaks. */
   function validate(parentWorld, parent, block, seed) {
+    checkSeed(seed);
     for (const f of ["parentHash", "stateRoot", "producer"]) {
       if (!(block[f] instanceof Uint8Array) || block[f].length !== 32) return { ok: false, why: f + " must be exactly 32 bytes" };
     }
@@ -330,6 +334,7 @@
    * Each tick k collides the cells within T - k hex steps and streams into those within T - k - 1.
    * Returns the byte and the number of cell updates, to compare with T whole-box ticks. */
   function coneReplay(world, seed, t, q, r, T) {
+    checkSeed(seed);
     const { width: w, height: h } = world;
     const wrap = (qq, rr) => (((rr % h) + h) % h) * w + (((qq % w) + w) % w);
     if (2 * T + 1 > Math.min(w, h)) throw new RangeError("cone wraps around the box");

@@ -118,6 +118,8 @@ def test_obstacle_order_and_duplicates_do_not_matter(binary):
     ["00" * 32, "3", "8", "1", "2", "1"],            # box below 4
     ["00" * 32, "8", "8", "3", "2", "1"],            # a > d
     ["00" * 32, "8", "8", "1", "2", "1", "9,0"],     # obstacle outside the box
+    ["00" * 32, "4", "4", str(2**32), str(2**32 + 1), "0"],  # a, d wider than u32 (Codex, PR #23)
+    ["00" * 32, "8x", "8", "1", "2", "1"],           # junk after a number
 ])
 def test_rejects_bad_input(binary, args):
     assert subprocess.run([str(binary), *args], capture_output=True).returncode == 2

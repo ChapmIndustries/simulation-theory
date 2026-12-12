@@ -19,6 +19,7 @@
  *
  * Integers only. Exit status 0 on success, 2 on bad input, 3 on a broken invariant.
  */
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -293,6 +294,14 @@ static int parse_hex(const char *s, uint8_t *out, size_t n) {
     return 1;
 }
 
+/* Parse a whole decimal string as a signed 64-bit integer; 0 on any junk or overflow. */
+static int parse_int(const char *s, long long *out) {
+    char *end;
+    errno = 0;
+    *out = strtoll(s, &end, 10);
+    return errno == 0 && end != s && *end == '\0';
+}
+
 typedef struct { int64_t q, r; } qr_t;
 static int cmp_qr(const void *a, const void *b) {
     const qr_t *x = a, *y = b;
@@ -332,8 +341,12 @@ int main(int argc, char **argv) {
     }
     uint8_t seed[32];
     if (!parse_hex(argv[1], seed, 32)) { fprintf(stderr, "seed must be 64 hex chars\n"); return 2; }
-    long W = atol(argv[2]), Hh = atol(argv[3]), A = atol(argv[4]), D = atol(argv[5]), T = atol(argv[6]);
-    if (W < 4 || Hh < 4 || W > 100000 || Hh > 100000 || D <= 0 || A < 0 || A > D || T < 0) {
+    long long W, Hh, A, D, T;
+    /* Every integer must parse completely; a and d are u32 in the genesis commitment (spec 6),
+     * so a value above 2^32 - 1 is rejected rather than truncated (Codex review, PR #23). */
+    if (!parse_int(argv[2], &W) || !parse_int(argv[3], &Hh) || !parse_int(argv[4], &A) ||
+        !parse_int(argv[5], &D) || !parse_int(argv[6], &T) ||
+        W < 4 || Hh < 4 || W > 100000 || Hh > 100000 || D <= 0 || D > 0xFFFFFFFFLL || A < 0 || A > D || T < 0) {
         fprintf(stderr, "bad parameters\n");
         return 2;
     }
@@ -381,8 +394,8 @@ int main(int argc, char **argv) {
     uint8_t *cur = calloc(n, 1), *post = calloc(n, 1), *nxt = calloc(n, 1);
     if (!cur || !post || !nxt) { perror("calloc"); return 2; }
     for (size_t k = 0; k < nobs; k++) cur[(size_t)obs[k].r * W + obs[k].q] = OBST;
-    for (long r = 0; r < Hh; r++)
-        for (long q = 0; q < W; q++) {
+    for (long long r = 0; r < Hh; r++)
+        for (long long q = 0; q < W; q++) {
             if (cur[(size_t)r * W + q] & OBST) continue;
             unsigned s = 0;
             for (unsigned i = 0; i < 6; i++) {
@@ -404,11 +417,11 @@ int main(int argc, char **argv) {
     totals(cur, n, &h.mass, &h.p1, &h.p2);
     print_block(&h);
 
-    for (long t = 0; t < T; t++) {
+    for (long long t = 0; t < T; t++) {
         /* The block at height t+1 is produced by the tick whose index is t = parent height. */
         int64_t di1 = 0, di2 = 0;
-        for (long r = 0; r < Hh; r++)
-            for (long q = 0; q < W; q++) {
+        for (long long r = 0; r < Hh; r++)
+            for (long long q = 0; q < W; q++) {
                 size_t k = (size_t)r * W + q;
                 unsigned s = cur[k], o = collide(s, tie_bit(seed, (uint64_t)t, q, r));
                 int64_t b1, b2, a1, a2;
@@ -416,13 +429,13 @@ int main(int argc, char **argv) {
                 momentum(o, &a1, &a2);
                 if (s & OBST) { di1 += b1 - a1; di2 += b2 - a2; }
                 else if (popcount6(s) != popcount6(o) || b1 != a1 || b2 != a2) {
-                    fprintf(stderr, "collision broke a cell invariant at (%ld,%ld)\n", q, r);
+                    fprintf(stderr, "collision broke a cell invariant at (%lld,%lld)\n", q, r);
                     return 3;
                 }
                 post[k] = (uint8_t)o;
             }
-        for (long r = 0; r < Hh; r++)
-            for (long q = 0; q < W; q++) {
+        for (long long r = 0; r < Hh; r++)
+            for (long long q = 0; q < W; q++) {
                 unsigned s = cur[(size_t)r * W + q] & OBST;
                 for (int i = 0; i < 6; i++) {
                     int64_t sq = wrap(q - DQ[i], W), sr = wrap(r - DR[i], Hh);

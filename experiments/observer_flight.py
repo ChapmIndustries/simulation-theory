@@ -69,8 +69,8 @@ def flight(kind: str, T: int, P: int) -> dict:
     memo = st.total.genesis_cells + st.total.cells_computed
     last_cone = S.hex_cone_cells(patch(*pts[-1], P), T)
     indep = sum(S.hex_cone_cells(patch(q, r, P), t) for t, (q, r) in enumerate(pts))
-    g = st.layers[0]
-    ys, xs = np.nonzero(g.known)
+    g = st.layers[0].seen
+    ys, xs = np.nonzero(g.mask)
     box_w, box_h = int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)
     box = box_w * box_h * (T + 1)
     return {

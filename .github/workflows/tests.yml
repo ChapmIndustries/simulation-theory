@@ -49,6 +49,8 @@ jobs:
         run: PYTHONPATH=src python experiments/cone_crossover.py --quick
       - name: Experiment smoke run (observer flight theorem, quick mode)
         run: PYTHONPATH=src python experiments/observer_flight.py --quick
+      - name: Experiment smoke run (skin eviction theorem, quick mode)
+        run: PYTHONPATH=src python experiments/skin_eviction.py --quick
       - name: Experiment smoke run (obstacle flow momentum ledger, quick mode)
         run: PYTHONPATH=src python experiments/obstacle_flow.py --quick --out /tmp/obstacle_flow.png
       - name: Experiment smoke run (Poiseuille channel, exact forcing + wall ledger)

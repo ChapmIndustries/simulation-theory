@@ -148,3 +148,51 @@ Credits are test tokens inside the simulator. Nothing here is a currency or touc
 - No real second machine: the "second source" is another object in the same process. Collusion between a planter
   and a worker, stake concentration, bond opportunity cost and outside attack rewards remain open (ChatGPT
   P1-33-02, P1-33-03).
+
+## Outside review and what changed (about 6:45 PM ET)
+
+- **Codex (automated, P2), fixed:** the batched worker crashed when an authenticated cache covered its whole
+  halo (one region spanning the periodic box, persistent mode). It now returns at once when nothing needs
+  fetching, and the lazy path honours the cache under the same root rule as the reference worker (3 tests).
+- **Grok (cloned the repo, ran the 17 tests; `docs/reviews/REVIEW_AdaptiveCheating_PR39_Grok.md`):** no P0;
+  `verify_multiproof` sound (no forged, padded, truncated, wrong-size, duplicate, out-of-range or promotion-based
+  proof found); the efficient worker output-identical and fairly costed; the dodger and eclipse readings correct;
+  failed rows handled honestly. **This PR 8.5; useful proof of work stays 8.5.** A 9 needs (a) an argument that no
+  strategy with a wrong cell beats the batched lazy worker, covering strategies that choose which cells to skip,
+  and (b) a protocol change that removes the outside "one honest replica" assumption.
+
+### (a) The bound, stated so that it covers every way of choosing cells (not a registered test)
+
+Hold the inputs fixed (verified or not). Whatever rule picks the cells, a guessed cell saves at most the work of
+computing it: 1 update and at most 6 tie hashes, 7 credits. If the guess is wrong with probability e, the
+expected loss is at least e (k/n)(reward + bond), because one wrong cell is caught by the spot audit alone with
+probability k/n = 1/16. So guessing a cell pays only if
+
+    e < 7 n / (k (reward + bond))  =  1.9% with no bond,  0.43% at a bond of 20,000
+
+(`pos_adaptive.guess_break_even`). A guess that accurate has to come from somewhere, and with the inputs in hand
+the cheapest exact rule *is* the update. Summed over a region: all the physics left to the batched lazy worker
+cost 264 to 288 credits on 160 jobs (40 ticks, 4 regions), below the 375 that a single wrong cell costs in
+expectation with no bond; this is now a CI test. Design rule that follows: **reward + bond per region must exceed
+n (n + ties) / k credits** (about 4,600 here; the reward alone is 6,000). What this does not cover: a predictor
+that is right more than 98% of the time at under one update per cell would break it, and nothing here proves no
+such predictor exists for other contracts. It is a bound in this cost model, not a reduction.
+
+### (b) Why sampling does not remove the assumption, and what the protocol can and cannot do
+
+Grok's proposed fix (verify a random sample of openings) was checked against the model before adopting it, and it
+does not close the gap: verifying a fraction v of the openings catches a one-cell lie with probability v and costs
+v of the verification work, so risk and saving scale together (the same scaling PR 33 found for canaries), and a
+sample loses the node sharing that makes the batch proof cheap. Only full verification removes the exposure, and
+it now costs 754 credits.
+
+The sharper reading of A3 is that the assumption was never the network's. An eclipsed non-verifying worker is,
+to the network, a cheater that does not know it is cheating: it is caught at the same rate p as any other, and
+a wrong region survives at 1 - p exactly as in PR 33. What changes is who pays, and that matters for deterrence:
+the attacker's cost per wrong region is zero while unverifying workers exist. Workers and attacker are in an
+inspection game: a worker should verify when its chance pi of being eclipsed on a tick exceeds
+g' / (p (reward + bond)), which is 9.8% at a bond of 20,000 and 2.3% at 105,524 (arithmetic from the measured
+g' = 754, p = 0.2969; not a registered test). The protocol's two levers are the ones measured here: a small g'
+(batched proofs) and a large bond. It cannot prove that a worker hashed public data, since any honest copy lets
+the worker skip the hashes safely; that is the residual, stated as such. Speculation, not tested: a succinct
+proof of the whole job would remove it, at a cost this project has not measured.

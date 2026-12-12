@@ -28,6 +28,8 @@ free in that model; the experiment reports how the conclusions move if a read is
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 from simtheory import ledger as L
 from simtheory import pos as P
 from simtheory import pos_net as N
@@ -113,6 +115,8 @@ class EfficientWorker(N.Worker):
         self.batch, self.lazy_ties, self.verify = batch, lazy_ties, verify
 
     def fetch(self, store, job, need, cost):
+        if not need:          # an authenticated cache covered the whole halo (Codex, PR #39)
+            return {}
         if not self.verify:   # the trusting variant: same work, inputs taken on faith
             out = {}
             for c in need:
@@ -149,9 +153,13 @@ class EfficientWorker(N.Worker):
         if not self.lazy_ties:
             return super().compute(job, store, known, known_root)
         cost = P.Cost()
-        need = N.halo(job.cells, job.width, job.height)
+        if known and known_root != job.parent_root:   # same cache rule as ``Worker.compute``
+            known = None
+        known = known or {}
+        need = [c for c in N.halo(job.cells, job.width, job.height) if c not in known]
         try:
-            par = self.fetch(store, job, need, cost)
+            par = dict(known)
+            par.update(self.fetch(store, job, need, cost))
         except N.HaloError as e:
             return N.Commitment(job.region, self.wid, None, e.cell, cost)
         vals = lazy_values(par, job, cost)
@@ -261,3 +269,15 @@ class Learner:
         self.total[arm] += profit
         self.pulls[arm] += 1
         self.t += 1
+
+
+# -- when can a guessed cell pay? ---------------------------------------------------------------------
+
+def guess_break_even(cell_cost: int, n: int, k: int, reward: int, bond: int) -> Fraction:
+    """Largest error rate at which guessing one cell instead of computing it still pays.
+
+    Computing the cell costs at most ``cell_cost``; a wrong cell is caught by the spot audit
+    alone with probability at least k/n and then costs reward + bond. A guess that is wrong with
+    probability e saves at most ``cell_cost`` and loses at least e (k/n) (reward + bond), so it
+    pays only if e < cell_cost n / (k (reward + bond))."""
+    return Fraction(cell_cost * n, k * (reward + bond))

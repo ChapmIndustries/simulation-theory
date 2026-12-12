@@ -1,5 +1,7 @@
 """Adaptive strategies and cheaper honest work (simtheory.pos_adaptive)."""
 
+from fractions import Fraction
+
 import pytest
 
 from simtheory import ledger as L
@@ -126,3 +128,45 @@ def test_learner_is_deterministic_and_settles_on_the_best_arm():
     b, pb = run()
     assert pa == pb and a.best() == 1 == b.best()
     assert a.pulls[1] > 200 and min(a.pulls.values()) >= 5
+
+
+@pytest.mark.parametrize("batch,lazy", [(True, True), (True, False), (False, True)])
+def test_efficient_worker_with_a_cache_covering_the_whole_halo(batch, lazy):
+    """One region covering the whole periodic box, persistent mode (Codex review of PR #39)."""
+    chain = L.Chain.start(SEED, W, H, 1, 4)
+    chain.advance()
+    store = N.Store(chain.world)
+    tick = N.Tick(chain.blocks[-1].hash(), store.root, W, H, store, SEED, chain.blocks[-1].height,
+                  W, beacon_round=10, commit_deadline=9, open_deadline=12, k=8, d_ppm=0)
+    job = tick.job(0)
+    known = {c: chain.world.get(*c) for c in job.cells}
+    h = N.Worker("h").compute(job, store, known, store.root)
+    e = A.EfficientWorker("e", batch, lazy).compute(job, store, known, store.root)
+    assert e.root == h.root and e.root is not None
+    stale = A.EfficientWorker("e", batch, lazy).compute(job, store, known, bytes(32))
+    assert stale.root == h.root          # a cache for another root is ignored, inputs are fetched
+    assert E.work_cost(stale.cost) > E.work_cost(e.cost)
+
+
+def test_a_wrong_cell_never_pays_for_the_physics_it_saves():
+    """The dominance bound of the run note, checked on 40 ticks x 4 regions of a 32 x 32 box:
+    all the physics work left to an efficient worker (updates + needed tie hashes) costs less
+    than the expected loss from ONE wrong cell with no bond and the duplicate in the cartel."""
+    reward, k, tile, size = 6000, 16, 16, 32
+    chain = L.Chain.start(SEED, size, size, 1, 4)
+    worst = 0
+    for _ in range(40):
+        chain.advance()
+        store = N.Store(chain.world)
+        tick = N.Tick(chain.blocks[-1].hash(), store.root, size, size, store, SEED,
+                      chain.blocks[-1].height, tile, beacon_round=10, commit_deadline=9,
+                      open_deadline=12, k=k, d_ppm=0)
+        for ri in range(4):
+            c = A.EfficientWorker("e").compute(tick.job(ri), store).cost
+            worst = max(worst, c.cell_updates + c.tie_hashes)
+    n = tile * tile
+    assert worst * n < k * reward                      # worst < (k / n) * reward = 375
+    # One cell costs at most 1 update + 6 tie hashes: guessing it pays only below 1.9% error.
+    e = A.guess_break_even(7, n, k, reward, 0)
+    assert e == Fraction(7 * 256, 16 * 6000) and float(e) < 0.02
+    assert A.guess_break_even(7, n, k, reward, 20_000) < Fraction(1, 200)

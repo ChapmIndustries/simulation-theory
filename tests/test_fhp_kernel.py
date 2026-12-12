@@ -216,3 +216,27 @@ def test_official_analysis_rejects_incomplete_duplicated_or_foreign_records():
     for bad in (rows[:-1], rows + rows[:1], [dict(rows[0], L=512)] + rows[1:], [dict(rows[0], nu=float("nan"))] + rows[1:]):
         with pytest.raises(ValueError):
             fu.analyse(bad)
+
+
+def test_controls_reduce_to_the_registered_method_and_validate_records():
+    import fhp_green_kubo_controls as ct
+    import fhp_green_kubo_followup as fu
+    seed = (7).to_bytes(32, "little")
+    assert np.array_equal(ct.amplitude(seed, 32, "q", 1, +1, gk.U0), gk.shear_amplitude(seed, 32, "q", 1, +1))
+    r = ct.run(("c1", 7, 32, "r", 1, 0.06))
+    assert set(r) >= {"nu", "nonpositive", "hit_cap"} and r["u0"] == 0.06
+    assert len(ct.jobs_for("c1")) == (64 + 128) * 3 and len(ct.jobs_for("c2")) == 48
+    rng = np.random.default_rng(3)
+    c1 = [{"part": p, "seed": s, "L": L, "dir": d, "m": m, "u0": u, "nu": 0.689 + 0.01 * rng.normal(), "end": 5,
+           "nonpositive": 0, "hit_cap": False} for p, s, L, d, m, u in ct.jobs_for("c1")]
+    assert any("NO AMPLITUDE EFFECT DETECTED" in x for x in ct.analyse_c1(c1))
+    with pytest.raises(ValueError):
+        ct.analyse_c1(c1[1:])
+    c2 = [{"part": p, "seed": s, "L": L, "dir": d, "m": m, "u0": u, "nu": 0.706 + 0.002 * rng.normal(), "end": 5,
+           "nonpositive": 0, "hit_cap": False} for p, s, L, d, m, u in ct.jobs_for("c2")]
+    f = [{"part": "shear", "seed": s, "L": fu.L, "dir": d, "m": fu.M, "nu": 0.711 + 0.002 * rng.normal(), "end": 9}
+         for s in fu.SEEDS for d in gk.DIRS]
+    lines = ct.analyse_c2(c2, f)
+    assert "NO BOX EFFECT DETECTED" in lines[1] and "- forecast MIX +0.0050: compatible" in lines
+    with pytest.raises(ValueError):
+        ct.analyse_c2(c2, f[1:])

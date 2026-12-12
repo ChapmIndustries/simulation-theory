@@ -1,0 +1,8 @@
+# Top-level tools CI installs. Regenerate the lock with:
+#   uv pip compile requirements/ci.in --universal --python-version 3.11 --generate-hashes -o requirements/ci.lock
+pytest
+pytest-cov
+numpy
+qiskit
+ruff==0.16.9
+mypy

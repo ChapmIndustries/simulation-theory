@@ -146,8 +146,20 @@ def genesis_params_hash(seed: bytes, width: int, height: int, a: int, d: int,
     """
     if len(seed) != 32:
         raise ValueError("seed must be 32 bytes")
+    check_obstacles(width, height, obstacles)
     mask = b"".join(i64(q) + i64(r) for q, r in sorted(obstacles))
     return H(b"st-genesis-par", seed + u32(width) + u32(height) + u32(a) + u32(d) + H(b"st-obstacles", mask))
+
+
+def check_obstacles(width: int, height: int, obstacles: frozenset[tuple[int, int]]) -> None:
+    """Spec v0.3 section 6: obstacle cells must lie inside the box.
+
+    Without this, an obstacle outside the box changes the genesis commitment but not the physics,
+    so two chains with different parameter hashes would have identical states (malleability).
+    """
+    for q, r in obstacles:
+        if not (0 <= q < width and 0 <= r < height):
+            raise ValueError(f"obstacle {(q, r)} lies outside the {width} x {height} box")
 
 
 def genesis_world(seed: bytes, width: int, height: int, a: int, d: int,
@@ -155,6 +167,7 @@ def genesis_world(seed: bytes, width: int, height: int, a: int, d: int,
     """Seeded airdrop: each fluid channel occupied iff u mod d < a."""
     if not (width >= 4 and height >= 4 and 0 <= a <= d and d > 0):
         raise ValueError("bad genesis parameters")
+    check_obstacles(width, height, obstacles)
     cells = bytearray(width * height)
     for r in range(height):
         for q in range(width):

@@ -230,3 +230,13 @@ def test_a_golden_vectors():
         GOLDEN.parent.mkdir(exist_ok=True)
         GOLDEN.write_text(json.dumps(data, indent=2) + "\n")
     assert json.loads(GOLDEN.read_text()) == data
+
+
+def test_obstacle_outside_the_box_is_rejected():
+    """Spec v0.3 section 6: an out-of-box obstacle would change the commitment but not the physics."""
+    seed = bytes(32)
+    for bad in [(8, 0), (0, 8), (-1, 3)]:
+        with pytest.raises(ValueError):
+            L.Chain.start(seed, 8, 8, 1, 2, frozenset({bad}))
+        with pytest.raises(ValueError):
+            L.genesis_params_hash(seed, 8, 8, 1, 2, frozenset({bad}))

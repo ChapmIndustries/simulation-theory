@@ -11,8 +11,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install "ruff==0.16.9"
+      - run: pip install --require-hashes -r requirements/ci.lock
       - run: ruff check src tests experiments
+      # Static types: the whole package must type-check, including untyped function bodies.
+      - run: mypy src
+  c-implementation:
+    # Second, independent implementation (C99, own BLAKE2b) must agree with the Python reference
+    # byte for byte; built with -Werror and run under the address and undefined-behaviour sanitizers.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --require-hashes -r requirements/ci.lock
+      - run: ST_SANITIZE=1 python -m pytest -q tests/test_c_impl.py
   pytest:
     runs-on: ubuntu-latest
     strategy:
@@ -24,7 +37,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install pytest pytest-cov numpy qiskit
+      # Pinned, hash-checked dependency set (requirements/ci.lock; regenerate with the command in ci.in).
+      - run: pip install --require-hashes -r requirements/ci.lock
       # Same golden hashes on every Python version; coverage may not fall below 90%.
       - run: python -m pytest -q --cov=simtheory --cov-report=term --cov-fail-under=90
       - name: Experiment smoke run (Proof of Simulation, quick mode)

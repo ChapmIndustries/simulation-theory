@@ -210,14 +210,20 @@ class Worker:
         return [(self.tree.values[i], self.tree.proof(i)) for i in indices]
 
     # Answers in the bisection game (see ``dispute``).
+    def _committed(self) -> P.Tree:
+        if self.tree is None:
+            raise ProtocolError("worker has no committed tree")
+        return self.tree
+
     def top(self) -> bytes:
-        return self.tree.levels[-1][0]
+        return self._committed().levels[-1][0]
 
     def children(self, level: int, i: int) -> tuple[bytes, bytes]:
-        return self.tree.levels[level][i], self.tree.levels[level][i + 1]
+        t = self._committed()
+        return t.levels[level][i], t.levels[level][i + 1]
 
     def leaf(self, i: int) -> int:
-        return self.tree.values[i]
+        return self._committed().values[i]
 
 
 class FlipCheater(Worker):
@@ -423,6 +429,14 @@ class Tick:
         self.audit_cost = P.Cost()
         self.beacon_check, self.assignment = beacon_check, assignment
 
+    def _root(self, region: int) -> bytes:
+        """Committed root of a region; zero bytes for a region with no commitment."""
+        c = self.commits.get(region)
+        if c is None:
+            return bytes(32)
+        assert c.root is not None  # commit() never stores a commitment without a root
+        return c.root
+
     def job(self, region: int) -> Job:
         return Job(region, self.regions[region], self.width, self.height, self.parent_root,
                    self.n_parent, self.seed, self.tick)
@@ -453,8 +467,7 @@ class Tick:
             raise ProtocolError("beacon revealed before the commit deadline or its round")
         if self.beacon_check is not None and not self.beacon_check(beacon_round, beacon):
             raise ProtocolError("beacon failed authentication")
-        roots = [self.commits[r].root if r in self.commits else bytes(32)
-                 for r in range(len(self.regions))]
+        roots = [self._root(r) for r in range(len(self.regions))]
         self.challenge = P.challenge(self.parent_hash, roots, beacon)
         self.phase = Phase.CHALLENGE
         return self.challenge
@@ -466,6 +479,7 @@ class Tick:
             raise ProtocolError("no challenge yet")
         self.phase = Phase.OPENINGS
         ch, cost = self.challenge, self.audit_cost
+        assert ch is not None  # set together with Phase.CHALLENGE
         out = []
         for ri, cells in enumerate(self.regions):
             c = self.commits.get(ri)
@@ -476,6 +490,7 @@ class Tick:
                 v.missed_commit = v.refused is None
                 out.append(v)
                 continue
+            assert c.root is not None and w is not None  # commit() stores both, with a root
             n = len(cells)
             keys = sorted(cells, key=lambda x: (x[1], x[0]))
             idx = P.pick_cells(ch, ri, n, self.k, cost)

@@ -22,6 +22,10 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 
+[tool.mypy]
+check_untyped_defs = true
+ignore_missing_imports = true
+
 [tool.ruff]
 line-length = 120
 target-version = "py311"

@@ -8,11 +8,12 @@ Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.3 · Status: DRA
 
 ## Changes since v0.2
 
-1. **Phase 4 energy test fixed.** The v0.2 test ("energy drifts less than 0.1% over 10,000 ticks") assumed an exactly reversible update would not drift. A 1D experiment in the repo (experiments/integer_yee_1d.py) showed reversible integer updates can still gain tens of percent of energy when rounding is needed. The new test checks bit-exact reversal and a bounded energy error with no upward trend, and requires the contract spec to pick a scheme that passes it in 2D first.
+1. **Phase 4 energy test fixed.** The v0.2 test ("energy drifts less than 0.1% over 10,000 ticks") assumed an exactly reversible update would not drift. A 1D experiment in the repo (experiments/integer_yee_1d.py) showed reversible integer updates still gain energy steadily (14% to 46% per 10,000 ticks) when rounding is needed. The new test checks bit-exact reversal, an energy oscillation band stated in advance, and no upward trend, and requires the contract spec to pick a scheme that passes it in 2D first.
 2. **Phase 2 benchmark now has a pass mark,** not just "publish numbers".
 3. **Phase 5 exit test has concrete numbers** (shots, qubits, distance threshold, baseline) instead of "a threshold set later".
 4. **Phase 3 uses the white paper's starting audit values** (k = 64 spot audits, d = 10% duplicates, challenge window 1,000 ticks or 24 hours) and its exit tests include the per-layer cone commitments and the challenge window from the PR 2 review.
 5. **Phase 0 shows what is done and what is waiting,** so it is clear what blocks sign-off.
+6. **Phase 1 conservation test separated from the obstacle demo** (from the review on PR 3): a fixed obstacle takes momentum from the gas, so momentum is tested exactly in a periodic box, and with the obstacle the impulse it receives is booked to an obstacle account.
 
 ---
 
@@ -21,7 +22,7 @@ Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.3 · Status: DRA
 | Phase | Weeks (guess) | Owner(s) | Demo | Exit test (pass/fail) |
 |---|---|---|---|---|
 | 0 Agree the design | this week | Claude, Chris; reviews by ChatGPT, Gemini, Grok | Final white paper + roadmap | Both documents score 9+ on the rubric in two runs in a row, no review pending, Chris signs off |
-| 1 2D fluid on a ledger | 1 to 3 | Grok (code), ChatGPT (contract), Claude (review) | Gas flowing past an obstacle, vortices, verified replay | Exact conservation every block; two machines agree on 1,000 state roots; measured sound speed within 5% of 1/√2 |
+| 1 2D fluid on a ledger | 1 to 3 | Grok (code), ChatGPT (contract), Claude (review) | Gas flowing past an obstacle, vortices, verified replay | Exact conservation every block (periodic box; obstacle impulse booked); two machines agree on 1,000 state roots; measured sound speed within 5% of 1/√2 |
 | 2 GPU + lazy light cones | 3 to 6 | Grok | Fly an observer through an unbounded universe | GPU = CPU bit for bit; cone region = box region bit for bit; benchmark published |
 | 3 Proof of Simulation | 6 to 10 | Grok, Claude (design) | Dashboard: workers, audits, cheaters caught | See Phase 3 below |
 | 4 Light and gravity | 8 to 14 | ChatGPT (contracts), Grok | Light pulse; small cluster collapsing under gravity | Pulse speed, bit-exact reversal, bounded energy error, orbit period |
@@ -45,9 +46,10 @@ Status on 2026-12-12: white paper and roadmap at v0.3 (Claude). Waiting: Chris's
 - Grok builds in the repo: Cell, Block, Ledger, Merkle state root, seeded Airdrop genesis, tick() running the FHP contract, and a conservation check that rejects bad blocks.
 - Replay tool: re-run the chain from genesis and confirm every state root matches.
 - Simple viewer: render density and flow as an image or GIF every N ticks.
-- **Demo:** a 2D box of gas tokens, an obstacle, vortices forming behind it; replay verifies every block; total tokens and momentum never change.
+- **Demo:** a 2D box of gas tokens, an obstacle, vortices forming behind it; replay verifies every block. Particle count never changes. Momentum the gas gives to the obstacle is booked to an obstacle account each tick, so gas momentum plus obstacle impulse never changes.
 - **Exit test (all must pass):**
-  1. Particle count and momentum identical in every block of a 1,000-tick run (exact integers).
+  1. In a periodic box with no obstacle, particle count and momentum are identical in every block of a 1,000-tick run (exact integers).
+  1b. With the obstacle, particle count is identical in every block, and gas momentum plus the obstacle account's accumulated impulse is identical in every block (a bounce-back reflection off the obstacle reverses a particle's momentum, so the gas alone does not conserve it).
   2. Two different machines (Chris's PC and a cloud container) replay the same 1,000 ticks on a 256 × 256 lattice and get identical state roots.
   3. A small density pulse travels at a measured speed within 5% of the FHP sound speed 1/√2 lattice units per tick.
   4. A block with one tampered cell is rejected by the conservation check or the state-root check.
@@ -82,7 +84,7 @@ Status on 2026-12-12: white paper and roadmap at v0.3 (Claude). Waiting: Chris's
 - **Exit test:**
   1. A light pulse's front moves at c within 1% along the axes; the direction bias along diagonals is measured and published.
   2. Running 10,000 ticks forward and then 10,000 backward returns the starting state bit for bit.
-  3. In 2D empty space over 100,000 ticks, the field energy stays within 1% of its starting value and a straight-line fit shows no upward trend larger than 0.1% per 10,000 ticks. (Naive fixed-point Yee updates fail this; see white paper 4.2 and open question 4. ChatGPT's contract spec must name a scheme, and Grok's prototype must pass this in 2D before 3D work starts.)
+  3. In 2D empty space over 100,000 ticks, the scheme's own conserved discrete energy (named in the contract spec) is checked at every tick: its oscillation stays inside a band the spec states in advance, and a straight-line fit shows no trend larger than 0.1% per 10,000 ticks. (The simple sum of squared fields oscillates by a few percent even in an exact scheme, so it is the wrong quantity for a tight bound. Naive fixed-point updates with rounding fail the trend test; see white paper 4.2 and open question 4. ChatGPT's contract spec must name a scheme, and Grok's prototype must pass this in 2D before 3D work starts.)
   4. A two-body orbit at low speed matches the Newtonian period within 1%.
   5. Every demo states that this gravity is not general relativity.
 

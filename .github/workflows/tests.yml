@@ -37,3 +37,13 @@ jobs:
         run: PYTHONPATH=src python experiments/obstacle_flow.py --quick --out /tmp/obstacle_flow.png
       - name: Experiment smoke run (Proof of Simulation, independent workers)
         run: PYTHONPATH=src python experiments/pos_net_pilot.py
+  quantum-dryrun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy qiskit qiskit-aer qiskit-ibm-runtime
+      # Same code path as the hardware run, on a calibration snapshot; quick mode (1024 shots).
+      - run: PYTHONPATH=src python experiments/walk_hardware_run.py --backend fake_fez --quick --out /tmp/q.jsonl

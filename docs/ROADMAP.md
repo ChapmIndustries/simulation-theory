@@ -13,7 +13,7 @@ Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v1.0 · Status: Sig
 1. **Signed off.** v0.8 was scored 9.0 by Grok and 9.0 by ChatGPT (`docs/reviews/REVIEW_Combined_PRs33-38_ChatGPT_2026-12-12.md`), two consecutive outside passes; their findings are folded in. Phase 0 is done.
 2. **The frozen quantum pass rule is described as it is** (ChatGPT P1-37-05): a circuit passes on the distance test; the run passes if t = 3 and at least three of the other four pass. All five passed. Re-checking a record is not the same as authenticating the hardware (P2-37-08).
 3. **Two kinds of automated check are kept apart** (P2-37-06): regression tests on every change, and registered exit tests that run once and whose records CI re-verifies.
-4. **Phase 1, the stress-tail step is taken** (P2-37-07): 36 billion ticks, mixed result, re-test named as the next step. Scientific value stays 8.7.
+4. **Phase 1, the stress-tail step is taken** (P2-37-07): 36 billion ticks, mixed result, re-test named as the next step. Scientific value falls to 7.0 (Grok: the primary registered prediction failed); it is now the lowest row, so the closing table is re-ordered.
 5. **Phase 3:** the planted-input test is narrowed (it catches trust in one source, not a two-source comparison; pull request 39), and adaptive cheating, bond against finality delay, and real separate machines are the listed next steps.
 6. **Scores:** quantum integration moves to 9.0 (both reviewers); the closing table is updated.
 
@@ -164,9 +164,9 @@ A score needs a tested artifact and an agreeing outside review; where two review
 
 | Dimension | Now | Most valuable next step | Waiting on |
 |---|---|---|---|
+| Scientific value | 7.0 (Grok after the tail result: the primary registered prediction failed, so its score fell from 8.7; ChatGPT's 8.9 predates the result) | The registered re-test Grok accepted for a 9: same difference test, window fixed at lags 64 to 256, fresh seeds, third box L = 192, half-width 0.3 or better | About four to five hours on four cloud cores |
 | Useful proof of work | 8.5 (Grok 9.0, ChatGPT 8.5) | Phase 3 exit test 8 on two real machines; adaptive cheating strategies registered anew (the tested strategies lose money, which is not a proof that every strategy does); bond, finality delay and repair charge designed together | A second machine |
 | Quantum integration | 9.0 (Grok 9.0, ChatGPT 9.0 after the hardware run) | A second device or calibration session for the walk; freeze and run the Schwinger rule; a phase-sensitive test | QPU minutes; ChatGPT's review of the Schwinger contract |
-| Scientific value | 8.7 (Grok 8.7, ChatGPT 8.9; the tail test came out mixed, so the row does not move until both have read it) | Registered re-test of the box law with a later window and a third box; a theory of the local transient | About three hours on four cloud cores |
 | Local rendering | 9.0 | GPU timings; cone claims with committed layers | Chris's PC |
 | Educational value | 9.0 | Newcomer test; forced chains and observer flight in the explorer | An outside tester |
 | White paper, roadmap | 9.0 (v0.8: Grok and ChatGPT; v1.0 signed off) | Keep level with the repository; an outside reader who has not seen the project | An outside tester |

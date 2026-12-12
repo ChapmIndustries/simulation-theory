@@ -1,0 +1,16 @@
+{
+  "seed": "000000000000000000000000000000000000000000000000000000000000002a",
+  "width": 8,
+  "height": 8,
+  "a": 1,
+  "d": 2,
+  "obstacles": [
+    [
+      3,
+      3
+    ]
+  ],
+  "genesis_root": "90478a994d7937df7efd5793ecbfae9986c84b37487370602ae5cff1cd084d7c",
+  "root_after_10": "96b5e21394b91df5bef05069787ccad960ada1b986584dfccf407852d0074a26",
+  "block_hash_10": "5e845bd04402612861f7367c10464ec995b97a86abb67dfefa46e9fd02ba0284"
+}

@@ -83,6 +83,7 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Follow-up at twice the wavelength, L = 1024 (preregistered) | `python experiments/fhp_green_kubo_followup.py --workers 4` | `runs/2026-12-12_fhp_green_kubo.md` | ~70 min on 4 cores |
 | Controls: drive amplitude, same-box contrast (preregistered) | `python experiments/fhp_green_kubo_controls.py c1` then `c2` | `runs/2026-12-12_fhp_green_kubo.md` | ~7 and ~25 min on 4 cores |
 | Kinetic-theory viscosity at finite wavelength (exact, no simulation) | `python experiments/fhp_boltzmann_dispersion.py` | `runs/2026-12-12_fhp_anisotropy.md` | seconds |
+| Exploratory fit of viscosity against wavelength (seed-block bootstrap; not a registered test) | `python experiments/fhp_viscosity_k2_fit.py` | `runs/2026-12-12_fhp_green_kubo.md` | seconds |
 | Viscosity depends on direction: predicted, then measured (preregistered; prediction confirmed) | `python experiments/fhp_anisotropy.py --workers 4` | `runs/2026-12-12_fhp_anisotropy.md` | ~2 min on 4 cores |
 | Light-cone cost (exact counts) | `python experiments/cone_cost.py` | `runs/2026-12-12_cone_cost.md` | <1 min |
 | Cone versus whole-box crossover | `python experiments/cone_crossover.py` (`--quick` in CI) | `runs/2026-12-12_cone_crossover.md` | ~10 min |

@@ -53,3 +53,27 @@ invariants, their susceptibilities, dispersion and stress vertices; (3) Green-Ku
 256 to 1,024, tail half-width 0.0005, with and without fixed global staggered momentum; (4) several modes in the same
 L = 1,024 box, lower amplitudes, competing models frozen before the data. (The end of stage 4 was still being
 written when Claude captured the reply.)
+
+
+## Round 2 (commit 4b53d3d, about 1:20 PM ET, same chat; saved by Claude)
+
+Verdict: **approve PR 32 for merging**. PR 9.1, scientific value 9.2. No P0 and no merge-blocking P1. ChatGPT read
+the files at the pinned commit and ran nothing. It states that it scores methodology, not novelty: lattice
+dispersion and anisotropy of this kind are known.
+
+Round 1 status by its count: 13 closed, 5 partly closed (P1-32-02, P1-32-07, P1-32-09, P1-32-10, P2-32-04), 1 open
+(P2-32-09, tie-source check of long-time correlations). Checks it reports as passing: Boltzmann Jacobian,
+eigenvalue selection (within the tested domain), lattice geometry of the two direction classes.
+
+| ID | Finding | Response |
+|---|---|---|
+| P1-32-R2-01 | The five-point fit of nu_inf - C k^2 treats points that share seeds as independent. Not blocking if labelled exploratory. | Done: `experiments/fhp_viscosity_k2_fit.py` resamples whole seeds (bootstrap); nu_inf = 0.7042 (0.7033 to 0.7051), C = 4.76 (3.63 to 5.83); labelled exploratory in the note. |
+| P2-32-R2-01 | The two direction classes are not at exactly the same k. | Stated in the anisotropy note's limits; the prediction was computed at the same three wave numbers. |
+| P2-32-R2-02 | Add an INCONCLUSIVE label when the interval straddles the tolerance. | Done in the analysis and tested. The registered verdict is unchanged (interval inside the tolerance). |
+| P2-32-R2-03 | The k^2 scaling of the anisotropy is theory, not measured. | Note reworded: measured at one band, the other wavelengths are extrapolation. |
+| P2-32-R2-04 | Validate the class label from the direction instead of trusting the record. | Done and tested (a mislabelled record is refused). |
+
+Its first-ranked next step: calculate the staggered-mode contribution to the Green-Kubo tail (the Boltzmann
+operator near the three staggered points; A_full = 0.000704 plus staggered terms), then a separately registered
+equilibrium measurement. Still open after this PR: P2-32-09, and the partly closed items above.
+

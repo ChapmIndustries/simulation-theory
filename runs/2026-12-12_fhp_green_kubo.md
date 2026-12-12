@@ -180,14 +180,17 @@ Fresh shear-wave viscosities on the C kernel, all for wave vectors perpendicular
 | 0.0142 | 1024 | 0.7031 ± 0.0020 | 0.6646 | 0.0385 |
 | 0.0071 | 1024 | 0.7035 ± 0.0018 | 0.6650 | 0.0385 |
 
-- A weighted fit of nu_inf - C k^2 to these five points gives nu_inf = 0.7042 ± 0.0013 and C = 4.8 ± 1.1 (95%),
-  chi-square 2.9 on 3 degrees of freedom. The H-k2 forecast written in addendum A1 before any of this shear data
-  (nu_inf = 0.7033, C = 4.81) was right; H-log, H-gk and H-mix were each contradicted by at least one registered
-  or pre-recorded comparison.
-- The k^2 coefficient is about twice the kinetic-theory value 2.54: the beyond-Boltzmann excess itself grows from
+- **Exploratory, not registered** (`experiments/fhp_viscosity_k2_fit.py`): a fit of nu_inf - C k^2 to these five
+  points gives nu_inf = 0.7042 (0.7033 to 0.7051) and C = 4.76 (3.63 to 5.83). The intervals are 95% bootstrap
+  intervals that resample whole seeds, because the three L = 512 points share seeds and so do the two L = 1024
+  points (ChatGPT round 2, P1-32-R2-01); an earlier version of this line treated the five points as independent.
+  The model was chosen after seeing most of this data, so this is a description, not a test. The H-k2 forecast
+  written in addendum A1 before any of this shear data (nu_inf = 0.7033, C = 4.81) was compatible with every later
+  comparison; H-log, H-gk and H-mix were each contradicted by at least one registered or pre-recorded comparison.
+- The k^2 coefficient is about twice the kinetic-theory value 2.54 (99.99% of bootstrap fits lie above it): the beyond-Boltzmann excess itself grows from
   0.032 to about 0.0385 and then stops. Kinetic theory explains half of the wavelength dependence and none of the
   5.8% offset.
-- The equilibrium Green-Kubo sum (0.700 ± 0.003 from t = 64 to 256, L = 256) is 0.004 below nu_inf. Not resolved
+- The equilibrium Green-Kubo sum (0.6998 ± 0.0026 at t = 128, L = 256) is 0.0044 below the fitted nu_inf. Not resolved
   whether that is chance, the finite box of the equilibrium runs, or a small remaining tail.
 - Honest summary of the day's predictions on this question: one registered prediction failed (b = 2A); one
   pre-recorded alternative survived three later tests (H-k2); one pre-recorded alternative failed (H-mix); one

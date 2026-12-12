@@ -42,14 +42,21 @@ L = 512, 16 seeds, three directions per class, 95% intervals (Student t over see
    above its own Boltzmann value, the same excess (0.032 at k = 0.057) the Green-Kubo study found. The tolerance of
    0.010 was a team choice; the observed mismatch is 0.003.
 3. **Why it matters for the project's question.** A fluid simulated on this lattice has a viscosity that depends
-   on the direction of shear relative to the lattice, by an amount that falls as k^2: 5% at a wavelength of 64
-   cells, 1.3% at 128 cells (theory: 3.71 k^2), 0.08% at 512 cells. This is the measured form of "lattice
+   on the direction of shear relative to the lattice. Measured: about 6% at wavelengths of 55 to 74 cells.
+   Kinetic theory says the difference falls as k^2 (3.71 k^2: 1.3% at 128 cells, 0.08% at 512 cells); that
+   scaling is a theory extrapolation, measured here at one wavelength band only (ChatGPT round 2, P2-32-R2-03). This is the measured form of "lattice
    artifacts and anisotropy" on the scorecard: the artifact is real, it has the lattice's symmetry, it is
    predicted exactly by local kinetic theory, and it vanishes at long wavelength as k^2. FHP is famous for having
    an isotropic viscosity; that statement is exact only at leading order in k.
-4. Limits: one density, one k per class, U0 = 0.12 (control C1 found no amplitude effect at k1: nu(0.12) -
+4. Limits: one density; the two classes cannot share a wave number on this lattice (class A at k = 0.098,
+   class P at 0.085 and 0.113, whose mean stands in for 0.099; the Boltzmann prediction D_B was computed for the
+   same three wave numbers, so the comparison is like for like, but it leans on the k^2 form across that band); U0 = 0.12 (control C1 found no amplitude effect at k1: nu(0.12) -
    nu(0.03) = +0.0013 ± 0.0080). The statement "confirmed" uses a registered tolerance, not an equivalence test
-   with a margin derived from theory. Not yet reviewed from outside.
+   with a margin derived from theory; the script now also prints INCONCLUSIVE when the interval of D - D_B
+   straddles the tolerance (not the case here: +0.0028 ± 0.0054 lies inside 0.010). Reviewed by ChatGPT in round
+   2 of the PR 32 review (`docs/reviews/REVIEW_GreenKubo_PR32_ChatGPT.md`): Jacobian, eigenvalue selection and
+   geometry pass; it notes that direction-dependent lattice dispersion is known in kind (Das, Bussemaker and
+   Ernst 1993) and scores the method, not novelty.
 
 ## Prior work (checked by web search, papers not read in full)
 

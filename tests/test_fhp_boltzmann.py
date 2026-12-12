@@ -83,3 +83,7 @@ def test_anisotropy_pipeline_runs_and_analysis_rejects_wrong_record_sets():
         an.analyse(rows + rows[:1])
     flat = [dict(r, nu=0.68 + 1e-4 * (i % 7)) for i, r in enumerate(rows)]
     assert an.analyse(flat)[-1].startswith("verdict: ISOTROPIC")
+    noisy = [dict(r, nu=r["nu"] + 0.2 * ((i * 7919) % 13 - 6) / 6) for i, r in enumerate(rows)]
+    assert an.analyse(noisy)[-1] == "verdict: INCONCLUSIVE"  # huge scatter: contains 0 and the prediction
+    with pytest.raises(ValueError):
+        an.analyse([dict(rows[0], cls="A" if rows[0]["cls"] == "P" else "P")] + rows[1:])

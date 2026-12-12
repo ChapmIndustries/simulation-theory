@@ -96,7 +96,8 @@ def theory(cls: str, m: int) -> float:
 def analyse(rows: list[dict]) -> list[str]:
     expected = {(s, d, m) for s in SEEDS for cls, m in SETTINGS for d, v in DIRECTIONS.items() if v[2] == cls}
     got = [(r["seed"], r["dir"], r["m"]) for r in rows]
-    if set(got) != expected or len(got) != len(expected) or any(r["L"] != L for r in rows):
+    if (set(got) != expected or len(got) != len(expected) or any(r["L"] != L for r in rows)
+            or any(r["cls"] != DIRECTIONS[r["dir"]][2] for r in rows)):  # class comes from the direction (P2-32-R2-04)
         raise ValueError("records do not match the registered job list exactly")
 
     def col(cls: str, m: int) -> np.ndarray:
@@ -110,7 +111,9 @@ def analyse(rows: list[dict]) -> list[str]:
                    f"excess {mu - theory(cls, m):+.4f}")
     d, dh = gk.mean_ci(col("A", 4) - (col("P", 6) + col("P", 8)) / 2)
     d_b = theory("A", 4) - (theory("P", 6) + theory("P", 8)) / 2
-    verdict = "ISOTROPIC (prediction refuted)" if abs(d) <= dh else (
+    # Review P2-32-R2-02 (after the run, which is unaffected): an interval containing both 0 and the prediction
+    # cannot tell them apart; that is now called INCONCLUSIVE instead of ISOTROPIC.
+    verdict = ("INCONCLUSIVE" if abs(d - d_b) <= dh else "ISOTROPIC (prediction refuted)") if abs(d) <= dh else (
         "ANISO (prediction confirmed)" if d > 0 and abs(d - d_b) <= TOL else "WRONG SIZE")
     out += [f"D = nu_A - mean(nu_P) = {d:+.4f} ± {dh:.4f}; Boltzmann prediction D_B = {d_b:+.4f}; "
             f"D - D_B = {d - d_b:+.4f} (tolerance {TOL})", f"verdict: {verdict}"]

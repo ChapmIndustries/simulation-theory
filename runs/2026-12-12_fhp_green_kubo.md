@@ -144,6 +144,22 @@ Quartering the drive changes nothing detectable at k1, and the clamped-logarithm
 
 C2_RESULT
 
+## Staggered momenta: implemented, exact, and no plateau seen (exploratory; review P1-32-02, P2-32-04)
+
+FHP has three extra conserved quantities that ordinary fluids lack (Zanetti 1989): for each lattice axis, the
+momentum component perpendicular to that axis, summed with a checkerboard sign that alternates along the other two
+axes and in time. `staggered_momenta()` computes them; the tests show they are conserved exactly, tick by tick, by
+the ledger's collision rule on even boxes (and not on odd ones). In the 32 registered Green-Kubo runs they were
+not fixed: recomputed from the seeds, their values have the natural equilibrium size (rms 160 to 220 per component
+against sqrt(0.75 N) = 222; the start states were repaired to zero ordinary momentum only).
+
+A non-zero global staggered momentum could add a constant, non-decaying piece to the stress correlation. Looked
+for and not found: the mean of c(t) over lags 256..512 is (-1.0 ± 1.5) x 10^-5, and per run it does not correlate
+with any squared product of staggered momenta (|r| at most 0.22 over 32 runs). A plateau of up to about 1.5 x
+10^-5 is not excluded; over the registered window that would shift A by at most 0.0009. This does not address
+the real issue ChatGPT raises, fluctuating staggered modes contributing a genuine 1/t tail; that needs their
+susceptibilities, diffusivities and stress vertices (next milestone).
+
 ## Outside review
 
 `docs/reviews/REVIEW_GreenKubo_PR32_ChatGPT.md`: round 1, PR 8.3, scientific value 8.9 (from 8.8), no P0, ten P1

@@ -212,6 +212,27 @@ def totals(cells: np.ndarray) -> tuple[int, int, int]:
     return (sum(n), sum(n[i] * lg.OFFSETS[i][0] for i in range(6)), sum(n[i] * lg.OFFSETS[i][1] for i in range(6)))
 
 
+# Staggered momenta (Zanetti 1989; review P1-32-02). For each lattice axis e_a there is a checkerboard phase that
+# flips for a hop along the other two axes and not along e_a, and the momentum component perpendicular to e_a has no
+# contribution from the channels along e_a. So G_a(t) = (-1)^t sum_cells (-1)^phase * (perpendicular momentum) is
+# conserved exactly by collisions (momentum per cell) and by streaming, on boxes that are even in the staggered
+# coordinate. Rows: (phase coefficients (alpha, beta) of alpha q + beta r, integer channel weights).
+STAGGERED = (((0, 1), (0, 1, 1, 0, -1, -1)),    # axis e0 = (1, 0): phase r,      weights on channels 1, 2, 4, 5
+             ((1, 0), (1, 0, -1, -1, 0, 1)),    # axis e1 = (0, 1): phase q,      weights on channels 0, 2, 3, 5
+             ((1, 1), (1, 1, 0, -1, -1, 0)))    # axis e2 = (-1, 1): phase q + r, weights on channels 0, 1, 3, 4
+
+
+def staggered_momenta(cells: np.ndarray, tick: int) -> tuple[int, int, int]:
+    """The three staggered momenta, in units of sqrt(3)/2 lattice velocities. Exactly constant in time on even boxes."""
+    h, w = cells.shape
+    r, q = np.mgrid[0:h, 0:w]
+    out = []
+    for (alpha, beta), weights in STAGGERED:
+        sign = 1 - 2 * ((alpha * q + beta * r + tick) & 1)
+        out.append(int(sum(weights[i] * int((sign * ((cells >> i) & 1)).sum()) for i in range(6))))
+    return out[0], out[1], out[2]
+
+
 def equilibrium(seed: bytes, L: int) -> np.ndarray:
     """Random state at density D with exactly 6 D L^2 particles and exactly zero total momentum."""
     rng = rng_for(seed, L, "-", "gk")

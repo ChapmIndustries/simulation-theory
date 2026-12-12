@@ -240,3 +240,27 @@ def test_controls_reduce_to_the_registered_method_and_validate_records():
     assert "NO BOX EFFECT DETECTED" in lines[1] and "- forecast MIX +0.0050: compatible" in lines
     with pytest.raises(ValueError):
         ct.analyse_c2(c2, f[1:])
+
+
+def test_staggered_momenta_are_exact_invariants_on_even_boxes():
+    """Zanetti's three extra conserved quantities of FHP (review P1-32-02): exact, tick by tick, for the ledger's
+    collision rule; each uses the momentum component perpendicular to one lattice axis."""
+    from fhp_sound_prereg import CVEC
+    for (alpha, beta), weights in gk.STAGGERED:
+        axis = next(i for i in range(3) if weights[i] == 0)
+        ax, ay = CVEC[axis]
+        for i, (cx, cy) in enumerate(CVEC):
+            hop = (alpha * lg.OFFSETS[i][0] + beta * lg.OFFSETS[i][1]) % 2
+            assert hop == (0 if weights[i] == 0 else 1)  # the phase flips exactly for the channels that carry weight
+            assert math.isclose(abs(weights[i]) * math.sqrt(3) / 2, abs(cx * ay - cy * ax), abs_tol=1e-12)
+        assert sum(weights) == 0 and weights[axis] == weights[axis + 3] == 0
+    rng = np.random.default_rng(11)
+    cells = random_cells(rng, 12, 16, 0.3)
+    g0 = gk.staggered_momenta(cells, 0)
+    assert any(g0)
+    state = cells
+    for t in range(1, 40):
+        state = gk.evolve(state, 5, 1) if t == 1 else fast.step(state, prf_bits(5, t - 1, 16, 12))[0]
+        assert gk.staggered_momenta(state, t) == g0
+    odd = random_cells(rng, 9, 9, 0.3)  # odd box: the checkerboard does not close, not conserved in general
+    assert gk.staggered_momenta(fast.step(odd, prf_bits(5, 0, 9, 9))[0], 1) != gk.staggered_momenta(odd, 0)

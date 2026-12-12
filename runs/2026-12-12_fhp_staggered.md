@@ -12,7 +12,8 @@ shear stress of exactly the predicted size (measured / predicted = 1.0001 ± 0.0
 over 24 runs, starting from a state with zero stress). The staggered modes decay by diffusion that is nine times
 faster across their axis than along it (9.00 ± 0.14 measured, 9.05 predicted), each diffusivity 2 to 3% above its
 Boltzmann value. With both ingredients measured, the staggered modes' share of the long-time stress tail is
-A_stag = 0.00035, half the ordinary-mode share, and the full estimate for this lattice is A = 0.0011 (b = 0.0021):
+A_stag = 0.00035 (0.00036 with Boltzmann diffusivities), half the ordinary-mode share, and the full estimate
+for this lattice is A = 0.00105 (b = 0.0021):
 about three times too small for any measurement in this project so far to have seen, which is what those
 measurements found.
 
@@ -104,8 +105,10 @@ Divided by chi = 3 d (1 - d) as in `fhp_green_kubo` (c(t) -> A / t):
     A_stag = (3/2) v^2 chi_s^2 (sqrt3/2) / (16 pi sqrt(D_par D_perp) chi) = 0.00036
 
 The same steps applied to ordinary shear modes reproduce the reviewed ordinary-mode value (0.00070 with the sound
-pair). Total estimate A = 0.00106, so a logarithmic slope b = 2A = 0.0021. This is Claude's derivation and has
-not been reviewed; it uses Boltzmann diffusivities and ignores the wave-number dependence of D_perp.
+pair). Total estimate A = 0.00106, so a logarithmic slope b = 2A = 0.0021. This is Claude's derivation; it
+uses Boltzmann diffusivities and ignores the wave-number dependence of D_perp. (Checked after the run by Grok,
+which recomputed the algebra independently, including the factor 3/2 and the absence of cross terms at this
+order: `docs/reviews/REVIEW_StaggeredModes_PR36_Grok.md`. It remains untested against data.)
 
 ## Result (as printed by the script)
 
@@ -165,8 +168,8 @@ direction; X is the stress in the perpendicular direction of the stress plane, i
 
 With the vertex confirmed and the diffusivities measured (use the measured ones: sqrt(D_par D_perp) = 2.06 instead
 of the Boltzmann 2.00), derivation 3 gives A_stag = 0.00035. Added to the ordinary-mode share 0.00070 (reviewed in
-PR 32): **A = 0.00105, b = 2A = 0.0021**. Derivation 3 itself is unreviewed and untested; its two inputs are now
-tested.
+PR 32): **A = 0.00105, b = 2A = 0.0021**. Derivation 3 itself is untested against data (its algebra was checked by one outside
+reviewer); its two inputs are now tested.
 
 Against everything measured so far:
 
@@ -211,3 +214,10 @@ hydrodynamic). A GPU port of the kernel would do it in minutes. This is the next
 - The structure is known physics (Zanetti 1989; Kadanoff, McNamara and Zanetti 1989). We have not checked whether
   the factor 9 or the value v = -1/6 appear in that literature in this form. The contribution here is a parameter-free prediction registered
   and tested on this ledger's exact rule, and the numbers for it, not a discovery.
+
+## Outside review
+
+`docs/reviews/REVIEW_StaggeredModes_PR36_Grok.md`: Grok cloned the branch, ran the theory section and the 50 new
+tests, and found no P0 or P1. PR 9.2 / 10; scientific value of the project 8.7 (from 8.4). For a 9 it asks for
+the tail itself: a registered measurement that resolves A of about 0.001, or a full mode-coupling evaluation
+shown to agree with Green-Kubo data at longer lags or larger boxes.

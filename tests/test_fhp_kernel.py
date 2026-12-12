@@ -93,8 +93,10 @@ def test_mode_series_matches_numpy():
 def test_kernel_rejects_obstacles_and_bad_arguments():
     import subprocess
     bad = np.full((4, 4), lg.OBSTACLE, dtype=np.uint8)
-    with pytest.raises(subprocess.CalledProcessError):
+    with pytest.raises(ValueError):
         gk.evolve(bad, 1, 1)
+    direct = subprocess.run([str(gk.kernel()), "4", "4", "1", "1", "state"], input=bad.tobytes(), capture_output=True)
+    assert direct.returncode == 2 and b"obstacles" in direct.stderr
     with pytest.raises(subprocess.CalledProcessError):
         gk.evolve(np.zeros((2, 2), dtype=np.uint8), 1, 1)
 
@@ -169,3 +171,48 @@ def test_analysis_verdicts_on_synthetic_rows():
     assert verdict.endswith("AGREE") and "DISAGREE" not in verdict
     far = next(x for x in gk.analyse(rows + shear(0.04)) if x.startswith("P:"))
     assert "->  DISAGREE" in far and "UNCALIBRATED" in far  # a slope that large also breaks the calibration K
+
+
+def test_review_fixes_input_validation_and_edge_cases():
+    """ChatGPT review of PR 32: P2-32-06 (64-bit stress sums), P2-32-07 (strict inputs), P2-32-08 (edge cases)."""
+    import subprocess
+    full = np.full((4, 4), 0b001001, dtype=np.uint8)
+    assert gk.stress_series(full, 1, 0).dtype == np.int64
+    assert gk.stress_series(full, 1, 0)[0].tolist() == [0, 64]
+    with pytest.raises(ValueError):
+        gk.evolve(np.full((4, 4), 256, dtype=np.int64), 1, 1)  # would wrap to 0 as uint8
+    with pytest.raises(ValueError):
+        gk.evolve(full.astype(float), 1, 1)
+    with pytest.raises(ValueError):
+        gk.evolve(full, -1, 1)
+    with pytest.raises(ValueError):
+        gk.mode_series(full, 1, 1, np.zeros(5), np.zeros((4, 4), dtype=complex))
+    for bad in (["4x", "4", "1", "1", "state"], ["4", "4", "-1", "1", "state"], ["4", "4", "1", "", "state"],
+                ["4", "4", "99999999999999999999999", "1", "state"], ["4", "4", "1", "1", "nope"]):
+        assert subprocess.run([str(gk.kernel()), *bad], input=full.tobytes(), capture_output=True).returncode == 2
+    assert subprocess.run([str(gk.kernel()), "4", "4", "1", "1", "state"], input=full.tobytes() + b"x",
+                          capture_output=True).returncode == 2
+    with pytest.raises(ValueError):
+        gk.welch(1.0, 0.0, 5, 1.0, 0.0, 5)
+    with pytest.raises(ValueError):
+        gk.mean_ci([1.0])
+    with pytest.raises(ValueError):
+        gk.mean_ci([1.0, float("nan")])
+    with pytest.raises(ValueError):
+        gk.acf(np.ones(4), 4)
+    with pytest.raises(ValueError):
+        gk.fit_tail(np.ones(100))
+    with pytest.raises(ValueError):
+        gk.fit_tail(np.ones(600), (0, 64))
+
+
+def test_official_analysis_rejects_incomplete_duplicated_or_foreign_records():
+    with pytest.raises(ValueError):
+        gk.check_records([])
+    import fhp_green_kubo_followup as fu
+    rows = [{"part": "shear", "seed": s, "L": fu.L, "dir": d, "m": fu.M, "nu": 0.70 + 0.001 * (s % 5), "end": 9}
+            for s in fu.SEEDS for d in gk.DIRS]
+    assert fu.analyse(rows)[2].startswith("verdict:")
+    for bad in (rows[:-1], rows + rows[:1], [dict(rows[0], L=512)] + rows[1:], [dict(rows[0], nu=float("nan"))] + rows[1:]):
+        with pytest.raises(ValueError):
+            fu.analyse(bad)

@@ -47,6 +47,10 @@ PARTIAL = gk.ROOT / "runs" / "2026-12-12_fhp_green_kubo_followup.partial.jsonl"
 
 
 def analyse(rows: list[dict]) -> list[str]:
+    got = [(r["seed"], r["dir"]) for r in rows]
+    if (len(got) != len(set(got)) or set(got) != {(s, d) for s in SEEDS for d in gk.DIRS}
+            or any((r["L"], r["m"], r["part"]) != (L, M, "shear") or not np.isfinite(r["nu"]) for r in rows)):
+        raise ValueError("records do not match the registered job list exactly")  # review P1-32-10
     seeds = sorted({r["seed"] for r in rows})
     per_seed = np.array([np.mean([r["nu"] for r in rows if r["seed"] == s]) for s in seeds])
     mu, h = gk.mean_ci(per_seed)

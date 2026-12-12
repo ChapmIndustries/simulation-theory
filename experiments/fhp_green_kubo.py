@@ -97,6 +97,10 @@ NU0 = 1 / (12 * D * (1 - D) ** 3) - 1 / 8
 CHI = 3 * D * (1 - D)
 G_FACTOR = (1 - 2 * D) / (2 * (1 - D))
 A_MCT = G_FACTOR ** 2 * (CHI / (6 * D) ** 2) * (SQ3 / 2) * (1 / 0.68 + 2 / 0.68) / (32 * math.pi)
+# Review P1-32-01 (ChatGPT, after the run): with Gamma the damping rate of the sound AMPLITUDE (nu/2 for FHP-I) the
+# sound-pair term is 1/(2 Gamma), not 1/Gamma (the squared cosine averages to 1/2), so the ordinary-mode estimate is
+# 0.00070, not 0.00106. A_MCT above is kept as registered; the corrected value is printed next to it.
+A_MCT_CORRECTED = G_FACTOR ** 2 * (CHI / (6 * D) ** 2) * (SQ3 / 2) * (1 / 0.68 + 1 / 0.68) / (32 * math.pi)
 B_EXPLORATORY = 0.0165
 
 GK_L, GK_T, GK_BURN, GK_SEEDS = 256, 1_500_000, 2_000, tuple(range(100, 132))
@@ -126,11 +130,15 @@ def t975(dof: float) -> float:
 
 def mean_ci(x) -> tuple[float, float]:
     a = np.asarray(x, dtype=float)
+    if a.ndim != 1 or len(a) < 2 or not np.isfinite(a).all():
+        raise ValueError("need at least two finite values")
     return float(a.mean()), float(t975(len(a) - 1) * a.std(ddof=1) / math.sqrt(len(a)))
 
 
 def welch(m1: float, se1: float, n1: int, m2: float, se2: float, n2: int) -> tuple[float, float]:
     """Difference m1 - m2 and its 95% half-width (Welch-Satterthwaite degrees of freedom)."""
+    if min(n1, n2) < 2 or not all(map(math.isfinite, (m1, se1, m2, se2))) or se1 < 0 or se2 < 0 or se1 + se2 == 0:
+        raise ValueError("Welch needs two samples of at least 2, finite inputs and a non-zero standard error")
     se = math.hypot(se1, se2)
     dof = se ** 4 / (se1 ** 4 / (n1 - 1) + se2 ** 4 / (n2 - 1))
     return m1 - m2, t975(dof) * se
@@ -161,6 +169,11 @@ def kernel() -> Path:
 
 
 def _run_kernel(cells: np.ndarray, key: int, ticks: int, mode: str, extra: bytes = b"") -> bytes:
+    if cells.ndim != 2 or cells.dtype.kind not in "iu" or cells.size == 0 or int(cells.min()) < 0 \
+            or int(cells.max()) > 63:
+        raise ValueError("cells must be a 2D integer array of channel bytes 0..63")
+    if not (isinstance(key, int) and 0 <= key < 2 ** 64 and isinstance(ticks, int) and ticks >= 0):
+        raise ValueError("key must be a u64 and ticks a non-negative int")
     h, w = cells.shape
     res = subprocess.run([str(kernel()), str(w), str(h), str(key), str(ticks), mode],
                          input=np.ascontiguousarray(cells, dtype=np.uint8).tobytes() + extra,
@@ -173,12 +186,14 @@ def evolve(cells: np.ndarray, key: int, ticks: int) -> np.ndarray:
 
 
 def stress_series(cells: np.ndarray, key: int, ticks: int) -> np.ndarray:
-    """(ticks + 1, 2) int32: S1 and S2 at ticks 0..ticks."""
-    return np.frombuffer(_run_kernel(cells, key, ticks, "stress"), dtype=np.int32).reshape(-1, 2)
+    """(ticks + 1, 2) int64: S1 and S2 at ticks 0..ticks."""
+    return np.frombuffer(_run_kernel(cells, key, ticks, "stress"), dtype=np.int64).reshape(-1, 2)
 
 
 def mode_series(cells: np.ndarray, key: int, ticks: int, proj: np.ndarray, weight: np.ndarray) -> np.ndarray:
     """Complex series: sum over cells of (sum over occupied channels of proj) * weight, ticks 0..ticks."""
+    if np.shape(proj) != (6,) or np.shape(weight) != cells.shape:
+        raise ValueError("proj must have 6 entries and weight the shape of cells")
     table = np.array([sum(proj[i] for i in range(6) if s >> i & 1) for s in range(64)], dtype=np.float64)
     extra = (np.ascontiguousarray(weight.real, dtype=np.float64).tobytes()
              + np.ascontiguousarray(weight.imag, dtype=np.float64).tobytes() + table.tobytes())
@@ -234,6 +249,8 @@ def equilibrium(seed: bytes, L: int) -> np.ndarray:
 def acf(x: np.ndarray, maxlag: int) -> np.ndarray:
     """Unbiased autocorrelation <x(0) x(t)>, t = 0..maxlag, over all time origins (FFT; no mean removed)."""
     n = len(x)
+    if not 0 <= maxlag < n:
+        raise ValueError("maxlag must be below the series length")
     size = 1 << (n + maxlag).bit_length()
     f = np.fft.rfft(np.asarray(x, dtype=np.float64), size)
     raw = np.fft.irfft(f * np.conj(f), size)[: maxlag + 1]
@@ -247,6 +264,8 @@ def kernels_from_series(s: np.ndarray, sites: int, maxlag: int = MAXLAG) -> np.n
 
 def fit_tail(c: np.ndarray, window: tuple[int, int] = WINDOW, step: int = 1, start: int | None = None) -> float:
     t = np.arange(window[0] if start is None else start, window[1] + 1, step)
+    if len(t) == 0 or t[0] < 1 or t[-1] >= len(c):
+        raise ValueError("fit window must lie within lags 1..len(c) - 1")
     return float((c[t] / t).sum() / (1.0 / t ** 2).sum())
 
 
@@ -328,7 +347,9 @@ def analyse_gk(rows: list[dict], L: int = GK_L) -> tuple[list[str], dict]:
            f"- A (window {WINDOW[0]}..{WINDOW[1]}) = {a:.5f} ± {ah:.5f}  ->  b_pred = 2A = {2 * a:.4f} ± {2 * ah:.4f}",
            f"- G1 (tail exists, CI excludes 0): {'PASS' if a - ah > 0 else 'FAIL'}",
            f"- continuum mode-coupling estimate A_mct = {A_MCT:.5f}: "
-           f"{'inside' if abs(a - A_MCT) <= ah else 'outside'} the CI of A (ratio A / A_mct = {a / A_MCT:.2f})"]
+           f"{'inside' if abs(a - A_MCT) <= ah else 'outside'} the CI of A (ratio A / A_mct = {a / A_MCT:.2f})",
+           f"- (added after review P1-32-01) corrected ordinary-mode estimate {A_MCT_CORRECTED:.5f}: "
+           f"{'inside' if abs(a - A_MCT_CORRECTED) <= ah else 'outside'} the CI of A"]
     for w in OTHER_WINDOWS:
         m, h = mean_ci([fit_tail(x, w) for x in c])
         out.append(f"- window {w[0]}..{w[1]} (not a test): A = {m:.5f} ± {h:.5f}")
@@ -375,6 +396,23 @@ def analyse_shear(rows: list[dict], L: int = SHEAR_L, modes: tuple[int, ...] = S
     d, dh = mean_ci(last)
     return out, {"b": b, "b_half": bh, "n": len(seeds), "k_ok": k_ok, "last_step": (d, dh),
                  "last_ratio": math.log(kmag(L, modes[-2]) / kmag(L, modes[-1]))}
+
+
+def check_records(rows: list[dict]) -> None:
+    """Official verdicts only from exactly the registered job list (review P1-32-10): every job once, with the
+    registered box sizes and run lengths, nothing missing, duplicated or extra."""
+    expected = ({("gk", s, GK_L, None, None) for s in GK_SEEDS} | {("gk", s, GK_L_SMALL, None, None)
+                                                                 for s in GK_SEEDS_SMALL}
+                | {("shear", s, SHEAR_L, d, m) for s in SHEAR_SEEDS for d in DIRS for m in SHEAR_MODES})
+    got = [job_id(r) for r in rows]
+    if len(got) != len(set(got)) or set(got) != expected:
+        raise ValueError("records do not match the registered job list exactly")
+    for r in rows:
+        if r["part"] == "gk" and (r["T"] != (GK_T if r["L"] == GK_L else GK_T_SMALL) or len(r["c_xy"]) != MAXLAG + 1
+                                  or len(r["c_n"]) != MAXLAG + 1):
+            raise ValueError("Green-Kubo record has the wrong run length or lag range")
+        if r["part"] == "shear" and not math.isfinite(r["nu"]):
+            raise ValueError("non-finite shear-wave fit")
 
 
 def analyse(rows: list[dict]) -> list[str]:
@@ -446,6 +484,8 @@ def main() -> None:
         if what in ("shear", "all"):
             jobs = [(s, SHEAR_L, d, m) for m in SHEAR_MODES[::-1] for s in SHEAR_SEEDS for d in DIRS]
             collect(shear_run, [j for j in jobs if ("shear", j[0], j[1], j[2], j[3]) not in done])
+    if what == "all" or what == "analyse":
+        check_records(rows)
     lines = analyse(rows)
     print("\n".join(lines))
     _, gk = analyse_gk(rows)

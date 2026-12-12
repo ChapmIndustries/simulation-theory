@@ -11,7 +11,7 @@
  *           MODE mode: then W*H doubles (weight, real part), W*H doubles (imaginary part),
  *           64 doubles (per-state projection table).
  *   output: MODE state : W*H bytes, the state after T ticks.
- *           MODE stress: T+1 records (ticks 0..T) of two int32:
+ *           MODE stress: T+1 records (ticks 0..T) of two int64:
  *                        S1 = N1 + N4 - N2 - N5            (J_xy = sqrt(3)/4 * S1)
  *                        S2 = 2 (N0 + N3) - N1 - N2 - N4 - N5   ((J_xx - J_yy) / 2 = S2 / 4)
  *                        where Ni is the number of particles in channel i.
@@ -58,18 +58,32 @@ static void build_tables(void) {
 
 static void die(const char *msg) { fprintf(stderr, "fhp_kernel: %s\n", msg); exit(2); }
 
+/* Whole-string decimal parse; rejects empty strings, signs, trailing characters and overflow. */
+static uint64_t parse_u64(const char *s, uint64_t max) {
+    uint64_t v = 0;
+    if (!*s) die("empty number");
+    for (; *s; s++) {
+        if (*s < '0' || *s > '9') die("not a decimal number");
+        uint64_t digit = (uint64_t)(*s - '0');
+        if (v > (UINT64_MAX - digit) / 10) die("number out of range");
+        v = v * 10 + digit;
+    }
+    if (v > max) die("number out of range");
+    return v;
+}
+
 static void read_all(void *buf, size_t size, size_t n) {
     if (fread(buf, size, n, stdin) != n) die("short input");
 }
 
 int main(int argc, char **argv) {
     if (argc != 6) die("usage: fhp_kernel W H KEY T MODE");
-    long W = strtol(argv[1], NULL, 10), H = strtol(argv[2], NULL, 10);
-    uint64_t key = strtoull(argv[3], NULL, 10);
-    long T = strtol(argv[4], NULL, 10);
+    long W = (long)parse_u64(argv[1], 65536), H = (long)parse_u64(argv[2], 65536);
+    uint64_t key = parse_u64(argv[3], UINT64_MAX);
+    long T = (long)parse_u64(argv[4], 2000000000);
     const char *mode = argv[5];
     int m_state = !strcmp(mode, "state"), m_stress = !strcmp(mode, "stress"), m_mode = !strcmp(mode, "mode");
-    if (W < 3 || H < 3 || W > 65536 || H > 65536 || T < 0) die("bad size");
+    if (W < 3 || H < 3) die("bad size");
     if (!m_state && !m_stress && !m_mode) die("bad mode");
     build_tables();
     size_t n = (size_t)W * (size_t)H;
@@ -77,6 +91,7 @@ int main(int argc, char **argv) {
     double *wr = NULL, *wi = NULL, proj[64];
     if (!cells || !post || !next) die("out of memory");
     read_all(cells, 1, n);
+    if (m_state || m_stress) { if (getchar() != EOF) die("trailing input"); }
     for (size_t i = 0; i < n; i++)
         if (cells[i] > 63) die("cell byte above 63 (obstacles are not supported)");
     if (m_mode) {
@@ -86,12 +101,13 @@ int main(int argc, char **argv) {
         read_all(wr, sizeof(double), n);
         read_all(wi, sizeof(double), n);
         read_all(proj, sizeof(double), 64);
+        if (getchar() != EOF) die("trailing input");
     }
     for (long t = 0;; t++) {
         if (m_stress) {
-            int32_t rec[2] = {0, 0};
+            int64_t rec[2] = {0, 0};
             for (size_t i = 0; i < n; i++) { rec[0] += s1tab[cells[i]]; rec[1] += s2tab[cells[i]]; }
-            fwrite(rec, sizeof(int32_t), 2, stdout);
+            fwrite(rec, sizeof(int64_t), 2, stdout);
         } else if (m_mode) {
             double rec[2] = {0.0, 0.0};
             for (size_t i = 0; i < n; i++) {

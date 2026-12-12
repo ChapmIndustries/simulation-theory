@@ -430,9 +430,9 @@ class Spacetime:
             need, q0, r0 = _dilate(need), q0 - 1, r0 - 1
         del need
         while out:
-            k, q0, r0, shape, ys, xs = out.pop()
+            k, q0, r0, shape, ys32, xs32 = out.pop()
             mask = np.zeros(shape, dtype=bool)
-            mask[ys, xs] = True
+            mask[ys32, xs32] = True
             yield k, q0, r0, mask
 
     def plan(self, region, tick: int) -> int:

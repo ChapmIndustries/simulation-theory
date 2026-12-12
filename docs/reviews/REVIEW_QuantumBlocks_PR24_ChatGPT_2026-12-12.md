@@ -28,3 +28,15 @@ it did not write to Drive. Summary of its answer, its verdicts and severities ke
 
 Claude spot-check: the readout-layout finding is correct (t = 3 uses 3 qubits, t >= 4 four, each transpiled
 separately); the verifier did not compare start/encoding/backend against the pre-registration. Both fixed in PR #24.
+
+## Second pass (same chat, head f4c4ed6): 8.8, "approved for hardware pilot"
+
+All first-pass findings resolved or substantially resolved (P0 provenance "resolved for pilot"). No P0. Two P1s:
+(1) the coverage claim is empirical, not guaranteed (0.7% = 14/2,000, Wilson 95% 0.42-1.17%; four directions do not
+exhaust the composite null); (2) the runner did not enforce the least-busy eligible-device rule, could record an
+empty calibration, and printed PASS even if its own verification failed. Both fixed in the next commit (device rule
+enforced, fail-closed on empty calibration, INVALID + non-zero exit on verify problems; wording changed). Scores:
+maths 9.5, circuit 9.5, statistics 8.8, record reproducibility 9.3, hardware validation 7.0; overall 8.8. "Proceed
+to hardware. I would not commission another architectural revision cycle." A verified IBM run would take it above
+9.0; replication across devices or dates could justify 9.5. "Publish the first completed result regardless of
+outcome."

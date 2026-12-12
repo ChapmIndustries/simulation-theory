@@ -85,6 +85,8 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Kinetic-theory viscosity at finite wavelength (exact, no simulation) | `python experiments/fhp_boltzmann_dispersion.py` | `runs/2026-12-12_fhp_anisotropy.md` | seconds |
 | Exploratory fit of viscosity against wavelength (seed-block bootstrap; not a registered test) | `python experiments/fhp_viscosity_k2_fit.py` | `runs/2026-12-12_fhp_green_kubo.md` | seconds |
 | Viscosity depends on direction: predicted, then measured (preregistered; prediction confirmed) | `python experiments/fhp_anisotropy.py --workers 4` | `runs/2026-12-12_fhp_anisotropy.md` | ~2 min on 4 cores |
+| Hidden conserved quantities (staggered momenta): the stress they carry and their 9 to 1 diffusion (preregistered; both predictions confirmed) | `python experiments/fhp_staggered.py all --workers 4` | `runs/2026-12-12_fhp_staggered.md` | ~3 min on 4 cores |
+| Stress memory on the ledger's own tie bits against the fast kernel's (preregistered, with a registered replication) | `python experiments/fhp_tie_source.py` then `--replication` | `runs/2026-12-12_fhp_tie_source.md` | ~15 and ~16 min on 4 cores |
 | Light-cone cost (exact counts) | `python experiments/cone_cost.py` | `runs/2026-12-12_cone_cost.md` | <1 min |
 | Cone versus whole-box crossover | `python experiments/cone_crossover.py` (`--quick` in CI) | `runs/2026-12-12_cone_crossover.md` | ~10 min |
 | Observer flight: a camera's whole viewing history costs one light cone | `python experiments/observer_flight.py` (`--quick` in CI) | `runs/2026-12-12_observer_flight.md` | ~1 min |

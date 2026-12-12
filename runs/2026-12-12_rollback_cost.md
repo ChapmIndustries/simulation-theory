@@ -32,3 +32,11 @@ Runtime 5 s.
 4. **Design consequence (decided by team, Chris may override):** blocks become final only after the challenge
    window; a caught cheat triggers a dependency-graph repair like this one, not a whole-chain replay; the
    cheater's bond pays for the repair work (bond sizing is the next PoW item).
+
+## Limits (ChatGPT review of v0.7, P1-07 and P2-08)
+
+- A repair fixes the damage cone of the cheat it is told about. A second, independent corruption outside that cone
+  survives until it is itself detected and repaired (`test_second_independent_corruption_is_a_stated_limit`). A
+  repaired history is therefore "consistent with every detected cheat", not "independently verified".
+- The ratios count cell updates. Wall-clock time, memory traffic, Merkle rebuilds and invalidating downstream
+  commitments are not yet measured; the implementation still copies whole worlds.

@@ -153,7 +153,8 @@ def test_persistent_worker_fetches_only_the_ring(world):
     cells = t.job(0).cells
     stateless = N.Worker("a").compute(t.job(0), t.store)
     persistent = N.Worker("b").compute(t.job(0), t.store,
-                                       known={c: parent.get(*c) for c in cells})
+                                       known={c: parent.get(*c) for c in cells},
+                                       known_root=t.parent_root)
     assert persistent.root == stateless.root
     ring = len(N.halo(cells, W, H)) - len(cells)
     assert ring == 4 * TILE + 2
@@ -225,3 +226,66 @@ def test_lying_duplicate_cannot_convict_an_honest_worker(world):
     t.reveal_beacon(10, 10, beacon(0))
     v = t.audit(11, duplicates={0: N.FlipCheater("liar", 3)})[0]
     assert v.duplicated and not v.caught
+
+
+def test_stale_cache_is_discarded(world):
+    """ChatGPT v0.7 P1-04: a cache bound to another root (e.g. before a rollback) is not used."""
+    parent = world[0]
+    t = new_tick(world)
+    cells = t.job(0).cells
+    stale = {c: parent.get(*c) ^ 1 for c in cells}  # wrong values from a rolled-back history
+    c = N.Worker("b").compute(t.job(0), t.store, known=stale, known_root=b"\x01" * 32)
+    assert c.root == P.Tree(honest_vals(world, 0)).root
+
+
+def test_commitments_are_immutable_and_assigned(world):
+    parent, ph, tick, _ = world
+    t = N.Tick(ph, N.Store(parent).root, W, H, N.Store(parent), SEED, tick, TILE, beacon_round=10,
+               commit_deadline=9, open_deadline=12, k=8, d_ppm=0, assignment={0: "w0"})
+    w = N.Worker("w0")
+    first = w.compute(t.job(0), t.store)
+    assert t.commit(5, w, first)
+    assert not t.commit(6, w, first)                                  # no replacement
+    intruder = N.Worker("x")
+    assert not t.commit(5, intruder, intruder.compute(t.job(0), t.store))
+
+
+def test_beacon_must_be_authentic_and_on_time(world):
+    parent, ph, tick, _ = world
+    good = beacon(7)
+    t = N.Tick(ph, N.Store(parent).root, W, H, N.Store(parent), SEED, tick, TILE, beacon_round=11,
+               commit_deadline=9, open_deadline=12, k=8, d_ppm=0,
+               beacon_check=lambda rnd, b: rnd == 11 and b == good)
+    with pytest.raises(N.ProtocolError):
+        t.reveal_beacon(10, 11, good)        # after the commit deadline but before the round
+    with pytest.raises(N.ProtocolError):
+        t.reveal_beacon(11, 11, beacon(8))   # forged beacon
+    t.reveal_beacon(11, 11, good)
+
+
+def test_missing_duplicate_leaves_region_unresolved(world):
+    """ChatGPT v0.7 P1-06: selection without an available duplicate blocks finality."""
+    t = new_tick(world, k=0, d_ppm=P.PPM)
+    commit_all(t, [N.Worker(f"w{i}") for i in range(4)])
+    t.reveal_beacon(10, 10, beacon(0))
+    v = t.audit(11, duplicates={0: N.Worker("dup")})
+    assert v[0].finalizable and not v[1].finalizable and v[1].unresolved and not v[1].caught
+
+
+def test_duplicate_that_cannot_compute_leaves_region_unresolved(world):
+    t = new_tick(world, k=0, d_ppm=P.PPM)
+    commit_all(t, [N.Worker(f"w{i}") for i in range(4)])
+    t.reveal_beacon(10, 10, beacon(0))
+    t.store = N.WithholdingStore(world[0], (3, 3))   # the duplicate's halo fetch now fails
+    v = t.audit(11, duplicates={0: N.Worker("dup")})[0]
+    assert v.unresolved and not v.finalizable
+
+
+def test_commitment_must_name_its_submitter(world):
+    parent, ph, tick, _ = world
+    t = N.Tick(ph, N.Store(parent).root, W, H, N.Store(parent), SEED, tick, TILE, beacon_round=10,
+               commit_deadline=9, open_deadline=12, k=8, d_ppm=0, assignment={0: "w0"})
+    intruder = N.Worker("x")
+    c = intruder.compute(t.job(0), t.store)
+    c.worker = "w0"                                  # forged name
+    assert not t.commit(5, intruder, c)

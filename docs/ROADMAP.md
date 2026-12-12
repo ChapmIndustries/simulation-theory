@@ -15,7 +15,8 @@ Status after the night of 2026-12-11/12 (all evidence in the repo; README "Repro
 3. **Phase 2 started early on CPU.** Cone mode is bit-exact with box mode (exit test 2 met in 2D), with a NumPy cone engine, checkpoints and a measured crossover (a cone query beats the whole box until the cone is 0.4 to 0.8 of the box width). No GPU work yet (needs Chris's PC).
 4. **Phase 3 started early in simulation.** Exit tests 1, 2, 3 and 6 are met in the simulators (`pos`, `pos_net`): unpredictable post-commit challenges, catch rates matching the closed forms, bisection always finding the bad cell. Exit test 5's rollback is built for box mode (`rollback`), exact, at 0.04% to 14% of a full replay. Independent workers, authenticated halos, adversarial openings, colluding duplicates and the beacon state machine are modelled. Not yet: two real machines, forced errors and credit, cone-mode claims.
 5. **Phase 3 exit test 4 corrected.** "Spot audits cost under 1%" is false for small regions: audits cost 6k/n of a region's tie hashes. The test now reads: measured audit cost follows 6k/n, and is under 1% for regions of at least ~38,400 cells or with the ruleset-2 tie-bit function.
-6. **Phase 5 head start.** An exact integer quantum walk, its gate circuits (checked in CI) and a noisy-hardware plan exist; the first IBM run is t = 4 in the "steps" encoding and waits on an IBM Quantum account.
+6. **Phase 3 probability criteria generalised (ChatGPT review of v0.7, P2-09).** Exit tests 3 and 6 now use the catch rate 1 − (1 − P_spot)(1 − d(1 − h)), with h the chance that a duplicate is in the cheater's cartel; the 44-tick figure holds only for honest (h = 0), available duplicates and independent challenges. A region selected for duplication with no duplicate available stays unresolved and blocks finality.
+7. **Phase 5 head start.** An exact integer quantum walk, its gate circuits (checked in CI) and a noisy-hardware plan exist; the first IBM run is t = 4 in the "steps" encoding and waits on an IBM Quantum account.
 
 ## Changes since v0.5
 
@@ -110,10 +111,10 @@ Status on 2026-12-11 (10:15 PM ET): white paper and roadmap at v0.6. All three v
 - **Exit test:**
   1. Challenges cannot be predicted before commitment (a test worker that tries to pre-compute only audited cells fails).
   2. Measured spot-audit detection rate for the lazy cheater matches 1 - (1 - f)^k within statistical error over at least 1,000 trials.
-  3. Whenever the sneaky cheater's region is duplicated, bisection finds the bad cell, every time; with d = 10%, a sneaky cheater active every tick is caught within 44 ticks in at least 99% of trials.
+  3. Whenever the sneaky cheater's region is duplicated, bisection finds the bad cell, every time; with d = 10% and honest, available duplicates (h = 0), a sneaky cheater active every tick is caught within 44 ticks in at least 99% of trials; with a cartel fraction h the measured rate matches 1 − (1 − P_spot)(1 − d(1 − h)).
   4. Measured spot-audit cost follows 6k/n of a region's tie hashes and is under 1% for the chosen region size (at least ~38,400 cells for k = 64) or with the ruleset-2 tie-bit function; total overhead including duplicates is measured and reported. (Corrected in v0.7: v0.6 said under 1% outright.)
   5. A bad transition planted so that it slips past audits is later caught by a historical challenge inside the challenge window, and the chain rolls back to the last correct block and recomputes; in cone mode, only claims that depended on the bad one are invalidated.
-  6. The intermittent cheater gains no advantage from guessing: its detection rate per cheating tick matches d within statistical error.
+  6. The intermittent cheater gains no advantage from guessing: its detection rate per cheating tick matches 1 − (1 − P_spot)(1 − d(1 − h)) within statistical error.
   7. Auditors who miss forced errors lose credit, and the measured forced-error catch rate is reported.
 
 ## Phase 4: Light and gravity (weeks 8 to 14, overlaps Phase 3)

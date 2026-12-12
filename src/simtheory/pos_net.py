@@ -173,11 +173,18 @@ class Worker:
         self.wid = wid
         self.tree: P.Tree | None = None
 
-    def compute(self, job: Job, store: Store, known: dict[Cell, int] | None = None) -> Commitment:
+    def compute(self, job: Job, store: Store, known: dict[Cell, int] | None = None,
+                known_root: bytes | None = None) -> Commitment:
         """``known``: parent values the worker already holds (persistent mode: its own region's
-        output from the previous tick, which the accepted block committed). Only the rest of
-        the halo is fetched, i.e. the ring around the region."""
+        output from the previous tick). Only the rest of the halo is fetched, i.e. the ring.
+
+        The cache is bound to a commitment (ChatGPT review v0.7, P1-04): ``known_root`` must be the
+        accepted layer root the cached values belong to, and the cache is used only if it equals
+        this job's parent root. After a rollback or a rejected block the root differs, so a stale
+        cache is discarded and the worker falls back to authenticated openings."""
         cost = P.Cost()
+        if known and known_root != job.parent_root:
+            known = None
         known = known or {}
         need = [c for c in halo(job.cells, job.width, job.height) if c not in known]
         try:
@@ -283,7 +290,7 @@ class ColludingDuplicate(Worker):
         super().__init__(wid)
         self.partner = partner
 
-    def compute(self, job, store, known=None):
+    def compute(self, job, store, known=None, known_root=None):
         self.tree = self.partner.tree
         return Commitment(job.region, self.wid, self.tree.root if self.tree else None)
 
@@ -314,6 +321,12 @@ class RegionVerdict:
     duplicated: bool = False
     failed_dispute: bool = False    # missing or non-verifying answer during bisection
     store_fault: Cell | None = None  # the auditor's own parent fetch failed: store at fault
+    unresolved: bool = False        # a required check could not run (e.g. no duplicate available)
+
+    @property
+    def finalizable(self) -> bool:
+        """True only if every required check ran and none caught anything."""
+        return not (self.caught or self.unresolved or self.store_fault or self.refused)
 
     @property
     def caught(self) -> bool:
@@ -386,9 +399,14 @@ class Tick:
 
     def __init__(self, parent_hash: bytes, parent_root: bytes, width: int, height: int,
                  store: Store, seed: bytes, tick: int, tile: int, beacon_round: int,
-                 commit_deadline: int, open_deadline: int, k: int, d_ppm: int):
+                 commit_deadline: int, open_deadline: int, k: int, d_ppm: int,
+                 beacon_check=None, assignment: dict[int, str] | None = None):
         """``parent_root`` comes from the accepted parent block, never from the store: every
-        opening the store serves is checked against it (Codex review of PR #18, P1)."""
+        opening the store serves is checked against it (Codex review of PR #18, P1).
+
+        ``beacon_check(round, bytes) -> bool`` authenticates the beacon (for drand: its BLS
+        signature against the network's public key); ``assignment`` maps region -> worker id
+        (ChatGPT review v0.7, P1-05)."""
         if not commit_deadline < beacon_round <= open_deadline:
             raise ProtocolError("need commit_deadline < beacon_round <= open_deadline")
         self.parent_hash, self.store, self.seed, self.tick = parent_hash, store, seed, tick
@@ -403,6 +421,7 @@ class Tick:
         self.workers: dict[int, Worker] = {}
         self.challenge: bytes | None = None
         self.audit_cost = P.Cost()
+        self.beacon_check, self.assignment = beacon_check, assignment
 
     def job(self, region: int) -> Job:
         return Job(region, self.regions[region], self.width, self.height, self.parent_root,
@@ -413,6 +432,14 @@ class Tick:
             raise ProtocolError("commit phase is closed")
         if now > self.commit_deadline or c.root is None:
             return False
+        if c.region in self.commits:          # commitments are immutable
+            return False
+        if c.worker != worker.wid:
+            return False                      # the commitment must name its submitter
+        if self.assignment is not None and self.assignment.get(c.region) != worker.wid:
+            return False                      # only the assigned worker may commit
+        # (In a deployment the commitment is signed with the worker's observer key; here the
+        # submitting Worker object stands in for that signature.)
         self.commits[c.region] = c
         self.workers[c.region] = worker
         return True
@@ -422,8 +449,10 @@ class Tick:
             raise ProtocolError("beacon already revealed")
         if beacon_round != self.beacon_round:
             raise ProtocolError("beacon round differs from the one fixed at open")
-        if now <= self.commit_deadline:
-            raise ProtocolError("beacon revealed before the commit deadline")
+        if now <= self.commit_deadline or now < self.beacon_round:
+            raise ProtocolError("beacon revealed before the commit deadline or its round")
+        if self.beacon_check is not None and not self.beacon_check(beacon_round, beacon):
+            raise ProtocolError("beacon failed authentication")
         roots = [self.commits[r].root if r in self.commits else bytes(32)
                  for r in range(len(self.regions))]
         self.challenge = P.challenge(self.parent_hash, roots, beacon)
@@ -475,11 +504,18 @@ class Tick:
                     elif op[0] != next_value(par, cell, self.seed, self.tick, self.width,
                                              self.height, tie, cost):
                         v.caught_by_spot = True
-            if P.is_duplicated(ch, ri, self.d_ppm, cost) and duplicates and ri in duplicates:
+            selected = P.is_duplicated(ch, ri, self.d_ppm, cost)
+            if selected and not (duplicates and ri in duplicates):
+                # Selected for duplication but no duplicate available: never skip silently; the
+                # region stays unresolved and blocks finality until reassigned (P1-06).
+                v.unresolved = True
+            if selected and duplicates and ri in duplicates:
                 v.duplicated = True
                 dup = duplicates[ri]
                 dc = dup.compute(self.job(ri), self.store)
                 cost.add(dc.cost)
+                if dc.root is None or dup.tree is None:
+                    v.unresolved = True       # the duplicate could not compute: no silent pass
                 if dc.root is not None and dc.root != c.root and dup.tree is not None:
                     # Interactive bisection: the worker must answer from the tree it committed;
                     # every answer is checked against its committed root (Codex review, P1).

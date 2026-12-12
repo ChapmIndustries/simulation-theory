@@ -34,14 +34,14 @@ Part B (wavenumber, U0 = 0.12):
 
 ## Reading it (Claude, 2026-12-12, about 02:35 ET)
 
-1. **Finite amplitude is not the explanation.** The amplitude coefficient gamma = 0.25 ± 0.39 is consistent with zero
+1. **Finite amplitude is unlikely to be the dominant source** (wording per ChatGPT review of v0.7; its upper 95% bound explains about 23% of the excess). The amplitude coefficient gamma = 0.25 ± 0.39 is consistent with zero
    (A1: NO), and even its central value accounts for only ~0.002 of the 0.027 excess (A2: NO). The small-amplitude
    points are noisy (± 4% at U0 = 0.04), so a small amplitude effect is not excluded, but it cannot be the main cause.
 2. **Viscosity depends strongly on wavelength, and it rises at long wavelength.** The model-free check is decisive:
    nu(m = 1) - nu(m = 4) = +0.057 ± 0.018 (about 8.5% of the Boltzmann value). Across the whole range nu falls from
    0.702 at k = 0.028 to 0.554 at k = 0.227: the short-wavelength fall is the expected Burnett (k²) correction, the
    long-wavelength rise is not part of Boltzmann theory.
-3. **The preregistered log test passes, narrowly.** In nu = a + b ln(1/k) + c k², b = 0.0165 ± 0.0125 > 0 (B1: YES).
+3. **The preregistered log test passes, narrowly. Long-time tails are a credible explanation, not yet an established attribution** (ChatGPT, P1-02). In nu = a + b ln(1/k) + c k², b = 0.0165 ± 0.0125 > 0 (B1: YES).
    This is what 2D mode-coupling theory (long-time tails) predicts: in two dimensions the viscosity has no finite
    k -> 0 limit and grows like ln(1/k) (Pomeau and Resibois 1975; measured for lattice gases by Kadanoff, McNamara and
    Zanetti, PRA 40, 4527, 1989). Honest limits: with six k points a three-parameter fit cannot fully separate the

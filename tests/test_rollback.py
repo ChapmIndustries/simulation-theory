@@ -39,3 +39,21 @@ def test_no_change_costs_nothing():
     hist = history(chain.world, 0, 4)
     repaired, rep = RB.repair(hist, 0, SEED, 1, hist[1])
     assert rep.cells_recomputed == 0 and [w.cells for w in repaired] == [w.cells for w in hist]
+
+
+def test_second_independent_corruption_is_a_stated_limit():
+    """ChatGPT v0.7 P1-07: repair fixes the damage cone of the cheat it is told about, nothing else.
+    A second, independent corruption survives until it is itself detected and repaired."""
+    chain = L.Chain.start(SEED, 16, 16, 1, 4)
+    honest = history(chain.world, 0, 10)
+    bad = honest[2].copy()
+    bad.cells[bad.idx(2, 2)] ^= 1
+    accepted = honest[:2] + history(bad, 2, 8)
+    later = accepted[6].copy()
+    later.cells[later.idx(12, 12)] ^= 2           # second cheat at tick 6, outside the first cone
+    accepted = accepted[:6] + history(later, 6, 4)
+    repaired, _ = RB.repair(accepted, 0, SEED, 2, honest[2])
+    assert repaired[-1].cells != honest[-1].cells  # the second cheat is still there
+    fixed6 = L.step(repaired[5], SEED, 5)[1]       # recompute tick 6 from the repaired tick 5
+    repaired2, _ = RB.repair(repaired, 0, SEED, 6, fixed6)
+    assert [w.cells for w in repaired2] == [w.cells for w in honest]

@@ -1,7 +1,129 @@
 # Green-Kubo prediction of the viscosity growth rate, and a held-out test
 
-Run 2026-12-12 (11:04 ET hourly run, Claude). Script `experiments/fhp_green_kubo.py`, preregistered in commit 7880da3
-before any run on seeds 100..131 and 200..207. Kernel `experiments/c/fhp_kernel.c`; tests `tests/test_fhp_kernel.py`.
+Run 2026-12-12, about 11:15 to 11:50 ET (11:04 ET hourly run, Claude). Script `experiments/fhp_green_kubo.py`,
+preregistered in commit 7880da3 before any run on seeds 100..131 and 200..207 (commit 857a86a then changed one
+test assertion only). Kernel `experiments/c/fhp_kernel.c`; tests `tests/test_fhp_kernel.py` (17). Raw values:
+`runs/2026-12-12_fhp_green_kubo.json` (per-run A, every shear-wave fit, mean kernel) and
+`runs/2026-12-12_fhp_green_kubo_kernels.json.gz` (every run's c(t), t = 0..512, both stresses).
+36 min on 4 cores: 3.7 x 10^12 cell-ticks of equilibrium gas, then 288 shear-wave runs.
+
+## Why this test
+
+Three preregistered runs had found that FHP-I's viscosity rises with wavelength, and described the rise as
+logarithmic with an exploratory coefficient b = 0.0165. Nobody had predicted that number. Both outside reviews
+asked for the standard route to a prediction: measure the equilibrium stress autocorrelation c(t) with no flow at
+all, read off its long-time tail A / t, predict b = 2A, and test the prediction on wavelengths never measured. This
+is the first time in the project that a number was registered before the data that could contradict it.
+
+## A new tool: the C physics kernel
+
+The faithful engine spends its time hashing tie bits. `fhp_kernel.c` applies the same collision and streaming rule
+with tie bits from the SplitMix64 counter PRF of `docs/PROPOSAL_TieBitPRF_v0.1.md`: 530 million cell-ticks per
+second per core, about 35 times the throughput of the earlier Poiseuille runs on the faithful NumPy engine. It is not a ledger implementation: its states are not ruleset 1 states. What ties
+it to the ledger: (1) given the same tie bits it matches `simtheory.fast.step` bit for bit (odd and even boxes,
+empty and full, in CI and under the address and undefined-behaviour sanitizers); (2) calibration K below.
+
+## Result (as printed by the script)
+
+```
+Green-Kubo, L = 256, 32 runs of 1500000 ticks:
+- c(0) = 0.25000 ± 0.00014 (exact 0.25); c(1)/c(0) = 0.6836 (Boltzmann 0.6836)
+- nu_16 = 0.6844 ± 0.0014 (Boltzmann nu0 = 0.6651, +2.9%)
+- G0 (normalisation): PASS
+- A (window 32..128) = 0.00359 ± 0.00125  ->  b_pred = 2A = 0.0072 ± 0.0025
+- G1 (tail exists, CI excludes 0): PASS
+- continuum mode-coupling estimate A_mct = 0.00106: outside the CI of A (ratio A / A_mct = 3.40)
+- window 16..64 (not a test): A = 0.01593 ± 0.00082
+- window 48..192 (not a test): A = 0.00036 ± 0.00211
+- window 64..256 (not a test): A = 0.00054 ± 0.00240
+- J_xy only: A = 0.00483 ± 0.00199
+- (J_xx - J_yy)/2 only: A = 0.00235 ± 0.00257
+- even lags: A = 0.00370 ± 0.00124
+- odd lags: A = 0.00349 ± 0.00126
+- running Green-Kubo sum to t = 32: nu = 0.6967 ± 0.0017
+- running Green-Kubo sum to t = 64: nu = 0.6995 ± 0.0021
+- running Green-Kubo sum to t = 128: nu = 0.6998 ± 0.0026
+- running Green-Kubo sum to t = 256: nu = 0.7003 ± 0.0051
+- running Green-Kubo sum to t = 512: nu = 0.6977 ± 0.0054
+
+Finite-size diagnostic (not a test): L = 128: A = 0.00092 ± 0.00486 (ratio to L = 256: 0.26); c(0) = 0.25000 ± 0.00022
+
+Shear waves, L = 512, 32 seeds:
+- m 4 (k = 0.0567): nu 0.6889 ± 0.0033 (+3.6%)
+- m 2 (k = 0.0283): nu 0.7001 ± 0.0031 (+5.3%)
+- m 1 (k = 0.0142): nu 0.7059 ± 0.0034 (+6.1%)
+- b_meas (slope of nu against ln(1/k)): +0.0123 ± 0.0037
+- calibration m 4: new - published = +0.0011 ± 0.0074
+- calibration m 2: new - published = +0.0007 ± 0.0073
+- K (new engine reproduces published values): PASS
+
+P: b_meas - b_pred = +0.0051 ± 0.0044 (resolution limit 0.006)  ->  DISAGREE
+- CI of b_meas excludes 0: yes
+- exploratory b = 0.0165 inside CI of b_meas: no
+- b_mct = 0.0021 inside CI of b_meas: no
+- nu(k3) - nu(k2) = +0.0058 ± 0.0048; predicted 2A ln 2 = +0.0050 ± 0.0017
+```
+
+All intervals are 95% (Student t over runs or seeds; Welch for differences).
+
+## Reading it (Claude, 2026-12-12, about 11:55 ET)
+
+1. **The registered prediction failed, and is reported as a failure.** P: the measured slope over k1..k3 is
+   0.0123 ± 0.0037, the Green-Kubo prediction 0.0072 ± 0.0025; the difference +0.0051 ± 0.0044 excludes 0. The
+   test had the resolving power it was required to have (0.0044 < 0.006).
+2. **The normalisation is right (G0) and the new engine is right (K).** With no flow and no fitting, c(0) = 0.25000
+   and c(1)/c(0) = 0.6836, the exact and Boltzmann values, to four digits; the first 16 ticks already sum to 0.684,
+   2.9% above the Boltzmann viscosity. The kernel reproduces both published L = 512 viscosities to 0.001 with
+   intervals half as wide as before (32 seeds instead of 12).
+3. **Why the prediction failed: the window was not in the tail, and "b = 2A over this range" was the wrong
+   model.** Both halves are post hoc. (a) The preregistration assumed the kinetic transient dies at the Boltzmann
+   rate, so that by t = 32 only a 1/t tail remains. The measured kernel leaves the Boltzmann curve at t of about 8
+   and decays much more slowly (measured against Boltzmann: 2.1e-3 vs 5.7e-4 at t = 16; 3.0e-4 vs 1.3e-6 at t = 32;
+   1.2e-4 at t = 48), but still faster than 1/t (t c(t) falls from 0.033 at t = 16 to 0.010 at 32 and 0.006 at
+   48). Later windows give A = 0.0004 ± 0.0021 and 0.0005 ± 0.0024, and the Green-Kubo sum does not grow from
+   t = 64 to 512 (change -0.002 ± 0.005, where the registered A would require +0.0075). So the registered A = 0.0036
+   mostly measures the end of that transient; any true 1/t tail is below about 0.003 and is compatible with the
+   continuum estimate 0.001 (speculative derivation) and with zero. (b) The wavelengths measured have cutoff times 1/(nu k^2) of 460, 1,800 and 7,300 ticks.
+   If elapsed time were all that mattered, all three would sit at the plateau, 0.700. They do not: 0.689, 0.700,
+   0.706. The dependence on k at these wavelengths is therefore mostly not the time cutoff of a tail.
+4. **The pure logarithm at the old rate is excluded.** The exploratory b = 0.0165 lies outside the fresh interval
+   (0.0086 to 0.0160). The steps shrink: +0.0112 ± 0.0040 from k1 to k2, +0.0058 ± 0.0048 from k2 to k3 (their
+   difference, 0.0054 ± 0.0072, is not significant by itself).
+5. **Scorecard of the three models fixed in addendum A1 before the shear data were read:**
+
+   | model | step nu(k3) - nu(k2), measured +0.0058 ± 0.0048 | slope, measured 0.0123 ± 0.0037 |
+   |---|---|---|
+   | H-log (b = 0.0165) | +0.0114: excluded | 0.0167: excluded |
+   | H-gk (registered 2A) | +0.0050: compatible | 0.0072: excluded |
+   | H-k2 (nu_inf - C k^2) | +0.0029: compatible | 0.0105: compatible |
+
+   Only H-k2, written down after the Green-Kubo data and before the shear data, survives both. It is not
+   established: its nu_inf = 0.7033 sits 0.003 below the measured nu(k3) = 0.7059 ± 0.0034, and the Green-Kubo
+   plateau 0.700 ± 0.003 sits 0.006 below it, which is at the edge of the combined intervals. A small true
+   logarithmic term on top of a k^2 correction would look exactly like this.
+6. **What changes in the project's claims.** "FHP-I viscosity at d = 1/4 rises with wavelength" stands (four
+   independent data sets now). "The rise is logarithmic with b about 0.0165" is withdrawn. The supported statement
+   is: the viscosity rises from the Boltzmann value 0.665 to about 0.70, most of that within the first 64 ticks of
+   stress memory (ring-collision corrections beyond Boltzmann), with a further wavelength dependence of about 2%
+   between k = 0.057 and 0.014 that is decelerating. Whether anything keeps growing is what the follow-up tests.
+
+## Follow-up (preregistered in bd52e72 before any L = 1024 run): log growth or saturation?
+
+`experiments/fhp_green_kubo_followup.py`: one new wavenumber k4 = 0.0071 (L = 1024, m = 1), 16 seeds 300..315.
+LOG (fresh slope 0.0123) predicts nu(k4) - nu(k3) = +0.0085; SATURATION predicts +0.0007.
+
+FOLLOWUP_RESULT
+
+## Limits
+
+- One density (d = 1/4), one collision rule (FHP-I, no rest particles). The slow transient and any k^2 coefficient
+  are properties of this rule set.
+- The kernel's tie bits are a PRF, not the ledger's BLAKE2b. K shows the viscosity is the same to 0.001 ± 0.007; the
+  kernel has no obstacles and no forcing.
+- A_mct is Claude's own leading-order estimate without staggered-momentum modes and has not been reviewed.
+- The shear-wave fit (single exponential from tick 20 until the amplitude falls to 20%) is the same rule as every
+  earlier run; a wavenumber-dependent or time-dependent viscosity makes "nu(k)" an effective number over that
+  window.
 
 ## Addendum A1, written after the Green-Kubo part finished and BEFORE any shear-wave result was read
 

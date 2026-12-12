@@ -57,6 +57,7 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Where the viscosity excess comes from (preregistered) | `python experiments/fhp_viscosity_sources.py --workers 4` | `runs/2026-12-12_fhp_viscosity_sources.md` | ~25 min on 4 cores |
 | Light-cone cost (exact counts) | `python experiments/cone_cost.py` | `runs/2026-12-12_cone_cost.md` | <1 min |
 | Cone versus whole-box crossover | `python experiments/cone_crossover.py` (`--quick` in CI) | `runs/2026-12-12_cone_crossover.md` | ~10 min |
+| Observer flight: a camera's whole viewing history costs one light cone | `python experiments/observer_flight.py` (`--quick` in CI) | `runs/2026-12-12_observer_flight.md` | ~1 min |
 | Lazy tie bits (13x faster, bit-exact) | `python experiments/lazy_tiebits.py` | `runs/2026-12-12_lazy_tiebits.md` | ~1 min |
 | Tie-bit PRF speed (ruleset-2 proposal) | `python experiments/tiebit_prf.py` | `docs/PROPOSAL_TieBitPRF_v0.1.md` | ~1 min |
 | Proof of Simulation audit arithmetic | `python experiments/pos_audit.py` (`--quick` in CI) | `runs/2026-12-12_pos_audit.md` | ~40 s |

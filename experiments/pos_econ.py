@@ -126,7 +126,7 @@ class Bench:
                 dprof.append(books.worth(dups[0].wid) - dbefore)
             planted += can is not None
             reported += s.canary_reported
-            caught += bool(s.slashed)
+            caught += s.reason in ("caught", "skipped-verification")
             if w.tree is not None:
                 bad = self.bad(w)
                 final_wrong += bool(bad and s.paid and not s.slashed)
@@ -167,7 +167,7 @@ def main() -> None:
     # -- P1 lazy computing ------------------------------------------------------------------------
     p0 = E.Params(reward=REWARD, dup_reward=DUP_REWARD, bond=0)
     rows, res1 = [], []
-    for m in (1, 16, 64, 256):
+    for m in (1, 16, 64, 256, 2, 4, 8):
         r = b.run(f"lazy{m}", 400 // scale, p0, lambda m=m: N.LazyWorker("z", m),
                   lambda w: [N.ColludingDuplicate("cartel", w)])
         c_lazy = E.work_cost(N.LazyWorker("z", m).compute(b.new_tick().job(0), b.store).cost)
@@ -176,10 +176,10 @@ def main() -> None:
         pred = float(E.advantage(g, p, REWARD, 0))
         mean, lo, hi = mean_ci([x - honest_profit for x in r["profit"]])
         ok = row_pass(pred, lo, hi, -1) or (lo == hi == pred and pred < 0)
-        res1.append({"skip": m, "wrong": r["bad"], "gain": g, "p": float(p), "pred": pred,
+        res1.append({"skip": m, "registered": m in (1, 16, 64, 256), "wrong": r["bad"], "gain": g, "p": float(p), "pred": pred,
                      "mean": mean, "lo": lo, "hi": hi, "caught": r["caught"], "n": r["trials"],
                      "pass": ok})
-        rows.append(f"| {m} | {r['bad']} | {g} | {float(p):.4f} | {r['caught']}/{r['trials']} | "
+        rows.append(f"| {m}{'' if m in (1, 16, 64, 256) else ' (added after the quick run)'} | {r['bad']} | {g} | {float(p):.4f} | {r['caught']}/{r['trials']} | "
                     f"{pred:+.0f} | {mean:+.0f} [{lo:+.0f}, {hi:+.0f}] | {'pass' if ok else 'FAIL'} |")
     out["p1_lazy"] = res1
     md += ["## P1. Lazy computing, no bond, duplicate in the worker's cartel", "",
@@ -223,8 +223,10 @@ def main() -> None:
     waste = Fraction(sum(E.work_cost(N.Worker("h").compute(b.new_tick().job(0),
                                                            E.CanaryStore(b.store, c)).cost)
                          for c in b.halo), len(b.halo))
-    r0 = b.run("p3f0", 200 // scale, pb, lambda: N.TrustingWorker("l"))
-    m0, lo0, hi0 = mean_ci([x - honest_profit for x in r0["profit"]])
+    hdup = lambda w: [N.Worker("dup")]  # noqa: E731  (an honest duplicate, so regions resolve)
+    r0 = b.run("p3f0", 200 // scale, pb, lambda: N.TrustingWorker("l"), hdup)
+    rh0 = b.run("p3f0", 200 // scale, pb, lambda: N.Worker("h"), hdup)
+    m0, lo0, hi0 = mean_ci([x - y for x, y in zip(r0["profit"], rh0["profit"])])
     rows = [f"| 0 | {BOND} | 0/{r0['trials']} | | {g:+d} | {m0:+.0f} [{lo0:+.0f}, {hi0:+.0f}] | "
             f"{'pass' if m0 == g and r0['caught'] == 0 else 'FAIL'} |"]
     res3 = [{"f_ppm": 0, "bond": BOND, "pred": g, "mean": m0, "caught": r0["caught"],
@@ -237,9 +239,10 @@ def main() -> None:
             bond = int(bmin * mult)
             prm = E.Params(reward=REWARD, dup_reward=DUP_REWARD, bond=bond,
                            canary_reward=CANARY_REWARD, canary_ppm=f_ppm)
-            rh = b.run(f"p3h{f_ppm}", n3, prm, lambda: N.Worker("h"), canary=True)
-            rl = b.run(f"p3l{f_ppm}", n3, prm, lambda: N.TrustingWorker("l"), canary=True)
-            # Same canary plan for both (it depends on the trial number only), so compare paired.
+            rh = b.run(f"p3{f_ppm}", n3, prm, lambda: N.Worker("h"), hdup, canary=True)
+            rl = b.run(f"p3{f_ppm}", n3, prm, lambda: N.TrustingWorker("l"), hdup, canary=True)
+            # Same canary plan and beacons for both (they depend on the trial number only), so
+            # the comparison is paired.
             mean, lo, hi = mean_ci([x - y for x, y in zip(rl["profit"], rh["profit"])])
             pred = float(g - f * (REWARD + bond) - f * (CANARY_REWARD - waste))
             ok = row_pass(pred, lo, hi, sign) and rh["reported"] == rh["planted"] and rh["caught"] == 0

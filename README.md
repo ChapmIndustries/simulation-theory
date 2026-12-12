@@ -31,15 +31,39 @@ docs/                     notes that belong with the code
 
 ## Roadmap
 
-1. **Phase 1:** plain Python ledger (hash-linked blocks, conservation checks, free motion).
-2. **Phase 2:** gravity and electromagnetism contracts; visualise runs.
-3. **Phase 3:** port contracts to Solidity on a local test chain (Hardhat or Anvil). No mainnet.
-4. **Phase 4:** quantum interactions prototyped on simulators (e.g. Qiskit or Cirq).
+The current plan is `docs/ROADMAP.md` (mirrored from the Drive doc). In short: Phase 1, the exact 2D
+lattice-gas ledger with preregistered physics tests, is done apart from an outside re-run; Phase 2 is
+lazy light-cone rendering and the GPU engine; Phase 3 is Proof of Simulation with independent workers;
+quantum work runs alongside (exact integer quantum walk now, IBM hardware next). Ethereum is optional.
 
 ## Getting started
 
 ```
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev,fast]"
 pytest
 ```
+
+## Reproduce every result
+
+Every number in the run notes comes from one script. Commands assume the repo root and
+`PYTHONPATH=src` (or an editable install). Times are for one laptop-class core unless noted.
+
+| Result | Command | Run note | Time |
+|---|---|---|---|
+| FHP-I sound speed (preregistered) | `python experiments/fhp_sound_prereg.py` | `runs/2026-12-12_fhp_sound_prereg.md` | ~20 min |
+| FHP-I sound pilot | `python experiments/fhp_sound_pilot.py` | `runs/2026-12-12_fhp_sound_pilot.md` | ~5 min |
+| FHP-I shear viscosity (preregistered) | `python experiments/fhp_viscosity_prereg.py` | `runs/2026-12-12_fhp_viscosity_prereg.md` | ~40 min |
+| Where the viscosity excess comes from (preregistered) | `python experiments/fhp_viscosity_sources.py --workers 4` | `runs/2026-12-12_fhp_viscosity_sources.md` | ~25 min on 4 cores |
+| Light-cone cost (exact counts) | `python experiments/cone_cost.py` | `runs/2026-12-12_cone_cost.md` | <1 min |
+| Cone versus whole-box crossover | `python experiments/cone_crossover.py` (`--quick` in CI) | `runs/2026-12-12_cone_crossover.md` | ~10 min |
+| Lazy tie bits (13x faster, bit-exact) | `python experiments/lazy_tiebits.py` | `runs/2026-12-12_lazy_tiebits.md` | ~1 min |
+| Tie-bit PRF speed (ruleset-2 proposal) | `python experiments/tiebit_prf.py` | `docs/PROPOSAL_TieBitPRF_v0.1.md` | ~1 min |
+| Proof of Simulation audit arithmetic | `python experiments/pos_audit.py` (`--quick` in CI) | `runs/2026-12-12_pos_audit.md` | ~40 s |
+| Proof of Simulation, independent workers | `python experiments/pos_net_pilot.py` | `runs/2026-12-12_pos_net.md` | ~1 min |
+| Quantum walk on noisy IBM device models | `python experiments/walk_hardware_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-12_walk_hardware_plan.md` | ~5 min |
+| Integer Yee: checkerboard mode at Courant 1 | `python experiments/integer_yee_1d.py` | `docs/WHITEPAPER.md` section 4.2 | ~1 min |
+| Integer Yee: rounding bias causes the drift | `python experiments/integer_yee_rounding.py` | `docs/WHITEPAPER.md` section 4.2 | ~45 s |
+
+`tests/test_docs_match.py` fails CI if a doc cites a file that does not exist, if a contract's key
+numbers drift from the code, or if an experiment has no entry here or in a run note.

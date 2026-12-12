@@ -15,14 +15,21 @@ jobs:
       - run: ruff check src tests experiments
   pytest:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - run: pip install pytest numpy qiskit
-      - run: python -m pytest -q
+          python-version: ${{ matrix.python-version }}
+      - run: pip install pytest pytest-cov numpy qiskit
+      # Same golden hashes on every Python version; coverage may not fall below 90%.
+      - run: python -m pytest -q --cov=simtheory --cov-report=term --cov-fail-under=90
       - name: Experiment smoke run (Proof of Simulation, quick mode)
         run: PYTHONPATH=src python experiments/pos_audit.py --quick
       - name: Experiment smoke run (cone versus box crossover, quick mode)
         run: PYTHONPATH=src python experiments/cone_crossover.py --quick
+      - name: Experiment smoke run (Proof of Simulation, independent workers)
+        run: PYTHONPATH=src python experiments/pos_net_pilot.py

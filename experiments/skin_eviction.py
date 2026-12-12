@@ -174,15 +174,17 @@ def main() -> None:
                                  "no_eviction_computed": base["computed"], **r})
     for T in Ts:
         hexr = 3
-        base = fly([(sub, 0, (0, 0))], T, "hexagon r=3", None, audit=False, trace=True)
-        r = fly([(sub, 0, (0, 0))], T, "hexagon r=3", 2, audit=False, trace=True)
+        base = fly([(sub, 0, (0, 0))], T, "hexagon r=3", None, audit=False)  # untraced: wall time
+        r = fly([(sub, 0, (0, 0))], T, "hexagon r=3", 2, audit=False)
+        base_tr = fly([(sub, 0, (0, 0))], T, "hexagon r=3", None, audit=False, trace=True)  # traced: peak
+        r_tr = fly([(sub, 0, (0, 0))], T, "hexagon r=3", 2, audit=False, trace=True)
         res["P3"].append({
             "T": T, "cone_cells": base["peak_cells_after_eviction"], "skin_cells": r["peak_cells_after_eviction"],
             "cone_formula": sum(bfun(hexr + j) for j in range(T + 1)),
             "skin_formula": bfun(hexr + T) + bfun(hexr + T - 1),
             "bytes_full": base["peak_bytes_after_eviction"], "bytes_skin": r["peak_bytes_after_eviction"],
             "bytes_ratio": round(base["peak_bytes_after_eviction"] / r["peak_bytes_after_eviction"], 1),
-            "traced_peak_full": base["peak_traced_bytes"], "traced_peak_skin": r["peak_traced_bytes"],
+            "traced_peak_full": base_tr["peak_traced_bytes"], "traced_peak_skin": r_tr["peak_traced_bytes"],
             "same_compute": base["computed"] == r["computed"],
             "wall_full_s": base["wall_s"], "wall_skin_s": r["wall_s"]})
     for seed in seeds:

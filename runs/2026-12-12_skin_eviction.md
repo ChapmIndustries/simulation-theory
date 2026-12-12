@@ -5,7 +5,8 @@ Run 2026-12-12 (08:04 ET hourly run, Claude). Script: `experiments/skin_eviction
 Code: `Spacetime.evict_to_skins`, sparse layer storage and `causally_contained` in
 `src/simtheory/spacetime.py`; tests in `tests/test_spacetime.py`. Outside review:
 `docs/reviews/REVIEW_SkinEviction_PR27_ChatGPT.md` (round 1 found that the first version freed no
-memory and that the proof needed invariants; both fixed below).
+memory and that the proof needed invariants; round 2 found that sparse keys could alias far-away
+cells; all fixed below).
 
 ## Question
 
@@ -37,8 +38,11 @@ Hypotheses.
   join at any place at the current tick; none is removed).
 - (H4) Synchronous eviction: all registered frames are at the same tick t, rendered before eviction,
   and no layer newer than t exists (the code rejects mixed ticks, newer layers and empty registries).
+- (H5) Clean start: the renderer starts with nothing forgotten (or from a state satisfying invariants
+  A and B below), and width 2 is applied after every tick. Evicting at width 1 and then switching to
+  width 2 does not restore the guarantee for cells already lost.
 
-**Theorem.** Under H1 to H4, with width 2 applied after every tick, no query at tick t' >= t ever needs a
+**Theorem.** Under H1 to H5, with width 2 applied after every tick, no query at tick t' >= t ever needs a
 forgotten cell. So no cell state is ever computed twice, and the total number of computed cell states
 equals that of a renderer that forgets nothing. Width 1 is not enough.
 
@@ -70,11 +74,20 @@ telescope), for a stationary or a moving camera alike. Tests assert both formula
 ## Storage that actually shrinks
 
 The first version only cleared a mask inside dense arrays, so allocated memory stayed cubic (ChatGPT's
-P0). Now a layer starts dense (fast while being filled) and switches, on eviction, to sparse storage
-(sorted 32-bit cell keys plus one value byte: 5 bytes per stored cell) whenever that is smaller. The
+round-1 P0). Now a layer starts dense (fast while being filled) and switches, on eviction, to sparse
+storage whenever that is smaller: sorted 32-bit keys holding the cell's offset from a per-layer base in
+16 + 16 bits, plus one value byte (5 bytes per stored cell). A later write that falls outside the
+base's 16-bit range switches the layer back to dense storage instead of wrapping (round-2 P0: the
+first sparse version could alias a cell 65,536 steps away; a test now writes exactly there). The
 planner keeps only one dense dependency mask at a time and the others as coordinate lists. The audit
-record of every computed cell (`audit=True`, one byte per computed cell, cubic) is optional; memory
-measurements run with it off and check zero recomputation by comparing compute totals instead.
+record of every computed cell (`audit=True`, one byte per computed cell, cubic) is optional; with it
+off `Stats.recomputed` is `None` (unknown), and memory measurements check zero recomputation by
+comparing compute totals instead.
+
+Planner workspace, qualified: the coordinate lists hold every new cell of one query (8 bytes each). In
+a continuous flight under H2 a query's new cells are a thin shell, so the workspace is quadratic; a cold
+start at a large tick, a distant late joiner or a rewind computes a whole new cone in one query, and
+then its workspace is cubic too, in proportion to the compute it is doing.
 
 ## Predictions (stated in the script before each full run) and results
 
@@ -94,15 +107,16 @@ One camera, hexagon frame radius 3, random walk no faster than light (audit off)
 
 | T | Cone cells (formula) | Skin cells (formula) | Storage bytes, keep all | Storage bytes, skins | Ratio | Peak traced allocation, keep all / skins | Wall, keep all / skins |
 |---|---|---|---|---|---|---|---|
-| 24 | 21,925 | 4,376 | 116,668 | 21,880 | 5.3x | 0.22 / 0.15 MB | 0.27 / 0.40 s |
-| 48 | 140,581 | 15,608 | 521,104 | 78,040 | 6.7x | 0.84 / 0.43 MB | 1.08 / 1.65 s |
-| 96 | 999,973 | 58,808 | 3,142,460 | 294,040 | 10.7x | 3.89 / 1.15 MB | 5.30 / 7.68 s |
-| 128 | 2,299,941 | 102,968 | 6,819,706 | 514,840 | 13.2x | 8.01 / 1.97 MB | 10.86 / 15.51 s |
+| 24 | 21,925 | 4,376 | 116,668 | 21,880 | 5.3x | 0.22 / 0.15 MB | 0.06 / 0.10 s |
+| 48 | 140,581 | 15,608 | 521,104 | 78,040 | 6.7x | 0.84 / 0.43 MB | 0.25 / 0.43 s |
+| 96 | 999,973 | 58,808 | 3,142,460 | 294,040 | 10.7x | 3.89 / 1.16 MB | 1.56 / 2.64 s |
+| 128 | 2,299,941 | 102,968 | 6,819,706 | 514,840 | 13.2x | 8.01 / 1.97 MB | 3.69 / 6.05 s |
 
 "Peak traced allocation" is tracemalloc's peak over the whole run (all NumPy and Python allocations,
-including transient planning and distance-map workspace). With skins it is about 4x the stored
+including transient planning and distance-map workspace; not total process memory). Wall times come
+from separate untraced runs. With skins it is about 4x the stored
 skin, so the real peak is 4.1x lower than keeping everything at T = 128, not 13x; the gap grows with T.
-Eviction costs about 40% more wall time in this NumPy prototype (distance maps every tick, sparse
+Eviction costs about 60% more wall time in this NumPy prototype (distance maps every tick, sparse
 lookups).
 
 ## Outside the hypotheses (measured)
@@ -139,7 +153,7 @@ holographic bounds, but it is a property of one discrete computation and says no
 
 ## Limits and next steps
 
-- NumPy prototype; eviction adds about 40% wall time and quadratic transient workspace (about 4x the
+- NumPy prototype; eviction adds about 60% wall time and quadratic transient workspace (about 4x the
   stored skin at T = 128). An incremental distance map would cut both.
 - All observers must evict at the same tick; asynchronous observers need per-observer bookkeeping.
 - Keyframes for cheap rewinds; a memory-budget policy for idle observers (which would trade away the

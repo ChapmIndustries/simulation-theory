@@ -48,7 +48,7 @@ class Stats:
     cells_computed: int = 0   # cell states computed by stepping
     tie_hashes: int = 0       # tie-bit hashes evaluated
     layers: int = 0           # tick layers this query added cells to
-    recomputed: int = 0       # of the cells above, how many had been computed before and evicted
+    recomputed: int | None = 0  # of those, how many had been computed before (None: audit off, unknown)
 
 
 class _Seen:
@@ -86,11 +86,17 @@ class _Seen:
         return again
 
 
-_OFF = 32768  # sparse keys pack (r + _OFF, q + _OFF) into 16 + 16 bits
+_OFF = 32768  # sparse keys pack coordinates relative to a per-layer base into 16 + 16 bits
 
 
-def _keys(q: np.ndarray, r: np.ndarray) -> np.ndarray:
-    return ((r.astype(np.int64) + _OFF) << 16 | (q.astype(np.int64) + _OFF)).astype(np.uint32)
+def _fits(dq: np.ndarray, dr: np.ndarray) -> np.ndarray:
+    """Which base-relative offsets a 16-bit key can hold."""
+    return (dq >= -_OFF) & (dq < _OFF) & (dr >= -_OFF) & (dr < _OFF)
+
+
+def _keys(dq: np.ndarray, dr: np.ndarray) -> np.ndarray:
+    """Keys for base-relative offsets that fit (callers check _fits first); order = row-major."""
+    return ((dr.astype(np.int64) + _OFF) << 16 | (dq.astype(np.int64) + _OFF)).astype(np.uint32)
 
 
 class _Layer:
@@ -103,7 +109,7 @@ class _Layer:
     optional audit of every cell ever computed (one byte per cell of the computed volume).
     """
 
-    __slots__ = ("q0", "r0", "val", "known", "keys", "vals", "seen")
+    __slots__ = ("q0", "r0", "val", "known", "keys", "vals", "qb", "rb", "seen")
 
     def __init__(self, audit: bool) -> None:
         self.q0 = self.r0 = 0
@@ -111,6 +117,7 @@ class _Layer:
         self.known = np.zeros((0, 0), dtype=bool)
         self.keys: np.ndarray | None = None  # sparse mode when not None
         self.vals = np.zeros(0, dtype=np.uint8)
+        self.qb = self.rb = 0  # sparse-mode base: keys hold (q - qb, r - rb) in 16 + 16 bits
         self.seen = _Seen() if audit else None
 
     @property
@@ -151,9 +158,10 @@ class _Layer:
         if self.keys is not None:
             if self.keys.size and h > 0 and w > 0:
                 ys, xs = np.nonzero(where) if where is not None else np.nonzero(np.ones((h, w), dtype=bool))
-                ok = (np.abs(ys + r0) < _OFF) & (np.abs(xs + q0) < _OFF)
+                dq, dr = xs.astype(np.int64) + (q0 - self.qb), ys.astype(np.int64) + (r0 - self.rb)
+                ok = _fits(dq, dr)  # a cell out of key range cannot be stored here
                 ys, xs = ys[ok], xs[ok]
-                want = _keys(xs + q0, ys + r0)
+                want = _keys(dq[ok], dr[ok])
                 idx = np.minimum(np.searchsorted(self.keys, want), self.keys.size - 1)
                 hit = self.keys[idx] == want
                 known[ys[hit], xs[hit]] = True
@@ -173,7 +181,11 @@ class _Layer:
         h, w = mask.shape
         if self.keys is not None:
             ys, xs = np.nonzero(mask)
-            keys = np.concatenate([self.keys, _keys(xs + q0, ys + r0)])
+            dq, dr = xs.astype(np.int64) + (q0 - self.qb), ys.astype(np.int64) + (r0 - self.rb)
+            if not _fits(dq, dr).all():
+                self._densify()  # out of key range: fall back to dense storage, never alias
+                return self.write(q0, r0, mask, values)
+            keys = np.concatenate([self.keys, _keys(dq, dr)])
             vals = np.concatenate([self.vals, values[ys, xs]])
             order = np.argsort(keys, kind="stable")
             self.keys, self.vals = keys[order], vals[order]
@@ -189,8 +201,8 @@ class _Layer:
         Switches to sparse mode when that takes fewer bytes."""
         h, w = keep.shape
         if self.keys is not None:
-            r = (self.keys >> 16).astype(np.int64) - _OFF - r0
-            q = (self.keys & 0xFFFF).astype(np.int64) - _OFF - q0
+            r = (self.keys >> 16).astype(np.int64) - _OFF + self.rb - r0
+            q = (self.keys & 0xFFFF).astype(np.int64) - _OFF + self.qb - q0
             inside = (r >= 0) & (r < h) & (q >= 0) & (q < w)
             hold = np.zeros(self.keys.size, dtype=bool)
             hold[inside] = keep[r[inside], q[inside]]
@@ -206,14 +218,29 @@ class _Layer:
         evicted = int((self.known & ~k).sum())
         self.known &= k
         n = int(self.known.sum())
-        fits = H == 0 or (abs(self.r0) < _OFF - H and abs(self.q0) < _OFF - W)
-        if fits and 5 * n < self.val.nbytes + self.known.nbytes:
+        if H <= _OFF and W <= _OFF and 5 * n < self.val.nbytes + self.known.nbytes:
             ys, xs = np.nonzero(self.known)  # row-major order = sorted keys
-            self.keys = _keys(xs + self.q0, ys + self.r0)
+            self.qb, self.rb = self.q0 + W // 2, self.r0 + H // 2  # every stored offset fits in 16 bits
+            self.keys = _keys(xs.astype(np.int64) + (self.q0 - self.qb), ys.astype(np.int64) + (self.r0 - self.rb))
             self.vals = self.val[ys, xs].copy()
             self.val = np.zeros((0, 0), dtype=np.uint8)
             self.known = np.zeros((0, 0), dtype=bool)
         return evicted
+
+    def _densify(self) -> None:
+        """Switch back from sparse to dense storage (used when a write falls outside key range)."""
+        assert self.keys is not None
+        r = (self.keys >> 16).astype(np.int64) - _OFF + self.rb
+        q = (self.keys & 0xFFFF).astype(np.int64) - _OFF + self.qb
+        vals = self.vals
+        self.keys, self.vals = None, np.zeros(0, dtype=np.uint8)
+        self.val = np.zeros((0, 0), dtype=np.uint8)
+        self.known = np.zeros((0, 0), dtype=bool)
+        if r.size:
+            q0, r0 = int(q.min()), int(r.min())
+            self.ensure(q0, r0, int(r.max()) - r0 + 1, int(q.max()) - q0 + 1)
+            self.val[r - self.r0, q - self.q0] = vals
+            self.known[r - self.r0, q - self.q0] = True
 
     def evict_interior(self, width: int) -> int:
         """Forget stored cells more than `width` hex steps inside the ever-computed set."""
@@ -291,7 +318,7 @@ class Spacetime:
         self.obstacles = frozenset(obstacles)
         self.layers: dict[int, _Layer] = {}
         self.stats = Stats()
-        self.total = Stats()
+        self.total = Stats(recomputed=0 if audit else None)
 
     @property
     def cells_stored(self) -> int:
@@ -320,7 +347,8 @@ class Spacetime:
         consecutive frames are causally contained (`causally_contained`: every cell of a frame is
         within one hex step of the next frame), (H3) every past render was a frame of a currently
         registered observer (new observers may join anywhere; none is dropped), and (H4) all
-        frames are at the same tick t (checked here). Then with width >= 2 no query at tick >= t
+        frames are at the same tick t (checked here), starting with nothing forgotten and evicting
+        after every tick. Then with width >= 2 no query at tick >= t
         ever needs a forgotten cell: every cell state is computed exactly once, as without
         eviction, while stored cells fall from the cone's volume (order T^3) to its surface
         (order T^2). Layers switch to sparse storage when that is smaller, so allocated bytes
@@ -392,7 +420,7 @@ class Spacetime:
         for k in range(tick, -1, -1):
             lay = self.layers.get(k)
             if lay is not None:
-                _, known = lay.window(q0, r0, *need.shape, where=need)
+                _, known = lay.window(q0, r0, need.shape[0], need.shape[1], where=need)
                 need = need & ~known
             q0, r0, need = _trim(q0, r0, need)
             if need.size == 0:
@@ -415,6 +443,7 @@ class Spacetime:
         """State bytes of `region` at `tick`."""
         region = list(region)
         st = self.stats = Stats()
+        again = 0
         for k, q0, r0, mask in self._missing(region, tick):
             h, w = mask.shape
             if k == 0:
@@ -437,10 +466,15 @@ class Spacetime:
                 for i, (dq, dr) in enumerate(lg.OFFSETS):
                     vals |= post[1 - dr:1 - dr + h, 1 - dq:1 - dq + w] & np.uint8(1 << i)
                 st.cells_computed += int(mask.sum())
-            st.recomputed += self._layer(k).write(q0, r0, mask, vals)
+            again += self._layer(k).write(q0, r0, mask, vals)
             st.layers += 1
-        for f in ("genesis_cells", "cells_computed", "tie_hashes", "layers", "recomputed"):
+        for f in ("genesis_cells", "cells_computed", "tie_hashes", "layers"):
             setattr(self.total, f, getattr(self.total, f) + getattr(st, f))
+        if self.audit:
+            st.recomputed = again
+            self.total.recomputed = (self.total.recomputed or 0) + again
+        else:
+            st.recomputed = self.total.recomputed = None
         qs, rs = [c[0] for c in region], [c[1] for c in region]
         q0, r0 = min(qs), min(rs)
         val, _ = self.layers[tick].window(q0, r0, max(rs) - r0 + 1, max(qs) - q0 + 1)
@@ -452,6 +486,8 @@ def causally_contained(prev, nxt) -> bool:
     the observer and skin theorems for consecutive frames (fixed-shape moves of <= 1 step pass;
     shrinking a frame or jumping does not)."""
     nxt = list(nxt)
+    if not nxt:
+        return not list(prev)
     return all(min(max(abs(q - a), abs(r - b), abs(q - a + r - b)) for a, b in nxt) <= 1 for q, r in prev)
 
 

@@ -39,3 +39,22 @@ Commit reviewed: 0d30c0f. Date 2026-12-12.
 
 Also: separate planner from storage; avoid a dense `seen` audit mask in production; measure
 transient planning allocations separately from persistent storage.
+
+## Round 2 (commit 278d16f)
+- PR **8.8 / 10** (was 7.4); Local rendering **9.2 / 10** (was 8.7). Not approved until P0 fixed;
+  "approximately 9.4-9.5 after a focused correction".
+- Original P0 (memory) closed: storage really shrinks (6.82 MB vs 0.515 MB at T=128; traced peak
+  8.01 vs 1.97 MB). Proof with invariants A/B sound under stated hypotheses. Keeping the failed P3
+  sub-criterion "is good scientific practice".
+- New P0-01: 16-bit sparse keys checked only at conversion; later writes into a sparse layer could alias
+  cells 65,536 apart. Fix suggested: wider keys, or relative coordinates with a safe fallback.
+- P1-01: planner workspace is cubic for cold starts, distant joiners and rewinds; qualify the claim.
+- P1-02: with audit off, recomputed is reported as 0 instead of unknown.
+- Formal statement should require a clean start (no earlier width-1 losses).
+- P2-01: label tracemalloc as peak traced allocation; time untraced. P2-02: storage-level oracle tests
+  (sorting, uniqueness, absent keys, empty layers, filtering, boundary). P2-03: causally_contained on empty frames.
+
+Claude's fixes (next commit): per-layer base + 16-bit offsets, dense fallback on out-of-range writes
+(test writes at exactly 65,536); recomputed None when audit off; H5 clean start; workspace
+qualified; untraced timings (+64% wall); dictionary-oracle storage tests incl. bases near and beyond
++-32768; empty-frame handling.

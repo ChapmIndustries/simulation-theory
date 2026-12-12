@@ -285,3 +285,82 @@ def test_eviction_frees_tiles_and_memory_follows_the_skin():
         _ = skin.cells_seen
     with pytest.raises(ValueError):
         skin.evict_interior(2)
+
+
+# --- Sparse layer storage against a dictionary oracle -----------------------------------------
+
+
+def _check_layer(lay, oracle, q0, r0, h, w):
+    val, known = lay.window(q0, r0, h, w)
+    for y in range(h):
+        for x in range(w):
+            c = (q0 + x, r0 + y)
+            assert bool(known[y, x]) == (c in oracle)
+            if c in oracle:
+                assert val[y, x] == oracle[c]
+    assert lay.stored == len(oracle)
+
+
+@pytest.mark.parametrize("base", [(0, 0), (-32760, 32750), (40000, -70000)])
+def test_sparse_layer_matches_dictionary_oracle(base):
+    rng = random.Random(base[0])
+    lay = S._Layer(audit=False)
+    oracle = {}
+    bq, br = base
+    went_sparse = 0
+    for step in range(30):
+        q0, r0 = bq + rng.randrange(-30, 30), br + rng.randrange(-30, 30)
+        mask = np.array([[rng.random() < 0.3 for _ in range(9)] for _ in range(7)])
+        for (y, x) in zip(*np.nonzero(mask)):
+            if (q0 + int(x), r0 + int(y)) in oracle:
+                mask[y, x] = False  # the engine never rewrites a stored cell
+        vals = np.array([[rng.randrange(128) for _ in range(9)] for _ in range(7)], dtype=np.uint8)
+        lay.write(q0, r0, mask, vals)
+        for (y, x) in zip(*np.nonzero(mask)):
+            oracle[(q0 + int(x), r0 + int(y))] = int(vals[y, x])
+        if step % 5 == 4:  # forget a random half-plane; the layer goes sparse when that is smaller
+            keep = np.array([[rng.random() < 0.15 for _ in range(80)] for _ in range(80)])
+            lay.keep_only(bq - 40, br - 40, keep)
+            oracle = {c: v for c, v in oracle.items()
+                      if 0 <= c[1] - br + 40 < 80 and 0 <= c[0] - bq + 40 < 80 and keep[c[1] - br + 40, c[0] - bq + 40]}
+        went_sparse += lay.keys is not None
+        _check_layer(lay, oracle, bq - 35, br - 35, 76, 76)
+    assert went_sparse >= 5
+    if lay.keys is not None:
+        assert (np.diff(lay.keys.astype(np.int64)) > 0).all()  # sorted and unique
+
+
+def test_sparse_write_far_outside_key_range_falls_back_to_dense_without_aliasing():
+    lay = S._Layer(audit=True)
+    a = np.ones((3, 3), dtype=bool)
+    lay.write(0, 0, a, np.full((3, 3), 5, dtype=np.uint8))
+    lay.keep_only(0, 0, np.eye(3, dtype=bool))
+    lay.keep_only(-200, -200, np.ones((400, 400), dtype=bool))
+    assert lay.keys is not None  # sparse now
+    far = 65536  # same 16-bit key as (0, 0) would alias without the range check
+    lay.write(far, 0, np.ones((1, 1), dtype=bool), np.full((1, 1), 9, dtype=np.uint8))
+    assert lay.keys is None  # fell back to dense
+    oracle = {(0, 0): 5, (1, 1): 5, (2, 2): 5, (far, 0): 9}
+    for (q, r), v in oracle.items():
+        val, known = lay.window(q, r, 1, 1)
+        assert known[0, 0] and val[0, 0] == v
+    val, known = lay.window(far + 1, 1, 1, 1)
+    assert not known[0, 0]
+    assert lay.stored == 4
+
+
+def test_empty_sparse_layer_and_far_lookups_are_safe_misses():
+    lay = S._Layer(audit=False)
+    lay.write(5, 5, np.ones((1, 1), dtype=bool), np.ones((1, 1), dtype=np.uint8))
+    lay.keep_only(0, 0, np.zeros((20, 20), dtype=bool))
+    assert lay.stored == 0
+    _, known = lay.window(-10**6, 10**6, 3, 3)
+    assert not known.any()
+
+
+def test_audit_off_reports_recomputation_as_unknown_and_contained_handles_empty_frames():
+    st = S.Spacetime(SEED, 1, 4, audit=False)
+    st.render([(0, 0)], 2)
+    assert st.stats.recomputed is None and st.total.recomputed is None
+    assert S.causally_contained([], [(0, 0)]) and S.causally_contained([], [])
+    assert not S.causally_contained([(0, 0)], [])

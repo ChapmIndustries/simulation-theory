@@ -8,8 +8,8 @@ tick, instead of the exact hexagonal ball. For one cell the rectangle layer at d
 
 Periodic boxes are handled by evaluating the cone on the unwrapped plane and reading genesis,
 tie bits and obstacles at wrapped coordinates; that is exact because the periodic universe is the
-periodic tiling of the plane. Once the cone is wider than the box this costs more than box mode,
-so callers should switch to box mode there (experiments/cone_crossover.py measures where).
+periodic tiling of the plane. When the cone would touch more cells than box mode over the same
+ticks, render() runs box mode instead, so a query never costs more cell updates than box mode.
 
 Checkpoints (white paper 3.5): a stored state layer at some tick. A query at tick T then starts
 from the newest checkpoint at or before T that covers its cone, so its cost depends on T minus the
@@ -50,17 +50,19 @@ class Stats:
     cells_computed: int = 0      # cell states computed by stepping
     tie_hashes: int = 0          # tie-bit hashes evaluated
     layer_sizes: list[int] = field(default_factory=list)
+    box_mode: bool = False       # True when the cone would have cost more than box mode, so box mode ran
 
 
 class FastCone:
     def __init__(self, seed: bytes, a: int, d: int, obstacles: frozenset[Cell] = frozenset(),
-                 width: int | None = None, height: int | None = None):
+                 width: int | None = None, height: int | None = None, box_switch: bool = True):
         if (width is None) != (height is None):
             raise ValueError("give both width and height, or neither")
         if len(seed) != 32 or not (0 <= a <= d and d > 0):
             raise ValueError("bad genesis parameters")
         if width is not None and not (width >= 4 and height >= 4):
             raise ValueError("box must be at least 4 x 4")
+        self.box_switch = box_switch  # False: always evaluate the unwrapped cone (for measurements)
         self.seed, self.a, self.d = seed, a, d
         self.width, self.height = width, height
         self.obstacles = frozenset(obstacles)
@@ -125,19 +127,29 @@ class FastCone:
         rmax = max(c[1] for c in region)
         self.stats = st = Stats()
 
+        w0, h0 = qmax - qmin + 1, rmax - rmin + 1
+        if self.box_switch and self.width is not None:
+            # Box mode: every checkpoint covers every cone, so the start tick is known before any
+            # window is materialised; decide cone versus box first (no oversized copy).
+            starts = [c.tick for c in self.checkpoints if c.tick <= tick]
+            kk = tick - max(starts, default=0)
+            cone_cells = sum((w0 + 2 * j) * (h0 + 2 * j) for j in range(kk + 1))
+            if cone_cells > self.width * self.height * (kk + 1):
+                return self._render_box(region, tick)
+
         arr = None
         for cp in sorted(self.checkpoints, key=lambda c: -c.tick):
             if cp.tick > tick:
                 continue
             k = tick - cp.tick
-            arr = self._window(cp, qmin - k, rmin - k, qmax - qmin + 1 + 2 * k, rmax - rmin + 1 + 2 * k)
+            arr = self._window(cp, qmin - k, rmin - k, w0 + 2 * k, h0 + 2 * k)
             if arr is not None:
                 st.start_tick, st.checkpoint_cells = cp.tick, arr.size
                 break
         k = tick - st.start_tick
         q0, r0 = qmin - k, rmin - k
         if arr is None:
-            arr = self._genesis(q0, r0, qmax - qmin + 1 + 2 * k, rmax - rmin + 1 + 2 * k)
+            arr = self._genesis(q0, r0, w0 + 2 * k, h0 + 2 * k)
             st.genesis_cells = arr.size
         st.layer_sizes.append(arr.size)
 
@@ -151,6 +163,24 @@ class FastCone:
             st.cells_computed += arr.size
             st.layer_sizes.append(arr.size)
         return {self._norm(c): int(arr[c[1] - r0, c[0] - q0]) for c in region}
+
+
+    def _render_box(self, region, tick: int) -> dict[Cell, int]:
+        """Cone costlier than the box: run box mode over the same ticks instead."""
+        st = self.stats = Stats(box_mode=True)
+        cps = [c for c in self.checkpoints if c.tick <= tick]
+        if cps:
+            cp = max(cps, key=lambda c: c.tick)
+            arr, st.start_tick, st.checkpoint_cells = cp.cells.copy(), cp.tick, cp.cells.size
+        else:
+            arr = self._genesis(0, 0, self.width, self.height)
+            st.genesis_cells = arr.size
+        st.layer_sizes.append(arr.size)
+        for t in range(st.start_tick, tick):
+            arr, _ = fast.step(arr, self._tie_bits(t, arr, 0, 0))
+            st.cells_computed += arr.size
+            st.layer_sizes.append(arr.size)
+        return {self._norm(c): int(arr[self._norm(c)[1], self._norm(c)[0]]) for c in region}
 
 
 def rect_cone_cells(p: int, tick: int) -> int:

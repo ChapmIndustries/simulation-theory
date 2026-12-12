@@ -87,3 +87,27 @@ def test_open_checkpoint_used_only_when_it_covers_the_cone():
     # depth 12 from tick 4 would need [-12, 12]^2: not covered, so it starts from genesis
     assert eng.render([(0, 0)], 16) == cold.render([(0, 0)], 16)
     assert eng.stats.start_tick == 0
+
+
+def test_wide_cone_switches_to_box_mode_and_never_costs_more():
+    w, h = 10, 8
+    ch = L.Chain.start(SEED, w, h, 1, 4, OBST)
+    worlds = [ch.world.copy()]
+    for _ in range(20):
+        ch.advance()
+        worlds.append(ch.world.copy())
+    for use_cp in (False, True):
+        eng = FC.FastCone(SEED, 1, 4, OBST, w, h)
+        if use_cp:
+            for cp in FC.box_checkpoint(SEED, w, h, 1, 4, [6], OBST):
+                eng.add_checkpoint(cp)
+        for T in range(21):
+            got = eng.render([(1, 2), (-3, 9)], T)
+            assert got == {(q % w, r % h): worlds[T].get(q % w, r % h) for q, r in [(1, 2), (-3, 9)]}
+            st = eng.stats
+            k = T - st.start_tick
+            cone = sum((5 + 2 * j) * (8 + 2 * j) for j in range(k + 1))  # region spans 5 x 8 cells
+            assert st.box_mode == (cone > w * h * (k + 1))
+            if k >= 4:
+                assert st.box_mode
+            assert st.genesis_cells + st.cells_computed <= w * h * (T - st.start_tick + 1)

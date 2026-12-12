@@ -156,3 +156,28 @@ Predictions for the held-out point k3 = 0.0142 (L = 512, m = 1), fixed here:
 and for the three-point slope b_meas: 0.0167 (H-log), 0.0072 ± 0.0025 (H-gk), 0.0105 (H-k2). The step
 nu(k3) - nu(k2) is the sharper discriminator. Rule: a model is "excluded" if its value lies outside the 95% CI of
 the measured step, "compatible" otherwise.
+
+## Addendum A2, written after ChatGPT's review and BEFORE any follow-up (L = 1024) result was read
+
+(Committed while the follow-up was running; its log and partial file had not been opened. Not preregistered.)
+
+ChatGPT's review (P1-32-04, and stage 1 of its recommended next step) said that LOG and SATURATION are not the only
+possibilities and that linearised kinetic theory already predicts a k^2 correction. `experiments/
+fhp_boltzmann_dispersion.py` computes it exactly (no simulation): linearise the Boltzmann collision map of the
+ledger's rule, multiply by streaming, take the shear eigenvalue.
+
+- nu_B(k) = 0.665123 - 2.53 k^2 to leading order, isotropic to 1e-11: 0.65693 (k1), 0.66309 (k2), 0.66462 (k3),
+  0.66500 (k4). The collision eigenvalues are 1, 1, 1, 0.78906 and 0.68359 twice; 0.68359 is the measured
+  c(1)/c(0).
+- So kinetic theory explains about half of each measured step (+0.0062 of +0.0112, +0.0015 of +0.0058), and about
+  half of the k^2 coefficient fitted in A1 (2.5 of 4.7 to 4.8).
+- What is left, nu(k) - nu_B(k), is beyond Boltzmann: 0.0320, 0.0370, 0.0413 (each ± 0.003) at k1, k2, k3. It rises
+  by about the same amount per halving of k: slope against ln(1/k) b_res = 0.0067 ± 0.0037. That is what a
+  logarithm does, and the value is close to the registered Green-Kubo 2A = 0.0072 ± 0.0025, a coincidence we do
+  not lean on, since the registered window was shown above not to be a clean tail.
+
+Third forecast for the follow-up, fixed here: **H-mix** (Boltzmann dispersion plus a logarithmic remainder with
+b_res): nu(k4) - nu(k3) = 0.0004 + 0.0067 ln 2 = **+0.0050 ± 0.0026**, between LOG (+0.0085) and SATURATION
+(+0.0007). The registered verdict rule is unchanged; H-mix is "compatible" if +0.0050 lies inside the measured
+95% interval of the step. With the expected resolution of about ± 0.006 the follow-up may not separate H-mix
+from either neighbour.

@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space-time ledger explorer</title>
+<style>
+  :root { --bg:#f7f7f4; --ink:#1d2327; --muted:#5d666d; --line:#d9dcd6; --card:#fff; --acc:#1f6f8b; --ok:#2e7d4f; --bad:#b3261e; --cone:#e0a526; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:18px 22px 8px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  header p { margin:0; color:var(--muted); max-width:70ch; }
+  main { display:grid; grid-template-columns: minmax(320px, 1fr) minmax(300px, 420px); gap:16px; padding:12px 22px 28px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 8px; }
+  canvas { width:100%; height:auto; display:block; cursor:crosshair; border-radius:6px; background:#fbfbf9; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+  button, select, input { font:inherit; }
+  button { border:1px solid var(--line); background:#fff; border-radius:7px; padding:5px 11px; cursor:pointer; }
+  button.primary { background:var(--acc); color:#fff; border-color:var(--acc); }
+  button:disabled { opacity:.45; cursor:default; }
+  input[type=text] { border:1px solid var(--line); border-radius:7px; padding:4px 8px; width:9em; }
+  .kv { display:grid; grid-template-columns: max-content 1fr; gap:2px 12px; font-size:13px; }
+  .kv dt { color:var(--muted); }
+  .kv dd { margin:0; font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap:anywhere; }
+  .ok { color:var(--ok); font-weight:600; } .bad { color:var(--bad); font-weight:600; }
+  .tabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:8px; }
+  .tabs button { font-size:13px; padding:3px 9px; }
+  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .lesson p { margin:6px 0; }
+  .muted { color:var(--muted); font-size:13px; }
+  .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; vertical-align:-1px; }
+  svg.spark { width:100%; height:56px; display:block; }
+  code { font-size:12.5px; background:#eef0ec; padding:1px 4px; border-radius:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Space-time ledger explorer</h1>
+  <p>Every hexagon is an account. Every particle is a token it holds. Each block is one tick, produced by
+  one local law (the FHP-I lattice-gas contract) and re-checked by a validator in your browser before it is added.
+  The ledger here is the same one the project's Python reference runs: block hashes match bit for bit.</p>
+</header>
+<main>
+  <section>
+    <div class="card">
+      <div class="row">
+        <button id="play" class="primary">Play</button>
+        <button id="step">Step</button>
+        <label class="muted">View block <input id="scrub" type="range" min="0" max="0" value="0" style="vertical-align:middle;width:140px"></label>
+        <span id="viewing" class="muted"></span>
+      </div>
+      <canvas id="cv" width="900" height="560" aria-label="Hexagonal lattice of cell accounts"></canvas>
+      <div class="legend" style="margin-top:6px">
+        <span><span class="sw" style="background:#fbfbf9;border:1px solid #ccc"></span>empty cell</span>
+        <span><span class="sw" style="background:#7fb3c8"></span>1-2 particles</span>
+        <span><span class="sw" style="background:#1f4e63"></span>3+ particles</span>
+        <span><span class="sw" style="background:#8a8a8a"></span>obstacle</span>
+        <span><span class="sw" style="background:var(--cone)"></span>light cone of the picked cell</span>
+        <span><span class="sw" style="background:var(--bad)"></span>tampered cell</span>
+      </div>
+      <div class="row">
+        <label>World <select id="preset">
+          <option value="gas">Gas, 40 x 40, density 1/4</option>
+          <option value="wall">Gas with a wall, 40 x 40</option>
+          <option value="golden">Test box, 8 x 8 (Python golden vector)</option>
+        </select></label>
+        <label>Seed <input id="seed" type="text" value="hello universe"></label>
+        <button id="restart">New genesis</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Conservation, tick by tick</h2>
+      <svg class="spark" id="spark" viewBox="0 0 400 56" preserveAspectRatio="none"></svg>
+      <div class="muted" id="sparknote"></div>
+    </div>
+  </section>
+  <aside>
+    <div class="card">
+      <h2>Latest block</h2>
+      <dl class="kv" id="block"></dl>
+      <p id="verdict" style="margin:8px 0 0"></p>
+    </div>
+    <div class="card lesson">
+      <div class="tabs" id="tabs"></div>
+      <div id="lesson"></div>
+    </div>
+    <div class="card">
+      <h2>Picked cell</h2>
+      <div id="cell" class="muted">Click any hexagon.</div>
+    </div>
+  </aside>
+</main>
+<script src="stledger.js"></script>
+<script>
+"use strict";
+const L = window.STLedger;
+const $ = (id) => document.getElementById(id);
+const short = (b) => L.hex(b).slice(0, 16) + "...";
+const S = { chain: null, view: 0, playing: false, pick: null, coneT: 4, tamper: null, lesson: 0, a: 1, d: 4, obstacles: [], golden: false, history: [] };
+
+// ------------------------------------------------------------------ worlds
+function presetParams(name) {
+  if (name === "golden") return { w: 8, h: 8, a: 1, d: 2, obstacles: [[3, 3]], golden: true };
+  if (name === "wall") {
+    const obs = []; for (let r = 8; r < 32; r++) obs.push([20, r]);
+    return { w: 40, h: 40, a: 1, d: 4, obstacles: obs, golden: false };
+  }
+  return { w: 40, h: 40, a: 1, d: 4, obstacles: [], golden: false };
+}
+function restart() {
+  const p = presetParams($("preset").value);
+  const seed = p.golden ? L.fromHex("00".repeat(31) + "2a") : L.blake2b256("st-explorer", L.ascii($("seed").value));
+  $("seed").disabled = p.golden;
+  S.chain = L.startChain(seed, p.w, p.h, p.a, p.d, p.obstacles);
+  S.a = p.a; S.d = p.d; S.obstacles = p.obstacles; S.golden = p.golden;
+  S.view = 0; S.pick = null; S.tamper = null; S.verdicts = [null]; S.localRun = null; S.post = null;
+  S.coneT = Math.min(S.coneT, Math.max(1, Math.floor(Math.min(p.w, p.h) / 2) - 1));
+  layout(); render();
+}
+function tick() {
+  const c = S.chain, t = c.blocks.length - 1;
+  // Produce a candidate block, have an independent validator re-run it, and append only if valid.
+  const { next, impulse } = L.step(c.worlds[t], c.seed, t);
+  const b = L.blockFor(next, c.blocks[t], impulse);
+  const v = L.validate(c.worlds[t], c.blocks[t], b, c.seed);
+  if (!v.ok) { S.playing = false; $("verdict").innerHTML = `<span class="bad">Producer bug: ${v.why}</span>`; return; }
+  c.worlds.push(next); c.blocks.push(b); S.verdicts.push("ok");
+  if (c.worlds.length > 400) c.worlds[c.worlds.length - 401] = null; // keep memory bounded
+  S.view = c.blocks.length - 1; S.tamper = null; S.post = null;
+  render();
+}
+
+// ------------------------------------------------------------------ drawing
+let G = null;
+function layout() {
+  const { width: w, height: h } = S.chain.worlds[0];
+  const cv = $("cv");
+  const sqrt3 = Math.sqrt(3);
+  const size = Math.min((cv.width - 20) / (sqrt3 * (w + h / 2)), (cv.height - 20) / (1.5 * h + 0.5));
+  G = { size, w, h, ox: 10 + size * sqrt3 / 2, oy: 10 + size };
+}
+function center(q, r) { return [G.ox + G.size * Math.sqrt(3) * (q + r / 2), G.oy + G.size * 1.5 * r]; }
+function pickAt(px, py) {
+  const y = (py - G.oy) / (G.size * 1.5), x = (px - G.ox) / (G.size * Math.sqrt(3)) - y / 2;
+  let rq = Math.round(x), rr = Math.round(y); const rs = Math.round(-x - y);
+  const dq = Math.abs(rq - x), dr = Math.abs(rr - y), ds = Math.abs(rs + x + y);
+  if (dq > dr && dq > ds) rq = -rr - rs; else if (dr > ds) rr = -rq - rs;
+  if (rq < 0 || rr < 0 || rq >= G.w || rr >= G.h) return null;
+  return [rq, rr];
+}
+function hexPath(ctx, cx, cy, s) {
+  ctx.beginPath();
+  for (let k = 0; k < 6; k++) { const a = Math.PI / 180 * (60 * k - 30); ctx.lineTo(cx + s * Math.cos(a), cy + s * Math.sin(a)); }
+  ctx.closePath();
+}
+const FILL = ["#fbfbf9", "#b9d5e1", "#7fb3c8", "#3f7f99", "#1f4e63", "#173b4b", "#0f2a36"];
+function drawWorld(world) {
+  const cv = $("cv"), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cone = S.pick && S.lesson === 5 ? L.coneCells(S.pick[0], S.pick[1], S.coneT, G.w, G.h) : null;
+  const s = G.size * 0.98;
+  for (let r = 0; r < G.h; r++) for (let q = 0; q < G.w; q++) {
+    const k = r * G.w + q, b = world.cells[k];
+    const [cx, cy] = center(q, r);
+    hexPath(ctx, cx, cy, s);
+    ctx.fillStyle = b & L.OBSTACLE ? "#8a8a8a" : FILL[L.MASS[b]];
+    ctx.fill();
+    if (cone && cone.has(k)) { ctx.fillStyle = "rgba(224,165,38,0.45)"; ctx.fill(); }
+    if (G.size > 3) { ctx.strokeStyle = "#e4e6e1"; ctx.lineWidth = 0.5; ctx.stroke(); }
+  }
+  if (S.pick) {
+    const [cx, cy] = center(...S.pick); hexPath(ctx, cx, cy, s); ctx.lineWidth = 2; ctx.strokeStyle = "#1d2327"; ctx.stroke();
+    if (G.size >= 6) drawArrows(ctx, cx, cy, world.cells[S.pick[1] * G.w + S.pick[0]], s * 0.85, "#fff");
+  }
+  if (S.tamper && S.tamper.cell) {
+    const [cx, cy] = center(...S.tamper.cell); hexPath(ctx, cx, cy, s * 1.6); ctx.lineWidth = 3; ctx.strokeStyle = "#b3261e"; ctx.stroke();
+  }
+}
+function drawArrows(ctx, cx, cy, byte, len, color) {
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1.2, len / 8);
+  for (let i = 0; i < 6; i++) if ((byte >> i) & 1) {
+    const [a, b] = L.OFFSETS[i];
+    const dx = Math.sqrt(3) * (a + b / 2), dy = 1.5 * b, n = Math.hypot(dx, dy);
+    const ex = cx + len * dx / n, ey = cy + len * dy / n;
+    ctx.beginPath(); ctx.moveTo(cx + 0.25 * len * dx / n, cy + 0.25 * len * dy / n); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.beginPath(); ctx.arc(ex, ey, Math.max(1.5, len / 6), 0, 2 * Math.PI); ctx.fillStyle = color; ctx.fill();
+  }
+}
+function arrowSVG(byte, label) {
+  let p = "";
+  for (let i = 0; i < 6; i++) {
+    const [a, b] = L.OFFSETS[i];
+    const dx = Math.sqrt(3) * (a + b / 2), dy = 1.5 * b, n = Math.hypot(dx, dy);
+    const on = (byte >> i) & 1;
+    p += `<line x1="${30 + 5 * dx / n}" y1="${30 + 5 * dy / n}" x2="${30 + 20 * dx / n}" y2="${30 + 20 * dy / n}" stroke="${on ? "#1f6f8b" : "#e3e5e0"}" stroke-width="${on ? 2.5 : 1.5}" stroke-linecap="round"${on ? ' marker-end="url(#ah)"' : ""}/>`;
+  }
+  p = `<defs><marker id="ah" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f6f8b"/></marker></defs>` + p;
+  if (byte & L.OBSTACLE) p += `<circle cx="30" cy="30" r="6" fill="#8a8a8a"/>`;
+  return `<figure style="display:inline-block;margin:0 10px 0 0;text-align:center"><svg width="60" height="60">${p}</svg><figcaption class="muted">${label}</figcaption></figure>`;
+}
+
+// ------------------------------------------------------------------ panels
+function render() {
+  const c = S.chain, t = S.view, b = c.blocks[t];
+  const world = (S.tamper && t === c.blocks.length - 1 && S.tamper.world) || (S.post && t === c.blocks.length - 1 && S.post) || c.worlds[t];
+  $("scrub").max = c.blocks.length - 1; $("scrub").value = t;
+  $("viewing").textContent = S.post ? `tick ${t} after collide, before stream (not a block); press Step to finish the tick` : S.tamper ? `forged block ${t + 1} (not added to the chain)` : `block ${t} of ${c.blocks.length - 1}` + (world ? "" : " (world dropped from memory)");
+  if (world) drawWorld(world);
+  else { const ctx = $("cv").getContext("2d"); ctx.clearRect(0, 0, $("cv").width, $("cv").height); ctx.fillStyle = "#5d666d"; ctx.font = "16px system-ui"; ctx.fillText("This block's cells were dropped from memory to save space; its header is still shown.", 20, 40); }
+  const blk = S.tamper ? S.tamper.block : b;
+  $("block").innerHTML = [
+    ["height (tick)", blk.height], ["parent hash", short(blk.parentHash)], ["state root", short(blk.stateRoot)],
+    ["total mass", blk.mass], ["momentum (e1, e2)", `(${blk.momentum[0]}, ${blk.momentum[1]})`],
+    ["obstacle impulse", `(${blk.impulse[0]}, ${blk.impulse[1]})`], ["block hash", short(L.blockHash(blk))],
+  ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  let verdict;
+  if (S.tamper) verdict = `<span class="bad">Rejected.</span> The validator re-ran the contract from block ${blk.height - 1} and found: ${S.tamper.why}.`;
+  else if (t === 0) verdict = `Genesis block. Its parent hash commits to the seed, box size, density and obstacles, so nobody can swap the seed later.`;
+  else verdict = S.verdicts[t] === "ok" ? `<span class="ok">Valid.</span> The validator re-computed it from block ${t - 1}: same state root, same totals.` : `<span class="bad">${S.verdicts[t]}</span>`;
+  if (S.golden && t === 10 && !S.tamper) {
+    const match = L.hex(L.blockHash(b)) === "5e845bd04402612861f7367c10464ec995b97a86abb67dfefa46e9fd02ba0284";
+    verdict += match ? ` <span class="ok">Matches the Python golden hash for block 10.</span>` : ` <span class="bad">Does not match the Python golden hash.</span>`;
+  }
+  $("verdict").innerHTML = verdict;
+  renderSpark(); renderCell(); renderLesson();
+}
+function renderSpark() {
+  const all = S.chain.blocks, bs = all.length > 300 ? all.slice(-300) : all, n = bs.length;
+  const m0 = bs[0].mass, p0 = [bs[0].momentum[0] + bs[0].impulse[0], bs[0].momentum[1] + bs[0].impulse[1]];
+  const pts = (f) => bs.map((b, i) => `${(n > 1 ? i / (n - 1) : 0) * 400},${f(b)}`).join(" ");
+  const raw = bs.map((b) => b.momentum[0]);
+  const lo = Math.min(...raw, p0[0]) - 1, hi = Math.max(...raw, p0[0]) + 1;
+  const y = (x) => 50 - 44 * (x - lo) / (hi - lo);
+  $("spark").innerHTML =
+    `<polyline fill="none" stroke="#c9ccc6" stroke-width="1.5" points="${pts((b) => y(b.momentum[0]))}"/>` +
+    `<polyline fill="none" stroke="#1f6f8b" stroke-width="2" points="${pts((b) => y(b.momentum[0] + b.impulse[0]))}"/>`;
+  const allMass = bs.every((b) => b.mass === m0);
+  const allMom = bs.every((b) => b.momentum[0] + b.impulse[0] === p0[0] && b.momentum[1] + b.impulse[1] === p0[1]);
+  $("sparknote").innerHTML = `Blue: gas momentum plus what the obstacles absorbed (e1 axis). Grey: gas momentum alone, which changes only when particles bounce off obstacles. ` +
+    `Over ${all.length > 300 ? "the last 300" : n - 1} blocks: mass ${allMass ? `<span class="ok">exactly ${m0} every block</span>` : `<span class="bad">changed</span>`}; ` +
+    `momentum plus impulse ${allMom ? `<span class="ok">exactly (${p0[0]}, ${p0[1]}) every block</span>` : `<span class="bad">changed</span>`}. Integers, so "exactly" means exactly.`;
+}
+function renderCell() {
+  if (!S.pick) { $("cell").innerHTML = "Click any hexagon."; return; }
+  const c = S.chain, t = S.view;
+  const [q, r] = S.pick;
+  if (S.tamper) {
+    const k = r * G.w + q, exp = S.tamper.expected.cells[k], got = S.tamper.world.cells[k];
+    $("cell").innerHTML = `<p style="margin:0 0 6px">Forged block ${S.tamper.block.height}, cell (${q}, ${r}). The validator re-ran block ${S.tamper.block.height - 1} and compared:</p>` +
+      `${arrowSVG(exp, "expected")}${arrowSVG(got, "submitted")}` +
+      `<p class="muted" style="margin:4px 0 0">Expected ${L.MASS[exp]} particle(s), momentum (${L.P1[exp]}, ${L.P2[exp]}); submitted ${L.MASS[got]}, (${L.P1[got]}, ${L.P2[got]}).` +
+      `${exp === got ? " This cell is unchanged; the forgery is elsewhere (red ring)." : ""}</p>`;
+    return;
+  }
+  const world = S.post || c.worlds[t];
+  if (S.post) {
+    const b = world.cells[r * G.w + q];
+    $("cell").innerHTML = `<p style="margin:0 0 6px">Cell (${q}, ${r}) after the collide stage of tick ${t}, before streaming:</p>${arrowSVG(c.worlds[t].cells[r * G.w + q], "before collide")}${arrowSVG(b, "after collide")}<p class="muted" style="margin:4px 0 0">Streaming will now send each of these particles to the neighbour it points at.</p>`;
+    return;
+  }
+  if (!world) { $("cell").textContent = "This block's cells were dropped from memory; pick a later block."; return; }
+  const s = world.cells[r * G.w + q];
+  const addr = L.blake2b256("st-cell", new Uint8Array([1, 0, 0, 0, ...i64le(q), ...i64le(r), 0, 0, 0, 0, 0, 0, 0, 0]));
+  const ch = s & L.CHANNEL_MASK;
+  const tieNeeded = !(s & L.OBSTACLE) && L.collide(s, 0) !== L.collide(s, 1);
+  const bit = tieNeeded ? L.tieBit(c.seed, t, q, r) : 0;
+  const out = L.collide(s, bit);
+  let rule;
+  if (s & L.OBSTACLE) rule = "Obstacle: every particle bounces straight back. The momentum it loses goes into the obstacle-impulse total.";
+  else if (out === s) rule = "No collision rule applies: particles pass through unchanged.";
+  else if (tieNeeded) rule = `Head-on pair: it rotates by 60 degrees, left or right. The seeded tie bit for this cell and tick is ${bit}, so anyone can recompute the choice.`;
+  else rule = "Three-particle symmetric state: it flips to the other triangle.";
+  $("cell").innerHTML =
+    `<div class="kv"><dt>coordinates (q, r)</dt><dd>(${q}, ${r})</dd><dt>account address</dt><dd>${short(addr)}</dd>` +
+    `<dt>balance (byte)</dt><dd>0b${s.toString(2).padStart(7, "0")}: ${L.MASS[s]} particle${L.MASS[s] === 1 ? "" : "s"}${s & L.OBSTACLE ? ", obstacle" : ""}</dd></div>` +
+    `<div style="margin-top:8px">${arrowSVG(s, "now")}${arrowSVG(out, "after collision")}</div>` +
+    `<p class="muted" style="margin:4px 0 0">${rule} Mass ${L.MASS[ch]} → ${L.MASS[out & L.CHANNEL_MASK]}, momentum (${L.P1[s]}, ${L.P2[s]}) → (${L.P1[out]}, ${L.P2[out]}).</p>`;
+}
+function i64le(x) { const o = []; let v = BigInt.asUintN(64, BigInt(x)); for (let i = 0; i < 8; i++) { o.push(Number(v & 255n)); v >>= 8n; } return o; }
+
+// ------------------------------------------------------------------ lessons
+const LAB = { pair: 0b001001, triple: 0b010101, obstacle: L.OBSTACLE | 0b000011, other: 0b000111 };
+S.lab = "pair"; S.labBit = 0; S.quiz = null;
+const LESSONS = [
+  ["1. Accounts", () => `<p>The universe here is a ${G.w} x ${G.h} hexagonal box that wraps around at the edges. Each hexagon is an <b>account</b> with a fixed address derived from its coordinates. Unlike a crypto wallet, no one holds a private key to it: the only thing that can change its balance is the law of physics.</p><p>Click a hexagon to see its address and balance, then press Step a few times: the address stays the same while the balance changes.</p>`],
+  ["2. Tokens", () => `<p>A cell's balance is one byte. Bits 0-5 say which of the six directions holds a particle; bit 6 marks an obstacle. So a cell holds 0 to 6 <b>tokens</b>, and each token carries one unit of mass and a unit momentum vector along its direction: two particles moving in opposite directions add up to zero momentum. (Momentum is recorded in the lattice's two axis directions, e1 and e2, which are 60 degrees apart.)</p><p>Genesis is a seeded <b>airdrop</b>: each direction of each cell gets a particle with probability ${S.a}/${S.d} (on average, not exactly), decided by a hash of the seed. Change the seed and press New genesis: a different universe, equally reproducible.</p>`],
+  ["3. Laws as contracts", () => {
+    const sIn = LAB[S.lab], out = L.collide(sIn, S.labBit), ch = sIn & L.CHANNEL_MASK;
+    const why = { pair: "A head-on pair rotates 60 degrees; the tie bit picks left or right. Mass and momentum (zero) are unchanged.",
+      triple: "Three particles at 120 degrees flip to the other triangle. Momentum stays zero.",
+      obstacle: "At an obstacle every particle bounces straight back. The gas loses momentum; the block adds exactly that to the obstacle impulse.",
+      other: "No rule matches, so nothing changes: those particles just keep going." }[S.lab];
+    return `<p>Each tick runs one contract in every cell, in two stages. <b>Collide</b> reads only the cell itself. <b>Stream</b> moves each particle one step to the neighbour it points at. In a fluid cell, collisions keep that cell's mass and its momentum vector.</p>
+    <p><b>Collision lab.</b> Try each case:</p>
+    <div class="row">${Object.keys(LAB).map((k) => `<button data-lab="${k}" class="${k === S.lab ? "primary" : ""}">${k}</button>`).join("")}
+      <label class="muted">tie bit <select id="labBit"><option value="0"${S.labBit ? "" : " selected"}>0</option><option value="1"${S.labBit ? " selected" : ""}>1</option></select></label></div>
+    <div>${arrowSVG(sIn, "before")}${arrowSVG(out, "after collide")}</div>
+    <p class="muted">${why} Mass ${L.MASS[ch]} → ${L.MASS[out & L.CHANNEL_MASK]}; momentum (${L.P1[sIn]}, ${L.P2[sIn]}) → (${L.P1[out]}, ${L.P2[out]}).</p>
+    <p>Now in the real world: <button id="halfCollide">Collide only</button> shows every cell after collisions, before streaming (not a block). Step then finishes the tick. The only "randomness" is the tie bit, hashed from the seed, tick and coordinates, so every validator gets the same answer.</p>`;
+  }],
+  ["4. Blocks", () => `<p>After each tick the whole state is summarised by a Merkle <b>state root</b>: each cell's coordinates and byte are hashed into a leaf, pairs of hashes are hashed upward, and the top hash commits to every cell. The block header stores that root, the totals, and the hash of the previous block. Change any cell at any past tick and the recomputed root and every later block hash stop matching the published ones.</p>
+    <p>Each block here is checked by a separate validator call before it is added. That call uses the same JavaScript engine, so the strong evidence is elsewhere: choose "Test box, 8 x 8" and step to block 10, and the hash matches the one the project's Python code produced on another machine. CI checks 1,000 such blocks.</p>
+    <p class="muted">The genesis block commits to the seed, so a trusted chain cannot have its seed swapped later. Nothing stops anyone starting a different chain with a different seed; it just has different hashes.</p>`],
+  ["5. Cheat and get caught", () => {
+    const q = S.quiz;
+    const opts = ["The mass check", "The momentum check", "Both conservation checks", "Neither: re-running the contract catches it"];
+    return `<p>Play the dishonest producer. Each button forges the next block in a different way and hands it to the validator.</p>
+    <p><b>Predict first.</b> A producer moves one particle one extra cell in its own direction. Which check catches it?</p>
+    <div class="row" style="flex-direction:column;align-items:flex-start;gap:4px">${opts.map((o, i) => `<button data-quiz="${i}" style="text-align:left">${o}</button>`).join("")}</div>
+    ${q === null ? "" : q === 3 ? `<p class="ok">Right. Now try it below.</p>` : `<p class="bad">Not quite: moving a particle keeps mass and momentum. Try it below and see.</p>`}
+    <div class="row"><button data-cheat="create">Create a particle</button><button data-cheat="turn">Turn a particle 60 degrees</button><button data-cheat="move">Move a particle one cell</button></div>
+    <p class="muted">Creating breaks mass; turning breaks momentum; moving breaks neither, and this validator catches it only by replaying the contract and comparing state roots. The lesson: conservation laws say which states are possible; the law of motion says which state must come next. (Other systems could check a transition with witnesses or succinct proofs instead of full replay; the project's Proof of Simulation uses spot-checked replay.)</p>`;
+  }],
+  ["6. Light cones", () => {
+    const T = S.coneT, n = 3 * T * T + 3 * T + 1;
+    const shown = S.pick ? L.coneCells(S.pick[0], S.pick[1], T, G.w, G.h).size : n;
+    const lr = S.localRun;
+    return `<p>A particle moves at most one cell per tick, so cell (q, r) at tick t + T depends only on cells within T hex steps of it at tick t: 3T² + 3T + 1 = <b>${shown}</b> of ${G.w * G.h} cells at the earliest tick, and (T + 1)³ = ${(T + 1) ** 3} cell-ticks over the whole cone. That is its past <b>light cone</b>.</p>
+    <div class="row"><label>T = <input id="coneT" type="range" min="1" max="${Math.max(1, Math.floor(Math.min(G.w, G.h) / 2) - 1)}" value="${T}" style="vertical-align:middle"> ${T}</label>
+      <button id="localRun">Compute picked cell at tick ${S.view} + ${T} from its cone only</button></div>
+    ${lr ? `<p>${lr}</p>` : ""}
+    <p>So to compute one place exactly, a simulator needs only its cone, not the rest of the universe; local rendering is exact, not an approximation. Cost still grows with the size and duration of what you look at. For a point observer (or a fixed-size viewport carried along) that moves at most one cell per tick, each earlier view's cone lies inside the last view's cone (triangle inequality), so the project's renderer reuses that work: a whole trip needs the same unique space-time cells as its final view, though bookkeeping overhead comes on top.</p>
+    <p class="muted">The cone is hexagonal because the lattice is: this is a discrete causal bound, not relativity. The page still runs the whole box, because block headers commit to every cell. The cone-limited engines are <code>src/simtheory/lightcone.py</code> and <code>spacetime.py</code>.</p>`;
+  }],
+  ["7. What this shows", () => `<p>You have explored a small, deterministic lattice universe whose evolution is kept and verified as a ledger: every particle is an integer token, every law is a local contract, every tick is a block anyone can replay, and any place can be computed from its light cone alone.</p>
+    <p>That shows such an architecture can be built and checked exactly. It does <b>not</b> show that our universe works this way. The project's scientific questions are about the model itself: how lattice artifacts show up in measured physics (the gas's viscosity), what local rendering really costs, how cheaply a distributed physics computation can be verified, and where quantum hardware helps. See <code>docs/WHITEPAPER.md</code>.</p>`],
+];
+function renderLesson() {
+  $("tabs").innerHTML = LESSONS.map(([t], i) => `<button data-l="${i}" class="${i === S.lesson ? "on" : ""}">${t}</button>`).join("");
+  $("lesson").innerHTML = LESSONS[S.lesson][1]();
+  const ct = $("coneT");
+  if (ct) ct.oninput = () => { S.coneT = +ct.value; S.localRun = null; render(); };
+  const lb = $("labBit");
+  if (lb) lb.onchange = () => { S.labBit = +lb.value; renderLesson(); };
+  const hc = $("halfCollide");
+  if (hc) hc.onclick = () => {
+    const c = S.chain, t = c.blocks.length - 1; S.view = t; S.tamper = null;
+    S.post = L.step(c.worlds[t], c.seed, t).post;
+    render();
+  };
+  const lrb = $("localRun");
+  if (lrb) lrb.onclick = () => {
+    const c = S.chain, t = S.view, T = S.coneT;
+    if (!S.pick) S.pick = [G.w >> 1, G.h >> 1];
+    if (!c.worlds[t]) { S.localRun = "That block's cells were dropped from memory; pick a later block."; render(); return; }
+    const [q, r] = S.pick;
+    const local = L.coneReplay(c.worlds[t], c.seed, t, q, r, T);
+    let w = c.worlds[t];
+    for (let k = 0; k < T; k++) w = L.step(w, c.seed, t + k).next;
+    const full = w.cells[r * G.w + q];
+    S.localRun = `Cell (${q}, ${r}) at tick ${t + T}: from its cone alone, byte ${local.byte}; from the whole box, byte ${full}. ` +
+      (local.byte === full ? `<span class="ok">Identical.</span>` : `<span class="bad">Different (bug).</span>`) +
+      ` Cell-collision evaluations: cone ${local.updates}, whole box ${local.boxUpdates} (${(local.boxUpdates / local.updates).toFixed(1)}x more). This counts computational work, not measured time; real speed depends on implementation overhead.`;
+    render();
+  };
+}
+$("tabs").onclick = (e) => { const l = e.target.dataset.l; if (l !== undefined) { S.lesson = +l; S.tamper = null; S.localRun = null; S.post = null; if (S.lesson === 5 && !S.pick) S.pick = [G.w >> 1, G.h >> 1]; render(); } };
+$("lesson").onclick = (e) => {
+  const d = e.target.dataset;
+  if (d.cheat) cheat(d.cheat);
+  else if (d.lab) { S.lab = d.lab; renderLesson(); }
+  else if (d.quiz !== undefined) { S.quiz = +d.quiz; renderLesson(); }
+};
+
+function cheat(kind) {
+  const c = S.chain;
+  if (S.view !== c.blocks.length - 1) S.view = c.blocks.length - 1;
+  S.post = null;
+  const t = c.blocks.length - 1, parent = c.blocks[t], pw = c.worlds[t];
+  const { next, impulse } = L.step(pw, c.seed, t);
+  const forged = { width: next.width, height: next.height, cells: next.cells.slice() };
+  const rnd = L.blake2b256("st-explorer-frg", new Uint8Array([t & 255, (t >> 8) & 255, kind.charCodeAt(0)]));
+  const n = forged.cells.length; let cell = null;
+  for (let j = 0; j < n; j++) {
+    const k = ((rnd[0] | (rnd[1] << 8)) + j) % n, b = forged.cells[k];
+    if (b & L.OBSTACLE) continue;
+    const q = k % next.width, r = (k - q) / next.width;
+    if (kind === "create") { const free = [0, 1, 2, 3, 4, 5].find((i) => !((b >> i) & 1)); if (free === undefined) continue; forged.cells[k] |= 1 << free; cell = [q, r]; break; }
+    if (kind === "turn") { const i = [0, 1, 2, 3, 4, 5].find((i) => ((b >> i) & 1) && !((b >> ((i + 1) % 6)) & 1)); if (i === undefined) continue; forged.cells[k] = (b & ~(1 << i)) | (1 << ((i + 1) % 6)); cell = [q, r]; break; }
+    if (kind === "move") {
+      const i = [0, 1, 2, 3, 4, 5].find((i) => (b >> i) & 1); if (i === undefined) continue;
+      const qq = (q + L.OFFSETS[i][0] + next.width) % next.width, rr = (r + L.OFFSETS[i][1] + next.height) % next.height, k2 = rr * next.width + qq;
+      if ((forged.cells[k2] & L.OBSTACLE) || ((forged.cells[k2] >> i) & 1)) continue;
+      forged.cells[k] &= ~(1 << i); forged.cells[k2] |= 1 << i; cell = [q, r]; break;
+    }
+  }
+  if (!cell) { $("verdict").textContent = "No cell in this world allows that forgery; step once and try again."; return; }
+  const block = L.blockFor(forged, parent, impulse);
+  const v = L.validate(pw, parent, block, c.seed);
+  if (v.ok) { $("verdict").innerHTML = `<span class="bad">The validator accepted a forgery. Please report this.</span>`; return; }
+  S.tamper = { world: forged, expected: next, block, why: v.why, cell };
+  S.pick = cell;
+  render(); // draws the forged world in place of the honest next one; the chain itself is untouched
+}
+
+// ------------------------------------------------------------------ wiring
+let timer = null;
+$("play").onclick = () => {
+  S.playing = !S.playing; $("play").textContent = S.playing ? "Pause" : "Play";
+  if (S.playing) { const loop = () => { if (!S.playing) return; tick(); timer = setTimeout(loop, 60); }; loop(); } else clearTimeout(timer);
+};
+$("step").onclick = () => tick();
+$("scrub").oninput = (e) => { S.view = +e.target.value; S.tamper = null; S.post = null; S.localRun = null; render(); };
+$("restart").onclick = restart;
+$("preset").onchange = restart;
+$("cv").onclick = (e) => {
+  const rect = $("cv").getBoundingClientRect();
+  const p = pickAt((e.clientX - rect.left) * $("cv").width / rect.width, (e.clientY - rect.top) * $("cv").height / rect.height);
+  if (p) { S.pick = p; S.localRun = null; render(); }
+};
+restart();
+</script>
+</body>
+</html>

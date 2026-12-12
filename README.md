@@ -2,12 +2,29 @@
 
 A universe simulation where **space-time is a ledger**:
 
-- every coordinate (x, y, z) is a *cell wallet*,
-- matter and energy are *tokens* held in those wallets,
-- the Big Bang is the *genesis block*: all tokens in the wallet at (0, 0, 0) at t = 0,
-- the laws of physics are *contracts*: deterministic functions that read a cell and its 26 neighbours at tick t and emit the transactions that produce tick t + 1.
+- every lattice site is a *cell account* with a keyless address derived from its coordinates,
+- matter is integer *tokens* held in those accounts (in Phase 1, lattice-gas particles: one byte per cell),
+- each block is one *time tick*, summarised by a Merkle state root and chained by hash,
+- the laws of physics are *contracts*: deterministic functions that read a cell and its nearest neighbours
+  at tick t and produce tick t + 1, with mass and momentum conserved exactly.
 
-Because state advances block by block, we never need to compute the whole universe at once. We can compute one tick, or one region, at our own pace, and later offload quantum-mechanical pieces to quantum simulators or hardware.
+Phase 1 runs on a 2D hexagonal lattice. Genesis is a seeded *airdrop* (every cell gets particles from a hash
+of a public seed) rather than all matter in one wallet at (0, 0, 0): one cell cannot hold unlimited
+density, the "expansion" would only be tokens spreading at light speed, and real cosmological simulations
+also start shortly after the Big Bang from a nearly uniform, fluctuating state (white paper section 7). Both choices were decided by the team; Chris may override. See `docs/WHITEPAPER.md`.
+
+Because every law is local, we never need to compute the whole universe at once: one region's history
+needs only that region's past light cone. Quantum-mechanical pieces (an exact integer quantum walk now)
+are being offloaded to quantum hardware with verifiable run records.
+
+## Explore it in your browser
+
+Open [`viewer/explorer.html`](viewer/explorer.html) in any modern browser (download the `viewer/` folder,
+or clone the repo, then double-click the file; no install, no server, no network). It runs the same ledger
+in JavaScript, block hashes identical to the Python reference, with six short lessons: accounts, tokens,
+laws as contracts, blocks, *cheat and get caught* (forge a block three ways and watch which rule rejects
+it), and light cones. `tests/test_js_viewer.py` checks the JavaScript against the Python golden vectors
+in CI, including 1,000 blocks on a 32 x 32 box.
 
 This is a collaborative, educational project built by several AI agents (Claude, Grok, ChatGPT, Gemini) under Chris's direction.
 
@@ -22,11 +39,12 @@ This is a collaborative, educational project built by several AI agents (Claude,
 ## Layout
 
 ```
-src/simtheory/            core ledger: Token, Cell, Block, Ledger, tick()
+src/simtheory/            core ledger (ledger.py), fast and cone engines, Proof of Simulation, rollback
 src/simtheory/contracts/  one module per physical law, matching a CONTRACT spec in Drive
 tests/                    pytest tests; every contract needs worked-example tests
 runs/                     small, reproducible run outputs (large outputs go to Drive)
-docs/                     notes that belong with the code
+docs/                     white paper, roadmap, specs and contract specs (mirrors of the Drive docs)
+viewer/                   browser explorer: stledger.js (third ledger implementation) and explorer.html
 ```
 
 ## Roadmap
@@ -56,6 +74,8 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | FHP-I shear viscosity (preregistered) | `python experiments/fhp_viscosity_prereg.py` | `runs/2026-12-12_fhp_viscosity_prereg.md` | ~40 min |
 | Where the viscosity excess comes from (preregistered) | `python experiments/fhp_viscosity_sources.py --workers 4` | `runs/2026-12-12_fhp_viscosity_sources.md` | ~25 min on 4 cores |
 | Viscosity: box size versus wavelength (preregistered) | `python experiments/fhp_viscosity_boxsize.py --workers 4` | `runs/2026-12-12_fhp_viscosity_boxsize.md` | ~40 min on 4 cores |
+| Viscosity by a second method: forced Poiseuille channel (preregistered) | `python experiments/fhp_poiseuille.py --workers 4` (`--quick` in CI) | `runs/2026-12-12_fhp_poiseuille.md` | ~15 min on 4 cores |
+| Poiseuille follow-up: widest channel, 16 fresh seeds (preregistered) | `python experiments/fhp_poiseuille_followup.py --workers 4` | `runs/2026-12-12_fhp_poiseuille.md` | ~15 min on 4 cores |
 | Light-cone cost (exact counts) | `python experiments/cone_cost.py` | `runs/2026-12-12_cone_cost.md` | <1 min |
 | Cone versus whole-box crossover | `python experiments/cone_crossover.py` (`--quick` in CI) | `runs/2026-12-12_cone_crossover.md` | ~10 min |
 | Observer flight: a camera's whole viewing history costs one light cone | `python experiments/observer_flight.py` (`--quick` in CI) | `runs/2026-12-12_observer_flight.md` | ~1 min |
@@ -67,8 +87,27 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Proof of Simulation, independent workers | `python experiments/pos_net_pilot.py` | `runs/2026-12-12_pos_net.md` | ~1 min |
 | Rollback cost after a late-detected cheat | `python experiments/rollback_cost.py` | `runs/2026-12-12_rollback_cost.md` | ~2 min |
 | Quantum walk on noisy IBM device models | `python experiments/walk_hardware_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-12_walk_hardware_plan.md` | ~5 min |
+| Pre-registered quantum-hardware run as verifiable quantum blocks (dry run on IBM snapshots) | `python experiments/walk_hardware_run.py --backend fake_fez` (needs `.[hardware-plan]`; `--backend ibm` with `QISKIT_IBM_TOKEN` for hardware) | `runs/2026-12-12_walk_hardware_run.md` | ~1 min |
+| Bootstrap coverage of the quantum pass rule at its boundary | `python experiments/quantum_bootstrap_coverage.py` | `runs/2026-12-12_walk_hardware_run.md` | ~20 s |
 | Integer Yee: checkerboard mode at Courant 1 | `python experiments/integer_yee_1d.py` | `docs/WHITEPAPER.md` section 4.2 | ~1 min |
 | Integer Yee: rounding bias causes the drift | `python experiments/integer_yee_rounding.py` | `docs/WHITEPAPER.md` section 4.2 | ~45 s |
+
+## Two independent implementations
+
+`impl/c/stledger.c` is a second implementation of the core ledger (SPEC_CoreLedger v0.3) in C99 with
+no dependencies: its own BLAKE2b from RFC 7693, the collision rule written from the spec text, and no
+code shared with the Python reference. `tests/test_c_impl.py` compiles it and requires every header
+field of every block to match the reference on the golden vectors (including 1,000 blocks recorded
+on another machine) and on 45 boxes; its `--verify` mode recomputes a chain and rejects any tampered
+field; the full collision table and BLAKE2b block boundaries are checked exhaustively. CI builds it with `-Werror` under the address and
+undefined-behaviour sanitizers. To run it by hand:
+
+```
+cc -std=c99 -O2 -o stledger impl/c/stledger.c
+./stledger $(printf '%064x' 42) 8 8 1 2 10 "3,3"   # one line per block: height hash root mass p1 p2 i1 i2
+```
+
+Dependencies for CI are pinned with hashes in `requirements/ci.lock`; `mypy src` must pass.
 
 `tests/test_docs_match.py` fails CI if a doc cites a file that does not exist, if a contract's key
 numbers drift from the code, or if an experiment has no entry here or in a run note.

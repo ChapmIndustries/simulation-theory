@@ -60,18 +60,20 @@ class FastCone:
             raise ValueError("give both width and height, or neither")
         if len(seed) != 32 or not (0 <= a <= d and d > 0):
             raise ValueError("bad genesis parameters")
-        if width is not None and not (width >= 4 and height >= 4):
+        if width is not None and height is not None and not (width >= 4 and height >= 4):
             raise ValueError("box must be at least 4 x 4")
         self.box_switch = box_switch  # False: always evaluate the unwrapped cone (for measurements)
         self.seed, self.a, self.d = seed, a, d
         self.width, self.height = width, height
+        if width is not None and height is not None:
+            L.check_obstacles(width, height, frozenset(obstacles))  # spec v0.3 section 6
         self.obstacles = frozenset(obstacles)
         self.checkpoints: list[Checkpoint] = []
         self.stats = Stats()
 
     # -- coordinates ----------------------------------------------------------------------------
     def _norm(self, c: Cell) -> Cell:
-        if self.width is None:
+        if self.width is None or self.height is None:
             return c
         return (c[0] % self.width, c[1] % self.height)
 
@@ -128,7 +130,7 @@ class FastCone:
         self.stats = st = Stats()
 
         w0, h0 = qmax - qmin + 1, rmax - rmin + 1
-        if self.box_switch and self.width is not None:
+        if self.box_switch and self.width is not None and self.height is not None:
             # Box mode: every checkpoint covers every cone, so the start tick is known before any
             # window is materialised; decide cone versus box first (no oversized copy).
             starts = [c.tick for c in self.checkpoints if c.tick <= tick]
@@ -167,6 +169,8 @@ class FastCone:
 
     def _render_box(self, region, tick: int) -> dict[Cell, int]:
         """Cone costlier than the box: run box mode over the same ticks instead."""
+        if self.width is None or self.height is None:
+            raise ValueError("box rendering needs a periodic box")
         st = self.stats = Stats(box_mode=True)
         cps = [c for c in self.checkpoints if c.tick <= tick]
         if cps:

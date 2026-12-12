@@ -289,3 +289,10 @@ def test_commitment_must_name_its_submitter(world):
     c = intruder.compute(t.job(0), t.store)
     c.worker = "w0"                                  # forged name
     assert not t.commit(5, intruder, c)
+
+
+def test_opening_with_bit_7_set_is_malformed():
+    """SPEC_CoreLedger v0.3 section 2: bit 7 must be 0 wherever a state byte is received."""
+    from simtheory.pos_net import well_formed_opening
+    assert well_formed_opening((0x7F, [None]))
+    assert not well_formed_opening((0x80, [None]))

@@ -62,23 +62,28 @@ def steps_register_size(ticks: int) -> int:
     return max(1, (ticks).bit_length())
 
 
-def walk_circuit_steps(ticks: int, start: str = "L", measure: bool = False) -> QuantumCircuit:
+def walk_circuit_steps(ticks: int, start: str = "L", measure: bool = False, grow: bool = False) -> QuantumCircuit:
     """Cheaper encoding: store y = number of right moves so far, so x = 2y - t.
 
     Every tick is y -> y + c (one increment controlled on the coin), on only
     ceil(log2(t + 1)) qubits, with no decrement and no wrap. Same physics, far fewer gates.
+
+    grow=True: before tick k (1-based) y <= k - 1, so after it y <= k and no carry can reach a bit
+    above bit_length(k) - 1. The increment then acts only on the low bit_length(k) bits; the higher
+    bits are still |0> and are left alone. Exactly the same unitary on the reachable states, fewer
+    gates (tick 1 is a single CNOT).
     """
     m = steps_register_size(ticks)
     coin, reg = 0, list(range(1, m + 1))
-    qc = QuantumCircuit(m + 1, m + 1 if measure else 0, name=f"hwalk_steps_t{ticks}_{start}")
+    qc = QuantumCircuit(m + 1, m + 1 if measure else 0, name=f"hwalk_steps_t{ticks}_{start}{'_grow' if grow else ''}")
     if start == "sym":
         qc.h(coin)
         qc.s(coin)
     elif start != "L":
         raise ValueError("start must be 'L' or 'sym'")
-    for _ in range(ticks):
+    for k in range(1, ticks + 1):
         qc.h(coin)
-        _increment(qc, reg, [coin])
+        _increment(qc, reg[: k.bit_length()] if grow else reg, [coin])
     if measure:
         qc.measure(range(m + 1), range(m + 1))
     return qc

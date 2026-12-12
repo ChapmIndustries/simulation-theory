@@ -11,8 +11,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install "ruff==0.16.9"
+      - run: pip install --require-hashes -r requirements/ci.lock
       - run: ruff check src tests experiments
+      # Static types: the whole package must type-check, including untyped function bodies.
+      - run: mypy src
+  c-implementation:
+    # Second, independent implementation (C99, own BLAKE2b) must agree with the Python reference
+    # byte for byte; built with -Werror and run under the address and undefined-behaviour sanitizers.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --require-hashes -r requirements/ci.lock
+      - run: ST_SANITIZE=1 python -m pytest -q tests/test_c_impl.py
   pytest:
     runs-on: ubuntu-latest
     strategy:
@@ -24,9 +37,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install pytest pytest-cov numpy qiskit
+      # Pinned, hash-checked dependency set (requirements/ci.lock; regenerate with the command in ci.in).
+      - run: pip install --require-hashes -r requirements/ci.lock
       # Same golden hashes on every Python version; coverage may not fall below 90%.
       - run: python -m pytest -q --cov=simtheory --cov-report=term --cov-fail-under=90
+      - name: JavaScript ledger matches the Python golden vectors (mandatory, never skipped)
+        run: node viewer/check_golden.js tests/golden
       - name: Experiment smoke run (Proof of Simulation, quick mode)
         run: PYTHONPATH=src python experiments/pos_audit.py --quick
       - name: Experiment smoke run (cone versus box crossover, quick mode)
@@ -37,5 +53,18 @@ jobs:
         run: PYTHONPATH=src python experiments/skin_eviction.py --quick
       - name: Experiment smoke run (obstacle flow momentum ledger, quick mode)
         run: PYTHONPATH=src python experiments/obstacle_flow.py --quick --out /tmp/obstacle_flow.png
+      - name: Experiment smoke run (Poiseuille channel, exact forcing + wall ledger)
+        run: PYTHONPATH=src python experiments/fhp_poiseuille.py --quick
       - name: Experiment smoke run (Proof of Simulation, independent workers)
         run: PYTHONPATH=src python experiments/pos_net_pilot.py
+  quantum-dryrun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy qiskit qiskit-aer qiskit-ibm-runtime
+      # Same code path as the hardware run, on a calibration snapshot; quick mode (1024 shots).
+      - run: PYTHONPATH=src python experiments/walk_hardware_run.py --backend fake_fez --quick --out /tmp/q.jsonl
+      - run: PYTHONPATH=src python experiments/quantum_bootstrap_coverage.py --quick

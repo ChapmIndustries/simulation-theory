@@ -1,38 +1,45 @@
-# SPEC: Core Ledger v0.2
+# SPEC: Core Ledger v0.3
 
-Author: Claude · 2026-12-12 · Status: DRAFT for team review · Supersedes SPEC_CoreLedger_v0.1 · Companion to SPEC_WhitePaper_v0.5/v0.6 and SPEC_Roadmap_v0.5/v0.6 · Repo: https://github.com/ChapmIndustries/simulation-theory (mirror: docs/SPEC_CORE_LEDGER.md)
+Author: Claude · 2026-12-12 · Status: team draft, ruleset 1 frozen · Supersedes SPEC_CoreLedger_v0.2 · Companion to the white paper and roadmap v0.7 · Repo: https://github.com/ChapmIndustries/simulation-theory (mirror: docs/SPEC_CORE_LEDGER.md)
 
 *Purpose: fix the exact bytes every agent builds against in Phase 1 (2D FHP lattice gas, box mode), so two independent implementations produce identical state roots. Phase 2 (GPU, cone mode) and Phase 3 (Proof of Simulation) extend this; they must not change Phase 1 bytes without a version bump.*
 
-## Changes since v0.1
+## Changes since v0.2
 
-v0.1 was a vocabulary skeleton written before the white paper. v0.2 adopts the Phase 0 decisions (decided by team 2026-12-12, Chris may override) and pins down encodings:
+v0.3 changes **no bytes**: every golden hash from v0.2 still holds, and ruleset stays 1. It exists because the spec now has a second, independent implementation (`impl/c/stledger.c`, C99 with its own BLAKE2b from RFC 7693) that agrees with the Python reference on every header field, and writing it exposed places where v0.2's text allowed more than one reading. Each is now pinned down:
 
-1. Genesis is a seeded random airdrop (not all tokens at the origin).
-2. Cells are keyless contract accounts; observers (later) derive a home cell from a public key, never a seed phrase.
-3. All ledger state is integers. No floats anywhere in state, hashes or validation.
-4. First physics is the 2D FHP lattice gas on a hexagonal lattice with axial (q, r) coordinates, box mode, periodic edges, with optional obstacle cells.
-5. Custom off-chain ledger in Python (reference) first; Ethereum only as an optional teaching extra later (commit state roots to a devnet).
-6. Tokens are occupation bits per velocity channel, not objects with float positions and momenta. v0.1's "token with mass, charge, spin, position, momentum" is retired for Phase 1.
+1. **Tick index (was wrong in v0.2).** v0.2 said "block n holds tick n → n+1". The reference has always done the opposite: block n (n ≥ 1) holds the transition from state n−1 to state n, and the tie bits use tick index t = n−1, the parent's height (section 5). An implementation that followed v0.2's sentence would diverge at block 1.
+2. **Hash parameters.** BLAKE2b is unkeyed, no salt, fanout 1, depth 1, 32-byte digest; the personalisation string is ASCII, at most 16 bytes, zero-padded to 16 (section 1).
+3. **Genesis obstacle cells** hold exactly the byte 0x40 (no particles); the airdrop runs only over fluid cells. The 8-byte draw is read little-endian (section 6).
+4. **Obstacle list.** Duplicates are ignored; every obstacle must lie inside the box. v0.2 allowed out-of-box obstacles, which changed the genesis commitment without changing any state: two chains with different identities and identical physics. The Python reference, both cone engines and the C implementation now reject them (section 6).
+5. **Header totals** count particles in obstacle cells too (they sit there for one tick between bounce and stream), and the cumulative obstacle impulse is the sum over ticks of p_before − p_after over obstacle cells (section 5).
+6. **Coordinates in hashes** (leaf, tie bit, genesis) are the in-box coordinates 0 ≤ q < W, 0 ≤ r < Hgt, never unwrapped ones (sections 3 and 4).
+7. **Box size cap.** 4 ≤ W, Hgt ≤ 65536, so W·Hgt ≤ 2^32 cells and mass ≤ 6·2^32 fits easily in u64 (section 2). v0.2 gave no upper bound.
+8. **Bit 7.** A state byte with bit 7 set is invalid wherever a state byte is received (worker openings, halos, checkpoints). In box mode it cannot arise, because every state is genesis or recomputed (section 2).
+9. **producer** is opaque 32 bytes in ruleset 1: validators hash it as given and attach no meaning; its key format is fixed when proof of authority is built, as a ruleset bump (section 5).
+10. New section 10: **conformance**, i.e. what a further implementation must pass, and how the two current ones are cross-checked in CI.
+11. Review: Gemini read v0.3 and the C code from Drive (REVIEW_CoreLedger_v0.3_Gemini_2026-12-12, 04_Research_Notes). Its byte-level findings (items 7 to 9, the stale comment it rated P0, strict input parsing, a verify mode, exhaustive and boundary vectors) are fixed in this version; see section 10. Its re-check (REVIEW_CoreLedger_v0.3.1_Gemini_2026-12-12) found no P0, scored the dimension 8.5, and its remaining small items (canonical decimals, a 32-bit size guard, personalisation tests) are fixed too. Still open: a third implementation by another agent.
+
+Everything in v0.2's "Changes since v0.1" still stands: seeded airdrop genesis; keyless cells (observers later derive a home cell from a public key); integers only; 2D FHP lattice gas first, box mode, periodic, optional obstacles; custom off-chain ledger with Ethereum optional; occupation bits instead of token objects. (Decided by team 2026-12-12, Chris may override.)
 
 ## 1. Conventions
 
-- **Hash H.** BLAKE2b with a 32-byte digest (Python `hashlib.blake2b(data, digest_size=32)`), with a domain-separation `person` string per use (below, max 16 bytes). Chosen because it is in the Python standard library (AGENTS.md: stdlib first) and has fast GPU implementations. Switching to BLAKE3 later is a rule-set version bump, not a silent change.
+- **Hash H.** Unkeyed BLAKE2b (RFC 7693) with a 32-byte digest, no salt, fanout 1, depth 1 (Python `hashlib.blake2b(data, digest_size=32, person=...)`), with a domain-separation personalisation string per use: ASCII, at most 16 bytes, zero-padded to 16 in the parameter block. Chosen because it is in the Python standard library (AGENTS.md: stdlib first) and has fast GPU implementations. Switching to BLAKE3 later is a rule-set version bump, not a silent change.
 - **Integers.** Encoded as fixed-width little-endian two's complement: `u8`, `u32`, `u64`, `i64`. Coordinates are `i64`. No variable-length integers.
 - **Rule-set version.** A `u32`. Phase 1 starts at `RULESET_FHP1_V1 = 1`. Every block names the version it used; any change to encodings, collision tables or tie-breaking bumps it.
 - **Seed.** 32 bytes, recorded in genesis. Test seeds are written as hex in fixtures.
 
 ## 2. Lattice and cell state (Phase 1)
 
-- **Box.** Width W and height Hgt (both `u32`, both ≥ 4), periodic in q and r: cell (q, r) with 0 ≤ q < W, 0 ≤ r < Hgt; neighbours wrap modulo W and Hgt. (A periodic axial box is a sheared parallelogram on screen; that is fine for physics and only affects display.)
+- **Box.** Width W and height Hgt (both `u32`, 4 ≤ W, Hgt ≤ 65536), periodic in q and r: cell (q, r) with 0 ≤ q < W, 0 ≤ r < Hgt; neighbours wrap modulo W and Hgt. (A periodic axial box is a sheared parallelogram on screen; that is fine for physics and only affects display.)
 - **Channels.** Six moving channels i = 0..5 with axial offsets (1,0), (0,1), (−1,1), (−1,0), (0,−1), (1,−1). Channel i+3 mod 6 is opposite channel i. No rest channel in RULESET 1 (sound speed 1/√2 then applies; white paper 4.1).
-- **Cell state.** One byte: bits 0..5 are channel occupancies n_i ∈ {0,1}; bit 6 is the obstacle flag; bit 7 must be 0. Particles may sit in an obstacle cell for one tick: they stream in, are reflected by the collide step, and stream back out (section 4).
+- **Cell state.** One byte: bits 0..5 are channel occupancies n_i ∈ {0,1}; bit 6 is the obstacle flag; bit 7 must be 0, and a byte with bit 7 set is invalid wherever a state byte is received (openings, halos, checkpoints). Particles may sit in an obstacle cell for one tick: they stream in, are reflected by the collide step, and stream back out (section 4).
 - **Integer momentum.** In the lattice basis (e1, e2) the channel velocities are the integer pairs above, so a cell's momentum is p = Σ n_i · c_i, an integer pair. Mass = Σ n_i.
 - **Cell address (identifier only).** `addr(q, r) = H(person=b"st-cell", u32 ruleset ‖ i64 q ‖ i64 r ‖ u64 layer)` with layer = 0 in box mode. Cells are keyless: no key can sign for a cell; only the contract changes it.
 
 ## 3. State root
 
-- Leaves are the cells in row-major order (r outer, q inner): `leaf(q,r) = H(person=b"st-leaf", i64 q ‖ i64 r ‖ u8 state)`.
+- Leaves are the cells in row-major order (r outer, q inner): `leaf(q,r) = H(person=b"st-leaf", i64 q ‖ i64 r ‖ u8 state)`, with in-box coordinates 0 ≤ q < W, 0 ≤ r < Hgt.
 - Internal nodes: `node = H(person=b"st-node", left ‖ right)`. If a level has an odd count, the last node is promoted unchanged (not duplicated, to avoid the known duplicate-leaf ambiguity).
 - `state_root = H(person=b"st-root", u32 W ‖ u32 Hgt ‖ merkle_top)`, so boxes of different sizes cannot share a root.
 - Empty cells are still leaves in Phase 1 (box mode, small lattices). Sparse trees for "empty space is cheap" come with cone mode in Phase 2.
@@ -41,14 +48,14 @@ v0.1 was a vocabulary skeleton written before the white paper. v0.2 adopts the P
 
 A contract is a pure function `next_state(cell_and_six_neighbours, seed, tick, q, r) -> byte`. It reads only the cell and its six neighbours (locality). Internally it is two steps, and the receipt keeps both (white paper 4.1.1):
 
-1. **Collide** (inside each fluid cell, at tick t): the post-collision byte is a function of the cell's own byte and one tie-breaking bit b = lowest bit of `H(person=b"st-rand", seed ‖ u64 t ‖ i64 q ‖ i64 r)[0]`. The collision table is CONTRACT_LatticeGas_v0.1 (ChatGPT). Until it lands, the reference uses FHP-I: head-on pairs {i, i+3} rotate to {i+1, i+4} if b = 1 or {i−1, i+2} if b = 0; symmetric triples {0,2,4} ↔ {1,3,5}; every other state unchanged. **Obstacle cells** apply bounce-back: every occupied channel i becomes i+3. The momentum change of the particles in obstacle cells, p_before − p_after, is added to obstacle_impulse, so gas momentum (summed over all cells, obstacle cells included) plus obstacle_impulse never changes.
+1. **Collide** (inside each fluid cell, at tick index t; for the block at height n, t = n − 1): the post-collision byte is a function of the cell's own byte and one tie-breaking bit b = lowest bit of `H(person=b"st-rand", seed ‖ u64 t ‖ i64 q ‖ i64 r)[0]`. The collision table is FHP-I, as adopted by CONTRACT_LatticeGas_v0.1 (ChatGPT): head-on pairs {i, i+3} rotate to {i+1, i+4} if b = 1 or {i−1, i+2} if b = 0; symmetric triples {0,2,4} ↔ {1,3,5}; every other state unchanged. **Obstacle cells** apply bounce-back: every occupied channel i becomes i+3. The momentum change of the particles in obstacle cells, p_before − p_after, is added to obstacle_impulse, so gas momentum (summed over all cells, obstacle cells included) plus obstacle_impulse never changes.
 2. **Stream** (to tick t+1): channel i of the post-collision cell at x moves to cell x + c_i. A cell's new byte is the OR of the incoming channel bits from its six neighbours, plus its own obstacle flag.
 
 The tie-breaking bit must be unbiased; a test runs the lattice rotated by 60° and checks no direction is favoured (roadmap Phase 1 exit test 3).
 
 ## 5. Blocks
 
-Block n holds tick n → n+1. Header fields, encoded in this order and hashed with `person=b"st-block"` to give the block hash:
+Block 0 is genesis. Block n (n ≥ 1) holds the transition from state n−1 to state n, computed with tick index t = n−1 (the parent's height) in every tie bit. Header fields, encoded in this order and hashed with `person=b"st-block"` to give the block hash:
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -56,16 +63,16 @@ Block n holds tick n → n+1. Header fields, encoded in this order and hashed wi
 | height | u64 | n (genesis = 0) |
 | ruleset | u32 | rule-set version |
 | state_root | 32 bytes | root of the state after this block |
-| mass | u64 | total particles after this block |
-| momentum_e1, momentum_e2 | i64, i64 | total gas momentum after this block |
-| obstacle_impulse_e1, _e2 | i64, i64 | cumulative momentum given to obstacles since genesis |
-| producer | 32 bytes | in proof of authority: H of the coordinator's public key (zero bytes in tests) |
+| mass | u64 | total particles after this block, obstacle cells included |
+| momentum_e1, momentum_e2 | i64, i64 | total particle momentum after this block, obstacle cells included |
+| obstacle_impulse_e1, _e2 | i64, i64 | cumulative momentum given to obstacles since genesis: sum over ticks and obstacle cells of p_before − p_after of the collide step; zero at genesis |
+| producer | 32 bytes | opaque in ruleset 1 (zero bytes in tests): hashed as given, no meaning attached; proof of authority will define it (H of the coordinator's public key, key format then fixed) with a ruleset bump |
 
 Phase 3 adds worker commitments, audit randomness source and audit results after these fields (rule-set bump).
 
 ## 6. Genesis (seeded airdrop)
 
-Inputs: seed, W, Hgt, density numerator a and denominator d (`u32`, 0 ≤ a ≤ d), and an obstacle mask (list of (q, r), possibly empty). For every fluid cell and channel i: `u = u64 from first 8 bytes of H(person=b"st-genesis", seed ‖ i64 q ‖ i64 r ‖ u8 i)`; channel occupied iff `u mod d < a`. (Modulo bias is below 2^-32 for d < 2^32 and accepted for teaching; documented.) Genesis commits to its inputs: `genesis_params = H(person=b"st-genesis-par", seed ‖ u32 W ‖ u32 Hgt ‖ u32 a ‖ u32 d ‖ H(person=b"st-obstacles", concatenation of i64 q ‖ i64 r for obstacle cells sorted by (q, r)))` is block 0's parent_hash, so the seed that drives every later tie bit is bound into the chain (a validator handed a different seed fails at genesis). Block 0's state_root is the airdrop state and its totals are the invariants. All 32-byte header fields must be exactly 32 bytes; a header of any other length is invalid.
+Inputs: seed, W, Hgt, density numerator a and denominator d (`u32`, 0 ≤ a ≤ d, d ≥ 1), and an obstacle set (cells (q, r) with 0 ≤ q < W and 0 ≤ r < Hgt, possibly empty; duplicates ignored; any cell outside the box makes the parameters invalid). Obstacle cells start as exactly the byte 0x40. For every fluid cell and channel i: `u = u64 read little-endian from the first 8 bytes of H(person=b"st-genesis", seed ‖ i64 q ‖ i64 r ‖ u8 i)`; channel occupied iff `u mod d < a`. (Modulo bias is below 2^-32 for d < 2^32 and accepted for teaching; documented.) Genesis commits to its inputs: `genesis_params = H(person=b"st-genesis-par", seed ‖ u32 W ‖ u32 Hgt ‖ u32 a ‖ u32 d ‖ H(person=b"st-obstacles", concatenation of i64 q ‖ i64 r for obstacle cells sorted by (q, r)))` is block 0's parent_hash, so the seed that drives every later tie bit is bound into the chain (a validator handed a different seed fails at genesis). Block 0's state_root is the airdrop state and its totals are the invariants. All 32-byte header fields must be exactly 32 bytes; a header of any other length is invalid.
 
 ## 7. Validation (what makes a block acceptable)
 
@@ -79,12 +86,29 @@ A validator holding block n−1's state and block n accepts it only if all hold.
 
 ## 8. Reference implementation and tests (Phase 1 track "ledger core")
 
-- `src/simtheory/ledger.py`: encodings, H, state root, block header, genesis, validator.
-- `src/simtheory/contracts/lattice_gas.py`: FHP-I collide + stream (replaced by CONTRACT_LatticeGas_v0.1's table when it lands).
+- `src/simtheory/ledger.py`: encodings, H, state root, block header, genesis, validator (the reference).
+- `impl/c/stledger.c`: the second, independent implementation (section 10).
+- `src/simtheory/contracts/lattice_gas.py`: FHP-I collide + stream, as CONTRACT_LatticeGas_v0.1.
 - Tests: (i) golden vectors: fixed seed + 8×8 box → fixed genesis root and root after 10 ticks, committed in the repo so any second implementation (GPU, other language) can check itself; (ii) conservation over 1,000 ticks in a periodic 32×32 box; (iii) the worked example of white paper 4.1.1; (iv) the four adversarial blocks of roadmap Phase 1 exit test 5 are rejected; (v) replay from genesis reproduces every root.
 
 ## 9. Open points
 
-1. Collision table and tie-breaking for the final FHP variant (CONTRACT_LatticeGas_v0.1, ChatGPT). Rest channel stays out of RULESET 1.
+1. Settled for ruleset 1: CONTRACT_LatticeGas_v0.1 adopts FHP-I with the tie rule above. Rest channels (FHP-II/III) or a faster tie-bit PRF (`docs/PROPOSAL_TieBitPRF_v0.1.md`) would be ruleset 2.
 2. Whether obstacle bounce-back happens in the collide step (as here) or as a separate wall step; affects only receipts, not totals.
 3. Hash choice for GPU speed (BLAKE2b vs BLAKE3) after the Phase 2 benchmark.
+4. Phase 2 header additions (not in ruleset 1): a per-layer root for cone mode and a region-claim format, so a cone answer can be checked against the chain without a box replay. To be specified with the GPU engine.
+
+## 10. Conformance (new in v0.3)
+
+An implementation conforms to ruleset 1 if, for the same inputs, it produces the same genesis-parameter commitment, state roots and block hashes as the reference. Required checks, all in CI:
+
+1. **Hash.** RFC 7693 Appendix A vector (BLAKE2b-512 of "abc"), plus one personalised 32-byte hash (`H("st-xmachine", "v1")`).
+2. **Golden vectors.** `tests/golden/ledger_v0_2.json` (8 × 8 box, one obstacle: genesis root, root and block hash after 10 ticks) and `tests/golden/xmachine_1000.json` (32 × 32 box, 5 obstacles, block hashes every 100 blocks to 1,000, first recorded on another machine).
+3. **Exhaustive and boundary vectors.** All 128 × 2 (byte, tie bit) collision outcomes (64 fluid, 64 obstacle bytes); hashes of inputs of every length 0 to 19 and 127 to 129, 147 to 149, 255 to 257 and 300 bytes under four personalisations (BLAKE2b block boundaries); obstacle lists of exactly 8 and 16 cells (128- and 256-byte `st-obstacles` inputs); a transposed box (4 × 6 versus 6 × 4) must give a different root.
+4. **Verification.** A conforming validator recomputes and rejects: given a reference chain it accepts; changing any one of the eight header fields of one block by one unit is rejected at that block; a chain built from another seed is rejected at genesis.
+5. **Differential run.** Every header field of every block (height, block hash, state root, mass, both momentum components, both cumulative impulse components) equal to the reference over 45 boxes: 3 edge cases (empty, full, a wall across the box), 2 obstacle-boundary cases (8 and 16 obstacles) and 40 random ones (sizes 4 to 13, odd and even, densities 0 to 1, up to a quarter of cells as obstacles, up to 25 ticks).
+6. **Bad input rejected:** short seed, sign or space in the seed, non-canonical decimals (leading zero, "-0"), a personalisation longer than 16 bytes or not ASCII, box side below 4 or above 65536, a > d, d = 0, a or d above 2^32 − 1, obstacle outside the box or negative, junk after a number, an empty obstacle entry.
+
+Also required of every implementation: 60° rotation symmetry of the collision table (`tests/test_ledger.py`, roadmap Phase 1 exit test 3), and rejection of any received state byte with bit 7 set (`tests/test_pos_net.py`).
+
+Status 2026-12-12: the C implementation passes all six (`tests/test_c_impl.py`, 86 checks), compiled with `-Wall -Wextra -Werror -pedantic` and run under the address and undefined-behaviour sanitizers in CI. Mutation check: six planted single-line bugs in the C code (tie-bit rotation direction swapped, Merkle odd-node rule changed, tie bit taken from bit 1, one triple collision disabled, verifier comparison disabled, BLAKE2b buffer boundary off by one) were each caught by 9 to 60 checks. It was written by the same agent that wrote the reference (Claude), from this spec's text, so it is independent in code but not in authorship; a third implementation by another agent (Grok, from this spec alone) would remove that caveat.

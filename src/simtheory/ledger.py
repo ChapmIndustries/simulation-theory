@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from simtheory.contracts import lattice_gas as lg
 
 RULESET_FHP1_V1 = 1
+MAX_SIDE = 1 << 16  # spec v0.3 section 2: W, Hgt <= 65536, so W * Hgt <= 2^32 and totals fit in 64 bits
 
 
 class InvalidBlock(Exception):
@@ -146,15 +147,30 @@ def genesis_params_hash(seed: bytes, width: int, height: int, a: int, d: int,
     """
     if len(seed) != 32:
         raise ValueError("seed must be 32 bytes")
+    if not (4 <= width <= MAX_SIDE and 4 <= height <= MAX_SIDE):
+        raise ValueError("box sides must be 4 to 65536")
+    check_obstacles(width, height, obstacles)
     mask = b"".join(i64(q) + i64(r) for q, r in sorted(obstacles))
     return H(b"st-genesis-par", seed + u32(width) + u32(height) + u32(a) + u32(d) + H(b"st-obstacles", mask))
+
+
+def check_obstacles(width: int, height: int, obstacles: frozenset[tuple[int, int]]) -> None:
+    """Spec v0.3 section 6: obstacle cells must lie inside the box.
+
+    Without this, an obstacle outside the box changes the genesis commitment but not the physics,
+    so two chains with different parameter hashes would have identical states (malleability).
+    """
+    for q, r in obstacles:
+        if not (0 <= q < width and 0 <= r < height):
+            raise ValueError(f"obstacle {(q, r)} lies outside the {width} x {height} box")
 
 
 def genesis_world(seed: bytes, width: int, height: int, a: int, d: int,
                   obstacles: frozenset[tuple[int, int]] = frozenset()) -> World:
     """Seeded airdrop: each fluid channel occupied iff u mod d < a."""
-    if not (width >= 4 and height >= 4 and 0 <= a <= d and d > 0):
+    if not (4 <= width <= MAX_SIDE and 4 <= height <= MAX_SIDE and 0 <= a <= d and 0 < d < 1 << 32):
         raise ValueError("bad genesis parameters")
+    check_obstacles(width, height, obstacles)
     cells = bytearray(width * height)
     for r in range(height):
         for q in range(width):

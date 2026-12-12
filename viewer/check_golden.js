@@ -1,0 +1,41 @@
+// Node check: the JavaScript ledger reproduces the Python golden vectors bit for bit.
+// Usage: node viewer/check_golden.js tests/golden  (prints JSON; exit 1 on any mismatch)
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const L = require("./stledger.js");
+const dir = process.argv[2] || path.join(__dirname, "..", "tests", "golden");
+const out = { checks: 0, failures: [] };
+function check(name, got, want) { out.checks++; if (got !== want) out.failures.push({ name, got, want }); }
+
+// RFC 7693 Appendix A style self-test: BLAKE2b-256 with empty personalisation of "abc".
+check("blake2b256(abc)", L.hex(L.blake2b256("", L.ascii("abc"))),
+  "bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319");
+
+const g = JSON.parse(fs.readFileSync(path.join(dir, "ledger_v0_2.json")));
+{
+  const seed = L.fromHex(g.seed);
+  const c = L.startChain(seed, g.width, g.height, g.a, g.d, g.obstacles);
+  check("v0.2 genesis root", L.hex(c.blocks[0].stateRoot), g.genesis_root);
+  for (let t = 0; t < 10; t++) L.advance(c);
+  check("v0.2 root after 10", L.hex(c.blocks[10].stateRoot), g.root_after_10);
+  check("v0.2 block hash 10", L.hex(L.blockHash(c.blocks[10])), g.block_hash_10);
+  for (let t = 0; t < 10; t++) {
+    const r = L.validate(c.worlds[t], c.blocks[t], c.blocks[t + 1], seed);
+    check("v0.2 validate " + (t + 1), r.ok, true);
+  }
+}
+const x = JSON.parse(fs.readFileSync(path.join(dir, "xmachine_1000.json")));
+{
+  const seed = L.blake2b256(x.seed_person, L.ascii(x.seed_data));
+  const c = L.startChain(seed, x.box[0], x.box[1], x.a, x.d, x.obstacles);
+  const want = x.block_hashes;
+  const last = Math.max(...Object.keys(want).map(Number));
+  for (let t = 1; t <= last; t++) {
+    L.advance(c);
+    if (want[String(t)]) check("xmachine block " + t, L.hex(L.blockHash(c.blocks[t])), want[String(t)]);
+    c.worlds[t - 1] = null; // keep memory flat over 1,000 blocks
+  }
+}
+console.log(JSON.stringify(out));
+process.exit(out.failures.length ? 1 : 0);

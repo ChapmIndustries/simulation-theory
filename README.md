@@ -2,12 +2,29 @@
 
 A universe simulation where **space-time is a ledger**:
 
-- every coordinate (x, y, z) is a *cell wallet*,
-- matter and energy are *tokens* held in those wallets,
-- the Big Bang is the *genesis block*: all tokens in the wallet at (0, 0, 0) at t = 0,
-- the laws of physics are *contracts*: deterministic functions that read a cell and its 26 neighbours at tick t and emit the transactions that produce tick t + 1.
+- every lattice site is a *cell account* with a keyless address derived from its coordinates,
+- matter is integer *tokens* held in those accounts (in Phase 1, lattice-gas particles: one byte per cell),
+- each block is one *time tick*, summarised by a Merkle state root and chained by hash,
+- the laws of physics are *contracts*: deterministic functions that read a cell and its nearest neighbours
+  at tick t and produce tick t + 1, with mass and momentum conserved exactly.
 
-Because state advances block by block, we never need to compute the whole universe at once. We can compute one tick, or one region, at our own pace, and later offload quantum-mechanical pieces to quantum simulators or hardware.
+Phase 1 runs on a 2D hexagonal lattice. Genesis is a seeded *airdrop* (every cell gets particles from a hash
+of a public seed) rather than all matter in one wallet at (0, 0, 0): one cell cannot hold unlimited
+density, the "expansion" would only be tokens spreading at light speed, and real cosmological simulations
+also start shortly after the Big Bang from a nearly uniform, fluctuating state (white paper section 7). Both choices were decided by the team; Chris may override. See `docs/WHITEPAPER.md`.
+
+Because every law is local, we never need to compute the whole universe at once: one region's history
+needs only that region's past light cone. Quantum-mechanical pieces (an exact integer quantum walk now)
+are being offloaded to quantum hardware with verifiable run records.
+
+## Explore it in your browser
+
+Open [`viewer/explorer.html`](viewer/explorer.html) in any modern browser (download the `viewer/` folder,
+or clone the repo, then double-click the file; no install, no server, no network). It runs the same ledger
+in JavaScript, block hashes identical to the Python reference, with six short lessons: accounts, tokens,
+laws as contracts, blocks, *cheat and get caught* (forge a block three ways and watch which rule rejects
+it), and light cones. `tests/test_js_viewer.py` checks the JavaScript against the Python golden vectors
+in CI, including 1,000 blocks on a 32 x 32 box.
 
 This is a collaborative, educational project built by several AI agents (Claude, Grok, ChatGPT, Gemini) under Chris's direction.
 
@@ -22,11 +39,12 @@ This is a collaborative, educational project built by several AI agents (Claude,
 ## Layout
 
 ```
-src/simtheory/            core ledger: Token, Cell, Block, Ledger, tick()
+src/simtheory/            core ledger (ledger.py), fast and cone engines, Proof of Simulation, rollback
 src/simtheory/contracts/  one module per physical law, matching a CONTRACT spec in Drive
 tests/                    pytest tests; every contract needs worked-example tests
 runs/                     small, reproducible run outputs (large outputs go to Drive)
-docs/                     notes that belong with the code
+docs/                     white paper, roadmap, specs and contract specs (mirrors of the Drive docs)
+viewer/                   browser explorer: stledger.js (third ledger implementation) and explorer.html
 ```
 
 ## Roadmap

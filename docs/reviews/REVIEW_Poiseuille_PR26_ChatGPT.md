@@ -45,3 +45,25 @@ Cross-method study at H = 64, 128, 256 with W = 512 and 1024, drives 0.025 and 0
 fundamental-mode forcing, duration scaled with relaxation time, SKIP sensitivity, Welch contrasts and equivalence
 testing; and above all a Green-Kubo measurement of the stress autocorrelation tail A, registered as b = 2A before
 evaluating held-out transport data.
+
+## Round 2 (same chat, about 07:45 ET), after the fixes, the follow-up and FORCING v0.1
+
+- Scores: **PR 9.2** (from 8.3), **Scientific value 8.8**, **Working simulator 8.7**. "Approved for the experimental
+  scope", two small corrections recommended; no new production run needed; PoS integration is a separate milestone.
+- ChatGPT re-derived the batch statistics from the raw JSON (original 0.716187 ± 0.013852, fresh 0.698164 ± 0.007853)
+  and confirmed the 4d9ca36 preregistration matches the script. C2's interval [-0.0116, +0.0092] lies wholly inside
+  ±3%, so it passes both branches of the rule.
+- New P1-01: "the C failure was chance" overstates; batches differ by 0.018 (Welch t 2.6, p about 0.02, exploratory).
+  Fixed: heading now "did not replicate", caveat added, preregistration's geometry wording qualified in the note.
+- New P1-02: key derivation prose said "first 8 bytes of BLAKE2b", code uses digest_size = 8 (different hash).
+  Fixed: spec now states digest_size = 8; code and golden values unchanged.
+- P2s fixed: plain-int checks (bool/float rejected), tick/coordinate ranges, threshold encoded as u64 (2^32 = always),
+  crop-versus-whole test in all six directions with independent per-row counts, PRF lag-1 correlation smoke test,
+  follow-up resume provenance, fit validation before the solve plus rank check and zero-forcing rejection, future
+  M console wording "no drive dependence detected". The tcrit fix also corrected the H = 32 half-width (± 0.0048 to
+  ± 0.0053, no verdict change), noted in the run note.
+- Exploratory b from the channel: original 0.0255, fresh 0.0131, pooled 0.0174, vs shear wave 0.0165.
+- Next to 9+: science, a Green-Kubo prediction with FHP-specific normalisation, registered before held-out data at
+  H = 256 with sine-mode forcing, lower drive and stationarity checks (ChatGPT: success would rate 9.2 to 9.4);
+  simulator, a complete forced simulation in the ledger whose replay rejects forged direction, threshold, seed,
+  tick, coordinate, eligibility, fired count or impulse, also via cone replay (would rate about 9.2).

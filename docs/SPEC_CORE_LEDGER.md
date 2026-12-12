@@ -84,7 +84,7 @@ A validator holding block n−1's state and block n accepts it only if all hold.
 
 - `src/simtheory/ledger.py`: encodings, H, state root, block header, genesis, validator (the reference).
 - `impl/c/stledger.c`: the second, independent implementation (section 10).
-- `src/simtheory/contracts/lattice_gas.py`: FHP-I collide + stream (replaced by CONTRACT_LatticeGas_v0.1's table when it lands).
+- `src/simtheory/contracts/lattice_gas.py`: FHP-I collide + stream, as CONTRACT_LatticeGas_v0.1.
 - Tests: (i) golden vectors: fixed seed + 8×8 box → fixed genesis root and root after 10 ticks, committed in the repo so any second implementation (GPU, other language) can check itself; (ii) conservation over 1,000 ticks in a periodic 32×32 box; (iii) the worked example of white paper 4.1.1; (iv) the four adversarial blocks of roadmap Phase 1 exit test 5 are rejected; (v) replay from genesis reproduces every root.
 
 ## 9. Open points

@@ -1,0 +1,170 @@
+"""The fast C physics kernel (experiments/c/fhp_kernel.c) and the Green-Kubo analysis.
+
+The kernel is not a ledger implementation; these tests pin what the physics runs rely on:
+  1. bit for bit the same states as simtheory.fast.step when both get the same tie bits;
+  2. stress and mode observables equal to an independent NumPy evaluation at every tick;
+  3. exact conservation, and an equilibrium start with exactly zero momentum;
+  4. the autocorrelation and tail estimators recover known answers.
+Skipped only if no C compiler is installed (CI has one).
+"""
+
+import math
+import shutil
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from simtheory import fast
+from simtheory.contracts import lattice_gas as lg
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
+import fhp_green_kubo as gk  # noqa: E402
+from tiebit_prf import prf_bits  # noqa: E402
+
+pytestmark = pytest.mark.skipif(shutil.which("cc") is None and shutil.which("gcc") is None, reason="no C compiler")
+
+
+def random_cells(rng, h, w, density):
+    cells = np.zeros((h, w), dtype=np.uint8)
+    for i in range(6):
+        cells |= (rng.random((h, w)) < density).astype(np.uint8) << i
+    return cells
+
+
+@pytest.mark.parametrize("w,h,density", [(3, 3, 0.5), (7, 5, 0.3), (16, 9, 0.25), (33, 32, 0.5), (8, 8, 0.0),
+                                         (8, 8, 1.0)])
+def test_states_match_numpy_engine_bit_for_bit(w, h, density):
+    rng = np.random.default_rng(w * 100 + h)
+    cells = random_cells(rng, h, w, density)
+    key = 0xDEADBEEFCAFEF00D
+    ref = cells.copy()
+    for t in range(60):
+        ref, _ = fast.step(ref, prf_bits(key, t, w, h))
+    assert np.array_equal(gk.evolve(cells, key, 60), ref)
+    assert np.array_equal(gk.evolve(cells, key, 0), cells)
+
+
+def test_tie_bits_are_used():
+    """Head-on pairs must scatter both ways, and a different key must change the outcome."""
+    cells = np.full((16, 16), 0b001001, dtype=np.uint8)
+    a, b = gk.evolve(cells, 1, 1), gk.evolve(cells, 2, 1)
+    assert not np.array_equal(a, b)
+    assert set(np.unique(gk.evolve(np.full((3, 3), 0b001001, dtype=np.uint8), 1, 0))) == {0b001001}
+    assert gk.totals(a) == gk.totals(cells)
+
+
+def test_stress_series_matches_numpy():
+    rng = np.random.default_rng(5)
+    cells = random_cells(rng, 12, 10, 0.3)
+    s = gk.stress_series(cells, 77, 25)
+    assert s.shape == (26, 2)
+    state = cells.copy()
+    for t in range(26):
+        n = [int(((state >> i) & 1).sum()) for i in range(6)]
+        assert s[t, 0] == n[1] + n[4] - n[2] - n[5]
+        assert s[t, 1] == 2 * (n[0] + n[3]) - n[1] - n[2] - n[4] - n[5]
+        state, _ = fast.step(state, prf_bits(77, t, 10, 12))
+
+
+def test_stress_weights_are_the_cartesian_shear_stresses():
+    from fhp_sound_prereg import CVEC
+    w1 = [0, 1, -1, 0, 1, -1]
+    w2 = [2, -1, -1, 2, -1, -1]
+    for i, (cx, cy) in enumerate(CVEC):
+        assert math.isclose(cx * cy, math.sqrt(3) / 4 * w1[i], abs_tol=1e-12)
+        assert math.isclose((cx * cx - cy * cy) / 2, w2[i] / 4, abs_tol=1e-12)
+
+
+def test_mode_series_matches_numpy():
+    rng = np.random.default_rng(6)
+    cells = random_cells(rng, 9, 11, 0.4)
+    proj = rng.normal(size=6)
+    weight = rng.normal(size=(9, 11)) + 1j * rng.normal(size=(9, 11))
+    z = gk.mode_series(cells, 3, 10, proj, weight)
+    state = cells.copy()
+    for t in range(11):
+        ref = sum(((state >> i) & 1) * proj[i] for i in range(6)) * weight
+        assert abs(z[t] - ref.sum()) < 1e-9
+        state, _ = fast.step(state, prf_bits(3, t, 11, 9))
+
+
+def test_kernel_rejects_obstacles_and_bad_arguments():
+    import subprocess
+    bad = np.full((4, 4), lg.OBSTACLE, dtype=np.uint8)
+    with pytest.raises(subprocess.CalledProcessError):
+        gk.evolve(bad, 1, 1)
+    with pytest.raises(subprocess.CalledProcessError):
+        gk.evolve(np.zeros((2, 2), dtype=np.uint8), 1, 1)
+
+
+def test_equilibrium_start_has_exact_count_and_zero_momentum():
+    for seed_i, L in ((1, 16), (2, 32), (3, 33)):
+        cells = gk.equilibrium(seed_i.to_bytes(32, "little"), L)
+        assert gk.totals(cells) == (round(1.5 * L * L), 0, 0)
+        assert int(cells.max()) < 64
+        after = gk.evolve(cells, 9, 50)
+        assert gk.totals(after) == gk.totals(cells)
+    assert np.array_equal(gk.equilibrium(b"\x01" * 32, 16), gk.equilibrium(b"\x01" * 32, 16))
+
+
+def test_acf_is_unbiased_and_exact_on_a_small_series():
+    x = np.array([1.0, -2.0, 3.0, 0.5, -1.5])
+    got = gk.acf(x, 3)
+    for lag in range(4):
+        want = sum(x[i] * x[i + lag] for i in range(len(x) - lag)) / (len(x) - lag)
+        assert math.isclose(got[lag], want, abs_tol=1e-12)
+
+
+def test_tail_fit_recovers_a_planted_tail():
+    t = np.arange(600, dtype=float)
+    t[0] = 1.0
+    c = 0.004 / t
+    assert math.isclose(gk.fit_tail(c), 0.004, rel_tol=1e-12)
+    assert math.isclose(gk.fit_tail(c, (64, 256)), 0.004, rel_tol=1e-12)
+    assert math.isclose(gk.fit_tail(c, step=2, start=33), 0.004, rel_tol=1e-12)
+
+
+def test_normalisation_time_zero_and_boltzmann_sum():
+    """c(0) = 1/4 exactly in equilibrium (hence the -1/8 propagation term); the Boltzmann geometric sum is nu0."""
+    lam = 3 * gk.D * (1 - gk.D) ** 3
+    assert math.isclose(0.25 / lam - 1 / 8, gk.NU0, rel_tol=1e-12)
+    r = gk.gk_run((5, 48, 4000, 100))
+    c0 = (r["c_xy"][0] + r["c_n"][0]) / 2
+    assert abs(c0 - 0.25) < 0.02
+
+
+def test_t_quantiles_and_welch():
+    assert gk.t975(7) == 2.365
+    assert abs(gk.t975(11) - 2.201) < 0.003
+    assert abs(gk.t975(31) - 2.040) < 0.001
+    assert abs(gk.t975(1e9) - 1.960) < 0.001
+    with pytest.raises(ValueError):
+        gk.t975(0.5)
+    d, h = gk.welch(1.0, 0.1, 32, 0.8, 0.1, 32)
+    assert math.isclose(d, 0.2) and abs(h - gk.t975(62) * math.hypot(0.1, 0.1)) < 1e-12
+
+
+def test_analysis_verdicts_on_synthetic_rows():
+    """Planted tail A = 0.004 and planted slope b = 0.008: the analysis must report AGREE; b = 0.03: DISAGREE."""
+    rng = np.random.default_rng(0)
+    t = np.arange(gk.MAXLAG + 1, dtype=float)
+    t[0] = 1.0
+    base = 0.004 / t
+    base[:17] = 0.25 * 0.6836 ** np.arange(17)
+    rows = [{"part": "gk", "seed": s, "L": gk.GK_L, "T": 10,
+             "c_xy": (base * (1 + 0.01 * rng.normal())).tolist(), "c_n": (base * (1 + 0.01 * rng.normal())).tolist()}
+            for s in range(8)]
+
+    def shear(b):
+        return [{"part": "shear", "seed": s, "L": gk.SHEAR_L, "dir": d, "m": m,
+                 "nu": 0.6878 + b * math.log(4 / m) + 0.0003 * rng.normal()}
+                for s in range(8) for d in gk.DIRS for m in gk.SHEAR_MODES]
+
+    lines = gk.analyse(rows + shear(0.008))
+    assert any("G0 (normalisation): PASS" in x for x in lines)
+    assert any("G1" in x and "PASS" in x for x in lines)
+    verdict = next(x for x in gk.analyse(rows + shear(0.008)) if x.startswith("P:"))
+    assert verdict.endswith("AGREE") and "DISAGREE" not in verdict
+    assert next(x for x in gk.analyse(rows + shear(0.04)) if x.startswith("P:")).rstrip().endswith("DISAGREE")

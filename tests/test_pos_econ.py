@@ -8,6 +8,7 @@ from simtheory import ledger as L
 from simtheory import pos as P
 from simtheory import pos_econ as E
 from simtheory import pos_net as N
+from simtheory import rollback as RB
 
 SEED = bytes(range(32))
 W = H = 16
@@ -50,7 +51,7 @@ def test_books_conserve_and_slash_splits_exactly():
     b = E.Books()
     b.mint("a", 1001)
     b.post_bond("a", 1001)
-    assert b.slash("a", "x", 333_333) == (333, 668)
+    assert b.slash("a", "x", 333_333) == (0, 333, 668)
     assert (b.balance["x"], b.burned, b.bond["a"], b.minted) == (333, 668, 0, 1001)
     b.check()
     b.burned -= 1
@@ -293,3 +294,39 @@ def test_duplicate_canary_slashes_a_trusting_duplicate_and_the_next_one_takes_ov
     assert s.verdict.duplicate_worker == "d" and s.reason == "caught"
     assert b.balance["d"] == 15_000 + PRM.canary_reward + 2000 + PRM.dup_reward
     b.check()
+
+
+def test_redo_charge_is_paid_from_the_bond_before_bounty_and_burn(world):
+    prm = E.Params(reward=1000, dup_reward=900, bond=5000, bounty_ppm=400_000, redo_charge=1500)
+    c = N.FlipCheater("c", 64)
+    b = books_for(c)
+    E.play_tick(b, prm, new_tick(world, k=64), {0: c}, BEACON)
+    assert (b.balance[E.REPAIRERS], b.balance[E.AUDITORS], b.burned) == (1500, 1400, 2100)
+    b.check()
+
+
+def test_late_cheat_repair_is_charged_to_the_bond_and_shortfall_is_reported(world):
+    """A cheat found K ticks late: the dependency-graph repair is priced and taken from the bond."""
+    parent, _, tick, _ = world
+    honest = [parent]
+    for i in range(6):
+        honest.append(L.step(honest[-1], SEED, tick + i)[1])
+    bad = parent.copy()
+    bad.cells[bad.idx(3, 3)] ^= 1
+    accepted = [bad]
+    for i in range(6):
+        accepted.append(L.step(accepted[-1], SEED, tick + i)[1])
+    fixed, rep = RB.repair(accepted, tick, SEED, 0, parent)
+    assert all(f.cells == h.cells for f, h in zip(fixed, honest))
+    charge = E.repair_charge(rep)
+    assert charge > 0
+    for bond, short in ((charge + 1000, 0), (charge - 10, 10)):
+        b = E.Books()
+        b.mint("c", bond)
+        b.post_bond("c", bond)
+        prm = E.Params(reward=1000, dup_reward=0, bond=bond, bounty_ppm=500_000)
+        assert E.settle_late_cheat(b, prm, "c", rep) == short
+        assert b.balance[E.REPAIRERS] == charge - short and b.bond["c"] == 0
+        assert b.balance.get(E.AUDITORS, 0) + b.burned == bond - (charge - short)
+    with pytest.raises(E.BooksError):
+        E.Books().slash("x", "y", 0, repair=-1)

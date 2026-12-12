@@ -44,11 +44,13 @@ from fractions import Fraction
 from simtheory import ledger as L
 from simtheory import pos as P
 from simtheory import pos_net as N
+from simtheory import rollback as RB
 
 Cell = P.Cell
 PPM = 1_000_000
 AUDITORS = "auditors"     # the validators who recompute spot audits; receive spot bounties
 BURNED = "burned"
+REPAIRERS = "repairers"   # whoever redoes spoiled work; paid from the slashed bond first
 
 
 class BooksError(Exception):
@@ -63,9 +65,10 @@ class Params:
     bounty_ppm: int = 500_000  # share of a slashed bond paid to the evidence supplier
     canary_reward: int = 0    # credits minted for reporting a planted bad opening
     canary_ppm: int = 0       # chance per (tick, region) that a canary is planted
+    redo_charge: int = 0      # taken from a caught primary's bond to pay for redoing its region
 
     def __post_init__(self) -> None:
-        if min(self.reward, self.dup_reward, self.bond, self.canary_reward) < 0:
+        if min(self.reward, self.dup_reward, self.bond, self.canary_reward, self.redo_charge) < 0:
             raise BooksError("amounts must be non-negative")
         if not (0 <= self.bounty_ppm <= PPM and 0 <= self.canary_ppm <= PPM):
             raise BooksError("ppm values must be in 0..1,000,000")
@@ -96,14 +99,20 @@ class Books:
         self.balance[who] -= need
         self.bond[who] = target
 
-    def slash(self, who: str, to: str, bounty_ppm: int) -> tuple[int, int]:
-        """Take the whole bond: floor(bond * ppm / 1e6) to ``to``, the rest burned."""
+    def slash(self, who: str, to: str, bounty_ppm: int, repair: int = 0) -> tuple[int, int, int]:
+        """Take the whole bond. First up to ``repair`` credits go to the repairers (the work of
+        redoing what the cheat spoiled); of what is left, floor(rest * ppm / 1e6) goes to ``to``
+        and the remainder is burned. Returns (repair paid, bounty, burned)."""
+        if repair < 0:
+            raise BooksError("repair charge must be non-negative")
         b = self.bond.get(who, 0)
-        bounty = b * bounty_ppm // PPM
+        paid = min(b, repair)
+        bounty = (b - paid) * bounty_ppm // PPM
         self.bond[who] = 0
+        self.balance[REPAIRERS] = self.balance.get(REPAIRERS, 0) + paid
         self.balance[to] = self.balance.get(to, 0) + bounty
-        self.burned += b - bounty
-        return bounty, b - bounty
+        self.burned += b - paid - bounty
+        return paid, bounty, b - paid - bounty
 
     def spend(self, who: str, cost: P.Cost) -> int:
         c = work_cost(cost)
@@ -267,7 +276,8 @@ def play_tick(books: Books, params: Params, tick: N.Tick, workers: dict[int, N.W
         if v.caught:
             needed = not (v.caught_by_spot or v.bad_opening or v.withheld or v.missed_commit)
             to = v.duplicate_worker if needed else None
-            s2.slashed = sum(books.slash(w.wid, to or AUDITORS, params.bounty_ppm))
+            s2.slashed = sum(books.slash(w.wid, to or AUDITORS, params.bounty_ppm,
+                                         params.redo_charge))
             s2.reason = "caught"
         elif v.finalizable:
             books.mint(w.wid, params.reward)
@@ -276,6 +286,26 @@ def play_tick(books: Books, params: Params, tick: N.Tick, workers: dict[int, N.W
             s2.reason = "store-fault" if (v.refused or v.store_fault) else "unresolved"
     books.check()
     return out
+
+
+# -- late detection: the bond pays for the repair ----------------------------------------------------
+
+def repair_charge(report: RB.RollbackReport) -> int:
+    """Credits of work in a dependency-graph repair (``rollback.repair``), at the same prices
+    as ``work_cost``: one per recomputed cell and per tie hash."""
+    return report.cells_recomputed + report.tie_hashes
+
+
+def settle_late_cheat(books: Books, params: Params, who: str, report: RB.RollbackReport,
+                      reporter: str = AUDITORS) -> int:
+    """A cheat found after its block was accepted: slash ``who``, pay the repair from the bond
+    first. Returns the shortfall: repair work the bond did not cover (0 if it was enough).
+    A non-zero shortfall means honest parties paid for the cheat, so the bond must be at least
+    the repair charge of the longest delay the challenge window allows."""
+    charge = repair_charge(report)
+    paid, _, _ = books.slash(who, reporter, params.bounty_ppm, charge)
+    books.check()
+    return charge - paid
 
 
 # -- closed forms ----------------------------------------------------------------------------------

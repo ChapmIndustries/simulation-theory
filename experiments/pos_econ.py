@@ -26,7 +26,7 @@ PASS RULE for each row: the 95% interval of the measured value contains the pred
 where a sign is predicted the whole interval has that sign. Books must balance in every trial.
 A failed row is reported as failed.
 
-Usage: python experiments/pos_econ.py [--quick] [--write]
+Usage: python experiments/pos_econ.py [--quick] [--write]   (or --repair for the repair-charge table)
 """
 
 from __future__ import annotations
@@ -296,5 +296,29 @@ def main() -> None:
         sys.exit(1)
 
 
+def repair_table() -> None:
+    """Not registered: what a late-found single-cell cheat costs to repair, in work credits,
+    i.e. the bond needed so that the cheater and not the honest parties pays for the repair."""
+    from simtheory import rollback as RB
+    size, first = 128, 1
+    chain = L.Chain.start(SEED, size, size, 1, 4)
+    chain.advance()
+    honest0 = chain.world
+    bad = honest0.copy()
+    bad.cells[bad.idx(64, 64)] ^= 1
+    accepted = [bad]
+    for i in range(44):
+        accepted.append(L.step(accepted[-1], SEED, first + i)[1])
+    print("| ticks until found K | repair charge (credits) | in ticks of honest work on one region |")
+    print("|---|---|---|")
+    for k in (1, 4, 16, 44):
+        _, rep = RB.repair(accepted[:k + 1], first, SEED, 0, honest0)
+        c = E.repair_charge(rep)
+        print(f"| {k} | {c} | {c / 4954:.2f} |")
+
+
 if __name__ == "__main__":
-    main()
+    if "--repair" in sys.argv:
+        repair_table()
+    else:
+        main()

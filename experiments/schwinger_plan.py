@@ -22,6 +22,7 @@ Needs numpy, qiskit, qiskit-aer, qiskit-ibm-runtime (pip install simtheory[hardw
 from __future__ import annotations
 
 import argparse
+import gzip
 import math
 import os
 import sys
@@ -147,7 +148,19 @@ def dry_run(name: str, prereg: dict, outdir: str | None) -> bool:
     print(f"run verdict (dry run, draft rule): {verdict}; verify: {'OK' if not problems else problems}")
     if outdir:
         os.makedirs(outdir, exist_ok=True)
-        R.dump(records, os.path.join(outdir, f"2026-12-12_schwinger_{backend.name}.jsonl"))
+        out = os.path.join(outdir, f"2026-12-12_schwinger_{backend.name}.jsonl")
+        R.dump(records, out)
+        # The calibration snapshot must be on disk next to the records. An identical archived copy (the walk
+        # dry run stored the same snapshots) is enough; otherwise write one (Codex review of PR #34).
+        archived = False
+        for name in sorted(os.listdir(outdir)):
+            if name.endswith(".calibration.json.gz"):
+                with gzip.open(os.path.join(outdir, name)) as gz:
+                    archived = archived or R.blake(gz.read()) == bk["calibration_blake2b"]
+        if not archived:
+            with gzip.GzipFile(R.calibration_path(out), "wb", mtime=0) as gz:
+                gz.write(calib)
+        print(f"calibration snapshot: {'identical archived copy found' if archived else 'written beside the records'}")
     if problems:
         sys.exit(1)
     return verdict == "PASS"

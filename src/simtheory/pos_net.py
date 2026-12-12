@@ -8,10 +8,13 @@ duplicates are always honest and its Merkle openings come from the harness (Chat
 * **Independent workers.** A worker gets only its region's coordinates, the committed parent
   root and an untrusted ``Store``. It fetches its halo (region plus the six source neighbours of
   every cell) as Merkle openings, verifies each one against the parent root, and computes the
-  next values itself. It never sees the global state or anyone else's output. ``run_workers``
+  next values itself. In persistent mode it keeps its own region between ticks and fetches only
+  the ring of source cells around it (66 openings instead of 322 for a 16 x 16 tile). It never sees the global state or anyone else's output. ``run_workers``
   can execute them in separate OS processes to make that literal.
 * **Authenticated halos.** A store that serves a wrong parent value (or a bad proof) is detected
-  by the worker before any compute, and the worker reports the failing cell as evidence.
+  by the worker before any compute, and the worker reports the failing cell as evidence. A store
+  that withholds a cell is reported the same way (resolving that is a data-availability problem,
+  not modelled here).
 * **Adversarial openings.** After the challenge, each worker itself supplies (value, proof) for
   every audited leaf. The verifier checks the proof against the root the worker committed and
   recomputes the value from openings it fetches and verifies itself. Missing, malformed or
@@ -69,6 +72,17 @@ class LyingStore(Store):
         return (v ^ 1, proof) if c == self.bad else (v, proof)
 
 
+class WithholdingStore(Store):
+    """Refuses to serve one cell (data withholding)."""
+
+    def __init__(self, parent: L.World, bad: Cell):
+        super().__init__(parent)
+        self.bad = bad
+
+    def open(self, c: Cell):
+        return None if c == self.bad else super().open(c)
+
+
 class HaloError(Exception):
     """A served parent opening failed verification; ``cell`` is the evidence."""
 
@@ -96,7 +110,10 @@ def fetch_verified(store: Store, root: bytes, n: int, need: list[Cell], index_of
     """Fetch openings for ``need`` and verify each against ``root``; raise HaloError on failure."""
     out = {}
     for c in need:
-        v, proof = store.open(c)
+        got = store.open(c)
+        if got is None:  # withheld: the worker cannot compute and reports the missing cell
+            raise HaloError(c)
+        v, proof = got
         cost.hashes += 1
         if not P.verify_proof(root, n, index_of(c), P.leaf_hash(c[0], c[1], v), proof, cost):
             raise HaloError(c)
@@ -156,12 +173,17 @@ class Worker:
         self.wid = wid
         self.tree: P.Tree | None = None
 
-    def compute(self, job: Job, store: Store) -> Commitment:
+    def compute(self, job: Job, store: Store, known: dict[Cell, int] | None = None) -> Commitment:
+        """``known``: parent values the worker already holds (persistent mode: its own region's
+        output from the previous tick, which the accepted block committed). Only the rest of
+        the halo is fetched, i.e. the ring around the region."""
         cost = P.Cost()
+        known = known or {}
+        need = [c for c in halo(job.cells, job.width, job.height) if c not in known]
         try:
-            par = fetch_verified(store, job.parent_root, job.n_parent,
-                                 halo(job.cells, job.width, job.height),
-                                 row_major_index(job.width), cost)
+            par = dict(known)
+            par.update(fetch_verified(store, job.parent_root, job.n_parent, need,
+                                      row_major_index(job.width), cost))
         except HaloError as e:
             return Commitment(job.region, self.wid, None, e.cell, cost)
         tie: dict[Cell, int] = {}
@@ -251,7 +273,7 @@ class ColludingDuplicate(Worker):
         super().__init__(wid)
         self.partner = partner
 
-    def compute(self, job, store):
+    def compute(self, job, store, known=None):
         self.tree = self.partner.tree
         return Commitment(job.region, self.wid, self.tree.root if self.tree else None)
 

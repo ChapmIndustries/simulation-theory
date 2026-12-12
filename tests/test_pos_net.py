@@ -138,3 +138,23 @@ def test_beacon_state_machine_rules(world):
         t.commit(10, w, w.compute(t.job(0), t.store))              # commits closed
     v = t.audit(11)
     assert all(x.missed_commit for x in v)
+
+
+def test_withholding_store_is_reported(world):
+    t = new_tick(world, store=N.WithholdingStore(world[0], (8, 8)))
+    c = N.Worker("w3").compute(t.job(3), t.store)
+    assert c.root is None and c.evidence == (8, 8)
+
+
+def test_persistent_worker_fetches_only_the_ring(world):
+    parent = world[0]
+    t = new_tick(world)
+    cells = t.job(0).cells
+    stateless = N.Worker("a").compute(t.job(0), t.store)
+    persistent = N.Worker("b").compute(t.job(0), t.store,
+                                       known={c: parent.get(*c) for c in cells})
+    assert persistent.root == stateless.root
+    ring = len(N.halo(cells, W, H)) - len(cells)
+    assert ring == 4 * TILE + 2
+    # every opening costs one leaf hash plus the path; persistent mode opens only the ring
+    assert persistent.cost.hashes < stateless.cost.hashes

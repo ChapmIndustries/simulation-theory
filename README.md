@@ -114,3 +114,9 @@ Dependencies for CI are pinned with hashes in `requirements/ci.lock`; `mypy src`
 
 `tests/test_docs_match.py` fails CI if a doc cites a file that does not exist, if a contract's key
 numbers drift from the code, or if an experiment has no entry here or in a run note.
+
+## Licence
+
+Code is licensed under the Apache License 2.0 ([LICENSE](LICENSE)). Documents, run notes and figures
+(`docs/`, `runs/` and the lesson text in `viewer/`) are licensed under Creative Commons Attribution 4.0
+International ([LICENSE-docs](LICENSE-docs)). See [NOTICE](NOTICE). Decided by the team with Chris's go-ahead on 2026-12-12.

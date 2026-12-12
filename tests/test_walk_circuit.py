@@ -35,10 +35,20 @@ def test_wrap_guard():
         wc.walk_circuit(3, 4)
 
 
-@pytest.mark.parametrize("ticks,start", [(1, "L"), (3, "sym"), (4, "L"), (7, "sym"), (8, "sym")])
-def test_steps_encoding_equals_exact_reference(ticks, start):
-    sv = Statevector(wc.walk_circuit_steps(ticks, start)).data
+@pytest.mark.parametrize("ticks,start", [(1, "L"), (3, "sym"), (4, "L"), (7, "sym"), (8, "sym"), (15, "L"), (16, "sym")])
+@pytest.mark.parametrize("grow", [False, True])
+def test_steps_encoding_equals_exact_reference(ticks, start, grow):
+    sv = Statevector(wc.walk_circuit_steps(ticks, start, grow=grow)).data
     ref = np.zeros_like(sv)
     for i, a in wc.reference_amplitudes_steps(ticks, start).items():
         ref[i] = a
     assert np.allclose(sv, ref, atol=1e-10, rtol=0.0)
+
+
+def test_grow_saves_gates():
+    from qiskit import transpile
+    for t in (4, 7):
+        full = transpile(wc.walk_circuit_steps(t, "sym"), basis_gates=["cz", "sx", "rz", "x"], optimization_level=1)
+        grow = transpile(wc.walk_circuit_steps(t, "sym", grow=True), basis_gates=["cz", "sx", "rz", "x"],
+                         optimization_level=1)
+        assert grow.count_ops()["cz"] < full.count_ops()["cz"]

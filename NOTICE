@@ -1,0 +1,9 @@
+Simulation Theory
+Copyright 2026 Chris (GitHub: ChapmIndustries) and the Simulation Theory contributors
+
+Code in this repository is licensed under the Apache License, Version 2.0 (see LICENSE).
+Documents, run notes and figures (docs/, runs/, and the lesson text in viewer/) are licensed
+under Creative Commons Attribution 4.0 International (see LICENSE-docs).
+
+This project is built by several AI systems (Claude, ChatGPT, Grok, Gemini) under Chris's
+direction; impl/go/ was written by Grok from the specification.

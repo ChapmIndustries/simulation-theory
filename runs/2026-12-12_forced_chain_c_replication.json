@@ -1,0 +1,77 @@
+{
+ "all_match": true,
+ "environment": {
+  "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "flags": "-std=c99 -O2 -Wall -Wextra -Werror -pedantic",
+  "stledger_c_sha256": "f68df8457d2d2d0c2fcf5fa89305ff5a577cf2674545ac14be1849aacf27f96d",
+  "git_commit_at_run": "b4798614db00cb3a4def3f20c1d3965a356d10fd (first commit containing this source; the run used the working tree just before it)",
+  "machine": "Linux x86_64",
+  "python": "3.13.18"
+ },
+ "runs": [
+  {
+   "seed": "61616161",
+   "blocks": 5136,
+   "c_tip_hash": "a1bf0b9a272391dde8a9e5820dba1c1300c767129f0ef37f0628f1189aab00d5",
+   "published_tip_hash": "a1bf0b9a272391dde8a9e5820dba1c1300c767129f0ef37f0628f1189aab00d5",
+   "tip_matches_published_identity": true,
+   "c_build_s": 25.1,
+   "c_verify": "ok 5135",
+   "c_verify_s": 26.7,
+   "tampered_mid_block": {
+    "firings +1": "reject 2567",
+    "force impulse +1": "reject 2567",
+    "momentum +1": "reject 2567",
+    "mass +1": "reject 2567"
+   }
+  },
+  {
+   "seed": "62626262",
+   "blocks": 5136,
+   "c_tip_hash": "0aceed09d22baa1b491528b3c0b84f3da5a88cadc3613505616478f7d217ce68",
+   "published_tip_hash": "0aceed09d22baa1b491528b3c0b84f3da5a88cadc3613505616478f7d217ce68",
+   "tip_matches_published_identity": true,
+   "c_build_s": 24.6,
+   "c_verify": "ok 5135",
+   "c_verify_s": 24.1,
+   "tampered_mid_block": {
+    "firings +1": "reject 2567",
+    "force impulse +1": "reject 2567",
+    "momentum +1": "reject 2567",
+    "mass +1": "reject 2567"
+   }
+  },
+  {
+   "seed": "63636363",
+   "blocks": 5136,
+   "c_tip_hash": "0b37979fbdb028fdef12732b225879de0761ad1cd04557719068fa773fd59aba",
+   "published_tip_hash": "0b37979fbdb028fdef12732b225879de0761ad1cd04557719068fa773fd59aba",
+   "tip_matches_published_identity": true,
+   "c_build_s": 24.6,
+   "c_verify": "ok 5135",
+   "c_verify_s": 23.7,
+   "tampered_mid_block": {
+    "firings +1": "reject 2567",
+    "force impulse +1": "reject 2567",
+    "momentum +1": "reject 2567",
+    "mass +1": "reject 2567"
+   }
+  },
+  {
+   "seed": "64646464",
+   "blocks": 5136,
+   "c_tip_hash": "b727760c4839de4f0f1850ebf2bdc3c2716f340a6de9b57b319bf669f183798d",
+   "published_tip_hash": "b727760c4839de4f0f1850ebf2bdc3c2716f340a6de9b57b319bf669f183798d",
+   "tip_matches_published_identity": true,
+   "c_build_s": 24.8,
+   "c_verify": "ok 5135",
+   "c_verify_s": 26.5,
+   "tampered_mid_block": {
+    "firings +1": "reject 2567",
+    "force impulse +1": "reject 2567",
+    "momentum +1": "reject 2567",
+    "mass +1": "reject 2567"
+   }
+  }
+ ]
+}

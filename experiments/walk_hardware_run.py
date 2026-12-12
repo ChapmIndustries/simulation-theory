@@ -174,7 +174,7 @@ def main() -> None:
     out = args.out or f"runs/quantum/{time.strftime('%Y-%m-%d')}_{backend.name}{'' if prereg == R.PREREG else '_' + prereg['id']}.jsonl"
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     R.dump(records, out)
-    cal_path = out.replace(".jsonl", ".calibration.json.gz")
+    cal_path = R.calibration_path(out)
     with gzip.GzipFile(cal_path, "wb", mtime=0) as gz:
         gz.write(calib)
     problems = R.verify(R.load(out), calibration=calib) if prereg == R.PREREG else []

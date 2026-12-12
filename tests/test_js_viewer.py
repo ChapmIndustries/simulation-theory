@@ -194,3 +194,177 @@ def test_js_cone_replay_equals_whole_box_and_python():
     for (q, r, T), (byte, updates) in zip(probes, got):
         assert byte == worlds[2 + T].get(q, r), (q, r, T)
         assert updates == (T + 1) ** 3 - 1
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_js_genesis_rejects_what_python_and_c_reject():
+    """SPEC_CoreLedger v0.3 sections 2 and 6: an obstacle outside the box changes the commitment but not the
+    state, so all three implementations must refuse it (Codex review of PR #28 found JavaScript accepting it)."""
+    from simtheory import ledger as L
+
+    cases = {
+        "outside_q": [8, 8, 1, 2, [[8, 0]]], "outside_r": [8, 8, 1, 2, [[0, 8]]], "negative": [8, 8, 1, 2, [[-1, 0]]],
+        "fraction": [8, 8, 1, 2, [[1.5, 0]]], "triple": [8, 8, 1, 2, [[1, 1, 1]]], "side_3": [3, 8, 1, 2, []],
+        "side_big": [65537, 8, 1, 2, []], "a_gt_d": [8, 8, 3, 2, []], "d_wide": [8, 8, 1, 2 ** 32, []],
+        "ok": [8, 8, 1, 2, [[7, 7], [0, 0]]],
+    }
+    script = (
+        "const L=require(process.argv[1]);const cs=JSON.parse(process.argv[2]);const s=new Uint8Array(32);const o={};"
+        "for(const [n,[w,h,a,d,ob]] of Object.entries(cs)){o[n]=['genesisParamsHash','genesisWorld','startChain'].map(f=>{"
+        "try{L[f](s,w,h,a,d,ob);return 'accepted';}catch(e){return 'rejected';}});}console.log(JSON.stringify(o));"
+    )
+    p = subprocess.run([NODE, "-e", script, str(ROOT / "viewer" / "stledger.js"), json.dumps(cases)],
+                       capture_output=True, text=True, timeout=120, check=True)
+    out = json.loads(p.stdout)
+    for name, (w, h, a, d, ob) in cases.items():
+        want = "accepted" if name == "ok" else "rejected"
+        assert out[name] == [want] * 3, name
+        if name not in ("fraction", "triple"):  # Python agrees on every integer case
+            try:
+                L.genesis_params_hash(bytes(32), w, h, a, d, frozenset(map(tuple, ob)))
+                L.genesis_world(bytes(32), w, h, a, d, frozenset(map(tuple, ob)))
+                py = "accepted"
+            except (ValueError, OverflowError):
+                py = "rejected"
+            assert py == want, name
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_js_genesis_commitment_with_a_very_large_obstacle_list():
+    """150,000 obstacles: more than a JavaScript engine accepts as spread arguments (ChatGPT review of PR #29)."""
+    from simtheory import ledger as L
+
+    obst = frozenset((q, r) for r in range(3) for q in range(50000))
+    script = (
+        "const L=require(process.argv[1]);const o=[];for(let r=0;r<3;r++)for(let q=0;q<50000;q++)o.push([q,r]);"
+        "console.log(L.hex(L.genesisParamsHash(new Uint8Array(32),65536,4,1,2,o)));"
+    )
+    p = subprocess.run([NODE, "-e", script, str(ROOT / "viewer" / "stledger.js")],
+                       capture_output=True, text=True, timeout=120, check=True)
+    assert p.stdout.strip() == L.genesis_params_hash(bytes(32), 65536, 4, 1, 2, obst).hex()
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_js_forced_ledger_agrees_with_python_on_fresh_worlds():
+    """Ruleset 3 in JavaScript (third implementation of SPEC_CoreLedger section 11): every block hash and firing
+    count of fresh chains, all six directions, thresholds from never to always, plus the PRF at the domain edges."""
+    import random
+
+    from simtheory import forced_ledger as F
+    from simtheory.contracts import forcing
+
+    rng = random.Random(29)
+    cases = []
+    for k in range(6):
+        thr = [0, 1 << 32, rng.randrange(1 << 32), 1 << 30, (1 << 32) - 1, 1 << 31][k]
+        w, h = rng.randint(4, 11), rng.randint(4, 11)
+        cells = [(q, r) for q in range(w) for r in range(h)]
+        cases.append({"seed": rng.randbytes(32).hex(), "w": w, "h": h, "a": rng.randint(1, 3), "d": 4, "k": k,
+                      "thr": thr, "obst": [list(c) for c in rng.sample(cells, len(cells) // 6)], "ticks": 12})
+    want = []
+    for c in cases:
+        ch = F.ForcedChain.start(bytes.fromhex(c["seed"]), c["w"], c["h"], c["a"], c["d"], c["k"], c["thr"],
+                                 frozenset(map(tuple, c["obst"])))
+        for _ in range(c["ticks"]):
+            ch.advance()
+        want.append([[b.hash().hex(), b.force_firings, b.encode().hex()] for b in ch.blocks])
+    assert sum(w[-1][1] for w in want) > 50  # the force really fires in these chains
+    lo, hi = -(1 << 63), (1 << 63) - 1
+    pts = [[0, 0, 0], [(1 << 64) - 1, lo, hi], [1 << 63, hi, lo], [12345, -1, -1], [(1 << 64) - 2, 7, lo]]
+    key = forcing.key_from_seed(bytes(range(32)))
+    script = (
+        "const L=require(process.argv[1]);const cs=JSON.parse(process.argv[2]);const pts=JSON.parse(process.argv[3]);"
+        "const chains=cs.map(c=>{const ch=L.startForcedChain(L.fromHex(c.seed),c.w,c.h,c.a,c.d,c.k,c.thr,c.obst);"
+        "for(let i=0;i<c.ticks;i++)L.advanceForced(ch);"
+        "const ok=ch.blocks.slice(1).every((b,i)=>L.validateForced(ch.worlds[i],ch.blocks[i],b,ch.seed).ok);"
+        "return {ok,rows:ch.blocks.map(b=>[L.hex(L.blockHash(b)),b.forceFirings,L.hex(L.encodeBlock(b))])};});"
+        "const s=new Uint8Array(32).map((_,i)=>i);const key=L.forceKey(s);"
+        "console.log(JSON.stringify({chains,key:key.toString(),"
+        "draws:pts.map(([t,q,r])=>L.forceDraw(key,BigInt(t),BigInt(q),BigInt(r)))}));"
+    )
+    p = subprocess.run([NODE, "-e", script, str(ROOT / "viewer" / "stledger.js"), json.dumps(cases),
+                        json.dumps([[str(x) for x in pt] for pt in pts])],
+                       capture_output=True, text=True, timeout=300, check=True)
+    out = json.loads(p.stdout)
+    assert [c["rows"] for c in out["chains"]] == want
+    assert all(c["ok"] for c in out["chains"])
+    assert int(out["key"]) == key
+    assert out["draws"] == [forcing.draw(key, *pt) for pt in pts]
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_js_forced_validator_names_each_forgery():
+    """The same forgeries the Python validator rejects (runs/2026-12-12_forced_channel_chain.md), in JavaScript."""
+    script = r"""
+const L=require(process.argv[1]);const s=L.blake2b256("st-js-check",L.ascii("forced"));
+const walls=[];for(const r of [0,9])for(let q=0;q<16;q++)walls.push([q,r]);
+const c=L.startForcedChain(s,16,10,1,3,0,1<<30,walls);for(let i=0;i<8;i++)L.advanceForced(c);
+const pw=c.worlds[7],par=c.blocks[7],b=c.blocks[8];
+const v=(x)=>L.validateForced(pw,par,x,s).why;
+console.log(JSON.stringify({fired:b.forceFirings,honest:v(b),
+ direction:v({...b,forceDir:1}),threshold:v({...b,forceThreshold:b.forceThreshold*2}),
+ firings:v({...b,forceFirings:b.forceFirings+1}),
+ hidden:v({...b,forceFirings:0,forceImpulse:[0,0]}),
+ balanced:v({...b,forceFirings:b.forceFirings+1,forceImpulse:[b.forceImpulse[0]+2,b.forceImpulse[1]],momentum:[b.momentum[0]+2,b.momentum[1]]}),
+ impulseOnly:v({...b,forceImpulse:[b.forceImpulse[0]+2,b.forceImpulse[1]]}),
+ root:v({...b,stateRoot:new Uint8Array(32)}),mass:v({...b,mass:b.mass+1}),
+ ruleset:v({...b,ruleset:1}),producer:v({...b,producer:new Uint8Array(32).fill(9)}),
+ floatDir:v({...b,forceDir:0.5}),wrongParams:(()=>{const o=L.startForcedChain(s,16,10,1,3,1,1<<30,walls);
+   return L.hex(o.blocks[0].parentHash)!==L.hex(c.blocks[0].parentHash);})()}));
+"""
+    p = subprocess.run([NODE, "-e", script, str(ROOT / "viewer" / "stledger.js")],
+                       capture_output=True, text=True, timeout=120, check=True)
+    out = json.loads(p.stdout)
+    assert out["fired"] > 0 and out["honest"] == "valid" and out["producer"] == "valid" and out["wrongParams"] is True
+    assert out["direction"] == out["threshold"] == "force parameters differ from the genesis commitment"
+    assert out["firings"] == out["hidden"] == out["balanced"] == "force firing count does not match the recomputation"
+    assert out["impulseOnly"].startswith("momentum plus obstacle impulse minus force impulse changed")
+    assert out["root"].startswith("state root does not match")
+    assert out["mass"].startswith("mass changed")
+    assert out["ruleset"] == "ruleset mismatch" and out["floatDir"] == "force fields out of range"
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_js_ledger_is_strict_and_exact_at_the_edge_of_its_integer_domain():
+    """Round 2 reviews of PR #29 (ChatGPT P2-R2-01/02, Grok P2): the JavaScript ledger supports header integers with
+    |x| < 2^53 only. Inside that domain the conservation book is exact (BigInt), and anything outside it, or any
+    malformed header, is refused by the encoder and both validators, never rounded or silently converted."""
+    script = r"""
+const L=require(process.argv[1]);const s=L.blake2b256("st-js-check",L.ascii("edge"));
+const walls=[];for(const r of [0,9])for(let q=0;q<16;q++)walls.push([q,r]);
+const c=L.startForcedChain(s,16,10,1,3,0,1<<30,walls);for(let i=0;i<6;i++)L.advanceForced(c);
+const pw=c.worlds[5],par=c.blocks[5],b=c.blocks[6];
+const thr=(f)=>{try{f();return "ok";}catch(e){return e.constructor.name;}};
+// The book where float sums would round: obstacle and force impulse near 2^53, momentum off by one.
+const D=Number.MAX_SAFE_INTEGER-1-Math.max(Math.abs(par.impulse[0]),Math.abs(par.forceImpulse[0]),Math.abs(b.impulse[0]),Math.abs(b.forceImpulse[0]))-8;
+const par2={...par,impulse:[par.impulse[0]+D,par.impulse[1]],forceImpulse:[par.forceImpulse[0]+D,par.forceImpulse[1]]};
+const shift=(x,dm)=>({...x,parentHash:L.blockHash(par2),impulse:[x.impulse[0]+D,x.impulse[1]],forceImpulse:[x.forceImpulse[0]+D,x.forceImpulse[1]],momentum:[x.momentum[0]+dm,x.momentum[1]]});
+const big=Number.MAX_SAFE_INTEGER;
+console.log(JSON.stringify({
+ floatsWouldRound:(par2.momentum[0]+par2.impulse[0])+1===(par2.momentum[0]+par2.impulse[0])+2||D>2**52,
+ bookOffByOne:L.validateForced(pw,par2,shift(b,1),s).why,
+ bookExactPasses:L.validateForced(pw,par2,shift(b,0),s).why,
+ enc:{dir256:thr(()=>L.encodeBlock({...b,forceDir:256})),dirNeg:thr(()=>L.encodeBlock({...b,forceDir:-1})),
+  negFirings:thr(()=>L.encodeBlock({...b,forceFirings:-1})),negMass:thr(()=>L.encodeBlock({...b,mass:-1})),
+  shortRoot:thr(()=>L.encodeBlock({...b,stateRoot:new Uint8Array(31)})),longProducer:thr(()=>L.encodeBlock({...b,producer:new Uint8Array(33)})),
+  vec3:thr(()=>L.encodeBlock({...b,forceImpulse:[1,2,3]})),unsafe:thr(()=>L.encodeBlock({...b,forceFirings:2**53})),
+  thrBig:thr(()=>L.encodeBlock({...b,forceThreshold:2**32+1})),hashBad:thr(()=>L.blockHash({...b,height:1.5})),honest:thr(()=>L.encodeBlock(b)),
+  plainNegHeight:thr(()=>L.encodeBlock({...b,ruleset:1,height:-1}))},
+ val:{unsafeFirings:L.validateForced(pw,par,{...b,forceFirings:2**53},s).why,unsafeImpulse:L.validateForced(pw,par,{...b,impulse:[2**53,0]},s).why,
+  dir256:L.validateForced(pw,par,{...b,forceDir:256},s).why},
+ build:{atEdge:thr(()=>L.forcedBlockFor(c.worlds[6],{...par,forceFirings:big},[0,0],1,0,1<<30)),
+  impulseEdge:thr(()=>L.forcedBlockFor(c.worlds[6],{...par,forceFirings:2**52},[0,0],1,0,1<<30)),
+  obstacleEdge:thr(()=>L.forcedBlockFor(c.worlds[6],{...par,impulse:[big,0]},[1,0],0,0,1<<30)),
+  fine:thr(()=>L.forcedBlockFor(c.worlds[6],par,[0,0],1,0,1<<30))},
+ plainForcedBlock:L.validate(pw,par,b,s).why}));
+"""
+    out = _js(script)
+    assert out["floatsWouldRound"] is True
+    assert out["bookOffByOne"].startswith("momentum plus obstacle impulse minus force impulse changed")
+    assert out["bookExactPasses"] == "header totals do not match the recomputed state"  # book itself balances
+    assert out["enc"].pop("honest") == "ok"
+    assert set(out["enc"].values()) == {"RangeError"}, out["enc"]
+    assert out["val"] == {"unsafeFirings": "malformed header integer", "unsafeImpulse": "impulse must be two integers",
+                          "dir256": "force fields out of range"}
+    assert out["build"] == {"atEdge": "RangeError", "impulseEdge": "RangeError", "obstacleEdge": "RangeError", "fine": "ok"}
+    assert out["plainForcedBlock"] == "ruleset mismatch"

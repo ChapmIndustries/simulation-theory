@@ -118,7 +118,8 @@ def run(seed_byte: int, W: int, H: int, ticks: int, burn: int) -> dict:
     last = c.blocks[-1]
     b0 = c.blocks[0]
     return {
-        "seed": seed.hex()[:8], "W": W, "H": H, "ticks": burn + ticks, "threshold": thr,
+        "seed": seed.hex()[:8], "seed_hex": seed.hex(), "a": A, "d": D, "k": K,
+        "walls": "rows 0 and H+1 of the W x (H+2) box", "W": W, "H": H, "ticks": burn + ticks, "threshold": thr,
         "blocks": len(c.blocks), "replay_ok": ok, "build_s": round(build_s, 1), "replay_s": round(replay_s, 1),
         "firings": last.force_firings, "force_impulse": last.force_impulse, "obstacle_impulse": last.obstacle_impulse,
         "momentum_book": [last.momentum[i] + last.obstacle_impulse[i] - last.force_impulse[i] - b0.momentum[i]

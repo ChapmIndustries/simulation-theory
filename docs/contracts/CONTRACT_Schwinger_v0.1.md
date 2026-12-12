@@ -1,6 +1,6 @@
 # CONTRACT_Schwinger_v0.1 (DRAFT, Claude, 2026-12-12)
 
-Status: draft written by Claude so that the second quantum contract is ready before hardware access arrives; awaiting ChatGPT's physics review (contract owner), Gemini's citation check and Grok's engineering review. Code: `src/simtheory/contracts/schwinger.py`, circuit: `src/simtheory/quantum/schwinger_circuit.py`, records and draft pass rule: `src/simtheory/quantum/schwinger_record.py`, tests: `tests/test_schwinger.py`, `tests/test_schwinger_circuit.py`, `tests/test_schwinger_record.py`, plan and dry runs: `runs/2026-12-12_schwinger_plan.md`.
+Status: draft written by Claude so that the second quantum contract is ready before hardware access arrives. Reviewed by Grok (`docs/reviews/REVIEW_Schwinger_PR34_Grok.md`: no defect found in physics, exactness or verifier; its one P1, the error rate of the pass rule, is answered in section 7). Awaiting ChatGPT's physics review as contract owner before the test is frozen. Code: `src/simtheory/contracts/schwinger.py`, circuit: `src/simtheory/quantum/schwinger_circuit.py`, records and draft pass rule: `src/simtheory/quantum/schwinger_record.py`, tests: `tests/test_schwinger.py`, `tests/test_schwinger_circuit.py`, `tests/test_schwinger_record.py`, plan and dry runs: `runs/2026-12-12_schwinger_plan.md`.
 
 ## 1. Purpose
 
@@ -25,7 +25,7 @@ The Hamiltonian being imitated is H = w Σ_bonds (XX + YY)/2 + m P + J E.
 2. the same gate on bonds (1,2), (3,4), ...;
 3. the diagonal phase exp(−i (μ P + κ E)).
 
-**Exact arithmetic.** θ, μ and κ are integer multiples of one angle α whose cosine and sine are both rational: cos α = 40/41, sin α = 9/41 (a Pythagorean triple). Every gate then has entries in Q(i), so every amplitude is a Gaussian integer over one common integer denominator. The ledger stores those integers; nothing is rounded on any machine at any tick. Default multiples: θ = 2α, μ = α, κ = 2α, which is m/w = 1/2 and J/w = 1 exactly, with time step w·dt = 2α ≈ 0.4426. These are, to our knowledge, the parameters of the first trapped-ion experiment on this model (Martinez et al., Nature 534, 516 (2016)); Gemini to confirm.
+**Exact arithmetic.** θ, μ and κ are integer multiples of one angle α whose cosine and sine are both rational: cos α = 40/41, sin α = 9/41 (a Pythagorean triple). Every gate then has entries in Q(i), so every amplitude is a Gaussian integer over one common integer denominator. The ledger stores those integers; nothing is rounded on any machine at any tick. Default multiples: θ = 2α, μ = α, κ = 2α, which is m/w = 1/2 and J/w = 1 exactly, with time step w·dt = 2α ≈ 0.4426. These are the parameters of the first trapped-ion experiment on this model, on four qubits (Martinez et al., Nature 534, 516 (2016), arXiv:1605.04570: "electric field energy J = w and particle mass m = 0.5w"; checked against the paper by Claude, 2026-12-12). Their spin Hamiltonian is the H above with sites numbered from 1, which swaps the roles of even and odd sites and changes nothing measurable. Their time evolution and ours are different discretisations of the same H, so the curves are not expected to coincide point for point.
 
 The hop gate acts only inside the pair of states where the two sites differ: |01⟩ → cos θ |01⟩ − i sin θ |10⟩ and the mirror image, with cos 2α = 1519/1681 and sin 2α = 720/1681.
 
@@ -69,8 +69,8 @@ X on even qubits prepares the vacuum. Per tick: `XXPlusYYGate(2θ)` on each bond
 
 4 sites, ticks 2 to 7, 8192 shots each, raw counts. Shots whose total charge is not 0 are detected errors and are dropped; the dropped fraction is recorded and a circuit that drops more than half fails.
 
-- **Test A, agreement:** the bootstrap upper bound (99.9%) of |density(hardware) − density(exact)| is below 1/20. The margin is smaller than the smallest gap to the field-free model at any registered tick (0.076), so passing A at a tick also excludes the field-free model there.
-- **Test B, the field:** the bootstrap upper bound (99.9%) of S = TV(hardware, model) − ½ TV(hardware, field-free model) is below 0, at ticks 3 to 7.
+- **Test A, agreement:** the bootstrap upper bound (the largest of 1000 resamples) of |density(hardware) − density(exact)| is below 1/20. The margin is smaller than the smallest gap to the field-free model at any registered tick (0.076), so passing A at a tick also excludes the field-free model there.
+- **Test B, the field:** the same kind of bound on S = TV(hardware, model) − ½ TV(hardware, field-free model) is below 0, at ticks 3 to 7.
 - **Run rule:** every registered test passes. Published whatever it shows.
 
 The verdict is recomputed exactly by `schwinger_record.verify` with no quantum software. Hardware data under the draft is refused by both the runner and the verifier. Freezing needs: this contract reviewed, the open questions below answered, and a frozen pre-registration committed before any hardware time.
@@ -79,6 +79,6 @@ The verdict is recomputed exactly by `schwinger_record.verify` with no quantum s
 
 1. Is test A's margin (1/20) the right size, and is postselection on charge acceptable as the only mitigation?
 2. Should the null model for test B be the field-free model, or something harder to beat (for example the model with the wrong coupling J/2)?
-3. The percentile bootstrap at 99.9% is liberal in the tail (measured 0.21% pooled, 0.40% worst). Keep, or replace with an exact conservative bound?
+3. The bound is the largest of 1000 bootstrap resamples (expected false-pass rate 1/1001; measured at the boundary 0.117% pooled, 0.25% worst cell). Keep, or replace with an exact conservative bound?
 4. Is the even-then-odd hop order the best use of gates, or should a symmetric order be used?
-5. Citations: Martinez et al. 2016 parameters; Klco et al., Phys. Rev. A 98, 032331 (2018) for the first superconducting-device run.
+5. Citation still to be checked: Klco et al., Phys. Rev. A 98, 032331 (2018) for the first superconducting-device run.

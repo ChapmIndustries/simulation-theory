@@ -28,22 +28,22 @@ Pairs are created from the vacuum, then pulled back by the field: with the field
 
 The automaton differs from the continuous-time Hamiltonian by up to 0.083 in density at this step size (0.251, 0.083, 0.027, 0.011 for w·dt = 0.79, 0.44, 0.21, 0.10). Hardware is judged against the automaton, which is exact; the distance to H is a stated modelling error, not hidden.
 
-## 2. Dry runs on snapshots (draft rule, 8192 shots, 1000 resamples, 99.9% bounds)
+## 2. Dry runs on snapshots (draft rule, 8192 shots, bound = largest of 1000 resamples)
 
 | snapshot | tick | two-qubit gates | dropped | density kept / exact | \|dev\| (upper) | S (upper) | A | B |
 |---|---|---|---|---|---|---|---|---|
-| fake_fez | 2 | 22 | 8.3% | 0.495 / 0.500 | 0.005 (0.015) | −0.041 (−0.025) | pass | n/a |
-| fake_fez | 3 | 38 | 12.0% | 0.370 / 0.358 | 0.012 (0.024) | −0.143 (−0.122) | pass | pass |
-| fake_fez | 4 | 54 | 15.6% | 0.211 / 0.197 | 0.015 (0.026) | −0.156 (−0.133) | pass | pass |
-| fake_fez | 5 | 70 | 17.1% | 0.282 / 0.265 | 0.016 (0.025) | −0.164 (−0.142) | pass | pass |
-| fake_fez | 6 | 86 | 20.1% | 0.383 / 0.378 | 0.005 (0.019) | −0.166 (−0.138) | pass | pass |
-| fake_fez | 7 | 102 | 21.8% | 0.369 / 0.351 | 0.018 (0.032) | −0.118 (−0.091) | pass | pass |
-| fake_torino | 2 | 22 | 11.7% | 0.493 / 0.500 | 0.008 (0.020) | −0.043 (−0.030) | pass | n/a |
-| fake_torino | 3 | 38 | 15.6% | 0.373 / 0.358 | 0.015 (0.028) | −0.138 (−0.114) | pass | pass |
-| fake_torino | 4 | 54 | 19.1% | 0.219 / 0.197 | 0.022 (0.033) | −0.151 (−0.126) | pass | pass |
-| fake_torino | 5 | 70 | 22.0% | 0.289 / 0.265 | 0.024 (0.034) | −0.130 (−0.105) | pass | pass |
-| fake_torino | 6 | 86 | 24.8% | 0.394 / 0.378 | 0.016 (0.028) | −0.150 (−0.123) | pass | pass |
-| fake_torino | 7 | 102 | 27.3% | 0.382 / 0.351 | 0.031 (0.044) | −0.089 (−0.064) | pass | pass |
+| fake_fez | 2 | 22 | 8.3% | 0.495 / 0.500 | 0.005 (0.017) | −0.041 (−0.025) | pass | n/a |
+| fake_fez | 3 | 38 | 12.0% | 0.370 / 0.358 | 0.012 (0.025) | −0.143 (−0.121) | pass | pass |
+| fake_fez | 4 | 54 | 15.6% | 0.211 / 0.197 | 0.015 (0.027) | −0.156 (−0.131) | pass | pass |
+| fake_fez | 5 | 70 | 17.1% | 0.282 / 0.265 | 0.016 (0.027) | −0.164 (−0.141) | pass | pass |
+| fake_fez | 6 | 86 | 20.1% | 0.383 / 0.378 | 0.005 (0.020) | −0.166 (−0.137) | pass | pass |
+| fake_fez | 7 | 102 | 21.8% | 0.369 / 0.351 | 0.018 (0.032) | −0.118 (−0.090) | pass | pass |
+| fake_torino | 2 | 22 | 11.7% | 0.493 / 0.500 | 0.008 (0.021) | −0.043 (−0.029) | pass | n/a |
+| fake_torino | 3 | 38 | 15.6% | 0.373 / 0.358 | 0.015 (0.029) | −0.138 (−0.108) | pass | pass |
+| fake_torino | 4 | 54 | 19.1% | 0.219 / 0.197 | 0.022 (0.035) | −0.151 (−0.125) | pass | pass |
+| fake_torino | 5 | 70 | 22.0% | 0.289 / 0.265 | 0.024 (0.035) | −0.130 (−0.105) | pass | pass |
+| fake_torino | 6 | 86 | 24.8% | 0.394 / 0.378 | 0.016 (0.029) | −0.150 (−0.121) | pass | pass |
+| fake_torino | 7 | 102 | 27.3% | 0.382 / 0.351 | 0.031 (0.044) | −0.089 (−0.058) | pass | pass |
 
 Both snapshots pass the draft rule; both record files verify (`runs/quantum/2026-12-12_schwinger_fake_fez.jsonl`, `..._fake_torino.jsonl`, kind `fake-snapshot`). Their calibration hashes equal the snapshot files already stored for the walk dry run, so no second copy is stored.
 
@@ -66,7 +66,13 @@ On these snapshots 6 sites keep the signal for about 3 ticks (about 100 two-qubi
 
 ## 3. Is the draft rule honest about its error rate?
 
-A 99.9% percentile-bootstrap bound from 1000 resamples sits far in the tail. Measured at the acceptance boundary (true distribution placed exactly on the boundary by mixing the exact one toward the field-free one or toward uniform, 20% of shots outside the charge sector, 2000 trials per cell, 21 cells): **false passes 0.21% pooled (90 of 42,000), 0.40% in the worst cell (8 of 2,000)**, against a nominal 0.1%. So each test is two to four times more liberal than its label. The run rule requires all 11 tests to pass, so a false run-level pass is no more likely than the false one among them passing: about 0.4% at worst by this measurement. Statements about a single tick carry the per-test rate. Reviewers are asked whether to keep this or use an exact conservative bound (contract section 8).
+First version of the rule: the 999th smallest of 1000 resamples, read as a "99.9% bound". Measured at the acceptance boundary (true distribution placed exactly on the boundary by mixing the exact one toward the field-free one or toward uniform, 20% of shots outside the charge sector, 2000 trials per cell, 21 cells): false passes 0.21% pooled (90 of 42,000), 0.40% worst cell, twice the label. Grok's review asked for this to be fixed before freezing.
+
+The cause is arithmetic, not the bootstrap: the k-th smallest of B resamples is exceeded with probability (B + 1 − k)/(B + 1), so the 999th of 1000 is a 99.8% bound. **The rule now takes the largest of the 1000 resamples** (expected false-pass rate 1/1001). Re-measured the same way: **0.117% pooled (49 of 42,000), 0.25% in the worst cell (5 of 2,000)**, in line with the expected 0.1% (a worst cell of 5 among 21 cells of 2,000 is ordinary scatter around 2). The dry-run verdicts did not change. The same arithmetic explains the walk's earlier measurement (995th of 1000: expected 0.6%, measured 0.7%, budget 1%); its frozen rule is unaffected.
+
+The run rule requires all 11 tests to pass, so a false run-level pass is no more likely than the false one among them passing. Statements about a single tick carry the per-test rate.
+
+Diagnostic outside the rule (Grok's suggestion): against the same model with half the field strength, the kept shots are closer to the full model at every tick on both snapshots (total-variation distance 0.015 to 0.042 against 0.066 to 0.262 on fake_fez).
 
 ## What this does and does not show
 

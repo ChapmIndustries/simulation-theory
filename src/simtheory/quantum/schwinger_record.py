@@ -23,8 +23,11 @@ more than `max_discard` fails outright):
                     clearly closer to quantum electrodynamics than to free fermions. Registered
                     only at ticks where q and f are far apart.
 
-Both bounds are the `quantile` point of a percentile bootstrap over the raw shots (discarded shots
-included, so the kept count varies between resamples).
+Both bounds are the largest value among `bootstrap` resamples of the raw shots (discarded shots
+included, so the kept count varies between resamples). Why the largest: the k-th smallest of B
+resamples is exceeded with probability (B + 1 - k) / (B + 1), so the 999th of 1000, the usual reading
+of "99.9%", really is a 99.8% bound (0.21% false passes were measured with it); the largest of 1000 is
+the honest 99.9% bound (expected 1/1001). Grok's review of PR 34 asked for this to be tightened.
 """
 
 from __future__ import annotations
@@ -55,13 +58,13 @@ PREREG_DRAFT: dict[str, Any] = {
     "margin": "1/20",
     "ratio": "1/2",
     "bootstrap": 1000,
-    "quantile": "999/1000",
+    "quantile": "1/1",
     "seed": 20261213,
     "family": ("the run passes only if all 11 tests pass (A at 6 ticks, B at 5), so a false run-level pass needs "
-               "every test to pass, including whichever one is false; each test is a one-sided 99.9% "
-               "percentile-bootstrap bound, which runs liberal this far in the tail: measured false-pass rate at "
-               "the boundary 0.21% pooled, 0.40% worst cell (runs/2026-12-12_schwinger_plan.md); a statement "
-               "about one tick alone carries that per-test rate, not a simultaneous one"),
+               "every test to pass, including whichever one is false; each test's bound is the largest of 1000 "
+               "bootstrap resamples (expected false-pass rate 1/1001 if the bootstrap were exact; the measured "
+               "rate at the boundary is in runs/2026-12-12_schwinger_plan.md); a statement about one tick alone "
+               "carries that per-test rate, not a simultaneous one"),
     "device": "IBM Heron r2 or newer",
     "policy": ("one job holding all circuits on the least busy eligible device at submission; a failed or cancelled "
                "job is logged and resubmitted unchanged; the first completed job is the result and is published "

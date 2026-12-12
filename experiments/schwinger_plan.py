@@ -134,6 +134,14 @@ def dry_run(name: str, prereg: dict, outdir: str | None) -> bool:
               f"{f('density_raw'):.3f}/{f('density_kept'):.3f}/{f('density_exact'):.3f}/{f('density_free'):.3f}"
               f"         {f('deviation'):.3f} ({f('deviation_upper'):.3f})   {f('stat'):+.3f} ({f('stat_upper'):+.3f})"
               f"  {'PASS' if r['pass_agreement'] else 'fail'}  {b}")
+    half = sw.Params(params.sites, params.triple, params.hop, params.mass, params.field // 2)
+    print("diagnostic, not part of the rule: TV(kept, model) against TV(kept, model with half the field)")
+    for t, raw in zip(prereg["ticks"], counts):
+        c = SR.basis_counts(raw)
+        kept = {z: v for z, v in c.items() if sw.charge(z, params.sites) == 0}
+        tq = float(R.tv(kept, sw.run(t, params, final_diagonal=False).distribution()))
+        th = float(R.tv(kept, sw.run(t, half, final_diagonal=False).distribution()))
+        print(f"{t:4d}  {tq:.3f}  {th:.3f}  {'closer to the model' if tq < th else 'CLOSER TO HALF FIELD'}")
     problems = SR.verify(records, prereg, calibration=calib)
     verdict = "INVALID" if problems else ("PASS" if SR.run_verdict(records) else "FAIL")
     print(f"run verdict (dry run, draft rule): {verdict}; verify: {'OK' if not problems else problems}")
@@ -200,7 +208,8 @@ def coverage(prereg: dict, trials: int, seed: int = 7) -> None:
 
     uni = sector / sector.sum()
     print(f"\n== 3. False passes at the boundary ({trials} trials per cell, {shots} shots, {boot} resamples, "
-          f"bound at {float(quant):.1%}, {leak:.0%} of shots outside the charge sector) ==")
+          f"bound = resample number {idx + 1} of {boot} in increasing order, {leak:.0%} of shots outside the "
+          f"charge sector) ==")
     print("test  tick  direction        false passes")
     worst, pooled_bad, pooled_n = 0.0, 0, 0
     for test in ("A", "B"):

@@ -125,11 +125,23 @@ def main() -> None:
     workers = int(sys.argv[sys.argv.index("--workers") + 1]) if "--workers" in sys.argv else 4
     jobs = [(s, L, d, m) for s in SEEDS for d in DIRS for L, m in K1 + K2]
     jobs.sort(key=lambda j: -(j[1] / j[3]) ** 2 * j[1] ** 2)  # longest first
-    t0 = time.time()
+    # Resume support (operational only; added after a container restart killed the first run):
+    # finished pairs are appended to a partial file and skipped on restart.
+    partial = "runs/2026-12-12_fhp_viscosity_boxsize.partial.jsonl"
     rows = []
-    with Pool(workers) as pool:
+    try:
+        with open(partial) as fh:
+            rows = [json.loads(line) for line in fh if line.strip()]
+    except FileNotFoundError:
+        pass
+    done = {(r["seed"], r["L"], r["dir"], r["m"]) for r in rows}
+    jobs = [j for j in jobs if j not in done]
+    t0 = time.time()
+    with Pool(workers) as pool, open(partial, "a") as fh:
         for i, r in enumerate(pool.imap_unordered(nu_pair, jobs)):
             rows.append(r)
+            fh.write(json.dumps(r) + "\n")
+            fh.flush()
             if i % 12 == 0:
                 print(f"{i + 1}/{len(jobs)} {r}  [{time.time() - t0:.0f} s]", flush=True)
     lines = analyse(rows)

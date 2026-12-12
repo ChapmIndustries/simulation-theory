@@ -37,5 +37,33 @@ const x = JSON.parse(fs.readFileSync(path.join(dir, "xmachine_1000.json")));
     c.worlds[t - 1] = null; // keep memory flat over 1,000 blocks
   }
 }
+// Ruleset 3 (forced ledger): genesis commitment, genesis hash, block 12 hash, firings and all 181 header bytes.
+const f = JSON.parse(fs.readFileSync(path.join(dir, "forced_v0_1.json")));
+{
+  const seed = L.fromHex(f.seed);
+  const walls = [];
+  for (const r of [0, f.height - 1]) for (let q = 0; q < f.width; q++) walls.push([q, r]);
+  const c = L.startForcedChain(seed, f.width, f.height, f.a, f.d, f.k, f.threshold, walls);
+  check("forced genesis params", L.hex(c.blocks[0].parentHash), f.genesis_params);
+  check("forced genesis block hash", L.hex(L.blockHash(c.blocks[0])), f.genesis_block_hash);
+  for (let t = 0; t < 12; t++) L.advanceForced(c);
+  check("forced block hash 12", L.hex(L.blockHash(c.blocks[12])), f.block_hash_12);
+  check("forced firings 12", c.blocks[12].forceFirings, f.force_firings_12);
+  check("forced header 12", L.hex(L.encodeBlock(c.blocks[12])), f.header_12);
+  const key = L.forceKey(L.fromHex(f.prf.seed));
+  check("forced prf key", key.toString(), f.prf.key);
+  for (const d of f.prf.draws) check("forced prf draw t=" + d.t, L.forceDraw(key, BigInt(d.t), BigInt(d.q), BigInt(d.r)), d.draw);
+  for (let t = 0; t < 12; t++) check("forced validate " + (t + 1), L.validateForced(c.worlds[t], c.blocks[t], c.blocks[t + 1], seed).ok, true);
+}
+{
+  // Obstacle lists that encode to whole 128-byte BLAKE2b blocks (the fault found in the Go implementation).
+  const b = JSON.parse(fs.readFileSync(path.join(dir, "obstacle_block_boundary.json")));
+  for (const k of b.cases) {
+    const c = L.startChain(L.fromHex(b.seed), b.width, b.height, b.a, b.d, k.obstacles);
+    check("boundary genesis " + k.obstacle_bytes, L.hex(L.blockHash(c.blocks[0])), k.genesis_block_hash);
+    for (let t = 0; t < 3; t++) L.advance(c);
+    check("boundary block 3 " + k.obstacle_bytes, L.hex(L.blockHash(c.blocks[3])), k.block_hash_3);
+  }
+}
 console.log(JSON.stringify(out));
 process.exit(out.failures.length ? 1 : 0);

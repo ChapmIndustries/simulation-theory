@@ -103,7 +103,7 @@ A validator holding block n−1's state and block n accepts it only if all hold.
 An implementation conforms to ruleset 1 if, for the same inputs, it produces the same genesis-parameter commitment, state roots and block hashes as the reference. Required checks, all in CI:
 
 1. **Hash.** RFC 7693 Appendix A vector (BLAKE2b-512 of "abc"), plus one personalised 32-byte hash (`H("st-xmachine", "v1")`).
-2. **Golden vectors.** `tests/golden/ledger_v0_2.json` (8 × 8 box, one obstacle: genesis root, root and block hash after 10 ticks) and `tests/golden/xmachine_1000.json` (32 × 32 box, 5 obstacles, block hashes every 100 blocks to 1,000, first recorded on another machine).
+2. **Golden vectors.** `tests/golden/ledger_v0_2.json` (8 × 8 box, one obstacle: genesis root, root and block hash after 10 ticks) and `tests/golden/xmachine_1000.json` (32 × 32 box, 5 obstacles, block hashes every 100 blocks to 1,000, first recorded on another machine); `tests/golden/obstacle_block_boundary.json` (16 × 16 box with 7, 8, 9, 16 and 24 obstacles: genesis commitment, genesis block hash, block hash after 3 ticks).
 3. **Exhaustive and boundary vectors.** All 128 × 2 (byte, tie bit) collision outcomes (64 fluid, 64 obstacle bytes); hashes of inputs of every length 0 to 19 and 127 to 129, 147 to 149, 255 to 257 and 300 bytes under four personalisations (BLAKE2b block boundaries); obstacle lists of exactly 8 and 16 cells (128- and 256-byte `st-obstacles` inputs); a transposed box (4 × 6 versus 6 × 4) must give a different root.
 4. **Verification.** A conforming validator recomputes and rejects: given a reference chain it accepts; changing any one of the eight header fields of one block by one unit is rejected at that block; a chain built from another seed is rejected at genesis.
 5. **Differential run.** Every header field of every block (height, block hash, state root, mass, both momentum components, both cumulative impulse components) equal to the reference over 45 boxes: 3 edge cases (empty, full, a wall across the box), 2 obstacle-boundary cases (8 and 16 obstacles) and 40 random ones (sizes 4 to 13, odd and even, densities 0 to 1, up to a quarter of cells as obstacles, up to 25 ticks).
@@ -124,8 +124,15 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
   used as block 0's parent_hash.
 - **Tick.** Block n holds collide (ruleset 1 tie bits, tick index t = n − 1), stream, then the force at the same t: each
   cell (q, r), in-box coordinates, obstacle flag clear, with channel k+3 occupied and channel k empty, moves that particle
-  to channel k iff `draw(key, t, q, r) < threshold`, where key = the 8-byte digest of BLAKE2b (digest_size 8, no key,
-  person `st-forcekey`) of the seed, read little-endian, and draw is the top 32 bits of the SplitMix64 chain in the contract.
+  to channel k iff `draw(key, t, q, r) < threshold` (strictly less: a draw equal to the threshold does not fire).
+- **Draw (normative, self-contained).** key = the 8-byte digest of BLAKE2b with digest length 8 (not a truncated
+  longer digest), no key, personalisation `st-forcekey`, of the 32-byte seed, read as an unsigned little-endian
+  integer. All arithmetic is modulo 2^64. With `mix(z)`: `z = (z xor (z >> 30)) * 0xBF58476D1CE4E5B9`;
+  `z = (z xor (z >> 27)) * 0x94D049BB133111EB`; result `z xor (z >> 31)`:
+  `z = mix(key xor (t * 0x9E3779B97F4A7C15))`; `z = mix(z xor (q * 0xBF58476D1CE4E5B9))`;
+  `z = mix(z xor (r * 0x94D049BB133111EB))`; `draw = z >> 32` (the top 32 bits). t is a u64; q and r enter as their
+  64-bit two's-complement values. Check values (seed = bytes 0x00..0x1f): see `tests/golden/forced_v0_1.json`
+  field `prf`.
 - **Header.** The ten ruleset 1 fields in order (ruleset = 3), then `force_dir u8 ‖ force_threshold u64 ‖
   force_firings u64 (cumulative) ‖ force_impulse_e1 i64 ‖ force_impulse_e2 i64 (cumulative, = 2 · firings · c_k)`,
   hashed with person `st-block`.
@@ -142,5 +149,37 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
 - **Evidence.** Four 5,136-block channel-flow chains replayed from genesis by the reference validator; forged direction,
   threshold, firing count, hidden force, a balanced forgery of firings + impulse + momentum, and a forged state root are
   each rejected (`runs/2026-12-12_forced_channel_chain.md`).
-- **Open.** The C and JavaScript ledgers do not implement ruleset 3 yet. A time-varying force needs a committed schedule and
+- **Second implementation.** `impl/c/stledger.c --forced K THRESHOLD` implements ruleset 3 independently (own BLAKE2b
+  key derivation, PRF, header layout and book) and `--verify --forced` replays a chain. CI (`tests/test_c_impl.py`, under
+  the address and undefined-behaviour sanitizers) checks the golden vector, all 11 printed fields and every encoded header byte (`--headers`) of 38 randomised
+  chains (all six directions, thresholds 0, 1, 2^32 − 1 and 2^32), the PRF at negative coordinates, rejection of each of
+  the 11 fields changed by one unit, rejection of wrong force parameters at block 0, a 150-block channel chain
+  produced by the NumPy engine and accepted by the C validator, chains with arbitrary producers, and the cumulative
+  books at the edges of u64 and i64 (`--book`).
+- **Third implementation.** `viewer/stledger.js` implements ruleset 3 as well (BigInt PRF, own header encoding and
+  validator); `viewer/check_golden.js` and `tests/test_js_viewer.py` check the golden vector including all 181 header
+  bytes, six fresh chains against Python block for block, and the named rejection of each forgery. CI also rebuilds the
+  four published 5,136-block chains in C on every push and compares their tip hashes with the published identities.
+- **Domain of the JavaScript ledger.** It supports header integers with |x| < 2^53 (exact in JavaScript numbers; its
+  conservation book is evaluated in BigInt). Headers beyond that, legal on the wire up to 64 bits, are refused by its
+  encoder, block builder and validators, never rounded (tested). Python and C cover the full wire range.
+- **Fourth implementation, by another author.** `impl/go/main.go` was written by Grok (xAI) on 2026-12-12 from this
+  document, the lattice-gas contract and the three golden vector files only, with its own BLAKE2b; it read no project
+  code. It is a chain generator for rulesets 1 and 3 (no validator, no input rejection, so it covers conformance checks
+  1 to 3 and 5 for generation, not 4 and 6). Result of testing it (`tests/test_go_impl.py`, `impl/go/README.md`): every
+  rule of the ledger (genesis, collision, streaming, forcing, books, header bytes) came out right from the text alone.
+  One fault was found, in its BLAKE2b, not in its reading of the spec: a message of exactly 128, 256, ... bytes got a
+  wrong digest, which changes the genesis commitment of any chain with 8, 16, 24, ... obstacles, including all four
+  published channel chains (256 wall cells). The golden files it was given did not contain such a case (the boundary
+  vectors of section 10 item 3 lived only in test code), so its own run against them passed. Fixed by one reordered
+  block; `tests/golden/obstacle_block_boundary.json` now carries the case for every implementation. After the fix it
+  equals the Python reference on 80 random chains and rebuilds all four published 5,136-block chains with the published
+  tip hashes (CI, every push).
+- **Clarifications from that exercise** (places its author reported guessing; all guesses were the intended reading):
+  "wrap modulo W and Hgt" means the non-negative remainder, so the neighbour of column 0 in direction −1 is column
+  W − 1; a cell's obstacle flag is a fixed property of the cell, copied from its own previous byte, and never moves;
+  the text form of an obstacle list on a command line (`q,r;q,r;...`) is a convention of the tools, not part of the
+  ledger, and only the sorted, de-duplicated set enters the commitment.
+- **Open.** The Go implementation has no validator, so rejection behaviour (section 7, section 10 items 4 and 6) is
+  still checked only in implementations written by Claude. The explorer page does not show forced chains yet. A time-varying force needs a committed schedule and
   its own impulse rule (I = 2 Σ_t f_t c_{k_t}), as a new ruleset. Review: `docs/reviews/REVIEW_ForcedLedger_PR28_ChatGPT.md`.

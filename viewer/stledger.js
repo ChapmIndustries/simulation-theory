@@ -1,7 +1,7 @@
 /* stledger.js: the Simulation Theory ledger in plain JavaScript, for the browser explorer.
  *
- * A third implementation of SPEC_CoreLedger (Python reference in src/simtheory/ledger.py,
- * C in impl/c/ on a separate branch). It must produce the same state roots and block hashes
+ * A third implementation of SPEC_CoreLedger, rulesets 1 and 3 (Python reference in src/simtheory/ledger.py
+ * and forced_ledger.py, C in impl/c/stledger.c). It must produce the same state roots and block hashes
  * bit for bit; tests/test_js_viewer.py checks that against tests/golden/ under Node.
  * No dependencies. Integers only: cell bytes, counts, and BLAKE2b on 32-bit word pairs.
  */
@@ -91,9 +91,13 @@
   }
   const blk = new Uint8Array(128);
   /** BLAKE2b-256 with a personalisation string (ASCII, at most 16 bytes), no key, no salt. */
-  function blake2b256(person, data) {
+  function blake2b256(person, data) { return blake2b(person, data, 32); }
+  /** BLAKE2b with an outlen-byte digest (1..64). The digest length enters the initial state, so an 8-byte
+   * digest is NOT the first 8 bytes of a longer one. */
+  function blake2b(person, data, outlen) {
+    if (!Number.isInteger(outlen) || outlen < 1 || outlen > 64) throw new RangeError("digest length must be 1..64");
     const h = new Uint32Array(IV);
-    h[0] ^= 0x01010000 ^ 32; // digest 32, key 0, fanout 1, depth 1
+    h[0] ^= 0x01010000 ^ outlen; // digest length, key 0, fanout 1, depth 1
     const pw = personWords(person);
     h[12] ^= pw[0]; h[13] ^= pw[1]; h[14] ^= pw[2]; h[15] ^= pw[3];
     const n = data.length;
@@ -106,8 +110,8 @@
     blk.fill(0);
     blk.set(data.subarray(off));
     compress(h, blk, n, true);
-    const out = new Uint8Array(32);
-    for (let i = 0; i < 32; i++) out[i] = h[i >> 2] >>> (8 * (i & 3));
+    const out = new Uint8Array(outlen);
+    for (let i = 0; i < outlen; i++) out[i] = h[i >> 2] >>> (8 * (i & 3));
     return out;
   }
 
@@ -136,7 +140,10 @@
     for (let i = 0; i < 8; i++) { out[i] = Number(b & 255n); b >>= 8n; }
     return out;
   }
-  const u64 = i64; // all u64 fields here are non-negative safe integers
+  function u64(x) { // unsigned: a negative value is an error, not a two's-complement pattern
+    if (!Number.isSafeInteger(x) || x < 0) throw new RangeError("u64 out of range: " + x);
+    return i64(x);
+  }
   function hex(b) { let s = ""; for (const x of b) s += x.toString(16).padStart(2, "0"); return s; }
   function fromHex(s) { const o = new Uint8Array(s.length / 2); for (let i = 0; i < o.length; i++) o[i] = parseInt(s.substr(2 * i, 2), 16); return o; }
   function ascii(s) { return Uint8Array.from(s, (c) => c.charCodeAt(0)); }
@@ -193,18 +200,31 @@
     return [...obstacleSet(obstacles)].map((k) => k.split(",").map(Number)).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   }
   function checkSeed(seed) { if (!(seed instanceof Uint8Array) || seed.length !== 32) throw new Error("seed must be 32 bytes"); }
-  function genesisWorld(seed, w, h, a, d, obstacles) {
+  /** Genesis inputs as SPEC_CoreLedger v0.3 sections 2 and 6 allow them, the same in Python and C: sides 4..65536,
+   * 0 <= a <= d, 0 < d < 2^32, and every obstacle an integer cell INSIDE the box. An obstacle outside the box
+   * would change the commitment but not the physics (two parameter hashes, one state), so it is rejected. */
+  function checkGenesis(seed, w, h, a, d, obstacles) {
     checkSeed(seed);
-    if (!(w >= 4 && h >= 4 && a >= 0 && a <= d && d > 0)) throw new Error("bad genesis parameters");
+    const int = Number.isInteger;
+    if (!(int(w) && int(h) && int(a) && int(d) && w >= 4 && h >= 4 && w <= 65536 && h <= 65536 && a >= 0 && a <= d && d > 0 && d <= 0xffffffff)) throw new Error("bad genesis parameters");
+    if (!Array.isArray(obstacles)) throw new Error("obstacles must be an array of [q, r]");
+    for (const o of obstacles) {
+      if (!Array.isArray(o) || o.length !== 2 || !int(o[0]) || !int(o[1]) || o[0] < 0 || o[1] < 0 || o[0] >= w || o[1] >= h) throw new Error("obstacle outside the box");
+    }
+  }
+  function genesisWorld(seed, w, h, a, d, obstacles) {
+    checkGenesis(seed, w, h, a, d, obstacles);
     const os = obstacleSet(obstacles);
     const cells = new Uint8Array(w * h);
     for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) cells[r * w + q] = genesisCell(seed, q, r, a, d, os);
     return { width: w, height: h, cells };
   }
   function genesisParamsHash(seed, w, h, a, d, obstacles) {
-    checkSeed(seed);
+    checkGenesis(seed, w, h, a, d, obstacles);
     const sorted = canonObstacles(obstacles);
-    const mask = cat(...sorted.map(([q, r]) => cat(i64(q), i64(r))));
+    // One preallocated buffer: spreading a large obstacle list into cat(...) can exceed the engine's argument limit.
+    const mask = new Uint8Array(16 * sorted.length);
+    sorted.forEach(([q, r], n) => { mask.set(i64(q), 16 * n); mask.set(i64(r), 16 * n + 8); });
     return blake2b256("st-genesis-par", cat(seed, u32(w), u32(h), u32(a), u32(d), blake2b256("st-obstacles", mask)));
   }
   function stateRoot(world) {
@@ -255,9 +275,44 @@
     return { post: { width: w, height: h, cells: post }, next: { width: w, height: h, cells: nxt }, impulse: [i1, i2] };
   }
   const ZERO32 = new Uint8Array(32);
+  /** Canonical types and ranges of every header field, shared by the encoder and both validators (as Python's
+   * Block.check / ForcedBlock.check). Returns null or the first problem. Integers are limited to JavaScript's
+   * safe-integer domain |x| < 2^53: a header beyond it, legal on the wire up to 64 bits, is refused, never rounded. */
+  function checkBlock(b) {
+    for (const f of ["parentHash", "stateRoot", "producer"]) {
+      if (!(b[f] instanceof Uint8Array) || b[f].length !== 32) return f + " must be exactly 32 bytes";
+    }
+    const u64ok = (x) => Number.isSafeInteger(x) && x >= 0, i64ok = Number.isSafeInteger;
+    if (!u64ok(b.height) || !u64ok(b.mass) || !(Number.isInteger(b.ruleset) && b.ruleset >= 0 && b.ruleset <= 0xffffffff)) return "malformed header integer";
+    for (const f of ["momentum", "impulse"]) {
+      if (!Array.isArray(b[f]) || b[f].length !== 2 || !b[f].every(i64ok)) return f + " must be two integers";
+    }
+    if (b.ruleset !== RULESET_FORCED) return null;
+    if (!u64ok(b.forceFirings) || !u64ok(b.forceThreshold)) return "malformed header integer";
+    if (!Array.isArray(b.forceImpulse) || b.forceImpulse.length !== 2 || !b.forceImpulse.every(i64ok)) return "forceImpulse must be two integers";
+    if (!Number.isInteger(b.forceDir) || b.forceDir < 0 || b.forceDir > 5 || b.forceThreshold > THRESHOLD_MAX) return "force fields out of range";
+    return null;
+  }
+  /** Exact integer sum of header fields (a sum of two safe integers need not be a safe integer). */
+  function big(...xs) { let t = 0n; for (const x of xs) t += BigInt(x); return t; }
+  /** A collision may not change a fluid cell's particle count or momentum (obstacle cells bounce back). */
+  function collisionKeepsInvariants(before, post) {
+    for (let k = 0; k < post.cells.length; k++) {
+      const a = before.cells[k], o = post.cells[k];
+      if (!(a & OBSTACLE) && (MASS[a] !== MASS[o] || P1[a] !== P1[o] || P2[a] !== P2[o])) return false;
+    }
+    return true;
+  }
+  /** Header bytes. Refuses a header that is not canonical (throws), as the reference encoder does. */
   function encodeBlock(b) {
-    return cat(b.parentHash, u64(b.height), u32(b.ruleset), b.stateRoot, u64(b.mass),
+    const problem = checkBlock(b);
+    if (problem) throw new RangeError("cannot encode header: " + problem);
+    const base = cat(b.parentHash, u64(b.height), u32(b.ruleset), b.stateRoot, u64(b.mass),
       i64(b.momentum[0]), i64(b.momentum[1]), i64(b.impulse[0]), i64(b.impulse[1]), b.producer);
+    if (b.ruleset !== RULESET_FORCED) return base;
+    // Ruleset 3 (SPEC_CoreLedger section 11): the ruleset 1 fields, then the force fields (33 more bytes).
+    return cat(base, new Uint8Array([b.forceDir]), u64(b.forceThreshold), u64(b.forceFirings),
+      i64(b.forceImpulse[0]), i64(b.forceImpulse[1]));
   }
   function blockHash(b) { return blake2b256("st-block", encodeBlock(b)); }
   function blockFor(world, parent, impulse, genesisParams) {
@@ -276,27 +331,18 @@
    * state root (Python checks the root first) so the explorer can name the rule a forgery breaks. */
   function validate(parentWorld, parent, block, seed) {
     checkSeed(seed);
-    for (const f of ["parentHash", "stateRoot", "producer"]) {
-      if (!(block[f] instanceof Uint8Array) || block[f].length !== 32) return { ok: false, why: f + " must be exactly 32 bytes" };
-    }
-    // Field types and ranges exactly as the header encoding allows (Python's to_bytes rejects the rest).
-    const u64ok = (x) => Number.isSafeInteger(x) && x >= 0, i64ok = Number.isSafeInteger;
-    if (!u64ok(block.height) || !u64ok(block.mass) || !(Number.isInteger(block.ruleset) && block.ruleset >= 0 && block.ruleset <= 0xffffffff)) return { ok: false, why: "malformed header integer" };
-    for (const f of ["momentum", "impulse"]) {
-      if (!Array.isArray(block[f]) || block[f].length !== 2 || !block[f].every(i64ok)) return { ok: false, why: f + " must be two integers" };
-    }
+    const problem = checkBlock(block); // field types and ranges exactly as the header encoding allows
+    if (problem) return { ok: false, why: problem };
+    if (block.ruleset === RULESET_FORCED) return { ok: false, why: "ruleset mismatch" }; // forced chains: validateForced
     if (!eq(block.parentHash, blockHash(parent))) return { ok: false, why: "parent hash mismatch" };
     if (block.height !== parent.height + 1) return { ok: false, why: "height mismatch" };
     if (block.ruleset !== parent.ruleset) return { ok: false, why: "ruleset mismatch" };
     const { post, next, impulse } = step(parentWorld, seed, parent.height);
-    for (let k = 0; k < post.cells.length; k++) {
-      const s = parentWorld.cells[k], o = post.cells[k];
-      if (!(s & OBSTACLE) && (MASS[s] !== MASS[o] || P1[s] !== P1[o] || P2[s] !== P2[o])) return { ok: false, why: "collision broke a cell invariant" };
-    }
+    if (!collisionKeepsInvariants(parentWorld, post)) return { ok: false, why: "collision broke a cell invariant" };
     if (block.mass !== parent.mass) return { ok: false, why: "mass changed (a token was created or destroyed)" };
-    const before = [parent.momentum[0] + parent.impulse[0], parent.momentum[1] + parent.impulse[1]];
-    const after = [block.momentum[0] + block.impulse[0], block.momentum[1] + block.impulse[1]];
-    if (before[0] !== after[0] || before[1] !== after[1]) return { ok: false, why: "momentum plus obstacle impulse changed" };
+    for (const i of [0, 1]) { // exact (BigInt): the sum of two safe integers can leave the safe range
+      if (big(parent.momentum[i], parent.impulse[i]) !== big(block.momentum[i], block.impulse[i])) return { ok: false, why: "momentum plus obstacle impulse changed" };
+    }
     if (!eq(stateRoot(next), block.stateRoot)) return { ok: false, why: "state root does not match the recomputed transition" };
     const e = blockFor(next, parent, impulse);
     const same = eq(e.parentHash, block.parentHash) && e.height === block.height && e.ruleset === block.ruleset &&
@@ -307,6 +353,7 @@
   }
   /** A chain that keeps every world, so the explorer can rewind and re-validate. */
   function startChain(seed, w, h, a, d, obstacles) {
+    checkGenesis(seed, w, h, a, d, obstacles);
     obstacles = canonObstacles(obstacles);
     const world = genesisWorld(seed, w, h, a, d, obstacles);
     const g = genesisParamsHash(seed, w, h, a, d, obstacles);
@@ -319,6 +366,114 @@
     chain.worlds.push(next); chain.blocks.push(b);
     return b;
   }
+  // ---------------------------------------------------------------- ruleset 3: one constant body force
+  // A third implementation of SPEC_CoreLedger section 11 / FORCING v0.1 (Python: forced_ledger.py, C: --forced).
+  // 64-bit PRF arithmetic uses BigInt; header integers stay within JavaScript's safe-integer domain.
+  const RULESET_FORCED = 3, THRESHOLD_MAX = 0x100000000;
+  const M64 = (1n << 64n) - 1n, FM1 = 0xBF58476D1CE4E5B9n, FM2 = 0x94D049BB133111EBn, FG = 0x9E3779B97F4A7C15n;
+  /** key = the 8-byte BLAKE2b digest (digest length 8, person "st-forcekey") of the seed, little endian. */
+  function forceKey(seed) {
+    checkSeed(seed);
+    const d = blake2b("st-forcekey", seed, 8);
+    let k = 0n;
+    for (let i = 7; i >= 0; i--) k = (k << 8n) | BigInt(d[i]);
+    return k;
+  }
+  function mix64(z) {
+    z = ((z ^ (z >> 30n)) * FM1) & M64;
+    z = ((z ^ (z >> 27n)) * FM2) & M64;
+    return z ^ (z >> 31n);
+  }
+  /** 32-bit draw for cell (q, r) at tick t (tick: u64, coordinates: i64 as two's complement). */
+  function forceDraw(key, tick, q, r) {
+    let z = mix64((key ^ (BigInt(tick) * FG)) & M64);
+    z = mix64(z ^ ((BigInt.asUintN(64, BigInt(q)) * FM1) & M64));
+    z = mix64(z ^ ((BigInt.asUintN(64, BigInt(r)) * FM2) & M64));
+    return Number(z >> 32n);
+  }
+  function checkForce(k, threshold) {
+    if (!Number.isInteger(k) || k < 0 || k > 5 || !Number.isInteger(threshold) || threshold < 0 || threshold > THRESHOLD_MAX) throw new Error("force direction must be 0..5 and threshold 0..2^32");
+  }
+  /** The force on a whole box after streaming: a fluid cell with channel k+3 occupied and channel k empty moves
+   * that particle to channel k when draw < threshold. Returns the new world and the number of firings. */
+  function forceWorld(world, key, tick, k, threshold) {
+    checkForce(k, threshold);
+    const { width: w, height: h } = world, src = (k + 3) % 6, cells = world.cells.slice();
+    let fired = 0;
+    for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) {
+      const s = cells[r * w + q];
+      if ((s & OBSTACLE) || !((s >> src) & 1) || ((s >> k) & 1)) continue;
+      if (forceDraw(key, tick, q, r) >= threshold) continue;
+      cells[r * w + q] = s ^ ((1 << src) | (1 << k));
+      fired++;
+    }
+    return { world: { width: w, height: h, cells }, fired };
+  }
+  /** One forced tick: collide and stream as in ruleset 1, then the force at the same tick index. */
+  function forcedStep(world, seed, tick, k, threshold) {
+    const { post, next, impulse } = step(world, seed, tick);
+    const f = forceWorld(next, forceKey(seed), tick, k, threshold);
+    return { post, next: f.world, impulse, fired: f.fired };
+  }
+  function forcedGenesisParamsHash(seed, w, h, a, d, k, threshold, obstacles) {
+    checkForce(k, threshold);
+    return blake2b256("st-genesis-frc", cat(genesisParamsHash(seed, w, h, a, d, obstacles), new Uint8Array([k]), u64(threshold)));
+  }
+  function forcedBlockFor(world, parent, impulse, fired, k, threshold, genesisParams) {
+    const [ms, p1, p2] = totals(world);
+    const base = { stateRoot: stateRoot(world), mass: ms, momentum: [p1, p2], producer: ZERO32, ruleset: RULESET_FORCED, forceDir: k, forceThreshold: threshold };
+    if (parent === null) return { ...base, parentHash: genesisParams, height: 0, impulse: [0, 0], forceFirings: 0, forceImpulse: [0, 0] };
+    const n = parent.forceFirings + fired;
+    const b = {
+      ...base, parentHash: blockHash(parent), height: parent.height + 1,
+      impulse: [parent.impulse[0] + impulse[0], parent.impulse[1] + impulse[1]],
+      forceFirings: n, forceImpulse: [2 * n * OFFSETS[k][0], 2 * n * OFFSETS[k][1]],
+    };
+    // A cumulative field that leaves the supported (safe-integer) domain makes the block unbuildable here,
+    // never silently rounded; the wire format itself allows 64 bits (Python and C cover that range).
+    const problem = checkBlock(b);
+    if (problem) throw new RangeError("cumulative header field outside the JavaScript ledger's domain: " + problem);
+    return b;
+  }
+  function startForcedChain(seed, w, h, a, d, k, threshold, obstacles) {
+    checkGenesis(seed, w, h, a, d, obstacles);
+    obstacles = canonObstacles(obstacles);
+    const world = genesisWorld(seed, w, h, a, d, obstacles);
+    const g = forcedGenesisParamsHash(seed, w, h, a, d, k, threshold, obstacles);
+    return { seed, k, threshold, worlds: [world], blocks: [forcedBlockFor(world, null, [0, 0], 0, k, threshold, g)] };
+  }
+  function advanceForced(chain) {
+    const t = chain.blocks.length - 1;
+    const { next, impulse, fired } = forcedStep(chain.worlds[t], chain.seed, t, chain.k, chain.threshold);
+    const b = forcedBlockFor(next, chain.blocks[t], impulse, fired, chain.k, chain.threshold);
+    chain.worlds.push(next); chain.blocks.push(b);
+    return b;
+  }
+  /** Recompute a forced transition from the parent state and name the first rule a block breaks (section 11):
+   * force parameters equal the parent's, firing count equals the recomputation, mass unchanged,
+   * momentum + obstacle impulse - force impulse unchanged, state root and every header total recomputed. */
+  function validateForced(parentWorld, parent, block, seed) {
+    checkSeed(seed);
+    const problem = checkBlock(block);
+    if (problem) return { ok: false, why: problem };
+    if (!eq(block.parentHash, blockHash(parent))) return { ok: false, why: "parent hash mismatch" };
+    if (block.height !== parent.height + 1) return { ok: false, why: "height mismatch" };
+    if (block.ruleset !== parent.ruleset || block.ruleset !== RULESET_FORCED) return { ok: false, why: "ruleset mismatch" };
+    if (block.forceDir !== parent.forceDir || block.forceThreshold !== parent.forceThreshold) return { ok: false, why: "force parameters differ from the genesis commitment" };
+    const { post, next, impulse, fired } = forcedStep(parentWorld, seed, parent.height, parent.forceDir, parent.forceThreshold);
+    if (!collisionKeepsInvariants(parentWorld, post)) return { ok: false, why: "collision broke a cell invariant" };
+    if (!eq(stateRoot(next), block.stateRoot)) return { ok: false, why: "state root does not match the recomputed transition" };
+    if (block.forceFirings !== parent.forceFirings + fired) return { ok: false, why: "force firing count does not match the recomputation" };
+    if (block.mass !== parent.mass) return { ok: false, why: "mass changed (a token was created or destroyed)" };
+    const book = (b, i) => big(b.momentum[i], b.impulse[i]) - BigInt(b.forceImpulse[i]); // exact, no rounding
+    if (book(parent, 0) !== book(block, 0) || book(parent, 1) !== book(block, 1)) return { ok: false, why: "momentum plus obstacle impulse minus force impulse changed" };
+    let e;
+    try { e = forcedBlockFor(next, parent, impulse, fired, parent.forceDir, parent.forceThreshold); }
+    catch (err) { return { ok: false, why: "cumulative field outside the supported integer domain" }; }
+    if (!eq(encodeBlock({ ...e, producer: block.producer }), encodeBlock(block))) return { ok: false, why: "header totals do not match the recomputed state" };
+    return { ok: true, why: "valid", world: next };
+  }
+
   /** Hex distance on the axial lattice, ignoring wrap-around (the explorer's box is periodic: see coneCells). */
   function hexDist(dq, dr) { return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2; }
   /** Cells at tick t whose bytes can influence cell (q, r) at tick t + T: the hex ball of radius T. */
@@ -369,6 +524,8 @@
     blake2b256, hex, fromHex, ascii, OFFSETS, OBSTACLE, CHANNEL_MASK, MASS, P1, P2, collide, tieBit,
     genesisWorld, genesisParamsHash, stateRoot, totals, step, blockFor, blockHash, encodeBlock, validate,
     startChain, advance, hexDist, coneCells, coneReplay, TABLE,
+    blake2b, forceKey, forceDraw, forceWorld, forcedStep, forcedGenesisParamsHash, forcedBlockFor, startForcedChain,
+    advanceForced, validateForced, RULESET_FORCED, checkBlock,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.STLedger = api;

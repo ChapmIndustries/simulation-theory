@@ -136,3 +136,13 @@ def test_run_verdict_rule():
     assert not R.run_verdict(recs([False, True, True, True, True]))
     assert not R.run_verdict(recs([True, True, True, False, False]))
     assert not R.run_verdict([])
+
+
+@pytest.mark.parametrize("out, want", [
+    ("runs/q/2026-12-12_fez.jsonl", "runs/q/2026-12-12_fez.calibration.json.gz"),
+    ("/tmp/records", "/tmp/records.calibration.json.gz"),           # no suffix: must not be the records file
+    ("/tmp/run.jsonl.d/records.txt", "/tmp/run.jsonl.d/records.txt.calibration.json.gz"),  # ".jsonl" in a directory
+    ("a.jsonl.jsonl", "a.jsonl.calibration.json.gz"),
+])
+def test_calibration_path_never_equals_the_records_path(out, want):
+    assert R.calibration_path(out) == want != out

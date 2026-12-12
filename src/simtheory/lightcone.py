@@ -59,7 +59,9 @@ class LazyUniverse:
             raise ValueError("box must be at least 4 x 4")
         self.seed, self.a, self.d = seed, a, d
         self.width, self.height = width, height
-        self.obstacles = frozenset(self._norm(c) for c in obstacles)
+        # Kept exactly as given, like ledger.genesis_world: in box mode an obstacle outside the
+        # box is never consulted (genesis is only asked about in-box coordinates).
+        self.obstacles = frozenset(obstacles)
         self.layers: list[dict[Cell, int]] = [{}]   # layers[t][cell] = state byte at tick t
         self.posts: list[dict[Cell, int]] = []      # posts[t][cell] = post-collision byte at tick t
         self.updates = 0                            # cell states computed (genesis + steps)
@@ -101,6 +103,7 @@ class LazyUniverse:
 
     def render(self, region, tick: int) -> dict[Cell, int]:
         """State bytes of `region` at `tick`, computing only the missing part of its cone."""
+        region = [self._norm(c) for c in region]  # materialise once: region may be a generator
         cone = self.cone(region, tick)
         while len(self.layers) <= tick:
             self.layers.append({})
@@ -120,7 +123,7 @@ class LazyUniverse:
                 cur[c] = lg.stream_into(nbs, prev[c])
                 self.updates += 1
         last = self.layers[tick]
-        return {self._norm(c): last[self._norm(c)] for c in region}
+        return {c: last[c] for c in region}
 
     def params_hash(self) -> bytes:
         if self.width is not None:

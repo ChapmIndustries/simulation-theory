@@ -124,3 +124,14 @@ def test_open_mode_has_no_edge():
     far = (10**12, -(10**12))
     assert set(u.render([far], 3)) == {far}
     assert u.updates == 64
+
+
+def test_generator_region_and_out_of_box_obstacles_match_ledger():
+    u = C.LazyUniverse(SEED, 1, 4)
+    assert u.render(((q, 0) for q in range(2)), 2) == u.render([(0, 0), (1, 0)], 2)
+    obst = frozenset({(-1, 0), (3, 3)})  # (-1, 0) lies outside the box: ignored, as in the ledger
+    worlds = box_states(8, 8, 4, obst)
+    b = C.LazyUniverse(SEED, 1, 4, obst, 8, 8)
+    assert b.params_hash() == L.genesis_params_hash(SEED, 8, 8, 1, 4, obst)
+    every = [(q, r) for r in range(8) for q in range(8)]
+    assert b.render(every, 4) == {c: worlds[4].get(*c) for c in every}

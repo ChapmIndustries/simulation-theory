@@ -41,6 +41,8 @@ jobs:
       - run: pip install --require-hashes -r requirements/ci.lock
       # Same golden hashes on every Python version; coverage may not fall below 90%.
       - run: python -m pytest -q --cov=simtheory --cov-report=term --cov-fail-under=90
+      - name: JavaScript ledger matches the Python golden vectors (mandatory, never skipped)
+        run: node viewer/check_golden.js tests/golden
       - name: Experiment smoke run (Proof of Simulation, quick mode)
         run: PYTHONPATH=src python experiments/pos_audit.py --quick
       - name: Experiment smoke run (cone versus box crossover, quick mode)

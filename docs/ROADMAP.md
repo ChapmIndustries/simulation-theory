@@ -1,10 +1,19 @@
-# Roadmap v0.5: from idea to a working ledger universe
+# Roadmap v0.6: from idea to a working ledger universe
 
-Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.5 · Status: DRAFT · Supersedes v0.4 · Repo: https://github.com/ChapmIndustries/simulation-theory
+Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.6 · Status: DRAFT · Supersedes v0.5 · Repo: https://github.com/ChapmIndustries/simulation-theory
 
 **Rule for every phase:** it ends with a demo Chris can run and watch, and a measurable exit test. If a phase fails its exit test, we stop and rethink before moving on. Every exit test a machine can check runs as an automated CI job from Phase 1 on (per Grok's review, that is all of them except Phase 0's rubric and Phase 6's newcomer test). Week numbers are rough guesses that assume the AI team does most of the work and Chris spends a few hours a week reviewing, pasting hand-offs and merging; they will be re-estimated after Phase 1. Grok's engineering review judges them 30% to 50% optimistic, so the table shows both a target and a likely duration. **Confidence is low:** none of these numbers comes from a measured task yet, and the Phase 2 benchmark could move Phases 4 and 5 by weeks in either direction.
 
 ---
+
+## Changes since v0.5
+
+Folds in ChatGPT's physics re-check of v0.5 (REVIEW_Physics_v0.5_ChatGPT, 8.0 / 8.0) and Gemini's fact-check (REVIEW_FactCheck_v0.5_Gemini). Records the Phase 0 decisions as taken by the team.
+
+1. **Phase 0** is signed off by the team (Chris may override), not by Chris; the five decisions are recorded as decided.
+2. **Phase 1 status:** SPEC_CoreLedger_v0.2 and a tested reference ledger (genesis, FHP-I tick, state roots, validator rejecting the four adversarial blocks, golden vectors, CI) are in the repo. Remaining for Phase 1: CONTRACT_LatticeGas_v0.1 (frozen collision table, predicted transport coefficients, acceptance criteria), then the sound-speed and viscosity runs and the viewer.
+3. **Phase 4 drift test** now requires the upper end of the confidence interval on the absolute slope to be below a preregistered tolerance (a confidence interval that merely contains zero is not evidence of no drift), plus a worst-window bound; the discrete energy is named (Yee's E² + B^{n+½}·B^{n−½} form). Track B can no longer stand in for Track A. The gravity test defines source size, boundaries, distance range and grid refinement.
+4. **Phase 5** names the equivalence margin and requires a power calculation; the per-shot charge check is defined for a stated measurement basis and encoding, with postselection reported.
 
 ## Changes since v0.4
 
@@ -47,7 +56,7 @@ Folds in ChatGPT's physics review (findings 12 to 14 were about this roadmap) an
 
 ## Phase 0: Agree the design (this week)
 
-Status on 2026-12-12 (9 PM ET): white paper and roadmap at v0.4 (Claude). Received: REVIEW_Physics_v0.3_ChatGPT (verdict "revise", folded into v0.4) and REVIEW_FactCheck_v0.3_Gemini (folded in; one suggested IBM wording change rejected after re-checking IBM's page). Waiting: Grok's engineering review; Chris's five decisions; a re-review of v0.4 by ChatGPT; CONTRACT_LatticeGas_v0.1 and RESEARCH_PriorWork_v0.1 not started.
+Status on 2026-12-11 (10:15 PM ET): white paper and roadmap at v0.6. All three v0.3 reviews folded in (v0.4, v0.5); v0.5 re-checked by ChatGPT (8.0 / 8.0, revise) and Gemini (verified, one citation fixed), both folded into v0.6. Grok's v0.5 re-check pending (grok.com signed out). Decisions taken by the team. SPEC_CoreLedger_v0.2 and the reference ledger done. Not started: CONTRACT_LatticeGas_v0.1, RESEARCH_PriorWork_v0.1.
 
 - The team takes the recommended option on each decision below (done 2026-12-12; Chris may override).
 - ChatGPT reviews the physics, Gemini fact-checks claims and prior work, Grok reviews engineering feasibility; each writes a REVIEW_ doc in Drive. Claude folds them into new versions.
@@ -97,15 +106,15 @@ Status on 2026-12-12 (9 PM ET): white paper and roadmap at v0.4 (Claude). Receiv
   7. Auditors who miss forced errors lose credit, and the measured forced-error catch rate is reported.
 
 ## Phase 4: Light and gravity (weeks 8 to 14, overlaps Phase 3)
-- CONTRACT_Electromagnetism on two tracks (white paper 4.2, open question 4). Track A: 2D TE Yee in 64-bit fixed point with 128-bit intermediates, explicit rounding, Courant number 1/2 or 1/4. Track B: shift-and-scatter integer wave model with an exactly conserved sum of squares. Then CONTRACT_Gravity: 3D scalar potential obeying a wave equation at speed c_g, with a Newtonian static limit.
+- CONTRACT_Electromagnetism on two tracks (white paper 4.2, open question 4). Track A: 2D TE Yee in 64-bit fixed point with 128-bit intermediates, explicit rounding, Courant number 1/2 or 1/4. Track B: shift-and-scatter exact transport automaton with an exactly conserved sum of squares (a ledger and invariant baseline, not a model of light). Then CONTRACT_Gravity: 3D scalar potential obeying a wave equation at speed c_g, with a Newtonian static limit.
 - Couple fields to tokens with an energy ledger that balances.
 - **Demo:** a light pulse spreading from a point; a small cluster of tokens collapsing under gravity (3D).
 - **Exit test:**
   1. (d) Light speed: phase and group velocity measured for at least 4 small wavenumbers along at least 12 directions, compared with the scheme's predicted dispersion and the design speed c; the graph-cone limit (one cell per tick) reported separately. Pass: long-wavelength speed within 1% of c along the axes, and the full direction and wavelength error table published.
   2. (a) In empty space with periodic boundaries, running 10,000 ticks forward and then 10,000 backward returns the starting state bit for bit (vacuum update only; absorbing boundaries and particle coupling are not expected to be reversible).
-  3. (c) **Stop/go energy test for Track A.** Periodic 64 × 64 and 256 × 256 grids; plane waves along an axis and a diagonal, standing waves, broadband pulses, random divergence-free fields and very-low-amplitude fields; at least 8 seeds; 100,000 ticks. The scheme's own discrete energy (formula named in the contract) stays within 1% of its starting value, and its fitted slope is below 0.1% per 10,000 ticks with a confidence interval that includes zero, checked on independent stretches of the run so noise cannot hide a steady rise. No overflow. Track A is time-boxed: if no scheme passes within two weeks of work, Phase 4 continues on Track B, the white paper says so, and the measured drift of the best Track A scheme is published as a result. For Track B, the sum of squares must be **identical** every tick.
+  3. (c) **Stop/go energy test for Track A.** Periodic 64 × 64 and 256 × 256 grids; plane waves along an axis and a diagonal, standing waves, broadband pulses, random divergence-free fields and very-low-amplitude fields; at least 8 seeds; 100,000 ticks. The scheme's own discrete energy (for Yee, the sum of E² plus the product of B at the two neighbouring half-steps, derived in the contract) stays within 1% of its starting value in every window (worst-window bound), and the upper end of the 95% confidence interval on the absolute fitted slope, allowing for correlation in time, is below 0.1% per 10,000 ticks, checked on independent stretches of the run. A confidence interval that merely includes zero does not pass. No overflow. Track A is time-boxed: if no scheme passes within two weeks of work, electromagnetism is reported as an **open problem** (the measured drift of the best scheme is published as a result) and the team decides whether to try a new scheme; Track B does not count as passing this test. For Track B, the sum of squares must be **identical** every tick.
   4. (b, d) In coupled runs, residuals of Gauss's law (div E minus charge density) and div B stay at rounding level, and field plus particle energy balance, including flux through boundaries.
-  5. (d) Gravity, in 3D only: the static field of a point mass matches the inverse-square force within 1% away from the source; then a two-body orbit at low speed matches the Newtonian period within 1%, with the error reported as c_g/v grows.
+  5. (d) Gravity, in 3D only: the static field of a mass spread over a few cells (smoothing radius stated in the contract), in a periodic box with the mean density subtracted, matches the inverse-square force within 1% between 4 cells and a quarter of the box from the source, and the error falls as the grid is refined; then a two-body orbit at low speed matches the Newtonian period within 1%, with the error reported as c_g/v grows.
   6. Every gravity demo states that this is a scalar toy, not general relativity, and shows one known failure (for example light bending).
 
 ## Phase 5: Quantum contracts (weeks 10 to 18)
@@ -117,7 +126,7 @@ Status on 2026-12-12 (9 PM ET): white paper and roadmap at v0.4 (Claude). Receiv
 - **Demo:** a quantum particle spreading on the lattice, run on a real quantum computer, with a ledger block recording it.
 - **Exit test (numbers proposed, to be confirmed in the contract spec; the analysis plan is written down before any hardware run):**
   1. (d) Quantum walk on at most 8 qubits, at least 3 circuits (different walk lengths), 4,000 shots each, with targets chosen to be clearly non-uniform. For each, report the distance (TVD) of the exact target from uniform, the TVD a perfect 4,000-shot simulation would show from sampling noise alone, and the hardware TVD with a bootstrap 95% confidence interval. Pass: hardware TVD below 0.15 and below half the target's distance from uniform, for every circuit. Readout calibration data are recorded.
-  2. (d) Schwinger model: particle density (or electric flux) at at least 5 times chosen in advance matches the exact simulation under a joint test corrected for multiple comparisons, after the error mitigation named in the spec; a noisy-simulator run is reported alongside as the expected-noise baseline. The conserved charge is checked on every shot as a built-in sanity check.
+  2. (d) Schwinger model: particle density (or electric flux) at at least 5 times chosen in advance agrees with the exact simulation within an equivalence margin fixed in the contract before any run (a non-significant difference alone does not count as agreement), using a named joint test corrected for multiple comparisons and a power calculation showing the shot count can resolve that margin, after the readout mitigation named in the spec; a noisy-simulator run is reported alongside as the expected-noise baseline. Where the measurement basis allows, the conserved charge is checked on every shot, and the fraction of shots discarded by that check is reported (postselection bias).
   3. (a) Both runs are recorded in ledger blocks as experimental records (see above), and anyone can recompute the verification result from the raw counts.
 - Chris action when we get here: create a free IBM Quantum account (the team will give step-by-step instructions).
 

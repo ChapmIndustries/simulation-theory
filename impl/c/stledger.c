@@ -330,7 +330,10 @@ typedef struct { int64_t q, r; } qr_t;
 /* Parse a whole decimal string as a signed 64-bit integer; 0 on any junk or overflow. */
 static int parse_int(const char *s, long long *out) {
     char *end;
-    if (!((*s >= '0' && *s <= '9') || *s == '-')) return 0; /* no leading space or '+' */
+    /* Canonical decimal only: no space, '+', leading zero or "-0" (Gemini re-check). */
+    const char *dig = *s == '-' ? s + 1 : s;
+    if (!(*dig >= '0' && *dig <= '9')) return 0;
+    if (dig[0] == '0' && (dig[1] != '\0' || dig != s)) return 0;
     errno = 0;
     *out = strtoll(s, &end, 10);
     return errno == 0 && end != s && *end == '\0';
@@ -432,6 +435,10 @@ int main(int argc, char **argv) {
         !parse_int(argv[5], &D) || (!verify && !parse_int(argv[6], &T)) ||
         W < 4 || Hh < 4 || W > 65536 || Hh > 65536 || D <= 0 || D > 0xFFFFFFFFLL || A < 0 || A > D || T < 0) {
         fprintf(stderr, "bad parameters\n");
+        return 2;
+    }
+    if ((unsigned long long)W * (unsigned long long)Hh > SIZE_MAX / 32) { /* 32-bit hosts */
+        fprintf(stderr, "box too large for this machine\n");
         return 2;
     }
     size_t n = (size_t)W * (size_t)Hh;

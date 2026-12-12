@@ -203,6 +203,8 @@ def test_transposed_box_has_a_different_root(binary):
     ["-1" + "00" * 31, "8", "8", "1", "2", "1"],     # sign in the seed
     [" 0" + "00" * 31, "8", "8", "1", "2", "1"],     # space in the seed
     ["00" * 32, " 8", "8", "1", "2", "1"],           # leading space in a number
+    ["00" * 32, "08", "8", "1", "2", "1"],           # leading zero (non-canonical)
+    ["00" * 32, "8", "8", "1", "2", "1", "-0,0"],    # "-0" (non-canonical)
 ])
 def test_rejects_more_bad_input(binary, args):
     assert subprocess.run([str(binary), *args], capture_output=True).returncode == 2
@@ -213,3 +215,8 @@ def test_reference_rejects_oversized_box_and_wide_density():
         L.genesis_params_hash(bytes(32), 65537, 8, 1, 2)
     with pytest.raises((ValueError, OverflowError)):
         L.genesis_world(bytes(32), 8, 8, 1, 1 << 32)
+
+
+@pytest.mark.parametrize("person", ["seventeen-bytes-x", "caf\u00e9"])
+def test_rejects_long_or_non_ascii_personalisation(binary, person):
+    assert subprocess.run([str(binary), "--hash", person, "00"], capture_output=True).returncode == 2

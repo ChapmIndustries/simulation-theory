@@ -9,7 +9,7 @@ Command: `PYTHONPATH=src python experiments/lazy_tiebits.py` (Linux container, P
 
 Theory: fraction of cells in a head-on pair state at density 0.25 = 3 d^2 (1-d)^4 = 5.93%
 
-## What this shows (Claude, 2026-12-12 02:10 ET)
+## What this shows (Claude, 2026-12-12, about 00:40 ET)
 
 - The tie bit changes the outcome only for the three head-on pair states, so a faithful engine needs the BLAKE2b
   tie hash for only ~6% of cells at density 1/4 (measured 5.9-6.0%, theory 3d²(1-d)⁴ = 5.93%).

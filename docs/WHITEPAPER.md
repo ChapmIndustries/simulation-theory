@@ -11,6 +11,8 @@
 - **The integer Yee drift was rounding bias (section 4.2).** Prompted by Gemini's RESEARCH_PriorWork_v0.1, the 1D experiment was re-run with unbiased round-half-to-even instead of round-half-up. The 14% to 46% per 10,000 ticks drift reported since v0.3 disappears: the discrete energy stays within about 0.1% for 100,000 ticks (experiments/integer_yee_rounding.py). Track A remains a test, not a theorem, and must still pass the 2D Phase 4 test.
 - **First physics measurement.** A pilot of the FHP-I sound speed at density 1/4 gives 0.7070 ± 0.0026 on a 256 × 256 box against the predicted 1/√2 = 0.7071 (runs/2026-12-12_fhp_sound_pilot.md). Not yet the preregistered Phase 1 test.
 
+- **Proof of Simulation pilot (PR, runs/2026-12-12_pos_audit.md).** `simtheory.pos` runs the section 6.2 protocol (commit, post-commit challenge, spot audits with Merkle proofs, duplicates, bisection) against deliberate cheaters. Measured catch rates match the closed forms; an adaptive cheater beats a pre-known challenge and loses to the post-commit one; skipping the tie hash keeps all totals exact but makes ~12% of cells wrong. Correction for section 8: spot audits cost 6k/n of a region's tie hashes (37.5% at n = 1,024), so "well under 1%" needs regions of ~38,400+ cells or cheap/reused tie bits.
+
 ## Changes since v0.5
 
 Two relayed re-checks of v0.5 arrived: ChatGPT's physics re-check (REVIEW_Physics_v0.5_ChatGPT, top model, verdict "revise", 8.0 / 8.0) and Gemini's fact-check (REVIEW_FactCheck_v0.5_Gemini, everything verified except one citation). Grok's re-check could not run (grok.com was signed out). The five Phase 0 decisions were taken by the team.

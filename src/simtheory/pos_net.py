@@ -189,8 +189,7 @@ class Worker:
         need = [c for c in halo(job.cells, job.width, job.height) if c not in known]
         try:
             par = dict(known)
-            par.update(fetch_verified(store, job.parent_root, job.n_parent, need,
-                                      row_major_index(job.width), cost))
+            par.update(self.fetch(store, job, need, cost))
         except HaloError as e:
             return Commitment(job.region, self.wid, None, e.cell, cost)
         tie: dict[Cell, int] = {}
@@ -200,6 +199,11 @@ class Worker:
         self.tree = P.Tree(vals)
         cost.hashes += 2 * len(vals)
         return Commitment(job.region, self.wid, self.tree.root, None, cost)
+
+    def fetch(self, store: Store, job: Job, need: list[Cell], cost: P.Cost) -> dict[Cell, int]:
+        """Parent values for ``need``. The honest worker verifies every opening."""
+        return fetch_verified(store, job.parent_root, job.n_parent, need,
+                              row_major_index(job.width), cost)
 
     def corrupt(self, job: Job, vals: dict[Cell, int]) -> dict[Cell, int]:
         return vals
@@ -301,6 +305,89 @@ class ColludingDuplicate(Worker):
         return Commitment(job.region, self.wid, self.tree.root if self.tree else None)
 
 
+class TrustingWorker(Worker):
+    """Lazy verifier: takes the store's values without checking their Merkle openings.
+
+    Its output is right whenever the store is honest, so no audit of its output can catch it; it
+    saves the halo-verification hashes, which are most of a stateless worker's cost. This is the
+    verifier's dilemma inside the worker. Planted bad openings (``pos_econ`` canaries) are the
+    counter-measure: an honest worker reports them, a trusting one computes on.
+    ``verify_ppm`` > 0 makes it verify that fraction of openings (chosen by its own salt)."""
+
+    name = "trusting"
+
+    def __init__(self, wid: str, verify_ppm: int = 0, salt: bytes = b"lazy"):
+        super().__init__(wid)
+        self.verify_ppm, self.salt = verify_ppm, salt
+
+    def fetch(self, store, job, need, cost):
+        out = {}
+        index_of = row_major_index(job.width)
+        for j, c in enumerate(need):
+            got = store.open(c)
+            if got is None:
+                raise HaloError(c)
+            v, proof = got
+            u = int.from_bytes(L.H(b"x-lazy", self.salt + L.u64(job.tick) + L.u32(j))[:8], "little")
+            if u % 1_000_000 < self.verify_ppm:
+                cost.hashes += 1
+                if not P.verify_proof(job.parent_root, job.n_parent, index_of(c),
+                                      P.leaf_hash(c[0], c[1], v), proof, cost):
+                    raise HaloError(c)
+            out[c] = v
+        return out
+
+
+class LazyWorker(Worker):
+    """Computes all but the last ``skip`` cells of its region (row-major) and commits zero for
+    the rest, fetching only the halo of the cells it computes."""
+
+    name = "lazy"
+
+    def __init__(self, wid: str, skip: int):
+        super().__init__(wid)
+        self.skip = skip
+
+    def compute(self, job, store, known=None, known_root=None):
+        cost = P.Cost()
+        keys = sorted(job.cells, key=lambda c: (c[1], c[0]))
+        done = keys[:max(0, len(keys) - self.skip)]
+        try:
+            par = self.fetch(store, job, halo(done, job.width, job.height) if done else [], cost)
+        except HaloError as e:
+            return Commitment(job.region, self.wid, None, e.cell, cost)
+        tie: dict[Cell, int] = {}
+        vals = {c: 0 for c in keys}
+        for c in done:
+            vals[c] = next_value(par, c, job.seed, job.tick, job.width, job.height, tie, cost)
+        self.tree = P.Tree(vals)
+        cost.hashes += 2 * len(vals)
+        return Commitment(job.region, self.wid, self.tree.root, None, cost)
+
+
+class FreeRider(Worker):
+    """A duplicate that does no work: it repeats the primary's public root and holds no data.
+
+    Unlike ``ColludingDuplicate`` it has no channel to the primary, so it cannot open any leaf.
+    Without duplicate openings (``Tick.audit(audit_duplicates=False)``) it is indistinguishable
+    from an honest duplicate that agreed."""
+
+    name = "free-rider"
+
+    def __init__(self, wid: str, primary_root: bytes | None = None, primary: Worker | None = None):
+        super().__init__(wid)
+        self.primary_root, self.primary = primary_root, primary
+
+    def compute(self, job, store, known=None, known_root=None):
+        root = self.primary_root
+        if self.primary is not None and self.primary.tree is not None:
+            root = self.primary.tree.root     # the root is public once committed; the data is not
+        return Commitment(job.region, self.wid, root)
+
+    def openings(self, indices):
+        return None
+
+
 # -- beacon state machine --------------------------------------------------------------------------
 
 class Phase(Enum):
@@ -328,6 +415,9 @@ class RegionVerdict:
     failed_dispute: bool = False    # missing or non-verifying answer during bisection
     store_fault: Cell | None = None  # the auditor's own parent fetch failed: store at fault
     unresolved: bool = False        # a required check could not run (e.g. no duplicate available)
+    duplicate_worker: str | None = None     # the duplicate whose check counted
+    duplicate_faults: list[str] = field(default_factory=list)  # duplicates caught not doing the work
+    duplicate_costs: dict[str, P.Cost] = field(default_factory=dict)  # each duplicate's own work
 
     @property
     def finalizable(self) -> bool:
@@ -475,9 +565,84 @@ class Tick:
         self.phase = Phase.CHALLENGE
         return self.challenge
 
-    def audit(self, now: int, duplicates: dict[int, Worker] | None = None,
-              refusals: dict[int, Cell] | None = None) -> list[RegionVerdict]:
-        """Request openings, check them, run duplicates. ``now`` past open_deadline = withheld."""
+    def _duplicate_opens(self, dup: Worker, root: bytes, keys: list[Cell], idx: list[int],
+                         cost: P.Cost) -> bool:
+        """Did the duplicate hold the data behind the root it sent?
+
+        A region's root is public from the commit, its data only after the audit. A duplicate
+        that repeats the root without computing therefore cannot open any leaf. Only the proofs
+        are checked here: if the two roots are equal, the primary's same leaves have already been
+        recomputed by the spot audit; if they differ, the dispute decides who is wrong."""
+        try:
+            ops = dup.openings(idx)
+        except Exception:
+            return False
+        if not isinstance(ops, list) or len(ops) != len(idx):
+            return False
+        n = len(keys)
+        for i, op in zip(idx, ops):
+            cost.hashes += 1
+            if not well_formed_opening(op) or not P.verify_proof(
+                    root, n, i, P.leaf_hash(*keys[i], op[0]), op[1], cost):
+                return False
+        return True
+
+    def _duplicate_checks(self, ri: int, v: RegionVerdict, c: Commitment, w: Worker,
+                          dups: list[Worker], keys: list[Cell], idx: list[int],
+                          audit_duplicates: bool, cost: P.Cost) -> Cell | None:
+        """Run duplicates in order until one check counts. Returns a cell if the store failed."""
+        assert c.root is not None
+        n = len(keys)
+        for dup in dups:
+            dc = dup.compute(self.job(ri), self.store)
+            cost.add(dc.cost)
+            v.duplicate_costs[dup.wid] = dc.cost
+            if dc.root is None:
+                continue                      # this duplicate could not compute: try the next
+            if audit_duplicates and not self._duplicate_opens(dup, dc.root, keys, idx, cost):
+                v.duplicate_faults.append(dup.wid)
+                continue
+            if dc.root == c.root:
+                v.duplicate_worker = dup.wid
+                return None
+            if dup.tree is None:
+                continue                      # disagrees but cannot take part in a dispute
+            # Interactive bisection: the worker must answer from the tree it committed; every
+            # answer is checked against its committed root (Codex review, P1).
+            v.duplicate_worker = dup.wid
+            res = dispute(c.root, n, w, dup.tree, cost)
+            if res is None:
+                v.failed_dispute = True
+                return None
+            j, val = res
+            cell = keys[j]
+            try:
+                par = fetch_verified(self.store, self.parent_root, self.n_parent,
+                                     halo([cell], self.width, self.height),
+                                     row_major_index(self.width), cost)
+            except HaloError as e:
+                return e.cell
+            truth = next_value(par, cell, self.seed, self.tick, self.width, self.height, {}, cost)
+            if val != truth:
+                v.caught_by_duplicate = True
+                return None
+            # The primary's leaf is right, so this duplicate's differing leaf is wrong. The
+            # bisection looked at one leaf only: the rest of the region is still unchecked, so
+            # the duplicate is at fault and the next one takes over.
+            v.duplicate_worker = None
+            v.duplicate_faults.append(dup.wid)
+        v.unresolved = True                   # no duplicate's check counted: no silent pass
+        return None
+
+    def audit(self, now: int, duplicates: dict[int, Worker | list[Worker]] | None = None,
+              refusals: dict[int, Cell] | None = None,
+              audit_duplicates: bool = False) -> list[RegionVerdict]:
+        """Request openings, check them, run duplicates. ``now`` past open_deadline = withheld.
+
+        ``duplicates[region]`` is the assigned duplicate, or a list: the assigned one followed by
+        replacements, used in order when an earlier one is at fault or cannot compute.
+        ``audit_duplicates``: a duplicate must also open the challenged leaves against its own
+        root before the primary's region data is released (see ``_duplicate_opens``)."""
         if self.phase is not Phase.CHALLENGE:
             raise ProtocolError("no challenge yet")
         self.phase = Phase.OPENINGS
@@ -523,38 +688,20 @@ class Tick:
                                              self.height, tie, cost):
                         v.caught_by_spot = True
             selected = P.is_duplicated(ch, ri, self.d_ppm, cost)
-            if selected and not (duplicates and ri in duplicates):
+            dups = (duplicates or {}).get(ri) or []
+            if isinstance(dups, Worker):
+                dups = [dups]
+            if selected and not dups:
                 # Selected for duplication but no duplicate available: never skip silently; the
                 # region stays unresolved and blocks finality until reassigned (P1-06).
                 v.unresolved = True
-            if selected and duplicates and ri in duplicates:
+            if selected and dups:
                 v.duplicated = True
-                dup = duplicates[ri]
-                dc = dup.compute(self.job(ri), self.store)
-                cost.add(dc.cost)
-                if dc.root is None or dup.tree is None:
-                    v.unresolved = True       # the duplicate could not compute: no silent pass
-                if dc.root is not None and dc.root != c.root and dup.tree is not None:
-                    # Interactive bisection: the worker must answer from the tree it committed;
-                    # every answer is checked against its committed root (Codex review, P1).
-                    res = dispute(c.root, n, w, dup.tree, cost)
-                    if res is None:
-                        v.failed_dispute = True
-                    else:
-                        j, val = res
-                        cell = keys[j]
-                        try:
-                            par = fetch_verified(self.store, self.parent_root, self.n_parent,
-                                                 halo([cell], self.width, self.height),
-                                                 row_major_index(self.width), cost)
-                        except HaloError as e:
-                            v.store_fault = e.cell
-                            out.append(v)
-                            continue
-                        truth = next_value(par, cell, self.seed, self.tick, self.width,
-                                           self.height, {}, cost)
-                        if val != truth:
-                            v.caught_by_duplicate = True
+                fault = self._duplicate_checks(ri, v, c, w, dups, keys, idx, audit_duplicates, cost)
+                if fault is not None:
+                    v.store_fault = fault
+                    out.append(v)
+                    continue
             out.append(v)
         self.phase = Phase.DONE
         return out

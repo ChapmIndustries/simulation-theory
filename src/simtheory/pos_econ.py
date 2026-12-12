@@ -1,0 +1,253 @@
+"""Bond-and-slash accounting for Proof of Simulation, driven by the real audit protocol.
+
+``pos_net`` says who is caught. This module says what being caught costs, in integer *work
+credits* (test tokens inside the simulator; not a currency, nothing here touches a real chain):
+
+* **Books.** Every credit is in a balance, a bond or the burn account. The identity
+  ``balances + bonds + burned == minted`` holds after every operation and is checked by
+  ``Books.check``; nothing is ever rounded.
+* **Bond.** A worker must hold a bond of ``Params.bond`` before it is given a region or a
+  duplicate job. A finalised region pays ``reward``; a caught worker gets no reward and loses
+  its whole bond: ``bounty_ppm`` of it goes to whoever supplied the evidence (the duplicate, or
+  the auditors for a spot audit) and the rest is burned.
+* **Duplicates are paid, and audited.** A duplicate whose check counted earns ``dup_reward``.
+  With ``audit_duplicates`` it must open the challenged leaves against its own root; a duplicate
+  that only repeated the primary's public root is slashed and a replacement is used.
+* **Canaries (forced errors).** Skipping the verification of parent openings saves most of a
+  stateless worker's cost and leaves no trace in its output. So the planter, at a rate
+  ``canary_ppm`` fixed by a secret it committed to in advance, serves one worker one wrong
+  parent value. An honest worker reports the cell and earns ``canary_reward``; a worker that
+  commits a root anyway has proved it did not verify, and is slashed. ``canary_cell`` derives
+  the plan from the secret, and ``canary_commitment`` is what the planter publishes beforehand,
+  so that after the reveal anyone can tell a planted fault from a real store fault.
+
+Work is an outside expense (electricity), so it is tracked beside the books, not in them:
+``work_cost`` prices a ``pos.Cost`` at one credit per hash, tie hash and cell update.
+A worker's profit is the change of its balance plus bond, minus its expense.
+
+Closed forms compared with the simulator by ``experiments/pos_econ.py``:
+
+* cheating that saves g and is caught with probability p pays less than honesty exactly when
+  ``g < p (reward + bond)`` (``advantage``), so the smallest deterring bond is
+  ``g / p - reward`` (``min_bond``);
+* a canary rate f deters skipped verification when ``bond > g / f - reward - (canary_reward - x)``,
+  x being the honest worker's wasted work on a canary;
+* an attacker who does not care about profit pays on average ``p (reward + bond) / (1 - p)`` per
+  wrong region that becomes final (``corruption_cost``).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from fractions import Fraction
+
+from simtheory import ledger as L
+from simtheory import pos as P
+from simtheory import pos_net as N
+
+Cell = P.Cell
+PPM = 1_000_000
+AUDITORS = "auditors"     # the validators who recompute spot audits; receive spot bounties
+BURNED = "burned"
+
+
+class BooksError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Params:
+    reward: int               # credits minted for a finalised region
+    dup_reward: int           # credits minted for a duplicate check that counted
+    bond: int                 # credits a worker must have at stake
+    bounty_ppm: int = 500_000  # share of a slashed bond paid to the evidence supplier
+    canary_reward: int = 0    # credits minted for reporting a planted bad opening
+    canary_ppm: int = 0       # chance per (tick, region) that a canary is planted
+
+    def __post_init__(self) -> None:
+        if min(self.reward, self.dup_reward, self.bond, self.canary_reward) < 0:
+            raise BooksError("amounts must be non-negative")
+        if not (0 <= self.bounty_ppm <= PPM and 0 <= self.canary_ppm <= PPM):
+            raise BooksError("ppm values must be in 0..1,000,000")
+
+
+@dataclass
+class Books:
+    """Integer credit accounts. ``minted == sum(balance) + sum(bond) + burned`` always."""
+    balance: dict[str, int] = field(default_factory=dict)
+    bond: dict[str, int] = field(default_factory=dict)
+    burned: int = 0
+    minted: int = 0
+    expense: dict[str, int] = field(default_factory=dict)   # outside the books: work done
+
+    def mint(self, who: str, amount: int) -> None:
+        if amount < 0:
+            raise BooksError("cannot mint a negative amount")
+        self.balance[who] = self.balance.get(who, 0) + amount
+        self.minted += amount
+
+    def post_bond(self, who: str, target: int) -> None:
+        """Move credits from balance to bond until the bond equals ``target``."""
+        need = target - self.bond.get(who, 0)
+        if need <= 0:
+            return
+        if self.balance.get(who, 0) < need:
+            raise BooksError(f"{who} cannot fund its bond")
+        self.balance[who] -= need
+        self.bond[who] = target
+
+    def slash(self, who: str, to: str, bounty_ppm: int) -> tuple[int, int]:
+        """Take the whole bond: floor(bond * ppm / 1e6) to ``to``, the rest burned."""
+        b = self.bond.get(who, 0)
+        bounty = b * bounty_ppm // PPM
+        self.bond[who] = 0
+        self.balance[to] = self.balance.get(to, 0) + bounty
+        self.burned += b - bounty
+        return bounty, b - bounty
+
+    def spend(self, who: str, cost: P.Cost) -> int:
+        c = work_cost(cost)
+        self.expense[who] = self.expense.get(who, 0) + c
+        return c
+
+    def worth(self, who: str) -> int:
+        """Balance plus bond minus work expense (what profit is measured on)."""
+        return self.balance.get(who, 0) + self.bond.get(who, 0) - self.expense.get(who, 0)
+
+    def check(self) -> None:
+        if min([0, *self.balance.values(), *self.bond.values(), self.burned]) < 0:
+            raise BooksError("negative account")
+        if sum(self.balance.values()) + sum(self.bond.values()) + self.burned != self.minted:
+            raise BooksError("credits are not conserved")
+
+
+def work_cost(cost: P.Cost) -> int:
+    return cost.hashes + cost.tie_hashes + cost.cell_updates
+
+
+# -- canaries --------------------------------------------------------------------------------------
+
+def canary_commitment(secret: bytes) -> bytes:
+    """Published by the planter before the ticks the secret covers."""
+    return L.H(b"x-canary-commit", secret)
+
+
+def canary_cell(secret: bytes, tick: int, trial: int, region: int, halo_cells: list[Cell],
+                canary_ppm: int) -> Cell | None:
+    """The parent cell to falsify for this job, or None. Unpredictable without the secret."""
+    h = L.H(b"x-canary", secret + L.u64(tick) + L.u64(trial) + L.u32(region))
+    if int.from_bytes(h[:8], "little") % PPM >= canary_ppm:
+        return None
+    return halo_cells[int.from_bytes(h[8:16], "little") % len(halo_cells)]
+
+
+class CanaryStore(N.Store):
+    """The honest store with one planted wrong value (honest proof kept, as in LyingStore)."""
+
+    def __init__(self, base: N.Store, bad: Cell):
+        self.width, self.height = base.width, base.height
+        self.tree, self.root, self.n = base.tree, base.root, base.n
+        self.bad = bad
+
+    def open(self, c: Cell):
+        v, proof = super().open(c)
+        return (v ^ 1, proof) if c == self.bad else (v, proof)
+
+
+# -- one tick with settlement ----------------------------------------------------------------------
+
+@dataclass
+class Settlement:
+    region: int
+    worker: str
+    verdict: N.RegionVerdict | None   # None: no commitment reached the audit (canary outcome)
+    paid: int = 0
+    slashed: int = 0
+    reason: str = ""                  # "", "caught", "skipped-verification", "unresolved", ...
+    canary: Cell | None = None
+    canary_reported: bool = False
+    final_wrong: bool = False         # set by the caller, which knows the truth
+
+
+def play_tick(books: Books, params: Params, tick: N.Tick, workers: dict[int, N.Worker],
+              beacon: bytes, duplicates: dict[int, list[N.Worker]] | None = None,
+              canaries: dict[int, Cell] | None = None, audit_duplicates: bool = True,
+              commit_time: int | None = None) -> dict[int, Settlement]:
+    """Run one tick of ``pos_net`` for the given regions and settle it in ``books``.
+
+    Regions without a worker are simply not part of this tick's settlement. Each worker and each
+    duplicate must already hold the bond. Returns the settlement per region."""
+    duplicates = duplicates or {}
+    canaries = canaries or {}
+    for w in [*workers.values(), *(d for ds in duplicates.values() for d in ds)]:
+        if books.bond.get(w.wid, 0) < params.bond:
+            raise BooksError(f"{w.wid} has not posted the bond")
+    now = tick.commit_deadline if commit_time is None else commit_time
+    out: dict[int, Settlement] = {}
+    for ri, w in workers.items():
+        s = out[ri] = Settlement(ri, w.wid, None, canary=canaries.get(ri))
+        job = tick.job(ri)
+        if s.canary is not None:
+            c = w.compute(job, CanaryStore(tick.store, s.canary))
+            books.spend(w.wid, c.cost)
+            if c.root is None and c.evidence == s.canary:
+                s.canary_reported = True
+                books.mint(w.wid, params.canary_reward)
+                s.paid += params.canary_reward
+            else:
+                # It committed on a parent value whose opening does not verify (or blamed a cell
+                # that was fine): proof that it did not verify. Its region is reassigned.
+                s.slashed = sum(books.slash(w.wid, AUDITORS, params.bounty_ppm))
+                s.reason = "skipped-verification"
+                continue
+        c = w.compute(job, tick.store)
+        books.spend(w.wid, c.cost)
+        tick.commit(now, w, c)
+    tick.reveal_beacon(tick.beacon_round, tick.beacon_round, beacon)
+    verdicts = tick.audit(tick.beacon_round, duplicates=dict(duplicates),
+                          audit_duplicates=audit_duplicates)
+    for v in verdicts:
+        s2 = out.get(v.region)
+        if s2 is None or s2.reason:
+            continue
+        s2.verdict = v
+        w = workers[v.region]
+        by_id = {d.wid: d for d in duplicates.get(v.region, [])}
+        for wid, cost in v.duplicate_costs.items():
+            books.spend(wid, cost)
+        for wid in v.duplicate_faults:
+            books.slash(wid, AUDITORS, params.bounty_ppm)
+        if v.duplicate_worker is not None and v.duplicate_worker in by_id:
+            books.mint(v.duplicate_worker, params.dup_reward)
+        if v.caught:
+            to = v.duplicate_worker if (v.caught_by_duplicate or v.failed_dispute) else None
+            s2.slashed = sum(books.slash(w.wid, to or AUDITORS, params.bounty_ppm))
+            s2.reason = "caught"
+        elif v.finalizable:
+            books.mint(w.wid, params.reward)
+            s2.paid += params.reward
+        else:
+            s2.reason = "unresolved"
+    books.check()
+    return out
+
+
+# -- closed forms ----------------------------------------------------------------------------------
+
+def advantage(gain: Fraction | int, p: Fraction, reward: int, bond: int) -> Fraction:
+    """Expected profit of a cheat over honest work, per region: g - p (reward + bond)."""
+    return Fraction(gain) - p * (reward + bond)
+
+
+def min_bond(gain: Fraction | int, p: Fraction, reward: int) -> Fraction:
+    """Smallest bond at which the cheat stops paying (may be negative: no bond needed)."""
+    if p <= 0:
+        raise ValueError("a cheat that is never caught cannot be deterred by a bond")
+    return Fraction(gain) / p - reward
+
+
+def corruption_cost(p: Fraction, reward: int, bond: int) -> Fraction:
+    """Expected credits an attacker gives up per wrong region that becomes final."""
+    if p >= 1:
+        raise ValueError("the cheat is always caught")
+    return p * (reward + bond) / (1 - p)

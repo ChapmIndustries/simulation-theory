@@ -166,7 +166,9 @@ possibilities and that linearised kinetic theory already predicts a k^2 correcti
 fhp_boltzmann_dispersion.py` computes it exactly (no simulation): linearise the Boltzmann collision map of the
 ledger's rule, multiply by streaming, take the shear eigenvalue.
 
-- nu_B(k) = 0.665123 - 2.53 k^2 to leading order, isotropic to 1e-11: 0.65693 (k1), 0.66309 (k2), 0.66462 (k3),
+- nu_B(k) = 0.665123 - 2.53 k^2 to leading order for the three wave directions used by every shear-wave run
+  (erratum, found by a test an hour later: an earlier version of this line said "isotropic"; the k^2 term is
+  strongly direction dependent, see `runs/2026-12-12_fhp_anisotropy.md`; the numbers here are unaffected): 0.65693 (k1), 0.66309 (k2), 0.66462 (k3),
   0.66500 (k4). The collision eigenvalues are 1, 1, 1, 0.78906 and 0.68359 twice; 0.68359 is the measured
   c(1)/c(0).
 - So kinetic theory explains about half of each measured step (+0.0062 of +0.0112, +0.0015 of +0.0058), and about

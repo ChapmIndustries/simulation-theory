@@ -61,3 +61,12 @@ paper. Corrections to lattice-gas transport coefficients beyond the Boltzmann ap
 in both direction classes) are the subject of Boghosian and Taylor, "Correlations and renormalization in lattice
 gases", arXiv comp-gas/9403003. What is new for this project is the registered prediction and its test on a
 replayable engine. Task for Gemini: check both papers for FHP-I numbers at d = 1/4.
+
+Gemini's literature note (Drive 04_Research_Notes, RESEARCH_FHPDispersion_v0.1_Gemini_2026-12-12, from abstracts
+and open snippets; full texts were paywalled): Das, Bussemaker and Ernst define nu(k) from the shear eigenvalue
+exactly as done here and note that lattice symmetry makes it depend on the direction of k; the hexagonal
+lattice is isotropic up to rank-4 tensors and anisotropic at rank 6 (Frisch et al. 1987), which gives a cos 6 theta
+term at order k^2. So the direction dependence is structurally known. Gemini found no published values of the
+FHP-I coefficients at d = 1/4 to compare with -2.54 and +1.17, and no published renormalised viscosity at this
+density to compare with 0.70 ("not found", not "does not exist"). Its report that Kadanoff, McNamara and Zanetti
+used a seven-velocity model is from memory of the abstract and has not been checked against the paper.

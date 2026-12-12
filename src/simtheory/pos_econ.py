@@ -184,6 +184,7 @@ def play_tick(books: Books, params: Params, tick: N.Tick, workers: dict[int, N.W
             raise BooksError(f"{w.wid} has not posted the bond")
     now = tick.commit_deadline if commit_time is None else commit_time
     out: dict[int, Settlement] = {}
+    refusals: dict[int, Cell] = {}
     for ri, w in workers.items():
         s = out[ri] = Settlement(ri, w.wid, None, canary=canaries.get(ri))
         job = tick.job(ri)
@@ -202,9 +203,13 @@ def play_tick(books: Books, params: Params, tick: N.Tick, workers: dict[int, N.W
                 continue
         c = w.compute(job, tick.store)
         books.spend(w.wid, c.cost)
+        if c.root is None and c.evidence is not None:
+            # The store, not the worker, is at fault: pass the evidence on so the region is
+            # held unresolved instead of being treated as a missed commitment (Codex, PR #33).
+            refusals[ri] = c.evidence
         tick.commit(now, w, c)
     tick.reveal_beacon(tick.beacon_round, tick.beacon_round, beacon)
-    verdicts = tick.audit(tick.beacon_round, duplicates=dict(duplicates),
+    verdicts = tick.audit(tick.beacon_round, duplicates=dict(duplicates), refusals=refusals,
                           audit_duplicates=audit_duplicates)
     for v in verdicts:
         s2 = out.get(v.region)
@@ -227,7 +232,7 @@ def play_tick(books: Books, params: Params, tick: N.Tick, workers: dict[int, N.W
             books.mint(w.wid, params.reward)
             s2.paid += params.reward
         else:
-            s2.reason = "unresolved"
+            s2.reason = "store-fault" if (v.refused or v.store_fault) else "unresolved"
     books.check()
     return out
 

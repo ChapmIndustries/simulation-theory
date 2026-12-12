@@ -237,3 +237,17 @@ def test_many_mixed_ticks_keep_the_books_exact(world):
                     canaries={2: can} if can else None)
         b.check()
     assert b.burned > 0 and b.balance.get(E.AUDITORS, 0) > 0
+
+
+def test_store_fault_does_not_cost_the_honest_worker_its_bond(world):
+    """Codex review of PR #33: a refusal with evidence is the store's fault, not a missed commit."""
+    parent, ph, tick, _ = world
+    good = N.Store(parent)
+    cell = N.halo(P.regions(W, H, TILE)[0], W, H)[3]
+    t = N.Tick(ph, good.root, W, H, N.LyingStore(parent, cell), SEED, tick, TILE, beacon_round=10,
+               commit_deadline=9, open_deadline=12, k=8, d_ppm=0)
+    w = N.Worker("w")
+    b = books_for(w)
+    s = E.play_tick(b, PRM, t, {0: w}, BEACON)[0]
+    assert s.reason == "store-fault" and s.verdict.refused == cell
+    assert (s.paid, s.slashed, b.bond["w"]) == (0, 0, PRM.bond)

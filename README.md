@@ -98,6 +98,7 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Rollback cost after a late-detected cheat | `python experiments/rollback_cost.py` | `runs/2026-12-12_rollback_cost.md` | ~2 min |
 | Quantum walk on noisy IBM device models | `python experiments/walk_hardware_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-12_walk_hardware_plan.md` | ~5 min |
 | Pre-registered quantum-hardware run as verifiable quantum blocks (dry run on IBM snapshots) | `python experiments/walk_hardware_run.py --backend fake_fez` (needs `.[hardware-plan]`; `--backend ibm` with `QISKIT_IBM_TOKEN` for hardware) | `runs/2026-12-12_walk_hardware_run.md` | ~1 min |
+| **First real quantum-hardware run: the pre-registered walk on IBM Fez (Heron r2), PASS on all five circuits** | `python experiments/walk_hardware_run.py --backend ibm` (needs an IBM Quantum account; re-check the records with `simtheory.quantum.record.verify`, no account needed) | `runs/2026-12-12_walk_hardware_ibm_fez.md` | ~1 min, 34 s QPU |
 | Bootstrap coverage of the quantum pass rule at its boundary | `python experiments/quantum_bootstrap_coverage.py` | `runs/2026-12-12_walk_hardware_run.md` | ~20 s |
 | Second quantum contract: exact Schwinger model (a lattice gauge theory), circuit, draft pass rule, dry runs on IBM snapshots | `python experiments/schwinger_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-12_schwinger_plan.md` | ~5 min |
 | Integer Yee: checkerboard mode at Courant 1 | `python experiments/integer_yee_1d.py` | `docs/WHITEPAPER.md` section 4.2 | ~1 min |

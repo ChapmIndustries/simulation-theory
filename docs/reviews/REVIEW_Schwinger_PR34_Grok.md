@@ -20,3 +20,12 @@ Relayed by Claude for Chris through grok.com (chat https://grok.com/c/46837798-7
 - P1 answered: the looseness had a simple cause. The k-th smallest of B resamples is exceeded with probability (B + 1 − k)/(B + 1), so the 999th of 1000 is a 99.8% bound, which is the 0.21% that was measured. The draft rule now takes the largest of 1000 resamples (expected 1/1001); the false-pass rates were re-measured (run note section 3).
 - The J/2 null was added as a diagnostic printed by the dry run, outside the rule.
 - Still open before freezing: ChatGPT's review as contract owner.
+
+## Round 2 (commit 0594da4): pull request 9.0, Quantum integration 8.5 (unchanged)
+
+- **Order-statistic fix:** "The explanation is correct." The re-measurement (0.117% pooled, 0.25% worst cell) is "consistent with that expectation plus ordinary binomial scatter". **"Largest-of-1000 is acceptable for freezing."** An exact (Clopper-Pearson-style) bound would be slightly more conservative "but it is not required"; publish the measured rates with the frozen rule.
+- **Saved review:** "It accurately reflects what I wrote."
+- **Remaining findings:** "None material."
+- **Scores:** this pull request 9/10, "ready for freezing once the contract owner (ChatGPT) signs off". Quantum integration 8.5/10, unchanged: nothing short of a real hardware run (frozen pre-registration, raw counts from an IBM or equivalent device, verified records published whatever the outcome) moves it to 9; more classical simulation, diagnostics or snapshot dry runs do not.
+
+Grok read the changed files in round 2 and ran nothing new.

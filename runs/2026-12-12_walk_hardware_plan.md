@@ -64,3 +64,14 @@ Runtime 82 s.
 
 Caveats: fake backends are old calibration snapshots with a simple noise model (no crosstalk, no drift); a
 real device can do better (newer calibration, dynamical decoupling, error mitigation) or worse.
+
+## Fact-check and prior work (Gemini, RESEARCH_HardwareAndAudits_v0.1, Drive 04_Research_Notes; spot-checked by Claude)
+
+- Confirmed: Open Plan = 10 QPU minutes per 28-day rolling window, billed as QPU lock time (not just gate time);
+  a March 2026 promotion offers eligible users 180 minutes over 12 months. ibm_fez is Heron r2, ibm_torino Heron r1.
+  Fake backends are calibration snapshots with a Markovian noise model (no drift, crosstalk or leakage), so
+  real devices may do worse than these numbers.
+- **Not new:** counting right moves (x = 2y - t) is a textbook identity, and coin-controlled one-way increment
+  is a known circuit saving. Our contribution is the measured comparison and the pass rule, not the encoding.
+- Prior hardware walks: cycle walks on 3-5 IBM qubits (arXiv 2307.11027, Hellinger fidelity ~0.8 to 13 steps
+  on a 4-node cycle); 24-40 qubit walks on Heron with one-hot encodings and postselection (arXiv 2602.24053).

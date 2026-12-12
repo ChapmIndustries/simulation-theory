@@ -1,0 +1,45 @@
+{
+ "seed_person": "st-xmachine",
+ "seed_data": "v1",
+ "box": [
+  32,
+  32
+ ],
+ "a": 1,
+ "d": 4,
+ "obstacles": [
+  [
+   10,
+   10
+  ],
+  [
+   10,
+   20
+  ],
+  [
+   11,
+   10
+  ],
+  [
+   12,
+   10
+  ],
+  [
+   20,
+   5
+  ]
+ ],
+ "block_hashes": {
+  "100": "e7dee8d779675a34ebc4fbfa421e37b963fa927248af69008b0d92c1afdfc410",
+  "200": "9a6d9a25a436710d0845243d882d41a2b868a12ebaa5233a17229d483106db95",
+  "300": "5153152195b2dcac9796f6780d8cd1efb67c53f4d71ad800fb55a641000818da",
+  "400": "e46ea59668c4f95acb11f6bcec98cf1801f5d0d194910aa138cd6dd38b2a98f0",
+  "500": "964676acb3ca3363ed83f15e85cd8271f146da54572f542e1d979336d6a39a69",
+  "600": "a2bc40dffde6327fe570fa2b856e3cede06cea8adfc8bd07d22b8cd3efdac06d",
+  "700": "5f92e92447a8599a3cd81c9483ea7e30b93defa4198fb850b2c0b8e298ac5140",
+  "800": "450d2836199865984e6c1f1c551cd7fcdfb69d968d958d97616454cfaa8f5ca8",
+  "900": "8a393cb0f0738fd9475e3741a0f0b3d8ce3ff300dfd56b29e196b81f65e66771",
+  "1000": "0240b50bbde757207e4492538691cb0dfc759c3e8d7fd3fa9deac5fb13918936"
+ },
+ "producer": "Linux x86_64, CPython (container), 2026-12-12"
+}

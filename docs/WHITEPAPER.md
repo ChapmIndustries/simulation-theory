@@ -17,6 +17,8 @@
 
 - **First preregistered physics test passes (runs/2026-12-12_fhp_sound_prereg.md).** FHP-I sound speed at density 1/4, 2 boxes × 3 directions × 8 seeds: 0.7078 ± 0.0013 vs 1/√2 = 0.7071 (+0.10%), direction spread 0.25%, all five contract criteria pass. Faithful ticks are now ~13x faster (tie hash only for head-on pairs, bit-exact).
 
+- **Viscosity test passes too (runs/2026-12-12_fhp_viscosity_prereg.md).** Preregistered FHP-I shear viscosity at density 1/4: ν = 0.692 ± 0.011 vs the Boltzmann-level prediction 0.665 (+4.0%, within the 15% tolerance; the excess is statistically real and is the size expected from correlation corrections). Directions agree to 2.1%. Cross-machine replay: 1,000 block hashes agree between two machines and Python versions in CI.
+
 ## Changes since v0.5
 
 Two relayed re-checks of v0.5 arrived: ChatGPT's physics re-check (REVIEW_Physics_v0.5_ChatGPT, top model, verdict "revise", 8.0 / 8.0) and Gemini's fact-check (REVIEW_FactCheck_v0.5_Gemini, everything verified except one citation). Grok's re-check could not run (grok.com was signed out). The five Phase 0 decisions were taken by the team.

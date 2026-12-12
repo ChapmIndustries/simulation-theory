@@ -80,3 +80,35 @@ All intervals are 95% (Student t over seeds, 7 dof; shear-wave half-widths combi
 - The scientific claim "the lattice gas's viscosity is scale dependent" no longer rests on one method.
 - Next: H = 128 and 256 with 16 seeds (decides C's chance reading; ~1 h on 4 cores, or minutes on Chris's GPU),
   and the Green-Kubo prediction of b registered before that run.
+
+## Follow-up (preregistered in 4d9ca36 before any run): the C failure was chance
+
+`experiments/fhp_poiseuille_followup.py` re-ran H = 128 with 16 fresh seeds (300..315), identical method. Raw values and
+saved profiles: `runs/2026-12-12_fhp_poiseuille_followup.json`. 13 min on 4 cores, about 07:21 to 07:34 ET.
+
+```
+H 128, 16 fresh seeds: nu 0.6982 ± 0.0079
+C2: minus shear k2 = -0.0012 ± 0.0104 -> PASS (consistent with chance)
+pooled 24 seeds (not tested): 0.7042 ± 0.0073
+skip 0: nu 0.6965 ± 0.0074
+skip 1: nu 0.6973 ± 0.0076
+skip 2: nu 0.6982 ± 0.0079
+skip 3: nu 0.6990 ± 0.0081
+skip 4: nu 0.6997 ± 0.0083
+skip 5: nu 0.7004 ± 0.0087
+```
+
+Reading: with twice the seeds, the channel and the shear wave agree at k2 to 0.2% (0.6982 vs 0.6994). The first
+batch's 0.716 was a high draw (its 8 values, 0.685 to 0.731, overlap the fresh ones, 0.668 to 0.721). The original C
+result stays FAIL as registered; C2, registered before the new data, passes. The wall-skip rule moves nu by under
+0.001 per row (P2-01 answered). Not registered, for orientation only: with the fresh value, nu(128) - nu(32) =
++0.018 ± 0.009, still a rise, now closer to the shear-wave b ln 4 = +0.023. As the review notes, chance agreement
+does not rule out small systematic effects (sine-mode forcing and a lower drive at H = 128 remain the controls).
+
+## Forcing as a ledger contract (review P1-07)
+
+`src/simtheory/contracts/forcing.py` (draft FORCING v0.1) replaces the harness draw for future runs: eligibility as
+above, a counter-based PRF of (key from seed, tick, q, r) with an integer 32-bit threshold, exact books
+(momentum += 2 x fired x OFFSETS[k]), a pure-Python reference and a NumPy engine that agree bit for bit
+(`tests/test_forcing.py`, including pinned golden draws and a walled channel whose books balance every tick). The
+results above used the harness draw, as preregistered.

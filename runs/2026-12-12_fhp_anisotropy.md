@@ -50,3 +50,14 @@ L = 512, 16 seeds, three directions per class, 95% intervals (Student t over see
 4. Limits: one density, one k per class, U0 = 0.12 (control C1 found no amplitude effect at k1: nu(0.12) -
    nu(0.03) = +0.0013 ± 0.0080). The statement "confirmed" uses a registered tolerance, not an equivalence test
    with a margin derived from theory. Not yet reviewed from outside.
+
+## Prior work (checked by web search, papers not read in full)
+
+Wavenumber-dependent transport from the eigenvalues of the linearised lattice-gas Boltzmann operator is an
+established method: Das, Bussemaker and Ernst, "Generalized hydrodynamics and dispersion relations in lattice
+gases", Phys. Rev. E 48, 245 (1993), doi 10.1103/PhysRevE.48.245. So the theory side here is a re-derivation for
+this ledger's exact rule, not a discovery, and we have not compared our coefficients (-2.54 and +1.17) with that
+paper. Corrections to lattice-gas transport coefficients beyond the Boltzmann approximation (the 0.03 excess seen
+in both direction classes) are the subject of Boghosian and Taylor, "Correlations and renormalization in lattice
+gases", arXiv comp-gas/9403003. What is new for this project is the registered prediction and its test on a
+replayable engine. Task for Gemini: check both papers for FHP-I numbers at d = 1/4.

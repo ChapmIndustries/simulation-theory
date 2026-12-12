@@ -1,0 +1,151 @@
+# Roadmap v0.5: from idea to a working ledger universe
+
+Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.5 · Status: DRAFT · Supersedes v0.4 · Repo: https://github.com/ChapmIndustries/simulation-theory
+
+**Rule for every phase:** it ends with a demo Chris can run and watch, and a measurable exit test. If a phase fails its exit test, we stop and rethink before moving on. Every exit test a machine can check runs as an automated CI job from Phase 1 on (per Grok's review, that is all of them except Phase 0's rubric and Phase 6's newcomer test). Week numbers are rough guesses that assume the AI team does most of the work and Chris spends a few hours a week reviewing, pasting hand-offs and merging; they will be re-estimated after Phase 1. Grok's engineering review judges them 30% to 50% optimistic, so the table shows both a target and a likely duration. **Confidence is low:** none of these numbers comes from a measured task yet, and the Phase 2 benchmark could move Phases 4 and 5 by weeks in either direction.
+
+---
+
+## Changes since v0.4
+
+Folds in Grok's engineering review (REVIEW_Engineering_v0.3_Grok), which arrived just after v0.4. All three outside reviews of v0.3 are now in.
+
+1. **Durations:** a "likely" column next to the target weeks (Grok: Phase 1 takes 3 to 5 weeks, Phase 2 5 to 8, Phase 3 8 to 12).
+2. **Phase 2 pass mark** is now relative to measured bandwidth, and a miss does not block Phase 3. Hashing cost is measured and budgeted at about 10%; the cone layer stride is tuned.
+3. **Phase 3** adds forced errors, post-commit duplicate selection, dependency-graph rollback and an intermittent cheater.
+4. **Phase 4** Track A is time-boxed to two weeks before the Track B fallback takes over.
+5. **CI from day one** for every machine-checkable exit test.
+
+## Changes since v0.3
+
+Folds in ChatGPT's physics review (findings 12 to 14 were about this roadmap) and Gemini's fact-check. Grok's engineering review is still pending.
+
+1. **Every exit test is labelled** with the kind of correctness it checks: (a) determinism, (b) exact invariants, (c) numerical stability, (d) physical fidelity (white paper 5.1).
+2. **Phase 1:** the sound-speed test now has a protocol (variant and density fixed in advance, periodic box, several seeds and box sizes, both travelling peaks, a dispersion fit) and a viscosity test was added; the tamper test now uses specific adversarial fixtures, including a wrong collision that still conserves mass and momentum.
+3. **Phase 2:** 3D runs as two tracks (lattice-gas baseline, fixed-point lattice Boltzmann accuracy track), each with its own physics tests.
+4. **Phase 4:** electromagnetism as Track A (fixed-point Yee, must pass a stop/go energy test) and Track B (shift and scatter, energy exactly constant); light speed measured as phase and group velocity over wavelengths and directions instead of "front at c within 1%"; Gauss's-law residuals added; the orbit test is 3D only.
+5. **Phase 5:** the "half of a uniform random output" baseline is replaced (it fails when the target is itself near uniform); tests now use non-uniform targets, shot-noise confidence intervals, several circuits and at least 5 pre-registered times. Target model: the 1D Schwinger model on 4 to 12 qubits.
+6. **Phase 0 status updated:** two of three reviews received.
+
+(v0.3's changes from v0.2: Phase 4 energy test rewritten after the integer Yee experiment, Phase 2 pass mark, Phase 5 numbers, Phase 3 audit values, obstacle momentum accounting.)
+
+---
+
+## Summary table
+
+| Phase | Target weeks / likely duration | Owner(s) | Demo | Exit test (pass/fail) |
+|---|---|---|---|---|
+| 0 Agree the design | this week | Claude, Chris; reviews by ChatGPT, Gemini, Grok | Final white paper + roadmap | Both documents score 9+ on the rubric in two runs in a row, no review pending, Chris signs off |
+| 1 2D fluid on a ledger | 1 to 3 / 3 to 5 weeks | Grok (code), ChatGPT (contract), Claude (review) | Gas flowing past an obstacle, vortices, verified replay | Exact conservation every block (periodic box; obstacle impulse booked); two machines agree on 1,000 state roots; sound speed within 5% of theory and viscosity measured, by a fixed protocol; adversarial blocks rejected |
+| 2 GPU + lazy light cones | 3 to 6 / 5 to 8 weeks | Grok | Fly an observer through an unbounded universe | GPU = CPU bit for bit; cone region = box region bit for bit; benchmark published; 3D shear-wave and sound tests pass |
+| 3 Proof of Simulation | 6 to 10 / 8 to 12 weeks | Grok, Claude (design) | Dashboard: workers, audits, cheaters caught | See Phase 3 below |
+| 4 Light and gravity | 8 to 14 / add 30 to 50% | ChatGPT (contracts), Grok | Light pulse; small cluster collapsing under gravity | Dispersion measured; bit-exact reversal; Track A energy stop/go test; Gauss residuals; 3D orbit period |
+| 5 Quantum contracts | 10 to 18 / add 30 to 50% | Gemini (tools), ChatGPT (contract), Grok | Quantum lattice run on real hardware, recorded in a block | Hardware matches exact simulation by pre-registered statistical tests |
+| 6 Education and write-up | from 14 | Claude, all | Web explorer, explainers | A newcomer runs the Phase 1 demo in under 15 minutes |
+
+---
+
+## Phase 0: Agree the design (this week)
+
+Status on 2026-12-12 (9 PM ET): white paper and roadmap at v0.4 (Claude). Received: REVIEW_Physics_v0.3_ChatGPT (verdict "revise", folded into v0.4) and REVIEW_FactCheck_v0.3_Gemini (folded in; one suggested IBM wording change rejected after re-checking IBM's page). Waiting: Grok's engineering review; Chris's five decisions; a re-review of v0.4 by ChatGPT; CONTRACT_LatticeGas_v0.1 and RESEARCH_PriorWork_v0.1 not started.
+
+- Chris answers the decisions below.
+- ChatGPT reviews the physics, Gemini fact-checks claims and prior work, Grok reviews engineering feasibility; each writes a REVIEW_ doc in Drive. Claude folds them into new versions.
+- Claude writes SPEC_CoreLedger_v0.2 from the agreed decisions.
+- Gemini writes RESEARCH_PriorWork_v0.1 (lattice gas automata, quantum walks and Dirac QCA, proof-of-useful-work surveys, randomness beacons).
+- ChatGPT writes CONTRACT_LatticeGas_v0.1: the FHP variant (six moving channels; rest channel yes or no), the full collision table including all rotated cases, wall rule, unbiased tie-breaking, collide-then-stream order, axial (q, r) coordinates, conservation proofs, the predicted sound speed and viscosity for the chosen variant and density, and at least 3 worked examples with exact after-collision and after-streaming states.
+- **Exit test:** white paper and roadmap scored 9 or higher in two consecutive runs with no outside review pending; Chris signs off; CONTRACT_LatticeGas_v0.1 has worked examples that a script can check.
+
+## Phase 1: A 2D fluid on a ledger, box mode (weeks 1 to 3)
+- Grok builds in the repo: Cell, Block, Ledger, Merkle state root, seeded Airdrop genesis, tick() running the FHP contract, and a conservation check that rejects bad blocks.
+- Replay tool: re-run the chain from genesis and confirm every state root matches.
+- Simple viewer: render density and flow as an image or GIF every N ticks.
+- **Demo:** a 2D box of gas tokens, an obstacle, vortices forming behind it; replay verifies every block. Particle count never changes. Momentum the gas gives to the obstacle is booked to an obstacle account each tick, so gas momentum plus obstacle impulse never changes.
+- **Exit test (all must pass; letters are the kinds of correctness in white paper 5.1):**
+  1. (b) In a periodic box with no obstacle, particle count and momentum are identical in every block of a 1,000-tick run (exact integers). Each collision is also checked on its own, not just the totals.
+  1b. (b) With the obstacle, particle count is identical in every block, and gas momentum plus the obstacle account's accumulated impulse is identical in every block (a bounce-back reflection off the obstacle reverses a particle's momentum, so the gas alone does not conserve it).
+  2. (a) Two different machines (Chris's PC and a cloud container) replay the same 1,000 ticks on a 256 × 256 lattice and get identical state roots. This is reproducibility, not physics.
+  3. (d) Sound speed, by a protocol fixed before the run: the variant and mean density named in the contract; a small-amplitude density pulse in a periodic box; at least 5 seeds and at least 2 box sizes; both the left- and right-moving peaks tracked; plus a fit of frequency against wavenumber at small wavenumbers. The mean measured speed is within 5% of the contract's predicted value (1/√2 lattice units per tick for six channels without rest particles), and the spread across seeds is reported. Repeated along at least 3 lattice directions to measure direction bias.
+  4. (d) Shear viscosity measured from the decay of a sine-shaped shear wave and compared with the contract's prediction for the chosen density; the result and its uncertainty are published (pass mark set in the contract spec).
+  5. (a, b) The validator recomputes transitions from the committed parent state and rejects each of these deliberately bad blocks: a wrong collision that changes mass; a wrong collision that keeps mass and momentum but changes channels; a block whose state root does not match its cells; an obstacle-impulse entry that does not match the reflections.
+
+## Phase 2: GPU speed and lazy light cones (weeks 3 to 6)
+- Port the tick kernel to the RTX 5070 (CuPy, Numba-CUDA or Taichi; Grok picks and justifies it in a PROPOSAL). The Python version stays as the reference that the GPU version must match bit for bit.
+- Move to 3D on two tracks (white paper 4.1, open question 3). Track 1, the exact baseline: a 3D lattice gas (FCHC candidate) with exact integer conservation. Track 2, accuracy and speed: fixed-point lattice Boltzmann (D3Q19 or D3Q27). Before coding Track 2, ChatGPT and Grok write PROPOSAL_3DRule with the rounding rule and a written argument that it keeps mass and momentum exact and populations non-negative.
+- Cone mode: answer "region R at tick t" by computing only the cone from genesis; record the answer as a claim with a Merkle root for every tick layer of the cone, so audits and disputes stay local.
+- Observer accounts: generate a keypair, derive a home cell from the public key, render around it.
+- **Demo:** "fly" an observer through an effectively unbounded universe, rendering as you go.
+- **Exit test:**
+  1. (a) GPU and CPU state roots identical for 1,000 ticks.
+  2. (a) A region rendered in cone mode equals, bit for bit, the same region from a box run large enough not to feel its walls.
+  3. (d) Each 3D track passes: decay of a shear wave in 3 directions within 5% of its predicted viscosity; sound speed within 5% of prediction; for Track 2, a stability map over relaxation time, density and flow speed, with no overflow. Track 1 also keeps exact conservation (b).
+  4. Benchmark (cell updates per second, ticks per second at 256^3, hashing cost) published in 03_Simulation_Runs, replacing the white paper's estimates. Results are reported both in absolute terms and as a percentage of the card's measured memory bandwidth (a STREAM-style copy benchmark on the same card). Pass mark (proposed): at least 30% of measured bandwidth for the 3D kernel, which is roughly the 1 billion cell updates per second target. Grok expects the first tuned kernel at 400 to 800 million; below the pass mark we profile and re-estimate Phases 4 and 5, but a miss does not block Phase 3, which does not need the GPU.
+  5. Merkle hashing measured as a share of kernel time (budget about 10%); the cone-mode layer stride s (white paper 3.5) chosen from that measurement.
+
+## Phase 3: Proof of Simulation (weeks 6 to 10)
+- Region assignment, worker signatures, region Merkle commitments, challenges revealed only after the commitment deadline (next-block hash under proof of authority; a beacon such as drand or auditor commit-reveal once producers are untrusted), random-cell spot audits, duplicate computation of a random subset of regions with Merkle bisection disputes, a challenge window with historical fraud proofs and rollback, credit scores. Starting values: k = 64 spot audits per region, d = 10% of regions duplicated, challenge window of 1,000 ticks or 24 hours, whichever is longer, forced errors in about 1% of regions, duplicate selection drawn after commitment, and dependency-graph rollback for overlapping cone claims (white paper 6.2).
+- At least two honest workers (Chris's PC plus a cloud container) and two deliberately cheating workers: a "lazy" one that corrupts many cells and a "sneaky" one that corrupts a single cell, plus an "intermittent" one that cheats only now and then and tries to guess which regions are unchecked.
+- Optional teaching extra: post each block's state root to a local Ethereum devnet (Anvil) with a tiny Solidity contract.
+- **Demo:** a dashboard showing which machine computed which region, audits passing, and both cheaters being caught.
+- **Exit test:**
+  1. Challenges cannot be predicted before commitment (a test worker that tries to pre-compute only audited cells fails).
+  2. Measured spot-audit detection rate for the lazy cheater matches 1 - (1 - f)^k within statistical error over at least 1,000 trials.
+  3. Whenever the sneaky cheater's region is duplicated, bisection finds the bad cell, every time; with d = 10%, a sneaky cheater active every tick is caught within 44 ticks in at least 99% of trials.
+  4. Spot audits cost under 1% of compute; total overhead including duplicates is measured and reported.
+  5. A bad transition planted so that it slips past audits is later caught by a historical challenge inside the challenge window, and the chain rolls back to the last correct block and recomputes; in cone mode, only claims that depended on the bad one are invalidated.
+  6. The intermittent cheater gains no advantage from guessing: its detection rate per cheating tick matches d within statistical error.
+  7. Auditors who miss forced errors lose credit, and the measured forced-error catch rate is reported.
+
+## Phase 4: Light and gravity (weeks 8 to 14, overlaps Phase 3)
+- CONTRACT_Electromagnetism on two tracks (white paper 4.2, open question 4). Track A: 2D TE Yee in 64-bit fixed point with 128-bit intermediates, explicit rounding, Courant number 1/2 or 1/4. Track B: shift-and-scatter integer wave model with an exactly conserved sum of squares. Then CONTRACT_Gravity: 3D scalar potential obeying a wave equation at speed c_g, with a Newtonian static limit.
+- Couple fields to tokens with an energy ledger that balances.
+- **Demo:** a light pulse spreading from a point; a small cluster of tokens collapsing under gravity (3D).
+- **Exit test:**
+  1. (d) Light speed: phase and group velocity measured for at least 4 small wavenumbers along at least 12 directions, compared with the scheme's predicted dispersion and the design speed c; the graph-cone limit (one cell per tick) reported separately. Pass: long-wavelength speed within 1% of c along the axes, and the full direction and wavelength error table published.
+  2. (a) In empty space with periodic boundaries, running 10,000 ticks forward and then 10,000 backward returns the starting state bit for bit (vacuum update only; absorbing boundaries and particle coupling are not expected to be reversible).
+  3. (c) **Stop/go energy test for Track A.** Periodic 64 × 64 and 256 × 256 grids; plane waves along an axis and a diagonal, standing waves, broadband pulses, random divergence-free fields and very-low-amplitude fields; at least 8 seeds; 100,000 ticks. The scheme's own discrete energy (formula named in the contract) stays within 1% of its starting value, and its fitted slope is below 0.1% per 10,000 ticks with a confidence interval that includes zero, checked on independent stretches of the run so noise cannot hide a steady rise. No overflow. Track A is time-boxed: if no scheme passes within two weeks of work, Phase 4 continues on Track B, the white paper says so, and the measured drift of the best Track A scheme is published as a result. For Track B, the sum of squares must be **identical** every tick.
+  4. (b, d) In coupled runs, residuals of Gauss's law (div E minus charge density) and div B stay at rounding level, and field plus particle energy balance, including flux through boundaries.
+  5. (d) Gravity, in 3D only: the static field of a point mass matches the inverse-square force within 1% away from the source; then a two-body orbit at low speed matches the Newtonian period within 1%, with the error reported as c_g/v grows.
+  6. Every gravity demo states that this is a scalar toy, not general relativity, and shows one known failure (for example light bending).
+
+## Phase 5: Quantum contracts (weeks 10 to 18)
+- Gemini: RESEARCH_QuantumTools_v0.1 (IBM Open Plan sign-up steps and minutes, Braket costs, Qiskit vs Braket SDK).
+- ChatGPT: CONTRACT_QuantumWalk_v0.1 (1D Dirac quantum cellular automaton with expected outputs). This is a teaching step; it is classically easy.
+- ChatGPT: CONTRACT_Schwinger_v0.1, the 1+1D Schwinger model with staggered fermions on 4 to 12 qubits (Gemini's provisional answer to white paper open question 8), with exact classical reference results.
+- Grok: run both on a local simulator, then on real hardware; compare with exact classical results.
+- Quantum blocks are experimental records: circuit hash, initial state, backend and calibration data, shots, raw counts, and the statistical test with its result. Verification is statistical, never bit-exact.
+- **Demo:** a quantum particle spreading on the lattice, run on a real quantum computer, with a ledger block recording it.
+- **Exit test (numbers proposed, to be confirmed in the contract spec; the analysis plan is written down before any hardware run):**
+  1. (d) Quantum walk on at most 8 qubits, at least 3 circuits (different walk lengths), 4,000 shots each, with targets chosen to be clearly non-uniform. For each, report the distance (TVD) of the exact target from uniform, the TVD a perfect 4,000-shot simulation would show from sampling noise alone, and the hardware TVD with a bootstrap 95% confidence interval. Pass: hardware TVD below 0.15 and below half the target's distance from uniform, for every circuit. Readout calibration data are recorded.
+  2. (d) Schwinger model: particle density (or electric flux) at at least 5 times chosen in advance matches the exact simulation under a joint test corrected for multiple comparisons, after the error mitigation named in the spec; a noisy-simulator run is reported alongside as the expected-noise baseline. The conserved charge is checked on every shot as a built-in sanity check.
+  3. (a) Both runs are recorded in ledger blocks as experimental records (see above), and anyone can recompute the verification result from the raw counts.
+- Chris action when we get here: create a free IBM Quantum account (the team will give step-by-step instructions).
+
+## Phase 6: Education and write-up (from week 14)
+- Web explorer: replay chains, follow a tracer particle, compare rule sets.
+- A plain-language explainer series built from the white paper.
+- Optional: a short preprint describing the design and lattice-artifact measurements.
+- **Exit test:** someone (or a fresh agent) who has never seen the repo runs the Phase 1 demo from the README in under 15 minutes; each explainer is reviewed for accuracy by at least one other AI.
+
+---
+
+## Dependencies
+- Phase 1 needs Phase 0's CONTRACT_LatticeGas and SPEC_CoreLedger_v0.2.
+- Phase 2 needs Phase 1's reference implementation (the bit-for-bit judge).
+- Phase 3 can start on Phase 1 code; it does not need the GPU.
+- Phase 4 Track A and Track B can start in 2D on Phase 1 code; 3D electromagnetism and gravity need Phase 2's 3D engine.
+- Phase 5 needs only the ledger core (Phase 1) and can run in parallel with Phase 4.
+- These are the natural parallel workstreams once Chris signs off: ledger core, physics contracts, GPU engine, proof of simulation, quantum, viewer.
+
+## Decisions needed from Chris (Phase 0)
+1. Accept "start mid-chaos with a seeded airdrop" instead of a singularity? (Recommended: yes. We can still run a singularity experiment as a curiosity.)
+2. Accept "locations from public keys, never seed phrases" for observers, with cells as keyless accounts? (Recommended: yes.)
+3. Accept a 2D lattice gas as the first physics instead of free motion plus Newtonian gravity? (Recommended: yes.)
+4. Keep the chain custom and off-chain, with Ethereum only as an optional teaching extra? (Recommended: yes.)
+5. Repo visibility: it is currently public (ChatGPT could not find it because the paper did not give its address; v0.4 now does). It was created public. Keep public (good for an educational project) or make private?
+
+## Success measures
+- Every block in every published run replays identically on a second machine.
+- Every contract has a spec, tests with worked examples, and a fact-check note.
+- At least one real quantum-hardware run recorded on the ledger by Phase 5.
+- A newcomer can run the Phase 1 demo from the README in under 15 minutes.

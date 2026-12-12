@@ -48,7 +48,7 @@ class Walk:
     n0: int
 
     @classmethod
-    def start(cls, left: GInt = (1, 0), right: GInt = (0, 0)) -> "Walk":
+    def start(cls, left: GInt = (1, 0), right: GInt = (0, 0)) -> Walk:
         """Walker at x = 0 with coin amplitudes (left, right), unnormalised Gaussian integers.
 
         (1, 0), (0, 0) is coin |L>; (1, 0), (0, 1) is the symmetric start (|L> + i|R>), norm 2.
@@ -58,7 +58,7 @@ class Walk:
     def get(self, x: int) -> tuple[GInt, GInt]:
         return self.cells.get(x, (ZERO, ZERO))
 
-    def step(self) -> "Walk":
+    def step(self) -> Walk:
         out: dict[int, tuple[GInt, GInt]] = {}
         xs = set()
         for x in self.cells:
@@ -72,7 +72,7 @@ class Walk:
                 out[x] = (new_l, new_r)
         return Walk(self.t + 1, out, self.n0)
 
-    def unstep(self) -> "Walk":
+    def unstep(self) -> Walk:
         """Exact inverse tick (H is its own inverse up to the factor 2, which divides exactly)."""
         out: dict[int, tuple[GInt, GInt]] = {}
         xs = set()

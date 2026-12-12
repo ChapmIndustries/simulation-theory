@@ -92,7 +92,7 @@ def test_skiphash_conserves_totals_but_recomputation_catches_it(setup):
     rnd = make_round(setup, [P.SkipHash() for _ in range(4)])
     assert sum(rnd.bad) > 0
     cheat = L.World(W, H, bytearray(W * H))
-    for cells, tree in zip(rnd.regions, rnd.trees):
+    for tree in rnd.trees:
         for c, v in zip(tree.keys, tree.values):
             cheat.cells[cheat.idx(*c)] = v
     honest = rnd.honest_next

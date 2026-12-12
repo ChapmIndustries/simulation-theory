@@ -72,7 +72,7 @@ def run(num, den, rounding, remove_cb=False):
             ys.append(rel)
         if t % 10000 == 9999:
             samples.append(rel)
-    for t in range(T):  # exact time reversal
+    for _ in range(T):  # exact time reversal
         for i in range(N):
             E[i] -= q(num * (B[i] - B[i - 1]))
         for i in range(N):

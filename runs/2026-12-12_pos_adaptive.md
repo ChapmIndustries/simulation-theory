@@ -71,3 +71,80 @@ The dodger makes 322 extra reads per job. Against the classic honest worker the 
 - All registered predictions passed: **False**.
 
 Runtime 242 s.
+
+## Replication (registered after the first run, before this one)
+
+- R1, the dodger again, 12800 paired ticks: 781 canaries planted, 0 slashes, 781 reported; advantage +3981.3 [+3972.0, +3990.6] against +3984.4 predicted. pass.
+- R2, skipping 128 cells, 1000 pulls: 0 escapes where 0.170 are expected (two-sided probability 1.00); mean advantage -4000. pass.
+- Books out of balance in 0 of 26600 ticks.
+
+## Reading it (Claude, 2026-12-12, about 6:15 PM ET)
+
+Credits are test tokens inside the simulator. Nothing here is a currency or touches a real chain.
+
+1. **Two registered rows failed by the letter of the rule and stay failed.** A1's number: +4006 [+3985, +4027]
+   against +3984.4 predicted, one credit outside the interval; everything else in A1 was as predicted (0 slashes,
+   221 of 221 canaries reported). 221 canaries fell where 200 were expected. The replication with four times the
+   data, registered before it ran, gave +3981.3 [+3972.0, +3990.6]: pass. A4's arm m = 128 failed because of the
+   rule, not the result: it was caught on 177 of 177 pulls, so its interval had zero width at -4000 and could not
+   contain -3999.9. Judged by its catch count in the replication (0 escapes in 1000 where 0.17 are expected), it
+   passes. The rule for a rate near 0 or 1 should have been a count test from the start.
+2. **The canary defence adopted in PR 33 does not survive an adaptive worker (A1, A5).** A worker that reads its
+   inputs twice, from the planter's store and from any honest copy of the parent layer, and hashes only where the
+   two differ, was never slashed in 16,000 ticks, reported all 1,002 canaries, was *paid* for each report, and
+   earned about 3,980 credits per tick more than the honest worker at a bond of 105,524, a bond at which the plain
+   trusting worker loses 3,300 to 4,000 per tick (A2). A learner that knows no formula and sees only its own
+   profit settled on this strategy within a few hundred ticks (A5). The parent layer is public by design, so a
+   second copy is always available. Canaries therefore do not force hashing. What they do enforce is weaker and
+   still useful: *do not accept a single source blindly.*
+3. **The dodge is not an attack on correctness, and that changes what should be asked of workers (A3).** With one
+   honest source among two, the dodger refused the falsified input on 1,600 of 1,600 ticks, exactly like the
+   verifying worker. The harm comes only when *every* source a non-verifying worker reads is controlled by the
+   attacker: then a wrong region became final on 1,120 of 1,600 ticks (70%), the worker lost its bond on the other
+   480, and **the attacker paid nothing**. PR 33's price of a wrong cell (about 10,000 credits per finalised wrong
+   region) is paid by the fooled worker, not by whoever fooled it. A verifying worker under the same eclipse
+   finalised nothing wrong and lost nothing but 12 credits of work per tick (the falsified cell is the first one it reads).
+4. **So the worker's own exposure, not the canary, is what makes verification rational, and the lever is the
+   price of verifying (A6, A7).** A non-verifying worker loses p (reward + bond) whenever all its sources lie, so
+   it should verify when g < pi p (reward + bond), pi being its own estimate of that chance. The protocol cannot
+   set pi, but it can shrink g. One Merkle proof for the whole halo instead of one per cell, plus tie hashes only
+   where the collision needs them, gave the honest root on 160 of 160 jobs at 1,541 credits instead of 4,954
+   (3.2 times less work), and cut the gain from skipping verification from 3,864 to 754 credits. Where canaries
+   do bind (sources coordinated by the planter), the deterring bond fell from 52,762 to 3,756 (14 times), and the
+   lazy twin's advantage changed sign between a quarter and four times that bond as predicted.
+5. **A learner found no profitable wrong answer (A4).** Over 4,000 ticks with no bond and the duplicate in its
+   own cartel, epsilon-greedy search over ten skipping levels ended on "skip 1 cell", the one arm whose guess
+   happens to be right (zero wrong cells, +27 credits; the same case PR 33 found). Every arm with a wrong cell
+   lost between 370 and 4,900 credits per tick, each interval below zero. This answers the reviewer's request for
+   adaptive rather than fixed skipping; it is still a search over one family, not a proof (see limits).
+6. **If reads had a price, the picture shifts in favour of hashing.** Not registered, arithmetic only: the dodge
+   costs 322 extra reads per job. It stops paying against the classic worker when a read costs more than 12.4
+   credits (never: verifying an opening costs 11), but against the batched worker when a read costs more than
+   2.3 credits. With batched proofs, simply verifying is close to the cheapest safe thing to do.
+
+## Decisions (decided by team, Chris may override)
+
+- Batched halo proofs and lazy tie bits become the reference honest worker for cost statements; `pos_net.Worker`
+  stays as the simple reference for correctness.
+- Canaries are kept, with their claim narrowed to what was shown: they catch a worker that trusts a single source.
+  They are no longer described as forcing verification.
+- The security statement gains an explicit assumption: *a worker that does not verify is safe only while at least
+  one of the sources it compares is honest; if none is, the worker pays for the attacker's wrong cell.* Workers
+  are told so; the protocol's guarantee for a verifying worker does not depend on it.
+
+## Limits
+
+- One region of one 32 x 32 box and one parent state for A1 to A5 and A7 (A6 covers 40 ticks, 4 regions). Costs
+  are counted operations; reading and comparing openings are free in this model (item 6 is the only allowance).
+- The learner searches ten skipping levels and three verification strategies. It does not search strategies that
+  choose *which* cells to skip from the parent values. Bound, not test: with inputs in hand, the batched lazy
+  worker's remaining physics work is 278 credits per region (256 updates, 22 tie hashes), less than the 375
+  credits that one wrong cell costs in expectation with no bond (16/256 of the 6,000 reward), and the commitment
+  hashes cannot be skipped without failing every opening. So no compute-skipping strategy with at least one wrong
+  cell can come out ahead of that worker in this cost model. This is an argument about this cost model, not an
+  incentive-compatibility theorem for a deployed network.
+- The batch proof is built from the store's tree inside the worker; a wire format and a store that serves a
+  malformed batch are not modelled beyond the fallback to single openings (tested for every planted cell).
+- No real second machine: the "second source" is another object in the same process. Collusion between a planter
+  and a worker, stake concentration, bond opportunity cost and outside attack rewards remain open (ChatGPT
+  P1-33-02, P1-33-03).

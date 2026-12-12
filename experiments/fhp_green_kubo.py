@@ -477,8 +477,12 @@ def quick() -> None:
 
 
 def main() -> None:
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    what = args[0] if args else "all"
+    stages = [a for a in sys.argv[1:] if a in ("gk", "shear", "analyse", "all")]
+    unknown = [a for i, a in enumerate(sys.argv[1:], 1) if a not in ("gk", "shear", "analyse", "all", "--quick", "--workers")
+               and sys.argv[i - 1] != "--workers"]
+    if len(stages) > 1 or unknown:
+        raise SystemExit(f"usage: fhp_green_kubo.py [gk|shear|analyse|all] [--workers N] [--quick]; got {sys.argv[1:]}")
+    what = stages[0] if stages else "all"
     if "--quick" in sys.argv:
         quick()
         return

@@ -3516,6 +3516,7 @@
   "- A (window 32..128) = 0.00359 \u00b1 0.00125  ->  b_pred = 2A = 0.0072 \u00b1 0.0025",
   "- G1 (tail exists, CI excludes 0): PASS",
   "- continuum mode-coupling estimate A_mct = 0.00106: outside the CI of A (ratio A / A_mct = 3.40)",
+  "- (added after review P1-32-01) corrected ordinary-mode estimate 0.00070: outside the CI of A",
   "- window 16..64 (not a test): A = 0.01593 \u00b1 0.00082",
   "- window 48..192 (not a test): A = 0.00036 \u00b1 0.00211",
   "- window 64..256 (not a test): A = 0.00054 \u00b1 0.00240",
@@ -3546,5 +3547,5 @@
   "- b_mct = 0.0021 inside CI of b_meas: no",
   "- nu(k3) - nu(k2) = +0.0058 \u00b1 0.0048; predicted 2A ln 2 = +0.0050 \u00b1 0.0017"
  ],
- "runtime_s_this_invocation": 2165.8652975559235
+ "runtime_s_this_invocation": 0.10381722450256348
 }

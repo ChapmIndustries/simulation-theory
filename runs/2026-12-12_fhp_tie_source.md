@@ -67,3 +67,8 @@ R-E2 X = sum c(8..32): ledger hash 0.0631 ± 0.0011; kernel 0.0643 ± 0.0010; di
 - The two arms of the replication share start states but nothing else; the first run and the replication share
   nothing.
 - A difference below about 0.002 in the Green-Kubo sum would not have been seen.
+- Build note: both registered runs used the C ledger-hash kernel built at -O3 (13,800 ticks per second per core).
+  CI's compiler reports a false overflow warning at -O3 inside a ledger function this kernel does not call, so
+  the script now builds at -O2 like the ledger's own tests (9,900 ticks per second). The states are bit for bit
+  the same either way (tested against the Python engine at both levels locally, at -O2 and under the sanitizers
+  in CI).

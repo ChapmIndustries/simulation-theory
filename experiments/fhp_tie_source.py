@@ -108,7 +108,8 @@ def ledger_kernel() -> Path:
             # stledger.c is included whole, so most of its functions are unused here
             flags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-Wno-unused-function"]
             flags += (["-O1", "-g", "-fsanitize=undefined,address", "-fno-sanitize-recover=all"]
-                      if os.environ.get("ST_SANITIZE") else ["-O3"])
+                      if os.environ.get("ST_SANITIZE") else ["-O2"])  # -O2 as the ledger's own build: at -O3
+            # gcc 13 reports a false stringop-overflow inside stledger.c's force_key (not used here)
             subprocess.run([cc, *flags, "-o", str(out), str(LEDGER_KERNEL_SRC)], check=True)
             os.environ["ST_FHP_KERNEL_LEDGER"] = str(out)
             _LEDGER_KERNEL = out

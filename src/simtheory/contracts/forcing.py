@@ -66,7 +66,8 @@ def threshold_for(p: float) -> int:
     return round(p * (1 << 32))
 
 
-def _check(k: object, threshold: object, tick: object = 0) -> None:
+def _check(k: int, threshold: int, tick: int = 0) -> None:
+    # Annotated int for mypy; the runtime check below still rejects bool, float and numpy ints.
     for name, v in (("direction", k), ("threshold", threshold), ("tick", tick)):
         if type(v) is not int:
             raise ValueError(f"{name} must be a plain int")

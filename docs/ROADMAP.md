@@ -28,7 +28,7 @@ Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.8 · Status: DRA
 | Phase | Done | Left | Waiting on |
 |---|---|---|---|
 | 0 Agree the design | White paper and roadmap through v0.8, three rounds of outside review, five decisions taken by the team, core ledger spec v0.3, lattice-gas contract | Second consecutive 9+ scoring pass, then v1.0 | Outside reviews of v0.8 |
-| 1 2D fluid on a ledger | Exit tests 1, 1b, 3, 4, 5, 6 met; test 2 met at 32 × 32 across machines and across four implementations (long forced chains: Python, C and Go); obstacle-flow demo; browser explorer | Test 2 at 256 × 256 on Chris's PC | Chris's PC (about ten minutes) |
+| 1 2D fluid on a ledger | Exit tests 1, 1b, 3, 4, 5 met, and 6 for everything on main (pull request 36 pending); test 2 met at 32 × 32 across machines and across four implementations (long forced chains: Python, C and Go); obstacle-flow demo; browser explorer | Test 2 at 256 × 256 on Chris's PC | Chris's PC (about ten minutes) |
 | 2 GPU + lazy light cones | Cone = box bit for bit in 2D; NumPy cone engine with checkpoints; crossover measured; observer theorem; skin eviction | GPU kernel, GPU = CPU test, benchmark, 3D (both tracks), cone claims with committed layers, observer accounts | Chris's PC for anything GPU; PROPOSAL_3DRule from ChatGPT and Grok |
 | 3 Proof of Simulation | In simulation: tests 1, 2, 3, 6 met; rollback exact in box mode; independent worker processes, authenticated inputs, cartel duplicates, beacon state machine; economic model with bonds | Two or more real machines; forced errors at region level; cone-mode claims; dashboard | A second machine (Chris's PC plus a cloud container is enough) |
 | 4 Light and gravity | 1D integer Yee experiments only (rounding bias found and fixed) | Everything else | Contract specs (ChatGPT); 3D needs Phase 2 |
@@ -160,7 +160,7 @@ A score needs a tested artifact and an agreeing outside review; where two review
 | Scientific value | 8.7 | The registered 1.7-billion-tick stress-tail run | About four hours on four cloud cores, or minutes on the GPU |
 | Local rendering | 9.0 | GPU timings; cone claims with committed layers | Chris's PC |
 | Educational value | 9.0 | Newcomer test; forced chains and observer flight in the explorer | An outside tester |
-| White paper, roadmap | 9.0 | Second 9+ pass on v0.8, then v1.0 | Outside reviews |
+| White paper, roadmap | 9.0 (v0.7: ChatGPT; v0.8: Grok, third round, after corrections) | ChatGPT's pass on v0.8, then v1.0 | ChatGPT |
 | Engineering quality | 9.3 | A language-neutral file of tampered chains every validator must reject; wider C compiler matrix | Nothing |
 | Working simulator, ledger integrity | 9.5 | Exit test 2 at 256 × 256 on Chris's PC; GPU engine | Chris's PC |
 

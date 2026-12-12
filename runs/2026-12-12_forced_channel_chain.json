@@ -1,0 +1,166 @@
+{
+ "runs": [
+  {
+   "seed": "61616161",
+   "W": 128,
+   "H": 32,
+   "ticks": 5135,
+   "threshold": 5951424,
+   "blocks": 5136,
+   "replay_ok": true,
+   "build_s": 36.7,
+   "replay_s": 127.7,
+   "firings": 4942,
+   "force_impulse": [
+    9884,
+    0
+   ],
+   "obstacle_impulse": [
+    9768,
+    -22
+   ],
+   "momentum_book": [
+    0,
+    0
+   ],
+   "nu": 0.7130251220448433,
+   "u_centre": 0.05067447916666667,
+   "terminal_height": 5135,
+   "tip_hash": "a1bf0b9a272391dde8a9e5820dba1c1300c767129f0ef37f0628f1189aab00d5",
+   "genesis_params": "c3c6e398452c1ce97f1b459f2777ea6e82adab011f23f86e1813006791619a21",
+   "forgeries": {
+    "substituted parent state, same totals": "rejected: checkpoint state does not match the parent's state root",
+    "direction": "rejected: force parameters differ from the genesis commitment",
+    "threshold": "rejected: force parameters differ from the genesis commitment",
+    "firings +1": "rejected: force firing count does not match recomputation",
+    "hide the force (firings and impulse 0)": "rejected: force firing count does not match recomputation",
+    "firings +1 with impulse and momentum adjusted to balance": "rejected: force firing count does not match recomputation",
+    "state root": "rejected: state root does not match recomputed transition",
+    "height as a float (equal value)": "rejected: height must be a plain int in its unsigned wire range",
+    "producer as a 32-character string": "rejected: producer must be exactly 32 bytes (type bytes)"
+   }
+  },
+  {
+   "seed": "62626262",
+   "W": 128,
+   "H": 32,
+   "ticks": 5135,
+   "threshold": 5951424,
+   "blocks": 5136,
+   "replay_ok": true,
+   "build_s": 35.4,
+   "replay_s": 129.6,
+   "firings": 4902,
+   "force_impulse": [
+    9804,
+    0
+   ],
+   "obstacle_impulse": [
+    9586,
+    24
+   ],
+   "momentum_book": [
+    0,
+    0
+   ],
+   "nu": 0.7127559459442837,
+   "u_centre": 0.04834765625,
+   "terminal_height": 5135,
+   "tip_hash": "0aceed09d22baa1b491528b3c0b84f3da5a88cadc3613505616478f7d217ce68",
+   "genesis_params": "0c385943942d10869d66b5b632de1dacc0174a256fe5d7d2d3c7eda14b282534",
+   "forgeries": {
+    "substituted parent state, same totals": "rejected: checkpoint state does not match the parent's state root",
+    "direction": "rejected: force parameters differ from the genesis commitment",
+    "threshold": "rejected: force parameters differ from the genesis commitment",
+    "firings +1": "rejected: force firing count does not match recomputation",
+    "hide the force (firings and impulse 0)": "rejected: force firing count does not match recomputation",
+    "firings +1 with impulse and momentum adjusted to balance": "rejected: force firing count does not match recomputation",
+    "state root": "rejected: state root does not match recomputed transition",
+    "height as a float (equal value)": "rejected: height must be a plain int in its unsigned wire range",
+    "producer as a 32-character string": "rejected: producer must be exactly 32 bytes (type bytes)"
+   }
+  },
+  {
+   "seed": "63636363",
+   "W": 128,
+   "H": 32,
+   "ticks": 5135,
+   "threshold": 5951424,
+   "blocks": 5136,
+   "replay_ok": true,
+   "build_s": 35.8,
+   "replay_s": 128.3,
+   "firings": 4845,
+   "force_impulse": [
+    9690,
+    0
+   ],
+   "obstacle_impulse": [
+    9332,
+    -66
+   ],
+   "momentum_book": [
+    0,
+    0
+   ],
+   "nu": 0.8448275455050636,
+   "u_centre": 0.04369921875,
+   "terminal_height": 5135,
+   "tip_hash": "0b37979fbdb028fdef12732b225879de0761ad1cd04557719068fa773fd59aba",
+   "genesis_params": "91e0016d3cea7eec15803bf6a2270307d9f3052576250060c072538fbcfe1ad7",
+   "forgeries": {
+    "substituted parent state, same totals": "rejected: checkpoint state does not match the parent's state root",
+    "direction": "rejected: force parameters differ from the genesis commitment",
+    "threshold": "rejected: force parameters differ from the genesis commitment",
+    "firings +1": "rejected: force firing count does not match recomputation",
+    "hide the force (firings and impulse 0)": "rejected: force firing count does not match recomputation",
+    "firings +1 with impulse and momentum adjusted to balance": "rejected: force firing count does not match recomputation",
+    "state root": "rejected: state root does not match recomputed transition",
+    "height as a float (equal value)": "rejected: height must be a plain int in its unsigned wire range",
+    "producer as a 32-character string": "rejected: producer must be exactly 32 bytes (type bytes)"
+   }
+  },
+  {
+   "seed": "64646464",
+   "W": 128,
+   "H": 32,
+   "ticks": 5135,
+   "threshold": 5951424,
+   "blocks": 5136,
+   "replay_ok": true,
+   "build_s": 36.1,
+   "replay_s": 129.5,
+   "firings": 4932,
+   "force_impulse": [
+    9864,
+    0
+   ],
+   "obstacle_impulse": [
+    9556,
+    18
+   ],
+   "momentum_book": [
+    0,
+    0
+   ],
+   "nu": 0.7316741108909045,
+   "u_centre": 0.05076432291666667,
+   "terminal_height": 5135,
+   "tip_hash": "b727760c4839de4f0f1850ebf2bdc3c2716f340a6de9b57b319bf669f183798d",
+   "genesis_params": "0a9896415c6a7234fdf86ab29c6bf1e6ff544fcdbd15ca421686abb00bcda660",
+   "forgeries": {
+    "substituted parent state, same totals": "rejected: checkpoint state does not match the parent's state root",
+    "direction": "rejected: force parameters differ from the genesis commitment",
+    "threshold": "rejected: force parameters differ from the genesis commitment",
+    "firings +1": "rejected: force firing count does not match recomputation",
+    "hide the force (firings and impulse 0)": "rejected: force firing count does not match recomputation",
+    "firings +1 with impulse and momentum adjusted to balance": "rejected: force firing count does not match recomputation",
+    "state root": "rejected: state root does not match recomputed transition",
+    "height as a float (equal value)": "rejected: height must be a plain int in its unsigned wire range",
+    "producer as a 32-character string": "rejected: producer must be exactly 32 bytes (type bytes)"
+   }
+  }
+ ],
+ "nu_mean": 0.7505706810962738,
+ "nu_hw95": 0.1009629598277166
+}

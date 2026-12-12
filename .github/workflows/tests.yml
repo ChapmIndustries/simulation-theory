@@ -55,6 +55,8 @@ jobs:
         run: PYTHONPATH=src python experiments/obstacle_flow.py --quick --out /tmp/obstacle_flow.png
       - name: Experiment smoke run (Poiseuille channel, exact forcing + wall ledger)
         run: PYTHONPATH=src python experiments/fhp_poiseuille.py --quick
+      - name: Experiment smoke run (forced channel chain, ruleset 3 replay + forgeries)
+        run: PYTHONPATH=src python experiments/forced_channel_chain.py --quick
       - name: Experiment smoke run (Proof of Simulation, independent workers)
         run: PYTHONPATH=src python experiments/pos_net_pilot.py
   quantum-dryrun:

@@ -27,7 +27,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from simtheory import ledger as L
-from simtheory import lightcone as LC
 from simtheory.contracts import lattice_gas as lg
 
 Cell = tuple[int, int]
@@ -68,7 +67,7 @@ class Tree:
 
 
 def verify_proof(root: bytes, n: int, i: int, leaf: bytes, proof: list[bytes | None],
-                 cost: "Cost | None" = None) -> bool:
+                 cost: Cost | None = None) -> bool:
     h = leaf
     width = n
     for sib in proof:
@@ -97,7 +96,7 @@ class Cost:
     tie_hashes: int = 0     # tie-bit hashes (the dominant cost of a tick, see PR #9)
     hashes: int = 0         # Merkle and selection hashes
 
-    def add(self, other: "Cost") -> None:
+    def add(self, other: Cost) -> None:
         self.cell_updates += other.cell_updates
         self.tie_hashes += other.tie_hashes
         self.hashes += other.hashes
@@ -337,7 +336,7 @@ class Round:
             ch = challenge(self.parent_hash, self.roots, beacon)
             cost.hashes += 2
         verdicts = []
-        for ri, (cells, tree) in enumerate(zip(self.regions, self.trees)):
+        for ri, tree in enumerate(self.trees):
             v = Verdict(ri, bad_cells=self.bad[ri])
             n = len(tree.keys)
             v.audited = pick_cells(ch, ri, n, k, cost)

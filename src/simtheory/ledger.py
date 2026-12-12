@@ -54,7 +54,7 @@ class World:
     def get(self, q: int, r: int) -> int:
         return self.cells[self.idx(q, r)]
 
-    def copy(self) -> "World":
+    def copy(self) -> World:
         return World(self.width, self.height, bytearray(self.cells))
 
 
@@ -192,7 +192,7 @@ class Chain:
 
     @classmethod
     def start(cls, seed: bytes, width: int, height: int, a: int, d: int,
-              obstacles: frozenset[tuple[int, int]] = frozenset()) -> "Chain":
+              obstacles: frozenset[tuple[int, int]] = frozenset()) -> Chain:
         w = genesis_world(seed, width, height, a, d, obstacles)
         g = genesis_params_hash(seed, width, height, a, d, obstacles)
         return cls(seed, w, [block_for(w, None, (0, 0), g)])

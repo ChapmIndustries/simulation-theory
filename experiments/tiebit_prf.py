@@ -55,7 +55,7 @@ def main() -> None:
     key = int.from_bytes(hashlib.blake2b(seed, digest_size=8, person=b"st-tiekey").digest(), "little")
     t0 = time.perf_counter()
     for t in range(50):
-        pb = prf_bits(key, t, n, n)
+        prf_bits(key, t, n, n)
     t_prf = (time.perf_counter() - t0) / 50
     # Quality smoke test only (not a cryptographic claim): bit balance and lag-1 correlation.
     many = np.stack([prf_bits(key, t, n, n) for t in range(64)]).astype(np.int8)

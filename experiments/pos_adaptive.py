@@ -60,7 +60,21 @@ predicted sign where one is stated; counts stated as exact must be exact; A3's c
 judged by its Wilson interval. Books must balance in every tick. A failed row is reported as
 failed. Not registered, reported as arithmetic: how A1 moves if a read is priced.
 
-Usage: python experiments/pos_adaptive.py [--quick] [--write]
+Usage: python experiments/pos_adaptive.py [--quick] [--write]   (or --replicate [--write])
+
+REPLICATION, REGISTERED AFTER THE FIRST RUN AND BEFORE ITS OWN (2026-12-12, about 6 PM ET).
+The first run (runs/2026-12-12_pos_adaptive.md) failed two rows by the letter of the rule:
+A1 measured +4006 [+3985, +4027] against +3984.4 predicted (0 slashed and 221 of 221 canaries
+reported, as predicted; 221 canaries fell where 200 were expected), and A4's arm m = 128 was
+caught on 177 of 177 pulls, so its interval had zero width at -4000 and could not contain the
+closed form -3999.9 (the rule did not foresee a catch rate that close to 1). Both stand as
+failed. Replication with fresh randomness (secret ``pos-adaptive-replication``, new beacon labels):
+
+R1  A1 again with 12,800 paired ticks: advantage +3984.4, inside the 95% interval, whole
+    interval positive, 0 slashes, every canary reported.
+R2  Arm m = 128 again, 1000 pulls, judged by its catch count instead of a mean: the number of
+    escapes is Binomial(1000, 1 - P_spot(104, 16)); pass if the observed count has two-sided
+    probability of at least 5% under it, and the mean advantage is negative.
 """
 
 from __future__ import annotations
@@ -328,5 +342,58 @@ def main() -> None:
         sys.exit(1)
 
 
+def replicate() -> None:
+    X.SECRET = b"pos-adaptive-replication"
+    b = X.Bench()
+    f = Fraction(F_PPM, 10 ** 6)
+    job = b.new_tick().job(0)
+    c_h = E.work_cost(N.Worker("h").compute(job, b.store).cost)
+    g = c_h - E.work_cost(N.TrustingWorker("t").compute(job, b.store).cost)
+    x_h = Fraction(sum(E.work_cost(N.Worker("h").compute(job, E.CanaryStore(b.store, c)).cost)
+                       for c in b.halo), len(b.halo))
+    x_d = Fraction(sum(E.work_cost(A.Dodger("d", b.store).compute(job, E.CanaryStore(b.store, c)).cost)
+                       for c in b.halo), len(b.halo))
+    prm = E.Params(reward=R, dup_reward=X.DUP_REWARD, bond=BOND_PR33, canary_reward=CR,
+                   canary_ppm=F_PPM)
+    hdup = lambda w: [N.Worker("dup")]  # noqa: E731
+    n = 12_800
+    rh = b.run("r1", n, prm, lambda: N.Worker("h"), hdup, canary=True)
+    rd = b.run("r1", n, prm, lambda: A.Dodger("d", b.store), hdup, canary=True)
+    pred = float(g + f * (x_h - x_d))
+    m, lo, hi = ci([x - y for x, y in zip(rd["profit"], rh["profit"])])
+    ok1 = X.row_pass(pred, lo, hi, 1) and rd["caught"] == 0 and rd["reported"] == rd["planted"]
+    p0 = E.Params(reward=R, dup_reward=X.DUP_REWARD, bond=0)
+    r2 = b.run("r2", 1000, p0, lambda: N.LazyWorker("z", 128),
+               lambda w: [N.ColludingDuplicate("cartel", w)])
+    q = 1 - P.p_spot(b.n, r2["bad"], K)
+    esc = 1000 - r2["caught"]
+    pmf = [math.comb(1000, j) * q ** j * (1 - q) ** (1000 - j) for j in range(0, 60)]
+    two_sided = min(1.0, sum(x for x in pmf if x <= pmf[esc] * (1 + 1e-9)))
+    mean2 = sum(r2["profit"]) / 1000 - (R - c_h)
+    ok2 = two_sided >= 0.05 and mean2 < 0
+    md = ["", "## Replication (registered after the first run, before this one)", "",
+          f"- R1, the dodger again, {n} paired ticks: {rd['planted']} canaries planted, "
+          f"{rd['caught']} slashes, {rd['reported']} reported; advantage {m:+.1f} "
+          f"[{lo:+.1f}, {hi:+.1f}] against {pred:+.1f} predicted. {verdict(ok1)}.",
+          f"- R2, skipping 128 cells, 1000 pulls: {esc} escapes where {1000 * q:.3f} are expected "
+          f"(two-sided probability {two_sided:.2f}); mean advantage {mean2:+.0f}. {verdict(ok2)}.",
+          f"- Books out of balance in {b.imbalances} of {b.trials} ticks."]
+    print("\n".join(md))
+    if "--write" in sys.argv:
+        open("runs/2026-12-12_pos_adaptive.md", "a").write("\n".join(md) + "\n")
+        open("runs/2026-12-12_pos_adaptive_replication.json", "w").write(json.dumps({
+            "r1": {"n": n, "planted": rd["planted"], "slashed": rd["caught"],
+                   "reported": rd["reported"], "pred": pred, "mean": m, "lo": lo, "hi": hi,
+                   "pass": ok1},
+            "r2": {"pulls": 1000, "wrong": r2["bad"], "escapes": esc, "expected": 1000 * q,
+                   "two_sided": two_sided, "mean_advantage": mean2, "pass": ok2},
+            "imbalances": b.imbalances}, indent=1) + "\n")
+    if not (ok1 and ok2 and b.imbalances == 0):
+        sys.exit(1)
+
+
 if __name__ == "__main__":
-    main()
+    if "--replicate" in sys.argv:
+        replicate()
+    else:
+        main()

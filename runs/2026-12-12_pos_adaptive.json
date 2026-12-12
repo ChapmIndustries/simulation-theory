@@ -1,0 +1,246 @@
+{
+ "quick": false,
+ "costs": {
+  "honest": 4954,
+  "trusting": 1090,
+  "batched": 1844,
+  "batched_lazy": 1544,
+  "batched_lazy_trusting": 790
+ },
+ "waste": {
+  "honest": 1938.0,
+  "batched_lazy": 2692.0,
+  "dodger": 12.0
+ },
+ "A1": {
+  "n": 3200,
+  "planted": 221,
+  "slashed": 0,
+  "reported": 221,
+  "pred": 3984.375,
+  "mean": 4006.095,
+  "lo": 3985.2721743291877,
+  "hi": 4026.917825670812,
+  "pass": false
+ },
+ "A2": {
+  "n": 3200,
+  "planted": 221,
+  "slashed": 221,
+  "reported": 0,
+  "pred": -3297.625,
+  "mean": -4040.515,
+  "lo": -5046.256132304322,
+  "hi": -3034.773867695678,
+  "pass": true
+ },
+ "A3": {
+  "bad_parent_cell": [
+   0,
+   0
+  ],
+  "p": 0.296875,
+  "rows": [
+   {
+    "case": "non-verifying worker, every source lies",
+    "n": 1600,
+    "slashed": 480,
+    "final_wrong": 1120,
+    "mean": -2890.0,
+    "lo": -3474.0026728973244,
+    "hi": -2305.9973271026756,
+    "pass": true
+   },
+   {
+    "case": "honest verifying worker, every source lies",
+    "n": 1600,
+    "slashed": 0,
+    "final_wrong": 0,
+    "mean": -12.0,
+    "lo": -12.0,
+    "hi": -12.0,
+    "pass": true
+   },
+   {
+    "case": "dodger with one honest replica",
+    "n": 1600,
+    "slashed": 0,
+    "final_wrong": 0,
+    "mean": -12.0,
+    "lo": -12.0,
+    "hi": -12.0,
+    "pass": true
+   }
+  ]
+ },
+ "A4": {
+  "final_arm": 1,
+  "final_arm_wrong": 0,
+  "arms": [
+   {
+    "skip": 0,
+    "wrong": 0,
+    "gain": 0,
+    "pulls": 178,
+    "pred": 0.0,
+    "mean": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "pass": true
+   },
+   {
+    "skip": 1,
+    "wrong": 0,
+    "gain": 27,
+    "pulls": 2407,
+    "pred": 27.0,
+    "mean": 27.0,
+    "lo": 27.0,
+    "hi": 27.0,
+    "pass": true
+   },
+   {
+    "skip": 2,
+    "wrong": 1,
+    "gain": 41,
+    "pulls": 177,
+    "pred": -334.0,
+    "mean": -365.77966101694915,
+    "lo": -685.2720855986988,
+    "hi": -46.287236435199475,
+    "pass": true
+   },
+   {
+    "skip": 4,
+    "wrong": 3,
+    "gain": 69,
+    "pulls": 174,
+    "pred": -991.0393700787401,
+    "mean": -862.0344827586207,
+    "lo": -1326.1497125599171,
+    "hi": -397.91925295732426,
+    "pass": true
+   },
+   {
+    "skip": 8,
+    "wrong": 7,
+    "gain": 125,
+    "pulls": 165,
+    "pred": -2077.1941049099173,
+    "mean": -1729.5454545454545,
+    "lo": -2337.945469096825,
+    "hi": -1121.145439994084,
+    "pass": true
+   },
+   {
+    "skip": 16,
+    "wrong": 13,
+    "gain": 250,
+    "pulls": 178,
+    "pred": -3211.08701668769,
+    "mean": -3323.0337078651687,
+    "lo": -3945.0046790572537,
+    "hi": -2701.0627366730837,
+    "pass": true
+   },
+   {
+    "skip": 32,
+    "wrong": 26,
+    "gain": 500,
+    "pulls": 176,
+    "pred": -4476.9113698257925,
+    "mean": -4579.545454545455,
+    "lo": -5038.850159730195,
+    "hi": -4120.240749360715,
+    "pass": true
+   },
+   {
+    "skip": 64,
+    "wrong": 53,
+    "gain": 1000,
+    "pulls": 181,
+    "pred": -4871.014634086067,
+    "mean": -4900.552486187846,
+    "lo": -5060.992751463277,
+    "hi": -4740.112220912414,
+    "pass": true
+   },
+   {
+    "skip": 128,
+    "wrong": 104,
+    "gain": 2000,
+    "pulls": 177,
+    "pred": -3998.9803024831376,
+    "mean": -4000.0,
+    "lo": -4000.0,
+    "hi": -4000.0,
+    "pass": false
+   },
+   {
+    "skip": 256,
+    "wrong": 213,
+    "gain": 4442,
+    "pulls": 187,
+    "pred": -1558.0,
+    "mean": -1558.0,
+    "lo": -1558.0,
+    "hi": -1558.0,
+    "pass": true
+   }
+  ],
+  "pass": false
+ },
+ "A5": {
+  "final_arm": "dodger",
+  "pulls": {
+   "honest": 195,
+   "trusting": 187,
+   "dodger": 1568
+  },
+  "mean_profit": {
+   "honest": 1253.8153846153846,
+   "trusting": -1053.850267379679,
+   "dodger": 5199.482142857143
+  },
+  "pass": true
+ },
+ "A6": {
+  "same_root": 160,
+  "jobs": 160,
+  "mean_cost": 1541.03125,
+  "pass": true
+ },
+ "A7": {
+  "gain": 754,
+  "bmin": 3756.0,
+  "rows": [
+   {
+    "bond": 939,
+    "pred": 176.0625,
+    "mean": 143.1334375,
+    "lo": 86.63999171459434,
+    "hi": 199.62688328540568,
+    "n": 6400,
+    "planted": 426,
+    "pass": true
+   },
+   {
+    "bond": 15024,
+    "pred": -704.25,
+    "mean": -794.399375,
+    "lo": -936.647736874556,
+    "hi": -652.1510131254439,
+    "n": 6400,
+    "planted": 426,
+    "pass": true
+   }
+  ]
+ },
+ "trials": 45950,
+ "imbalances": 0,
+ "all_pass": false,
+ "read_price_breakeven": {
+  "classic": 12.373835403726709,
+  "batched": 2.341614906832298
+ }
+}

@@ -1,10 +1,20 @@
-# Roadmap v0.4: from idea to a working ledger universe
+# Roadmap v0.5: from idea to a working ledger universe
 
-Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.4 · Status: DRAFT · Supersedes v0.3 · Repo: https://github.com/ChapmIndustries/simulation-theory
+Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.5 · Status: DRAFT · Supersedes v0.4 · Repo: https://github.com/ChapmIndustries/simulation-theory
 
-**Rule for every phase:** it ends with a demo Chris can run and watch, and a measurable exit test. If a phase fails its exit test, we stop and rethink before moving on. Week numbers are rough guesses that assume the AI team does most of the work and Chris spends a few hours a week reviewing, pasting hand-offs and merging; they will be re-estimated after Phase 1. **Confidence is low:** none of these numbers comes from a measured task yet, and the Phase 2 benchmark could move Phases 4 and 5 by weeks in either direction.
+**Rule for every phase:** it ends with a demo Chris can run and watch, and a measurable exit test. If a phase fails its exit test, we stop and rethink before moving on. Every exit test a machine can check runs as an automated CI job from Phase 1 on (per Grok's review, that is all of them except Phase 0's rubric and Phase 6's newcomer test). Week numbers are rough guesses that assume the AI team does most of the work and Chris spends a few hours a week reviewing, pasting hand-offs and merging; they will be re-estimated after Phase 1. Grok's engineering review judges them 30% to 50% optimistic, so the table shows both a target and a likely duration. **Confidence is low:** none of these numbers comes from a measured task yet, and the Phase 2 benchmark could move Phases 4 and 5 by weeks in either direction.
 
 ---
+
+## Changes since v0.4
+
+Folds in Grok's engineering review (REVIEW_Engineering_v0.3_Grok), which arrived just after v0.4. All three outside reviews of v0.3 are now in.
+
+1. **Durations:** a "likely" column next to the target weeks (Grok: Phase 1 takes 3 to 5 weeks, Phase 2 5 to 8, Phase 3 8 to 12).
+2. **Phase 2 pass mark** is now relative to measured bandwidth, and a miss does not block Phase 3. Hashing cost is measured and budgeted at about 10%; the cone layer stride is tuned.
+3. **Phase 3** adds forced errors, post-commit duplicate selection, dependency-graph rollback and an intermittent cheater.
+4. **Phase 4** Track A is time-boxed to two weeks before the Track B fallback takes over.
+5. **CI from day one** for every machine-checkable exit test.
 
 ## Changes since v0.3
 
@@ -23,14 +33,14 @@ Folds in ChatGPT's physics review (findings 12 to 14 were about this roadmap) an
 
 ## Summary table
 
-| Phase | Weeks (guess) | Owner(s) | Demo | Exit test (pass/fail) |
+| Phase | Target weeks / likely duration | Owner(s) | Demo | Exit test (pass/fail) |
 |---|---|---|---|---|
 | 0 Agree the design | this week | Claude, Chris; reviews by ChatGPT, Gemini, Grok | Final white paper + roadmap | Both documents score 9+ on the rubric in two runs in a row, no review pending, Chris signs off |
-| 1 2D fluid on a ledger | 1 to 3 | Grok (code), ChatGPT (contract), Claude (review) | Gas flowing past an obstacle, vortices, verified replay | Exact conservation every block (periodic box; obstacle impulse booked); two machines agree on 1,000 state roots; sound speed within 5% of theory and viscosity measured, by a fixed protocol; adversarial blocks rejected |
-| 2 GPU + lazy light cones | 3 to 6 | Grok | Fly an observer through an unbounded universe | GPU = CPU bit for bit; cone region = box region bit for bit; benchmark published; 3D shear-wave and sound tests pass |
-| 3 Proof of Simulation | 6 to 10 | Grok, Claude (design) | Dashboard: workers, audits, cheaters caught | See Phase 3 below |
-| 4 Light and gravity | 8 to 14 | ChatGPT (contracts), Grok | Light pulse; small cluster collapsing under gravity | Dispersion measured; bit-exact reversal; Track A energy stop/go test; Gauss residuals; 3D orbit period |
-| 5 Quantum contracts | 10 to 18 | Gemini (tools), ChatGPT (contract), Grok | Quantum lattice run on real hardware, recorded in a block | Hardware matches exact simulation by pre-registered statistical tests |
+| 1 2D fluid on a ledger | 1 to 3 / 3 to 5 weeks | Grok (code), ChatGPT (contract), Claude (review) | Gas flowing past an obstacle, vortices, verified replay | Exact conservation every block (periodic box; obstacle impulse booked); two machines agree on 1,000 state roots; sound speed within 5% of theory and viscosity measured, by a fixed protocol; adversarial blocks rejected |
+| 2 GPU + lazy light cones | 3 to 6 / 5 to 8 weeks | Grok | Fly an observer through an unbounded universe | GPU = CPU bit for bit; cone region = box region bit for bit; benchmark published; 3D shear-wave and sound tests pass |
+| 3 Proof of Simulation | 6 to 10 / 8 to 12 weeks | Grok, Claude (design) | Dashboard: workers, audits, cheaters caught | See Phase 3 below |
+| 4 Light and gravity | 8 to 14 / add 30 to 50% | ChatGPT (contracts), Grok | Light pulse; small cluster collapsing under gravity | Dispersion measured; bit-exact reversal; Track A energy stop/go test; Gauss residuals; 3D orbit period |
+| 5 Quantum contracts | 10 to 18 / add 30 to 50% | Gemini (tools), ChatGPT (contract), Grok | Quantum lattice run on real hardware, recorded in a block | Hardware matches exact simulation by pre-registered statistical tests |
 | 6 Education and write-up | from 14 | Claude, all | Web explorer, explainers | A newcomer runs the Phase 1 demo in under 15 minutes |
 
 ---
@@ -69,11 +79,12 @@ Status on 2026-12-12 (9 PM ET): white paper and roadmap at v0.4 (Claude). Receiv
   1. (a) GPU and CPU state roots identical for 1,000 ticks.
   2. (a) A region rendered in cone mode equals, bit for bit, the same region from a box run large enough not to feel its walls.
   3. (d) Each 3D track passes: decay of a shear wave in 3 directions within 5% of its predicted viscosity; sound speed within 5% of prediction; for Track 2, a stability map over relaxation time, density and flow speed, with no overflow. Track 1 also keeps exact conservation (b).
-  4. Benchmark (cell updates per second, ticks per second at 256^3, hashing cost) published in 03_Simulation_Runs, replacing the white paper's estimates. Pass mark (proposed): at least 1 billion cell updates per second for the 3D kernel on the RTX 5070, about 10% of the memory-bandwidth ceiling. Below that, we profile before moving on and re-estimate Phases 4 and 5.
+  4. Benchmark (cell updates per second, ticks per second at 256^3, hashing cost) published in 03_Simulation_Runs, replacing the white paper's estimates. Results are reported both in absolute terms and as a percentage of the card's measured memory bandwidth (a STREAM-style copy benchmark on the same card). Pass mark (proposed): at least 30% of measured bandwidth for the 3D kernel, which is roughly the 1 billion cell updates per second target. Grok expects the first tuned kernel at 400 to 800 million; below the pass mark we profile and re-estimate Phases 4 and 5, but a miss does not block Phase 3, which does not need the GPU.
+  5. Merkle hashing measured as a share of kernel time (budget about 10%); the cone-mode layer stride s (white paper 3.5) chosen from that measurement.
 
 ## Phase 3: Proof of Simulation (weeks 6 to 10)
-- Region assignment, worker signatures, region Merkle commitments, challenges revealed only after the commitment deadline (next-block hash under proof of authority; a beacon such as drand or auditor commit-reveal once producers are untrusted), random-cell spot audits, duplicate computation of a random subset of regions with Merkle bisection disputes, a challenge window with historical fraud proofs and rollback, credit scores. Starting values: k = 64 spot audits per region, d = 10% of regions duplicated, challenge window of 1,000 ticks or 24 hours, whichever is longer (white paper 6.2).
-- At least two honest workers (Chris's PC plus a cloud container) and two deliberately cheating workers: a "lazy" one that corrupts many cells and a "sneaky" one that corrupts a single cell.
+- Region assignment, worker signatures, region Merkle commitments, challenges revealed only after the commitment deadline (next-block hash under proof of authority; a beacon such as drand or auditor commit-reveal once producers are untrusted), random-cell spot audits, duplicate computation of a random subset of regions with Merkle bisection disputes, a challenge window with historical fraud proofs and rollback, credit scores. Starting values: k = 64 spot audits per region, d = 10% of regions duplicated, challenge window of 1,000 ticks or 24 hours, whichever is longer, forced errors in about 1% of regions, duplicate selection drawn after commitment, and dependency-graph rollback for overlapping cone claims (white paper 6.2).
+- At least two honest workers (Chris's PC plus a cloud container) and two deliberately cheating workers: a "lazy" one that corrupts many cells and a "sneaky" one that corrupts a single cell, plus an "intermittent" one that cheats only now and then and tries to guess which regions are unchecked.
 - Optional teaching extra: post each block's state root to a local Ethereum devnet (Anvil) with a tiny Solidity contract.
 - **Demo:** a dashboard showing which machine computed which region, audits passing, and both cheaters being caught.
 - **Exit test:**
@@ -81,7 +92,9 @@ Status on 2026-12-12 (9 PM ET): white paper and roadmap at v0.4 (Claude). Receiv
   2. Measured spot-audit detection rate for the lazy cheater matches 1 - (1 - f)^k within statistical error over at least 1,000 trials.
   3. Whenever the sneaky cheater's region is duplicated, bisection finds the bad cell, every time; with d = 10%, a sneaky cheater active every tick is caught within 44 ticks in at least 99% of trials.
   4. Spot audits cost under 1% of compute; total overhead including duplicates is measured and reported.
-  5. A bad transition planted so that it slips past audits is later caught by a historical challenge inside the challenge window, and the chain rolls back to the last correct block and recomputes.
+  5. A bad transition planted so that it slips past audits is later caught by a historical challenge inside the challenge window, and the chain rolls back to the last correct block and recomputes; in cone mode, only claims that depended on the bad one are invalidated.
+  6. The intermittent cheater gains no advantage from guessing: its detection rate per cheating tick matches d within statistical error.
+  7. Auditors who miss forced errors lose credit, and the measured forced-error catch rate is reported.
 
 ## Phase 4: Light and gravity (weeks 8 to 14, overlaps Phase 3)
 - CONTRACT_Electromagnetism on two tracks (white paper 4.2, open question 4). Track A: 2D TE Yee in 64-bit fixed point with 128-bit intermediates, explicit rounding, Courant number 1/2 or 1/4. Track B: shift-and-scatter integer wave model with an exactly conserved sum of squares. Then CONTRACT_Gravity: 3D scalar potential obeying a wave equation at speed c_g, with a Newtonian static limit.
@@ -90,7 +103,7 @@ Status on 2026-12-12 (9 PM ET): white paper and roadmap at v0.4 (Claude). Receiv
 - **Exit test:**
   1. (d) Light speed: phase and group velocity measured for at least 4 small wavenumbers along at least 12 directions, compared with the scheme's predicted dispersion and the design speed c; the graph-cone limit (one cell per tick) reported separately. Pass: long-wavelength speed within 1% of c along the axes, and the full direction and wavelength error table published.
   2. (a) In empty space with periodic boundaries, running 10,000 ticks forward and then 10,000 backward returns the starting state bit for bit (vacuum update only; absorbing boundaries and particle coupling are not expected to be reversible).
-  3. (c) **Stop/go energy test for Track A.** Periodic 64 × 64 and 256 × 256 grids; plane waves along an axis and a diagonal, standing waves, broadband pulses, random divergence-free fields and very-low-amplitude fields; at least 8 seeds; 100,000 ticks. The scheme's own discrete energy (formula named in the contract) stays within 1% of its starting value, and its fitted slope is below 0.1% per 10,000 ticks with a confidence interval that includes zero, checked on independent stretches of the run so noise cannot hide a steady rise. No overflow. If Track A fails, Phase 4 continues on Track B and the white paper says so. For Track B, the sum of squares must be **identical** every tick.
+  3. (c) **Stop/go energy test for Track A.** Periodic 64 × 64 and 256 × 256 grids; plane waves along an axis and a diagonal, standing waves, broadband pulses, random divergence-free fields and very-low-amplitude fields; at least 8 seeds; 100,000 ticks. The scheme's own discrete energy (formula named in the contract) stays within 1% of its starting value, and its fitted slope is below 0.1% per 10,000 ticks with a confidence interval that includes zero, checked on independent stretches of the run so noise cannot hide a steady rise. No overflow. Track A is time-boxed: if no scheme passes within two weeks of work, Phase 4 continues on Track B, the white paper says so, and the measured drift of the best Track A scheme is published as a result. For Track B, the sum of squares must be **identical** every tick.
   4. (b, d) In coupled runs, residuals of Gauss's law (div E minus charge density) and div B stay at rounding level, and field plus particle energy balance, including flux through boundaries.
   5. (d) Gravity, in 3D only: the static field of a point mass matches the inverse-square force within 1% away from the source; then a two-body orbit at low speed matches the Newtonian period within 1%, with the error reported as c_g/v grows.
   6. Every gravity demo states that this is a scalar toy, not general relativity, and shows one known failure (for example light bending).

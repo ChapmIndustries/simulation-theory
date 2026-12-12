@@ -71,10 +71,12 @@ All intervals are 95% (Student t over runs or seeds; Welch for differences).
 1. **The registered prediction failed, and is reported as a failure.** P: the measured slope over k1..k3 is
    0.0123 ± 0.0037, the Green-Kubo prediction 0.0072 ± 0.0025; the difference +0.0051 ± 0.0044 excludes 0. The
    test had the resolving power it was required to have (0.0044 < 0.006).
-2. **The normalisation is right (G0) and the new engine is right (K).** With no flow and no fitting, c(0) = 0.25000
-   and c(1)/c(0) = 0.6836, the exact and Boltzmann values, to four digits; the first 16 ticks already sum to 0.684,
-   2.9% above the Boltzmann viscosity. The kernel reproduces both published L = 512 viscosities to 0.001 with
-   intervals half as wide as before (32 seeds instead of 12).
+2. **The normalisation checks out (G0) and the new engine is calibrated (K).** With no flow and no fitting, c(0) =
+   0.25000 and c(1)/c(0) = 0.6836, the thermodynamic-limit and Boltzmann values, to four digits; the first 16 ticks
+   already sum to 0.684, 2.9% above the Boltzmann viscosity. The kernel's central values are within 0.001 of both
+   published L = 512 viscosities; the differences are compatible with zero at a resolution of 0.007 (this is
+   failure to find a difference, not a demonstrated equivalence; review P1-32-06). The start state is a repaired
+   random draw followed by burn-in, not a uniform sample of the constrained ensemble.
 3. **Why the prediction failed: the window was not in the tail, and "b = 2A over this range" was the wrong
    model.** Both halves are post hoc. (a) The preregistration assumed the kinetic transient dies at the Boltzmann
    rate, so that by t = 32 only a 1/t tail remains. The measured kernel leaves the Boltzmann curve at t of about 8
@@ -82,12 +84,19 @@ All intervals are 95% (Student t over runs or seeds; Welch for differences).
    1.2e-4 at t = 48), but still faster than 1/t (t c(t) falls from 0.033 at t = 16 to 0.010 at 32 and 0.006 at
    48). Later windows give A = 0.0004 ± 0.0021 and 0.0005 ± 0.0024, and the Green-Kubo sum does not grow from
    t = 64 to 512 (change -0.002 ± 0.005, where the registered A would require +0.0075). So the registered A = 0.0036
-   mostly measures the end of that transient; any true 1/t tail is below about 0.003 and is compatible with the
-   continuum estimate 0.001 (speculative derivation) and with zero. (b) The wavelengths measured have cutoff times 1/(nu k^2) of 460, 1,800 and 7,300 ticks.
+   mostly measures the end of that transient: G1 establishes a positive projection onto the registered 1/t
+   template, and the window diagnostics show it cannot be identified as an asymptotic hydrodynamic tail (review
+   P1-32-03). Any true 1/t tail is below about 0.003 and is compatible with the ordinary-mode continuum estimate
+   (0.0007 after the correction in review P1-32-01; it omits FHP's staggered-momentum modes, which may matter) and
+   with zero. No statistically resolved growth of the Green-Kubo sum was observed between ticks 64 and 512; that
+   is not proof that the infinite-time integral has converged, since a tail of 0.001 would add only 0.002 over
+   that range (review P1-32-05). The excess memory is consistent with correlated recollisions and mode coupling
+   beyond Boltzmann theory; its mechanism has not been isolated. (b) The wavelengths measured have cutoff times 1/(nu k^2) of 460, 1,800 and 7,300 ticks.
    If elapsed time were all that mattered, all three would sit at the plateau, 0.700. They do not: 0.689, 0.700,
    0.706. The dependence on k at these wavelengths is therefore mostly not the time cutoff of a tail.
-4. **The pure logarithm at the old rate is excluded.** The exploratory b = 0.0165 lies outside the fresh interval
-   (0.0086 to 0.0160). The steps shrink: +0.0112 ± 0.0040 from k1 to k2, +0.0058 ± 0.0048 from k2 to k3 (their
+4. **The fixed old value b = 0.0165 performs worse on the fresh data; the logarithmic family is not excluded.**
+   0.0165 lies outside the fresh interval (0.0086 to 0.0160), but the old estimate carried ± 0.0125 and does not
+   differ significantly from the new 0.0123 ± 0.0037 (review P1-32-07). The steps shrink: +0.0112 ± 0.0040 from k1 to k2, +0.0058 ± 0.0048 from k2 to k3 (their
    difference, 0.0054 ± 0.0072, is not significant by itself).
 5. **Scorecard of the three models fixed in addendum A1 before the shear data were read:**
 
@@ -97,15 +106,19 @@ All intervals are 95% (Student t over runs or seeds; Welch for differences).
    | H-gk (registered 2A) | +0.0050: compatible | 0.0072: excluded |
    | H-k2 (nu_inf - C k^2) | +0.0029: compatible | 0.0105: compatible |
 
-   Only H-k2, written down after the Green-Kubo data and before the shear data, survives both. It is not
-   established: its nu_inf = 0.7033 sits 0.003 below the measured nu(k3) = 0.7059 ± 0.0034, and the Green-Kubo
+   "Excluded" here means the fixed forecast value lies outside the measured 95% interval; the forecasts' own
+   uncertainties are not propagated (review P1-32-07). Only H-k2, written down after the Green-Kubo data and before
+   the shear data, is compatible with both. It is not established (see addendum A2: half of its k^2 coefficient is
+   plain kinetic theory, and the rest looks like a small logarithm): its nu_inf = 0.7033 sits 0.003 below the measured nu(k3) = 0.7059 ± 0.0034, and the Green-Kubo
    plateau 0.700 ± 0.003 sits 0.006 below it, which is at the edge of the combined intervals. A small true
    logarithmic term on top of a k^2 correction would look exactly like this.
 6. **What changes in the project's claims.** "FHP-I viscosity at d = 1/4 rises with wavelength" stands (four
-   independent data sets now). "The rise is logarithmic with b about 0.0165" is withdrawn. The supported statement
-   is: the viscosity rises from the Boltzmann value 0.665 to about 0.70, most of that within the first 64 ticks of
-   stress memory (ring-collision corrections beyond Boltzmann), with a further wavelength dependence of about 2%
-   between k = 0.057 and 0.014 that is decelerating. Whether anything keeps growing is what the follow-up tests.
+   independent data sets now). "The rise is logarithmic with b about 0.0165" is withdrawn as a claim. The supported
+   statements are three, and all can be true together (review P1-32-04): the original prediction b = 2A failed;
+   finite-wavelength (k^2) corrections are real and half of them are predicted by kinetic theory; the relative
+   size of analytic (k^2) and non-analytic (logarithmic) parts is unresolved. The viscosity rises from the
+   Boltzmann value 0.665 to about 0.70, most of that within the first 64 ticks of stress memory, with a further
+   wavelength dependence of about 2% between k = 0.057 and 0.014.
 
 ## Follow-up (preregistered in bd52e72 before any L = 1024 run): log growth or saturation?
 
@@ -114,13 +127,39 @@ LOG (fresh slope 0.0123) predicts nu(k4) - nu(k3) = +0.0085; SATURATION predicts
 
 FOLLOWUP_RESULT
 
+## Control C1, drive amplitude (preregistered in 4d1fa1f; review P1-32-09)
+
+```
+C1 drive amplitude at k1 (L = 512, m = 4); reference U0 = 0.12: nu 0.6889 ± 0.0033
+- U0 = 0.06: nu 0.6887 ± 0.0055 (64 seeds); nu(0.12) - nu(0.06) = +0.0002 ± 0.0063; fits with a non-positive amplitude in the window: 0 of 192; ran to the cap: 0
+- U0 = 0.03: nu 0.6876 ± 0.0073 (128 seeds); nu(0.12) - nu(0.03) = +0.0013 ± 0.0080; fits with a non-positive amplitude in the window: 0 of 384; ran to the cap: 0
+- E = nu(0.12) - nu(0.03) = +0.0013 ± 0.0080  ->  NO AMPLITUDE EFFECT DETECTED (an effect up to 0.0093 is not excluded)
+- zero-drive extrapolation (4 nu(0.06) - nu(0.12)) / 3 = 0.6886
+```
+
+Quartering the drive changes nothing detectable at k1, and the clamped-logarithm hazard never occurred. The bound
+(0.009) is no tighter than the effects under study, so this removes the worry only at the level of "no sign of it".
+
+## Control C2, same box (preregistered in 4d1fa1f; review P1-32-08)
+
+C2_RESULT
+
+## Outside review
+
+`docs/reviews/REVIEW_GreenKubo_PR32_ChatGPT.md`: round 1, PR 8.3, scientific value 8.9 (from 8.8), no P0, ten P1
+and nine P2 findings; responses are in that file. Its stage-1 suggestion produced `runs/2026-12-12_fhp_anisotropy.md`,
+a registered parameter-free prediction that passed.
+
 ## Limits
 
 - One density (d = 1/4), one collision rule (FHP-I, no rest particles). The slow transient and any k^2 coefficient
   are properties of this rule set.
 - The kernel's tie bits are a PRF, not the ledger's BLAKE2b. K shows the viscosity is the same to 0.001 ± 0.007; the
   kernel has no obstacles and no forcing.
-- A_mct is Claude's own leading-order estimate without staggered-momentum modes and has not been reviewed.
+- A_mct as registered (0.00106) had the sound-pair term wrong by a factor 2; ChatGPT's review corrected it to
+  0.00070 (checked against the standard result). Neither number includes FHP's staggered-momentum modes, so neither
+  is the full FHP prediction; computing those is the main open theory item.
+- Equivalence of long-time correlations under PRF and BLAKE2b tie bits has not been tested (only the viscosity, K).
 - The shear-wave fit (single exponential from tick 20 until the amplitude falls to 20%) is the same rule as every
   earlier run; a wavenumber-dependent or time-dependent viscosity makes "nu(k)" an effective number over that
   window.

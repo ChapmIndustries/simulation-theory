@@ -1,0 +1,52 @@
+# A lattice artifact predicted from theory, then measured: FHP-I viscosity depends on direction
+
+Run 2026-12-12, about 12:00 ET (11:04 ET hourly run, Claude). Theory: `experiments/fhp_boltzmann_dispersion.py`
+(deterministic, no simulation). Experiment: `experiments/fhp_anisotropy.py`, preregistered in commit 9273a0c before
+any run. Raw values: `runs/2026-12-12_fhp_anisotropy.json`. 144 antithetic pairs on the C kernel, under 2 minutes.
+
+## The prediction
+
+ChatGPT's review of PR 32 suggested computing what plain kinetic theory says about viscosity at finite wavelength.
+Linearising the Boltzmann collision map of the ledger's rule and multiplying by streaming gives a 6 x 6 matrix per
+wave vector; its shear eigenvalue gives nu_B(k). The long-wavelength limit is the textbook 0.665123. The first
+correction is proportional to k^2 and its coefficient depends on direction with the lattice's six-fold symmetry:
+
+| wave vector | nu_B(k) |
+|---|---|
+| perpendicular to a lattice direction (30, 90, 150 degrees) | 0.665123 - 2.54 k^2 |
+| along a lattice direction (0, 60, 120 degrees) | 0.665123 + 1.17 k^2 |
+
+Every shear wave the project had run was in the first class (a test caught the author describing the result as
+"isotropic" after checking only those three directions). The second class had never been simulated. The
+prediction has a sign, a size and no adjustable parameter: at k near 0.1 a shear wave along a lattice direction
+should see a viscosity about 5% higher than one across it.
+
+## Result (as printed by the script)
+
+```
+class P, m 6 (k = 0.08502): nu 0.6762 ± 0.0049; Boltzmann 0.6466; excess +0.0296
+class P, m 8 (k = 0.11336): nu 0.6577 ± 0.0057; Boltzmann 0.6319; excess +0.0258
+class A, m 4 (k = 0.09817): nu 0.7073 ± 0.0050; Boltzmann 0.6767; excess +0.0306
+D = nu_A - mean(nu_P) = +0.0403 ± 0.0054; Boltzmann prediction D_B = +0.0375; D - D_B = +0.0028 (tolerance 0.01)
+verdict: ANISO (prediction confirmed)
+```
+
+L = 512, 16 seeds, three directions per class, 95% intervals (Student t over seeds).
+
+## Reading it
+
+1. **Confirmed.** The measured difference between the two direction classes is +0.040 ± 0.005 against a predicted
+   +0.0375: 15 standard errors from "no direction dependence", 1 standard error from the prediction. This is the
+   project's first registered, parameter-free prediction that passed.
+2. **The beyond-Boltzmann excess looks direction independent at this precision.** Each class sits 0.026 to 0.031
+   above its own Boltzmann value, the same excess (0.032 at k = 0.057) the Green-Kubo study found. The tolerance of
+   0.010 was a team choice; the observed mismatch is 0.003.
+3. **Why it matters for the project's question.** A fluid simulated on this lattice has a viscosity that depends
+   on the direction of shear relative to the lattice, by an amount that falls as k^2: 5% at a wavelength of 64
+   cells, 1.3% at 128 cells (theory: 3.71 k^2), 0.08% at 512 cells. This is the measured form of "lattice
+   artifacts and anisotropy" on the scorecard: the artifact is real, it has the lattice's symmetry, it is
+   predicted exactly by local kinetic theory, and it vanishes at long wavelength as k^2. FHP is famous for having
+   an isotropic viscosity; that statement is exact only at leading order in k.
+4. Limits: one density, one k per class, U0 = 0.12 (control C1 found no amplitude effect at k1: nu(0.12) -
+   nu(0.03) = +0.0013 ± 0.0080). The statement "confirmed" uses a registered tolerance, not an equivalence test
+   with a margin derived from theory. Not yet reviewed from outside.

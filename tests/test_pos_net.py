@@ -270,3 +270,22 @@ def test_missing_duplicate_leaves_region_unresolved(world):
     t.reveal_beacon(10, 10, beacon(0))
     v = t.audit(11, duplicates={0: N.Worker("dup")})
     assert v[0].finalizable and not v[1].finalizable and v[1].unresolved and not v[1].caught
+
+
+def test_duplicate_that_cannot_compute_leaves_region_unresolved(world):
+    t = new_tick(world, k=0, d_ppm=P.PPM)
+    commit_all(t, [N.Worker(f"w{i}") for i in range(4)])
+    t.reveal_beacon(10, 10, beacon(0))
+    t.store = N.WithholdingStore(world[0], (3, 3))   # the duplicate's halo fetch now fails
+    v = t.audit(11, duplicates={0: N.Worker("dup")})[0]
+    assert v.unresolved and not v.finalizable
+
+
+def test_commitment_must_name_its_submitter(world):
+    parent, ph, tick, _ = world
+    t = N.Tick(ph, N.Store(parent).root, W, H, N.Store(parent), SEED, tick, TILE, beacon_round=10,
+               commit_deadline=9, open_deadline=12, k=8, d_ppm=0, assignment={0: "w0"})
+    intruder = N.Worker("x")
+    c = intruder.compute(t.job(0), t.store)
+    c.worker = "w0"                                  # forged name
+    assert not t.commit(5, intruder, c)

@@ -434,8 +434,12 @@ class Tick:
             return False
         if c.region in self.commits:          # commitments are immutable
             return False
-        if self.assignment is not None and self.assignment.get(c.region) != c.worker:
+        if c.worker != worker.wid:
+            return False                      # the commitment must name its submitter
+        if self.assignment is not None and self.assignment.get(c.region) != worker.wid:
             return False                      # only the assigned worker may commit
+        # (In a deployment the commitment is signed with the worker's observer key; here the
+        # submitting Worker object stands in for that signature.)
         self.commits[c.region] = c
         self.workers[c.region] = worker
         return True
@@ -510,6 +514,8 @@ class Tick:
                 dup = duplicates[ri]
                 dc = dup.compute(self.job(ri), self.store)
                 cost.add(dc.cost)
+                if dc.root is None or dup.tree is None:
+                    v.unresolved = True       # the duplicate could not compute: no silent pass
                 if dc.root is not None and dc.root != c.root and dup.tree is not None:
                     # Interactive bisection: the worker must answer from the tree it committed;
                     # every answer is checked against its committed root (Codex review, P1).

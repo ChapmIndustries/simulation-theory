@@ -55,12 +55,14 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | FHP-I sound pilot | `python experiments/fhp_sound_pilot.py` | `runs/2026-12-12_fhp_sound_pilot.md` | ~5 min |
 | FHP-I shear viscosity (preregistered) | `python experiments/fhp_viscosity_prereg.py` | `runs/2026-12-12_fhp_viscosity_prereg.md` | ~40 min |
 | Where the viscosity excess comes from (preregistered) | `python experiments/fhp_viscosity_sources.py --workers 4` | `runs/2026-12-12_fhp_viscosity_sources.md` | ~25 min on 4 cores |
+| Viscosity: box size versus wavelength (preregistered) | `python experiments/fhp_viscosity_boxsize.py --workers 4` | `runs/2026-12-12_fhp_viscosity_boxsize.md` | ~40 min on 4 cores |
 | Light-cone cost (exact counts) | `python experiments/cone_cost.py` | `runs/2026-12-12_cone_cost.md` | <1 min |
 | Cone versus whole-box crossover | `python experiments/cone_crossover.py` (`--quick` in CI) | `runs/2026-12-12_cone_crossover.md` | ~10 min |
 | Lazy tie bits (13x faster, bit-exact) | `python experiments/lazy_tiebits.py` | `runs/2026-12-12_lazy_tiebits.md` | ~1 min |
 | Tie-bit PRF speed (ruleset-2 proposal) | `python experiments/tiebit_prf.py` | `docs/PROPOSAL_TieBitPRF_v0.1.md` | ~1 min |
 | Proof of Simulation audit arithmetic | `python experiments/pos_audit.py` (`--quick` in CI) | `runs/2026-12-12_pos_audit.md` | ~40 s |
 | Proof of Simulation, independent workers | `python experiments/pos_net_pilot.py` | `runs/2026-12-12_pos_net.md` | ~1 min |
+| Rollback cost after a late-detected cheat | `python experiments/rollback_cost.py` | `runs/2026-12-12_rollback_cost.md` | ~2 min |
 | Quantum walk on noisy IBM device models | `python experiments/walk_hardware_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-12_walk_hardware_plan.md` | ~5 min |
 | Integer Yee: checkerboard mode at Courant 1 | `python experiments/integer_yee_1d.py` | `docs/WHITEPAPER.md` section 4.2 | ~1 min |
 | Integer Yee: rounding bias causes the drift | `python experiments/integer_yee_rounding.py` | `docs/WHITEPAPER.md` section 4.2 | ~45 s |

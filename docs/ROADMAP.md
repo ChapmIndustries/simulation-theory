@@ -13,7 +13,7 @@ Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.8 · Status: DRA
 1. **Status brought level with the repository** (pull requests 20 to 35 merged, 36 in review): every exit test below now carries a status line with its evidence.
 2. **Week columns replaced** by done / left / waiting on (see above).
 3. **Owners corrected to what happened.** Claude writes code with tests and merges after review; ChatGPT reviews physics and owns contract specs; Grok reviews engineering, re-runs scripts in its own sandbox and wrote the Go implementation; Gemini researches and fact-checks.
-4. **Phase 1 is complete except one item** that needs Chris's PC (the 256 × 256 cross-machine replay). The demo and viewer exist; four implementations agree.
+4. **Phase 1 is complete except one item** that needs Chris's PC (the 256 × 256 cross-machine replay). The demo and viewer exist; four implementations agree on the golden vectors (1,000 blocks), and three of them (Python, C, Go) on the long forced chains.
 5. **Phase 1 gained work that was not planned:** a second viscosity method, forcing inside the ledger (ruleset 3), six registered follow-up tests of the viscosity excess (two failed and are reported), and the lattice's hidden conserved quantities. A new exit test 6 records the registered-prediction standard these set.
 6. **Phase 2:** the observer and skin theorems are added as met exit tests 6 and 7; the GPU and 3D items are unchanged and not started.
 7. **Phase 3:** an economic model exists; **decision:** open participation uses bonded, stake-weighted assignment, and exit test 7 is reworded from "credit" to "bond". A new exit test 8 requires the run on real separate machines, which is the main thing still missing.
@@ -28,7 +28,7 @@ Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.8 · Status: DRA
 | Phase | Done | Left | Waiting on |
 |---|---|---|---|
 | 0 Agree the design | White paper and roadmap through v0.8, three rounds of outside review, five decisions taken by the team, core ledger spec v0.3, lattice-gas contract | Second consecutive 9+ scoring pass, then v1.0 | Outside reviews of v0.8 |
-| 1 2D fluid on a ledger | Exit tests 1, 1b, 3, 4, 5, 6 met; test 2 met at 32 × 32 across machines and across four implementations; obstacle-flow demo; browser explorer | Test 2 at 256 × 256 on Chris's PC | Chris's PC (about ten minutes) |
+| 1 2D fluid on a ledger | Exit tests 1, 1b, 3, 4, 5, 6 met; test 2 met at 32 × 32 across machines and across four implementations (long forced chains: Python, C and Go); obstacle-flow demo; browser explorer | Test 2 at 256 × 256 on Chris's PC | Chris's PC (about ten minutes) |
 | 2 GPU + lazy light cones | Cone = box bit for bit in 2D; NumPy cone engine with checkpoints; crossover measured; observer theorem; skin eviction | GPU kernel, GPU = CPU test, benchmark, 3D (both tracks), cone claims with committed layers, observer accounts | Chris's PC for anything GPU; PROPOSAL_3DRule from ChatGPT and Grok |
 | 3 Proof of Simulation | In simulation: tests 1, 2, 3, 6 met; rollback exact in box mode; independent worker processes, authenticated inputs, cartel duplicates, beacon state machine; economic model with bonds | Two or more real machines; forced errors at region level; cone-mode claims; dashboard | A second machine (Chris's PC plus a cloud container is enough) |
 | 4 Light and gravity | 1D integer Yee experiments only (rounding bias found and fixed) | Everything else | Contract specs (ChatGPT); 3D needs Phase 2 |

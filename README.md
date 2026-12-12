@@ -69,5 +69,22 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Integer Yee: checkerboard mode at Courant 1 | `python experiments/integer_yee_1d.py` | `docs/WHITEPAPER.md` section 4.2 | ~1 min |
 | Integer Yee: rounding bias causes the drift | `python experiments/integer_yee_rounding.py` | `docs/WHITEPAPER.md` section 4.2 | ~45 s |
 
+## Two independent implementations
+
+`impl/c/stledger.c` is a second implementation of the core ledger (SPEC_CoreLedger v0.3) in C99 with
+no dependencies: its own BLAKE2b from RFC 7693, the collision rule written from the spec text, and no
+code shared with the Python reference. `tests/test_c_impl.py` compiles it and requires every header
+field of every block to match the reference on the golden vectors (including 1,000 blocks recorded
+on another machine) and on 45 boxes; its `--verify` mode recomputes a chain and rejects any tampered
+field; the full collision table and BLAKE2b block boundaries are checked exhaustively. CI builds it with `-Werror` under the address and
+undefined-behaviour sanitizers. To run it by hand:
+
+```
+cc -std=c99 -O2 -o stledger impl/c/stledger.c
+./stledger $(printf '%064x' 42) 8 8 1 2 10 "3,3"   # one line per block: height hash root mass p1 p2 i1 i2
+```
+
+Dependencies for CI are pinned with hashes in `requirements/ci.lock`; `mypy src` must pass.
+
 `tests/test_docs_match.py` fails CI if a doc cites a file that does not exist, if a contract's key
 numbers drift from the code, or if an experiment has no entry here or in a run note.

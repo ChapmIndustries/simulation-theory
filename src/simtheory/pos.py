@@ -24,7 +24,9 @@ experiments report verification work against the honest compute it protects.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 from simtheory import ledger as L
 from simtheory.contracts import lattice_gas as lg
@@ -198,7 +200,7 @@ class Adaptive:
     is known in advance this cheater is never caught by spot audits; against the post-commit
     challenge its guesses are worthless.
     """
-    predict: object
+    predict: Callable[[Any], Any]
     name: str = "adaptive"
 
     def compute(self, parent, seed, tick, cells, honest_next):

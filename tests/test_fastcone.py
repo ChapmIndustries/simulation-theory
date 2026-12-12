@@ -26,7 +26,11 @@ def test_open_mode_equals_reference_cone(obstacles):
         assert got == ref
 
 
-@pytest.mark.parametrize("obstacles", [frozenset(), OBST])
+# Box mode: obstacles must lie inside the box (SPEC_CoreLedger v0.3 section 6), so drop (-2, 5).
+OBST_BOX = frozenset(o for o in OBST if o[0] >= 0)
+
+
+@pytest.mark.parametrize("obstacles", [frozenset(), OBST_BOX])
 def test_box_mode_equals_ledger_including_wraparound(obstacles):
     w, h, T = 10, 8, 14  # cone wider than the box: wraps several times
     ch = L.Chain.start(SEED, w, h, 1, 4, obstacles)
@@ -60,9 +64,9 @@ def test_overhead_versus_hexagonal_cone_tends_to_four_thirds():
 
 def test_box_checkpoints_give_same_answer_and_bound_cost():
     w = h = 24
-    cps = FC.box_checkpoint(SEED, w, h, 1, 4, [8, 16], OBST)
-    cold = FC.FastCone(SEED, 1, 4, OBST, w, h)
-    warm = FC.FastCone(SEED, 1, 4, OBST, w, h)
+    cps = FC.box_checkpoint(SEED, w, h, 1, 4, [8, 16], OBST_BOX)
+    cold = FC.FastCone(SEED, 1, 4, OBST_BOX, w, h)
+    warm = FC.FastCone(SEED, 1, 4, OBST_BOX, w, h)
     for cp in cps:
         warm.add_checkpoint(cp)
     region = [(5, 5), (6, 5), (5, 6)]
@@ -91,15 +95,15 @@ def test_open_checkpoint_used_only_when_it_covers_the_cone():
 
 def test_wide_cone_switches_to_box_mode_and_never_costs_more():
     w, h = 10, 8
-    ch = L.Chain.start(SEED, w, h, 1, 4, OBST)
+    ch = L.Chain.start(SEED, w, h, 1, 4, OBST_BOX)
     worlds = [ch.world.copy()]
     for _ in range(20):
         ch.advance()
         worlds.append(ch.world.copy())
     for use_cp in (False, True):
-        eng = FC.FastCone(SEED, 1, 4, OBST, w, h)
+        eng = FC.FastCone(SEED, 1, 4, OBST_BOX, w, h)
         if use_cp:
-            for cp in FC.box_checkpoint(SEED, w, h, 1, 4, [6], OBST):
+            for cp in FC.box_checkpoint(SEED, w, h, 1, 4, [6], OBST_BOX):
                 eng.add_checkpoint(cp)
         for T in range(21):
             got = eng.render([(1, 2), (-3, 9)], T)
@@ -111,3 +115,8 @@ def test_wide_cone_switches_to_box_mode_and_never_costs_more():
             if k >= 4:
                 assert st.box_mode
             assert st.genesis_cells + st.cells_computed <= w * h * (T - st.start_tick + 1)
+
+
+def test_box_mode_rejects_obstacles_outside_the_box():
+    with pytest.raises(ValueError):
+        FC.FastCone(SEED, 1, 4, OBST, 10, 8)

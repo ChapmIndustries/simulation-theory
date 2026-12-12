@@ -63,7 +63,7 @@ class Walk:
 
     def step(self) -> Walk:
         out: dict[int, tuple[GInt, GInt]] = {}
-        xs = set()
+        xs: set[int] = set()
         for x in self.cells:
             xs.update((x - 1, x + 1))
         for x in xs:
@@ -80,7 +80,7 @@ class Walk:
         if self.t == 0:
             raise ValueError("cannot reverse past the initial tick")
         out: dict[int, tuple[GInt, GInt]] = {}
-        xs = set()
+        xs: set[int] = set()
         for x in self.cells:
             xs.update((x - 1, x + 1))
         for x in xs:
@@ -109,8 +109,8 @@ class Walk:
     def moments(self) -> tuple[Fraction, Fraction]:
         """Exact mean and variance of position."""
         d = self.distribution()
-        mean = sum(x * p for x, p in d.items())
-        var = sum(x * x * p for x, p in d.items()) - mean * mean
+        mean = sum((x * p for x, p in d.items()), Fraction(0))
+        var = sum((x * x * p for x, p in d.items()), Fraction(0)) - mean * mean
         return mean, var
 
 

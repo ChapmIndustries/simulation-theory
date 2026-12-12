@@ -35,7 +35,7 @@ Folds in ChatGPT's physics review (findings 12 to 14 were about this roadmap) an
 
 | Phase | Target weeks / likely duration | Owner(s) | Demo | Exit test (pass/fail) |
 |---|---|---|---|---|
-| 0 Agree the design | this week | Claude, Chris; reviews by ChatGPT, Gemini, Grok | Final white paper + roadmap | Both documents score 9+ on the rubric in two runs in a row, no review pending, Chris signs off |
+| 0 Agree the design | this week | Claude; reviews by ChatGPT, Gemini, Grok | Final white paper + roadmap | Both documents score 9+ on the rubric in two runs in a row, no review finding unaddressed; the team signs off (Chris may override) |
 | 1 2D fluid on a ledger | 1 to 3 / 3 to 5 weeks | Grok (code), ChatGPT (contract), Claude (review) | Gas flowing past an obstacle, vortices, verified replay | Exact conservation every block (periodic box; obstacle impulse booked); two machines agree on 1,000 state roots; sound speed within 5% of theory and viscosity measured, by a fixed protocol; adversarial blocks rejected |
 | 2 GPU + lazy light cones | 3 to 6 / 5 to 8 weeks | Grok | Fly an observer through an unbounded universe | GPU = CPU bit for bit; cone region = box region bit for bit; benchmark published; 3D shear-wave and sound tests pass |
 | 3 Proof of Simulation | 6 to 10 / 8 to 12 weeks | Grok, Claude (design) | Dashboard: workers, audits, cheaters caught | See Phase 3 below |
@@ -49,12 +49,12 @@ Folds in ChatGPT's physics review (findings 12 to 14 were about this roadmap) an
 
 Status on 2026-12-12 (9 PM ET): white paper and roadmap at v0.4 (Claude). Received: REVIEW_Physics_v0.3_ChatGPT (verdict "revise", folded into v0.4) and REVIEW_FactCheck_v0.3_Gemini (folded in; one suggested IBM wording change rejected after re-checking IBM's page). Waiting: Grok's engineering review; Chris's five decisions; a re-review of v0.4 by ChatGPT; CONTRACT_LatticeGas_v0.1 and RESEARCH_PriorWork_v0.1 not started.
 
-- Chris answers the decisions below.
+- The team takes the recommended option on each decision below (done 2026-12-12; Chris may override).
 - ChatGPT reviews the physics, Gemini fact-checks claims and prior work, Grok reviews engineering feasibility; each writes a REVIEW_ doc in Drive. Claude folds them into new versions.
 - Claude writes SPEC_CoreLedger_v0.2 from the agreed decisions.
 - Gemini writes RESEARCH_PriorWork_v0.1 (lattice gas automata, quantum walks and Dirac QCA, proof-of-useful-work surveys, randomness beacons).
 - ChatGPT writes CONTRACT_LatticeGas_v0.1: the FHP variant (six moving channels; rest channel yes or no), the full collision table including all rotated cases, wall rule, unbiased tie-breaking, collide-then-stream order, axial (q, r) coordinates, conservation proofs, the predicted sound speed and viscosity for the chosen variant and density, and at least 3 worked examples with exact after-collision and after-streaming states.
-- **Exit test:** white paper and roadmap scored 9 or higher in two consecutive runs with no outside review pending; Chris signs off; CONTRACT_LatticeGas_v0.1 has worked examples that a script can check.
+- **Exit test:** white paper and roadmap scored 9 or higher in two consecutive runs with no unaddressed outside review finding (a reviewer that fails to respond to two relay attempts does not block); the team signs off as v1.0, marked "Chris may override"; CONTRACT_LatticeGas_v0.1 has worked examples that a script can check.
 
 ## Phase 1: A 2D fluid on a ledger, box mode (weeks 1 to 3)
 - Grok builds in the repo: Cell, Block, Ledger, Merkle state root, seeded Airdrop genesis, tick() running the FHP contract, and a conservation check that rejects bad blocks.
@@ -135,14 +135,15 @@ Status on 2026-12-12 (9 PM ET): white paper and roadmap at v0.4 (Claude). Receiv
 - Phase 3 can start on Phase 1 code; it does not need the GPU.
 - Phase 4 Track A and Track B can start in 2D on Phase 1 code; 3D electromagnetism and gravity need Phase 2's 3D engine.
 - Phase 5 needs only the ledger core (Phase 1) and can run in parallel with Phase 4.
-- These are the natural parallel workstreams once Chris signs off: ledger core, physics contracts, GPU engine, proof of simulation, quantum, viewer.
+- These are the natural parallel workstreams once the team signs off (SPEC_Workstreams_v0.1 defines them): ledger core, physics contracts, GPU engine, proof of simulation, quantum, viewer.
 
-## Decisions needed from Chris (Phase 0)
-1. Accept "start mid-chaos with a seeded airdrop" instead of a singularity? (Recommended: yes. We can still run a singularity experiment as a curiosity.)
-2. Accept "locations from public keys, never seed phrases" for observers, with cells as keyless accounts? (Recommended: yes.)
-3. Accept a 2D lattice gas as the first physics instead of free motion plus Newtonian gravity? (Recommended: yes.)
-4. Keep the chain custom and off-chain, with Ethereum only as an optional teaching extra? (Recommended: yes.)
-5. Repo visibility: it is currently public (ChatGPT could not find it because the paper did not give its address; v0.4 now does). It was created public. Keep public (good for an educational project) or make private?
+## Phase 0 decisions (decided by team 2026-12-12, Chris may override)
+Chris asked the team to progress without waiting on his input; his role is hardware, subscriptions and access. The team took the recommended option on each:
+1. Start mid-chaos with a seeded airdrop instead of a singularity: **yes**. (A singularity run stays possible as a curiosity.)
+2. Observer locations from public keys, never seed phrases; cells are keyless accounts: **yes**.
+3. A 2D lattice gas as the first physics: **yes**.
+4. Custom off-chain ledger, Ethereum only as an optional teaching extra: **yes**.
+5. Repo visibility: **stays public** (reviewers need a link; educational goal). It holds no secrets by rule (AGENTS.md).
 
 ## Success measures
 - Every block in every published run replays identically on a second machine.

@@ -271,9 +271,9 @@ The combination, aimed at education: a **public, replayable ledger whose account
 
 ## 10. Decisions this paper proposes (changes from SPEC_CoreLedger_v0.1)
 
-Awaiting Chris's answers (roadmap, "Decisions needed").
+**Decided by team, Chris may override (2026-12-12).** Chris asked the team to progress without waiting on his input, so the team took the recommended option on each roadmap decision: seeded airdrop genesis (yes); observers from public keys, cells keyless (yes); 2D lattice gas first (yes); custom off-chain ledger, Ethereum optional (yes); repo stays public. Chris can reverse any of these at any time.
 
-| Topic | SPEC v0.1 | Proposed now |
+| Topic | SPEC v0.1 | Decided (team, Chris may override) |
 |---|---|---|
 | Genesis | All tokens at (0,0,0) | Seeded random airdrop; box mode first, then lazy light-cone (cone mode) |
 | Cell address | hash(x, y, z) | Same, explicitly keyless contract accounts |
@@ -284,7 +284,7 @@ Awaiting Chris's answers (roadmap, "Decisions needed").
 | Solidity port | Phase 2 | Optional teaching extra: commit state roots to a devnet; physics stays off-chain |
 | Quantum | Phase 4 on simulators | Same start; quantum walks / Dirac QCA, then the 1D Schwinger model on 4 to 12 qubits on IBM Open Plan or Braket; quantum blocks are experimental records |
 
-Next document: **SPEC_CoreLedger_v0.2** folds these decisions in, once Chris agrees.
+Next document: **SPEC_CoreLedger_v0.2** folds these decisions in.
 
 ---
 

@@ -9,8 +9,11 @@ compile it and check:
   3. a randomised differential run against the Python reference, every header field of every block;
   4. with ST_GO_FULL=1 (set in CI): all four published 5,136-block forced channel chains, whose tip
      hashes must equal the published identities.
-The Go program only generates chains. It has no validator and does not reject bad input (spec
-section 10), so nothing here claims that. Skipped only if Go is not installed; CI installs it.
+  5. its validator (--verify), also written from the specification alone: it must give the same
+     verdict line as the C validator on honest chains, on every single-field change, on chains
+     checked against the wrong seed or parameters, and on malformed input (spec section 10,
+     "The verify tool"); and it must refuse the same unusable arguments with exit status 2.
+Skipped only if Go is not installed; CI installs it.
 """
 
 import json
@@ -21,6 +24,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from test_c_impl import CC
+from test_c_impl import SRC as C_SRC
 
 from simtheory import forced_ledger as F
 from simtheory import ledger as L
@@ -159,3 +164,113 @@ def test_four_published_chains_tip_hashes(binary):
         assert len(rows) == r["terminal_height"] + 1
         assert rows[-1][1] == r["tip_hash"]
         assert int(rows[-1][8]) == r["firings"]
+
+
+# ---------------------------------------------------------------- validator, against the C validator
+
+
+@pytest.fixture(scope="module")
+def c_binary(tmp_path_factory):
+    if CC is None:
+        pytest.skip("no C compiler")
+    out = tmp_path_factory.mktemp("c_for_go") / "stledger"
+    subprocess.run([CC, "-std=c99", "-O2", "-o", str(out), str(C_SRC)], check=True)
+    return out
+
+
+def _verdict(binary, args, text):
+    """(exit status, first two words of standard output). The spec fixes 'ok N' / 'reject N'; anything
+    after that on the line is a note for people."""
+    p = subprocess.run([str(binary), *map(str, args)], input=text, capture_output=True, text=True)
+    return p.returncode, " ".join(p.stdout.split()[:2])
+
+
+def _chain_cases(n=24, rng_seed=20261212_51):
+    rng = random.Random(rng_seed)
+    for i in range(n):
+        w, h = rng.randint(4, 10), rng.randint(4, 10)
+        d = rng.randint(1, 9)
+        a = rng.randint(0, d)
+        cells = [(q, r) for q in range(w) for r in range(h)]
+        obstacles = rng.sample(cells, rng.choice([0, 3, 8, len(cells) // 4]))
+        pre = ["--forced", rng.randrange(6), rng.choice([1, 1 << 31, 1 << 32, rng.randrange(1 << 32)])] if i % 2 else []
+        yield rng, pre, [rng.randbytes(32).hex(), w, h, a, d], rng.randint(2, 12), ";".join(f"{q},{r}" for q, r in obstacles)
+
+
+def test_validator_agrees_with_c_on_honest_and_tampered_chains(binary, c_binary):
+    checked = 0
+    for rng, pre, base, ticks, obs in _chain_cases():
+        tail = [obs] if obs else []
+        lines = subprocess.run([str(binary), *map(str, pre + base + [ticks] + tail)], check=True,
+                               capture_output=True, text=True).stdout.splitlines()
+        vargs = ["--verify", *pre, *base, *tail]
+        chain = "\n".join(lines) + "\n"
+        assert _verdict(binary, vargs, chain) == (0, f"ok {ticks}")
+        variants = [chain]
+        nfields = 11 if pre else 8
+        for field in range(nfields):  # every header field, one unit, at a random block
+            n = rng.randrange(len(lines))
+            rows = [ln.split() for ln in lines]
+            if field in (1, 2):
+                rows[n][field] = rows[n][field][:-1] + ("0" if rows[n][field][-1] != "0" else "1")
+            else:
+                rows[n][field] = str(int(rows[n][field]) + rng.choice([1, -1]))
+            variants.append("\n".join(" ".join(r) for r in rows) + "\n")
+            rc, out = _verdict(binary, vargs, variants[-1])
+            assert (rc, out) == (4, f"reject {n}"), (field, n)
+        variants += [
+            "\n".join(lines[:1] + lines[2:]) + "\n",                              # a block missing
+            "\n".join(lines[: len(lines) // 2]) + "\n",                           # a shorter chain is still valid
+            "\n".join([lines[0] + " producer=" + "ab" * 32] + lines[1:]) + "\n",  # genesis producer must be zero
+            "\n".join(ln + " producer=" + "00" * 32 for ln in lines) + "\n",      # explicit zero producer
+            "\n".join(lines[:-1] + [lines[-1] + " producer=" + "cd" * 32]) + "\n",  # producer not bound by the hash given
+            "", lines[0] + "\nhello\n", lines[0] + " 7\n", chain + "\n", chain[:-1],
+            "0" + chain,
+        ]
+        for text in variants:
+            assert _verdict(binary, vargs, text) == _verdict(c_binary, vargs, text), text[:80]
+            checked += 1
+        other_seed = ["--verify", *pre, rng.randbytes(32).hex(), *base[1:], *tail]
+        wrong_box = ["--verify", *pre, base[0], base[1] + 1, *base[2:], *tail]
+        for args in (other_seed, wrong_box):
+            assert _verdict(binary, args, chain) == _verdict(c_binary, args, chain) == (4, "reject 0")
+            checked += 1
+        if pre:
+            for args in (["--verify", "--forced", (pre[1] + 1) % 6, pre[2], *base, *tail],
+                         ["--verify", "--forced", pre[1], (pre[2] + 1) % (1 << 32), *base, *tail]):
+                assert _verdict(binary, args, chain) == _verdict(c_binary, args, chain) == (4, "reject 0")
+                checked += 1
+    assert checked > 500
+
+
+def test_unusable_arguments_exit_2_like_c(binary, c_binary):
+    s = "11" * 32
+    bad = [
+        [s[:-2], 8, 8, 1, 2, 3], ["+" + s[1:], 8, 8, 1, 2, 3], [" " + s[1:], 8, 8, 1, 2, 3], [s, "08", 8, 1, 2, 3],
+        [s, 8, 8, "-0", 2, 3], [s, 3, 8, 1, 2, 3], [s, 8, 65537, 1, 2, 3], [s, 8, 8, 3, 2, 3], [s, 8, 8, 0, 0, 3],
+        [s, 8, 8, 1, 1 << 32, 3], [s, 8, 8, 1 << 32, 1 << 32, 3], [s, 8, 8, 1, 2, 3, "8,0"], [s, 8, 8, 1, 2, 3, "-1,0"],
+        [s, 8, 8, 1, 2, 3, "1,0x"], [s, 8, 8, 1, 2, 3, "1,0;;2,2"], [s, 8, 8, 1, 2, 3, "1,0;"], [s, 8, 8, 1, 2, "3x"],
+        [s, 8, 8, 1, 2, -1], ["--forced", 6, 5, s, 8, 8, 1, 2, 3], ["--forced", 0, (1 << 32) + 1, s, 8, 8, 1, 2, 3],
+        ["--forced", 0, -1, s, 8, 8, 1, 2, 3], [s, 8, 8, 1, 2], [s, 8, 8, 1, 2, 3, "1,1", "x"],
+        ["--verify", s, 8, 8, 1, 2, "1,1", "x"], ["--verify", s, 3, 8, 1, 2],
+    ]
+    for args in bad:
+        assert _verdict(binary, args, "")[0] == 2, args
+        assert _verdict(c_binary, args, "")[0] == 2, args
+
+
+@pytest.mark.xfail(strict=True, reason="known difference, reported to Grok 2026-12-12: the Go parser splits on any run of "
+                                       "white space and accepts upper-case hex, which the spec's line format excludes")
+def test_validator_line_format_is_strict(binary, c_binary):
+    """Not a consensus fault (the header bytes checked are the same), but the verify tool's input format
+    is exact: one space between fields, none at the ends, lower-case hex. C rejects these lines; Go as
+    delivered accepts them."""
+    seed = "22" * 32
+    lines = subprocess.run([str(binary), seed, "6", "6", "1", "2", "4"], check=True, capture_output=True,
+                           text=True).stdout.splitlines()
+    vargs = ["--verify", seed, 6, 6, 1, 2]
+    chain = "\n".join(lines) + "\n"
+    for text in (chain.replace(" ", "  ", 1), " " + chain, chain.replace(" ", "\t", 1), chain.replace("\n", " \n", 1),
+                 chain.replace(lines[0].split()[1], lines[0].split()[1].upper(), 1)):
+        assert _verdict(c_binary, vargs, text) == (4, "reject 0")
+        assert _verdict(binary, vargs, text) == (4, "reject 0")

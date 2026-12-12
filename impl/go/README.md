@@ -1,6 +1,6 @@
 # Go implementation of the core ledger (written by Grok)
 
-`main.go` is a fourth implementation of SPEC_CoreLedger (rulesets 1 and 3). It exists to answer one
+`main.go` is a fourth implementation of SPEC_CoreLedger (rulesets 1 and 3), generator and validator. It exists to answer one
 question: is the written specification complete enough that someone who has never seen the code can
 build the same chain from it?
 
@@ -40,26 +40,53 @@ The golden files Grok was allowed to read had 1, 5 and 20 obstacles, so its own 
 this. That is a gap in the published vectors, now closed by
 `tests/golden/obstacle_block_boundary.json`, which all four implementations must match.
 
-## Changes made to the received file
+## The validator (second file from Grok)
+
+Grok then added a `--verify` mode, again from the specification alone, and returned the whole file
+again. That file is what `main.go` is now; it replaced the generator-only version, and the hash
+correction in it is Grok's own.
+
+| Check against the C validator | First version | Second version (in the repo) |
+|---|---|---|
+| Generation, 300 random chains | 0 differ | 0 differ |
+| Accept or reject, 1,620 comparisons (honest chains; each header field changed by one unit; wrong seed, box, direction, threshold; changed producer; missing and truncated blocks; malformed lines) | same decision on every well-formed chain; 455 differ in how the result is reported | same verdict and exit status in all 1,620 |
+| 24 unusable-argument cases | 23 exit with status 2 | 24 |
+
+The 455 differences were not faults in Grok's reading. The specification had never said which number
+to print for a block with the wrong height, or whether malformed chain text is a rejection or a usage
+error, and Claude's own task text to Grok chose differently from the C tool. Spec section 10 now
+defines the verify tool, and the second version follows it.
+
+Known differences, reported to Grok and pinned as a strict expected failure in
+`tests/test_go_impl.py`: the Go line parser accepts extra white space between fields and upper-case
+hex digits, which the line format excludes. Neither can make it accept a block whose contents are
+wrong. Its conservation book uses wrapping 64-bit arithmetic; the 64-bit edge cases are tested only
+in C and Python.
+
+## Changes made to the received files
+
+First file (generator, commits 237c67f and c594acd):
 
 1. `gofmt` (the relay lost indentation).
 2. A header comment.
-3. Seven lines in `blake2bState.Write`: the buffer is compressed when more input arrives, not when
-   it fills. Marked in the source.
+3. Seven lines in `blake2bState.Write`, described above.
 
-## What it does not do
+Second file (generator and validator): `gofmt` and the header comment only. Its as-received text is
+its own commit.
 
-It generates chains for valid command lines. It has no validator and does not reject bad input
-(spec section 10, items 4 and 6); it ignores parse errors in its arguments. Do not use it to check a
-chain. Each tick hashes a tie bit for every fluid cell, so it is several times slower than the C tool.
+## Limits
+
+Each tick hashes a tie bit for every fluid cell, so it is several times slower than the C tool.
+Grok reports running its code; the results in this file were measured in this repository's tests.
 
 ## Run it
 
 ```
 go build -o ledger impl/go/main.go
 ./ledger $(printf '%064x' 42) 8 8 1 2 10 "3,3"
-./ledger --forced 0 1288490189 $(printf '%064x' 42) 10 8 1 4 12 "0,0;1,0;..."
+./ledger $(printf '%064x' 42) 8 8 1 2 10 "3,3" | ./ledger --verify $(printf '%064x' 42) 8 8 1 2 "3,3"
 ```
 
-Output: one line per block, the same fields as the C tool (8 for ruleset 1, 11 for ruleset 3).
+Output of generate mode: one line per block, the same fields as the C tool (8 for ruleset 1, 11 for
+ruleset 3). Verify mode prints `ok N` or `reject N` (spec section 10).
 Tests: `tests/test_go_impl.py` (`ST_GO_FULL=1` adds the four published chains, about a minute each).

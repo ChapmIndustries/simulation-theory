@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install --require-hashes -r requirements/ci.lock
-      - run: ST_SANITIZE=1 python -m pytest -q tests/test_c_impl.py
+      - run: ST_SANITIZE=1 python -m pytest -q tests/test_c_impl.py tests/test_fhp_kernel.py
       - name: C ledger rebuilds a forced channel chain block for block (ruleset 3, quick mode)
         run: PYTHONPATH=src python experiments/forced_chain_c_replication.py --quick
       - name: C ledger rebuilds all four published 5,136-block chains; tip hashes must equal the published identities
@@ -78,6 +78,8 @@ jobs:
         run: PYTHONPATH=src python experiments/fhp_poiseuille.py --quick
       - name: Experiment smoke run (forced channel chain, ruleset 3 replay + forgeries)
         run: PYTHONPATH=src python experiments/forced_channel_chain.py --quick
+      - name: Experiment smoke run (Green-Kubo stress tail and shear wave on the C physics kernel)
+        run: PYTHONPATH=src python experiments/fhp_green_kubo.py --quick
       - name: Experiment smoke run (Proof of Simulation, independent workers)
         run: PYTHONPATH=src python experiments/pos_net_pilot.py
   quantum-dryrun:

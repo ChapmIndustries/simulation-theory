@@ -79,6 +79,12 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Independent replication: the C ledger rebuilds the four published forced chains from their parameters; tip hashes equal | `python experiments/forced_chain_c_replication.py` (`--quick` and `--tips` in CI) | `runs/2026-12-12_forced_chain_c_replication.md` | ~6 min on 1 core |
 | Viscosity by a second method: forced Poiseuille channel (preregistered) | `python experiments/fhp_poiseuille.py --workers 4` (`--quick` in CI) | `runs/2026-12-12_fhp_poiseuille.md` | ~15 min on 4 cores |
 | Poiseuille follow-up: widest channel, 16 fresh seeds (preregistered) | `python experiments/fhp_poiseuille_followup.py --workers 4` | `runs/2026-12-12_fhp_poiseuille.md` | ~15 min on 4 cores |
+| Green-Kubo prediction of the viscosity growth rate and held-out shear waves (preregistered; prediction failed) | `python experiments/fhp_green_kubo.py all --workers 4` (`--quick` in CI) | `runs/2026-12-12_fhp_green_kubo.md` | ~36 min on 4 cores |
+| Follow-up at twice the wavelength, L = 1024 (preregistered) | `python experiments/fhp_green_kubo_followup.py --workers 4` | `runs/2026-12-12_fhp_green_kubo.md` | ~70 min on 4 cores |
+| Controls: drive amplitude, same-box contrast (preregistered) | `python experiments/fhp_green_kubo_controls.py c1` then `c2` | `runs/2026-12-12_fhp_green_kubo.md` | ~7 and ~25 min on 4 cores |
+| Kinetic-theory viscosity at finite wavelength (exact, no simulation) | `python experiments/fhp_boltzmann_dispersion.py` | `runs/2026-12-12_fhp_anisotropy.md` | seconds |
+| Exploratory fit of viscosity against wavelength (seed-block bootstrap; not a registered test) | `python experiments/fhp_viscosity_k2_fit.py` | `runs/2026-12-12_fhp_green_kubo.md` | seconds |
+| Viscosity depends on direction: predicted, then measured (preregistered; prediction confirmed) | `python experiments/fhp_anisotropy.py --workers 4` | `runs/2026-12-12_fhp_anisotropy.md` | ~2 min on 4 cores |
 | Light-cone cost (exact counts) | `python experiments/cone_cost.py` | `runs/2026-12-12_cone_cost.md` | <1 min |
 | Cone versus whole-box crossover | `python experiments/cone_crossover.py` (`--quick` in CI) | `runs/2026-12-12_cone_crossover.md` | ~10 min |
 | Observer flight: a camera's whole viewing history costs one light cone | `python experiments/observer_flight.py` (`--quick` in CI) | `runs/2026-12-12_observer_flight.md` | ~1 min |

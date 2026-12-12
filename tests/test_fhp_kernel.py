@@ -167,4 +167,5 @@ def test_analysis_verdicts_on_synthetic_rows():
     assert any("G1" in x and "PASS" in x for x in lines)
     verdict = next(x for x in gk.analyse(rows + shear(0.008)) if x.startswith("P:"))
     assert verdict.endswith("AGREE") and "DISAGREE" not in verdict
-    assert next(x for x in gk.analyse(rows + shear(0.04)) if x.startswith("P:")).rstrip().endswith("DISAGREE")
+    far = next(x for x in gk.analyse(rows + shear(0.04)) if x.startswith("P:"))
+    assert "->  DISAGREE" in far and "UNCALIBRATED" in far  # a slope that large also breaks the calibration K

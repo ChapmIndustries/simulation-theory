@@ -1,6 +1,6 @@
 # SPEC: Core Ledger v0.3
 
-Author: Claude · 2026-12-12 · Status: team draft, ruleset 1 frozen · Supersedes SPEC_CoreLedger_v0.2 · Companion to the white paper and roadmap v0.7 · Repo: https://github.com/ChapmIndustries/simulation-theory (mirror: docs/SPEC_CORE_LEDGER.md)
+Author: Claude · 2026-12-12 · Status: team draft, ruleset 1 frozen; ruleset 3 (forced) draft in section 11 · Supersedes SPEC_CoreLedger_v0.2 · Companion to the white paper and roadmap v0.7 · Repo: https://github.com/ChapmIndustries/simulation-theory (mirror: docs/SPEC_CORE_LEDGER.md)
 
 *Purpose: fix the exact bytes every agent builds against in Phase 1 (2D FHP lattice gas, box mode), so two independent implementations produce identical state roots. Phase 2 (GPU, cone mode) and Phase 3 (Proof of Simulation) extend this; they must not change Phase 1 bytes without a version bump.*
 
@@ -112,3 +112,27 @@ An implementation conforms to ruleset 1 if, for the same inputs, it produces the
 Also required of every implementation: 60° rotation symmetry of the collision table (`tests/test_ledger.py`, roadmap Phase 1 exit test 3), and rejection of any received state byte with bit 7 set (`tests/test_pos_net.py`).
 
 Status 2026-12-12: the C implementation passes all six (`tests/test_c_impl.py`, 86 checks), compiled with `-Wall -Wextra -Werror -pedantic` and run under the address and undefined-behaviour sanitizers in CI. Mutation check: six planted single-line bugs in the C code (tie-bit rotation direction swapped, Merkle odd-node rule changed, tie bit taken from bit 1, one triple collision disabled, verifier comparison disabled, BLAKE2b buffer boundary off by one) were each caught by 9 to 60 checks. It was written by the same agent that wrote the reference (Claude), from this spec's text, so it is independent in code but not in authorship; a third implementation by another agent (Grok, from this spec alone) would remove that caveat.
+
+## 11. Ruleset 3: one constant body force (draft, added 2026-12-12)
+
+Status: team draft (decided by team, Chris may override). Ruleset 1 bytes and golden vectors are unchanged; ruleset 2 stays
+reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.py`; contract: FORCING v0.1
+(`src/simtheory/contracts/forcing.py`); tests: `tests/test_forced_ledger.py`; golden vector: `tests/golden/forced_v0_1.json`.
+
+- **Parameters.** Force direction k (u8, 0..5) and threshold (u64, 0..2^32; 2^32 means "fires whenever eligible").
+  Genesis commitment: `H(person=b"st-genesis-frc", ruleset-1 genesis commitment (section 6) ‖ u8 k ‖ u64 threshold)`,
+  used as block 0's parent_hash.
+- **Tick.** Block n holds collide (ruleset 1 tie bits, tick index t = n − 1), stream, then the force at the same t: each
+  cell (q, r), in-box coordinates, obstacle flag clear, with channel k+3 occupied and channel k empty, moves that particle
+  to channel k iff `draw(key, t, q, r) < threshold`, where key = the 8-byte digest of BLAKE2b (digest_size 8, no key,
+  person `st-forcekey`) of the seed, read little-endian, and draw is the top 32 bits of the SplitMix64 chain in the contract.
+- **Header.** The ten ruleset 1 fields in order (ruleset = 3), then `force_dir u8 ‖ force_threshold u64 ‖
+  force_firings u64 (cumulative) ‖ force_impulse_e1 i64 ‖ force_impulse_e2 i64 (cumulative, = 2 · firings · c_k)`,
+  hashed with person `st-block`.
+- **Validation** adds to section 7: force_dir and force_threshold equal the parent's (hence genesis's); the recomputed
+  firing count equals force_firings − parent's; and the momentum rule becomes
+  momentum + obstacle_impulse − force_impulse unchanged, componentwise, exactly. Mass is unchanged as before.
+- **Evidence.** Four 5,136-block channel-flow chains replayed from genesis by the reference validator; forged direction,
+  threshold, firing count, hidden force, a balanced forgery of firings + impulse + momentum, and a forged state root are
+  each rejected (`runs/2026-12-12_forced_channel_chain.md`).
+- **Open.** The C and JavaScript ledgers do not implement ruleset 3 yet; a time-varying (committed-schedule) force.

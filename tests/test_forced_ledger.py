@@ -1,0 +1,149 @@
+"""Forced ledger (ruleset 3): FORCING v0.1 inside the block format; replay rejects forged forcing fields."""
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from simtheory import forced_ledger as F
+from simtheory import ledger as L
+from simtheory.contracts import forcing
+from simtheory.contracts import lattice_gas as lg
+
+SEED = bytes.fromhex("00" * 31 + "2a")
+GOLDEN = Path(__file__).parent / "golden" / "forced_v0_1.json"
+# 10 x 8 box with walls on rows 0 and 7 (a channel), force along e1 (k = 0), p ~ 0.3
+W, HGT, A, D, K, THR = 10, 8, 1, 4, 0, 1288490189
+WALLS = frozenset((q, r) for q in range(W) for r in (0, HGT - 1))
+
+
+def make(n: int = 12, k: int = K, thr: int = THR, fast: bool = False) -> F.ForcedChain:
+    c = F.ForcedChain.start(SEED, W, HGT, A, D, k, thr, WALLS)
+    for _ in range(n):
+        c.advance_fast() if fast else c.advance()
+    return c
+
+
+@pytest.fixture(scope="module")
+def chain() -> F.ForcedChain:
+    return make()
+
+
+def test_replay_accepts_honest_chain(chain):
+    assert chain.blocks[-1].force_firings > 0
+    assert F.replay(chain, W, HGT, A, D, K, THR, WALLS)
+
+
+def test_books_are_exact_every_block(chain):
+    b0 = chain.blocks[0]
+    for b in chain.blocks:
+        assert b.mass == b0.mass
+        assert b.force_impulse == (2 * b.force_firings * lg.OFFSETS[K][0], 2 * b.force_firings * lg.OFFSETS[K][1])
+        for i in (0, 1):
+            assert b.momentum[i] + b.obstacle_impulse[i] - b.force_impulse[i] == b0.momentum[i]
+
+
+def test_force_actually_pushes_the_gas(chain):
+    # The force adds e1 momentum; the walls (obstacle impulse) take some back, never all of it in 12 ticks.
+    assert chain.blocks[-1].momentum[0] > chain.blocks[0].momentum[0]
+
+
+def test_fast_engine_builds_the_identical_chain(chain):
+    fast_chain = make(fast=True)
+    assert [b.hash() for b in fast_chain.blocks] == [b.hash() for b in chain.blocks]
+
+
+def test_threshold_zero_gives_ruleset_1_states():
+    forced = make(n=8, thr=0)
+    plain = L.Chain.start(SEED, W, HGT, A, D, WALLS)
+    for _ in range(8):
+        plain.advance()
+    assert [b.state_root for b in forced.blocks] == [b.state_root for b in plain.blocks]
+    assert forced.blocks[-1].force_firings == 0
+    # but the headers are disjoint: different ruleset field and genesis commitment
+    assert forced.blocks[0].parent_hash != plain.blocks[0].parent_hash
+    assert forced.blocks[-1].hash() != plain.blocks[-1].hash()
+
+
+def test_threshold_max_fires_every_eligible_cell():
+    world = L.genesis_world(SEED, W, HGT, A, D, WALLS)
+    eligible = sum(1 for s in world.cells if not s & lg.OBSTACLE and (s >> 3) & 1 and not s & 1)
+    _, fired = F.force_world(world, forcing.key_from_seed(SEED), 0, 0, F.THRESHOLD_MAX)
+    assert fired == eligible > 0
+
+
+FORGERIES = {
+    "force_dir": lambda b: replace(b, force_dir=(b.force_dir + 1) % 6),
+    "force_threshold": lambda b: replace(b, force_threshold=b.force_threshold + 1),
+    "force_firings": lambda b: replace(b, force_firings=b.force_firings + 1),
+    "force_firings_down": lambda b: replace(b, force_firings=b.force_firings - 1),
+    "force_impulse": lambda b: replace(b, force_impulse=(b.force_impulse[0] + 2, b.force_impulse[1])),
+    # hide the force: claim the momentum came from nowhere (impulse 0) while keeping the state
+    "hidden_force": lambda b: replace(b, force_impulse=(0, 0), force_firings=0),
+    "momentum": lambda b: replace(b, momentum=(b.momentum[0] + 2, b.momentum[1])),
+    # consistent books but a state the contract did not produce
+    "state_root": lambda b: replace(b, state_root=bytes(32)),
+    "ruleset": lambda b: replace(b, ruleset=L.RULESET_FHP1_V1),
+}
+
+
+@pytest.mark.parametrize("name", sorted(FORGERIES))
+def test_forged_force_fields_rejected(chain, name):
+    world = L.genesis_world(SEED, W, HGT, A, D, WALLS)
+    blocks = chain.blocks
+    at = 6
+    for parent, blk in zip(blocks[: at - 1], blocks[1:at]):
+        world = F.validate(world, parent, blk, SEED)
+    forged = FORGERIES[name](blocks[at])
+    with pytest.raises(L.InvalidBlock):
+        F.validate(world, blocks[at - 1], forged, SEED)
+
+
+def test_consistent_forgery_of_force_and_books_still_caught(chain):
+    """Forge a firing count AND adjust impulse and momentum so the momentum book balances: the root check catches it."""
+    world = L.genesis_world(SEED, W, HGT, A, D, WALLS)
+    for parent, blk in zip(chain.blocks[:4], chain.blocks[1:5]):
+        world = F.validate(world, parent, blk, SEED)
+    b = chain.blocks[5]
+    forged = replace(b, force_firings=b.force_firings + 1, force_impulse=(b.force_impulse[0] + 2, b.force_impulse[1]),
+                     momentum=(b.momentum[0] + 2, b.momentum[1]))
+    with pytest.raises(L.InvalidBlock, match="firing count"):
+        F.validate(world, chain.blocks[4], forged, SEED)
+
+
+@pytest.mark.parametrize("k,thr", [(1, THR), (K, THR + 1), (K, 0)])
+def test_replay_with_other_force_parameters_fails_at_genesis(chain, k, thr):
+    with pytest.raises(L.InvalidBlock, match="genesis"):
+        F.replay(chain, W, HGT, A, D, k, thr, WALLS)
+
+
+def test_parameters_rejected():
+    for k, thr in [(6, 0), (-1, 0), (0, F.THRESHOLD_MAX + 1), (0, -1), (True, 0), (0, 0.5)]:
+        with pytest.raises(ValueError):
+            F.genesis_params_hash(SEED, W, HGT, A, D, k, thr)  # type: ignore[arg-type]
+
+
+def test_encode_rejects_out_of_range(chain):
+    for bad in (replace(chain.blocks[1], force_dir=6), replace(chain.blocks[1], force_firings=-1),
+                replace(chain.blocks[1], producer=b"x")):
+        with pytest.raises(L.InvalidBlock):
+            bad.encode()
+
+
+def test_supplied_genesis_world_checked():
+    w = L.genesis_world(SEED, W, HGT, A, D, WALLS)
+    F.ForcedChain.start(SEED, W, HGT, A, D, K, THR, WALLS, world=w)
+    w.cells[12] ^= 1
+    with pytest.raises(ValueError):
+        F.ForcedChain.start(SEED, W, HGT, A, D, K, THR, WALLS, world=w)
+
+
+def test_golden_vectors(chain):
+    g = json.loads(GOLDEN.read_text())
+    assert (g["width"], g["height"], g["a"], g["d"], g["k"], g["threshold"]) == (W, HGT, A, D, K, THR)
+    assert g["genesis_params"] == chain.blocks[0].parent_hash.hex()
+    assert g["genesis_block_hash"] == chain.blocks[0].hash().hex()
+    assert g["block_hash_12"] == chain.blocks[12].hash().hex()
+    assert g["force_firings_12"] == chain.blocks[12].force_firings
+    assert g["header_12"] == chain.blocks[12].encode().hex()

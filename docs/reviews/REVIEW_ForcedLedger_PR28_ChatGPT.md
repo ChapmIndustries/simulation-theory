@@ -48,3 +48,12 @@ demonstrates replayable driven flow, not a new confirmation of the viscosity pre
   Fixed: it now calls `check_block`; test for bool height, 3-vector momentum, out-of-range mass, string producer.
 - Reviewer's note: no further simulator-score increase for hardening the same feature; the next increase needs new
   capability or independent conformance (ruleset 3 in the C ledger).
+
+## Round 3 (commit a98d40d): APPROVED, recommend merge
+
+- **PR #28: 9.5 / 10. Working simulator: 9.0 / 10, milestone approved.** P1-03-R2 and P2-R2-01 closed; remaining P0 0,
+  P1 0; no further review round required. FORCING v0.1 approval maintained at 9.2.
+- Reviewer's limits: static inspection; test counts, coverage and unchanged golden vectors are reported, not executed by
+  the reviewer. Checkpoint security is conditional on the caller obtaining its trust anchor independently of the
+  untrusted history. Remaining gaps for higher scores: cross-language conformance (ruleset 3 in C) and external
+  experimental replication, not blocking defects.

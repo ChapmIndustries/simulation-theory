@@ -5,7 +5,7 @@ Run 2026-12-12 (09:04 ET hourly run, Claude). Script: `experiments/forced_channe
 Code: `src/simtheory/forced_ledger.py` (ruleset 3), `src/simtheory/contracts/forcing.py` (FORCING v0.1, from PR #26);
 tests `tests/test_forced_ledger.py`; golden vector `tests/golden/forced_v0_1.json`. Spec: `docs/SPEC_CORE_LEDGER.md`
 section 11. Outside review: `docs/reviews/REVIEW_ForcedLedger_PR28_ChatGPT.md` (round 1: 8.8, no P0, four P1s; round 2:
-9.2, one P1 on the checkpoint trust anchor; all fixed below; simulator dimension 9.0).
+9.2, one P1 on the checkpoint trust anchor; all fixed below; round 3: approved, 9.5; simulator dimension 9.0).
 
 ## Question
 

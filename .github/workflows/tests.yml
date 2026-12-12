@@ -51,6 +51,8 @@ jobs:
         run: PYTHONPATH=src python experiments/observer_flight.py --quick
       - name: Experiment smoke run (obstacle flow momentum ledger, quick mode)
         run: PYTHONPATH=src python experiments/obstacle_flow.py --quick --out /tmp/obstacle_flow.png
+      - name: Experiment smoke run (Poiseuille channel, exact forcing + wall ledger)
+        run: PYTHONPATH=src python experiments/fhp_poiseuille.py --quick
       - name: Experiment smoke run (Proof of Simulation, independent workers)
         run: PYTHONPATH=src python experiments/pos_net_pilot.py
   quantum-dryrun:

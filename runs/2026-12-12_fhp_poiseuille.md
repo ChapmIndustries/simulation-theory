@@ -1,6 +1,6 @@
 # Viscosity by a second method: forced Poiseuille channel (preregistered)
 
-Date: 2026-12-12, 07:15 to 07:30 ET. Code: `experiments/fhp_poiseuille.py`, preregistered in commit d38ebac before any
+Date: 2026-12-12, about 07:08 to 07:21 ET. Code: `experiments/fhp_poiseuille.py`, preregistered in commit d38ebac before any
 run on seeds 100..107 and 200..203 (pilots used generator seeds 1..4 only, for timing and the fit). 44 runs,
 46 billion cell-ticks, 13 min on 4 cores. Raw values: `runs/2026-12-12_fhp_poiseuille.json`.
 
@@ -13,10 +13,13 @@ and steady state are all absent from the shear-wave method. The widths H = 64 an
 shear-wave wavenumbers k1 = 0.0567 and k2 = 0.0283 (lowest channel mode k = pi / H_y), so the two methods can be
 compared head to head.
 
-The body force is a new local contract: a fluid cell with a particle moving -x and none moving +x flips it (3 -> 0)
+The body force is a new local rule (an experiment-harness operation for now, drawn from a seeded NumPy generator; not yet
+a versioned ledger contract with its own PRF): a fluid cell with a particle moving -x and none moving +x flips it (3 -> 0)
 with a small probability, adding exactly 2 units of x-momentum. **Momentum is no longer conserved by design, and the
-ledger still balances exactly**: at every check (every 500 ticks and at the end of all 44 runs), particle count is
-unchanged and fluid momentum = initial momentum + 2 x (forcing flips) - (impulse given to the walls), in integers.
+books still balance exactly**: at every check (every 500 ticks and at the end of all 44 runs), particle count is
+unchanged and total lattice-particle momentum (including particles momentarily inside wall cells) = initial momentum
++ 2 x (forcing flips) - (impulse given to the walls), in integers. The walls reflect particles and exchange momentum;
+they never absorb particles.
 5,167,020 forcing flips were accounted for to the last unit.
 
 ## Result (as printed by the script)
@@ -42,30 +45,36 @@ M: slope of nu vs u_max^2 = +1.765 ± 3.132 -> PASS (linear response)
 
 All intervals are 95% (Student t over seeds, 7 dof; shear-wave half-widths combined in quadrature).
 
-## Reading it (Claude, 2026-12-12, about 07:35 ET)
+## Reading it (Claude, 2026-12-12, about 07:25 ET; wording tightened after ChatGPT's review, see below)
 
 1. **A passes: a second method gives the same viscosity to within a few percent.** At every width the channel
    viscosity is 2 to 8% above the Boltzmann value 0.665, the same size and sign of excess the shear wave found.
 2. **R passes: the long-wavelength rise is real, seen by a method with walls and forcing.** Going from H = 32 to
-   H = 128 raises nu by +0.035 ± 0.018, i.e. +0.026 ± 0.013 per e-fold of wavelength, against b = 0.0165 ± 0.0125
-   from the shear waves (consistent; both are 2D long-time-tail territory). This is now three preregistered tests
-   and two independent methods agreeing that FHP-I's viscosity at d = 1/4 grows logarithmically with scale.
+   H = 128 raises nu by +0.035 ± 0.018, i.e. +0.026 ± 0.013 per e-fold of wavelength if the rise is logarithmic,
+   against b = 0.0165 ± 0.0125 from the shear waves (difference 0.009 ± 0.018, compatible). Two distinct protocols
+   now show that FHP-I's effective viscosity at d = 1/4 increases with spatial scale, compatible with leading-order
+   2D long-time-tail predictions. A two-width contrast cannot by itself show the functional form is logarithmic.
 3. **C fails, narrowly, and that is reported as a failure.** At k1 the two methods agree (+0.008 ± 0.014). At k2 the
    channel value is 0.016 to 0.017 higher (+2.4%), and the 95% interval (± 0.015) just misses 0 and does not fit
-   inside the preregistered ± 3% band. Possible causes, none tested yet (post hoc, speculation): (a) chance (one of
+   inside the preregistered ± 3% band (a Welch-Satterthwaite sensitivity analysis gives ± 0.0148, same verdict).
+   Note that "same k" means the same nominal fundamental mode: the channel fit is an effective coefficient weighted
+   over modes, at zero frequency, while the shear wave is a single decaying mode. Possible causes, none tested yet (post hoc, speculation): (a) chance (one of
    two comparisons at about 2.1 sigma); (b) a confined channel and a periodic box are different geometries, and
    the mode-coupling tail that makes viscosity scale-dependent is cut off differently by walls than by
    periodicity, so "same k" is only an approximate match; (c) the channel profile is a parabola, not a single
-   sine mode, and the effective width includes the slip layer. A larger-seed rerun of H = 128 and H = 256 would
-   decide (a); a Green-Kubo calculation with walls would address (b).
+   sine mode (odd modes with weights 1/n^3), and the effective width includes the slip layer (a 1 to 2 cell width
+   change moves k by only 1 to 2%, too little alone); (d) a finite-drive bias at H = 128, which M (tested only at
+   H = 32, upper bound about 1.8% at u = 0.05) does not exclude. More seeds narrow (a) but cannot by themselves
+   separate (b) to (d): that needs controls (sine-mode forcing, lower drive at H = 128).
 4. **H = 16 is not on the trend** (0.692, above H = 32): at 16 rows the kinetic wall layer (the no-slip plane sits
    about one row beyond the wall cells) is a sizeable fraction of the channel. Not part of any hypothesis.
-5. **M passes:** the result does not depend on the drive strength between centre speeds 0.025 and 0.1 within the
-   (wide) precision, so the main runs at 0.05 are in linear response.
+5. **M passes, narrowly read:** no drive dependence was detected at H = 32 between centre speeds 0.025 and 0.1, but
+   the precision (slope +1.8 ± 3.1) does not exclude a bias of up to about 0.012 (1.8%) at u = 0.05, comparable to
+   the C discrepancy. M does not establish linear response at H = 128.
 
 ## What it shows for the project
 
-- The ledger can carry an **open system** (external forcing, absorbing walls) without losing exactness: every unit
+- The engine can carry a system **open to momentum** (external forcing, momentum-exchanging walls) without losing exactness: every unit
   of momentum entering through the forcing contract and leaving through the walls is accounted for in integers.
   This is the template for inflow/outflow contracts.
 - The scientific claim "the lattice gas's viscosity is scale dependent" no longer rests on one method.

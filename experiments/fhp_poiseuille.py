@@ -20,8 +20,10 @@ use the tie-bit hash). p is set from the target centre speed u_max with the Bolt
 F = 8 nu0 rho u_max / H_y^2, p = F / (2 d (1 - d)).
 
 Exact integer ledger, checked every CHECK ticks and at the end of every run: particles are unchanged,
-and fluid momentum(t) == momentum(0) + 2 * (number of forcing flips, lattice e1) - (impulse given to the
-walls, from simtheory.fast.step). Any mismatch aborts the run.
+and total lattice-particle momentum(t) == momentum(0) + 2 * (number of forcing flips, lattice e1) - (impulse
+given to the walls, from simtheory.fast.step). "Total" includes particles momentarily inside wall cells
+(they stream in, are reversed, and stream out); the walls exchange momentum but never absorb particles.
+Any mismatch aborts the run. (Wording clarified after review, 2026-12-12; the check itself is unchanged.)
 
 Measurement (fixed before any run): after a burn-in of 8 slowest-mode decay times
 (tau = H_y^2 / (pi^2 nu0)) plus 200 ticks, average over T ticks the x-momentum per cell of every fluid
@@ -84,6 +86,7 @@ MACH_UMAX = (0.025, 0.05, 0.1)
 SEEDS = range(100, 108)       # main runs: 8 seeds per width
 MACH_SEEDS = range(200, 204)  # secondary M: 4 seeds per speed at H = 32 (u_max 0.05 reuses nothing)
 SHEAR = {64: (0.6878, 0.0068), 128: (0.6994, 0.0068)}  # runs/2026-12-12_fhp_viscosity_boxsize.md, 95% half-widths
+CONFIG = f"fhp_poiseuille/1 W={W} T={T} SKIP={SKIP} D={D} tie={TIE_SEED.hex()[:8]} burn=8tau+200 force=3to0"
 OUT = "runs/2026-12-12_fhp_poiseuille.json"
 PARTIAL = "runs/2026-12-12_fhp_poiseuille.partial.jsonl"
 
@@ -111,8 +114,16 @@ def fit_nu(j: np.ndarray, F: np.ndarray, skip: int = SKIP) -> tuple[float, float
     s = slice(skip, H - skip)
     X = np.vstack([G[s], y[s], np.ones(H - 2 * skip)]).T
     co = np.linalg.lstsq(X, j[s], rcond=None)[0]
-    roots = np.sort(np.roots(np.polyfit(y[s], j[s], 2)).real)
-    return float(1 / co[0]), float(roots[0]), float(roots[1])
+    if not np.all(np.isfinite(j[s])) or not np.all(np.isfinite(F)) or H - 2 * skip < 4:
+        raise ValueError("need finite profiles and at least 4 interior rows")
+    if co[0] <= 0:
+        raise ValueError("non-positive curvature coefficient: no viscosity can be fitted")
+    roots = np.roots(np.polyfit(y[s], j[s], 2))
+    if len(roots) != 2 or np.any(np.abs(roots.imag) > 1e-9):
+        lo = hi = float("nan")  # no real no-slip planes (diagnostic only)
+    else:
+        lo, hi = sorted(roots.real)
+    return float(1 / co[0]), float(lo), float(hi)
 
 
 def run(H: int, umax: float, seed: int, ticks: int = T, width: int = W) -> dict:
@@ -156,11 +167,21 @@ def run(H: int, umax: float, seed: int, ticks: int = T, width: int = W) -> dict:
     nu, lo, hi = fit_nu(j, F)
     return {"H": H, "umax": umax, "seed": seed, "nu": nu, "wall_lo": lo, "wall_hi": hi,
             "wall_hi_nominal": (H + 1) * DY, "u_centre": float(j.max() / RHO), "F_cv": float(F.std() / F.mean()),
-            "flips": flips, "ticks": burn + ticks, "ledger_checks": "exact"}
+            "flips": flips, "ticks": burn + ticks, "ledger_checks": "exact",
+            "config": CONFIG if (ticks, width) == (T, W) else f"{CONFIG} OVERRIDE T={ticks} W={width}"}
+
+
+# Two-sided 95% Student t quantiles, dof 1..30 (review fix: the old fallback of 2.0 was wrong for unlisted n;
+# the values used by the preregistered analysis, dof 3 and 7, are unchanged).
+_T975 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145,
+         2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048,
+         2.045, 2.042)
 
 
 def tcrit(n: int) -> float:
-    return {3: 3.182, 7: 2.365, 5: 2.571}.get(n - 1, 2.0) if n > 1 else float("nan")
+    if not 2 <= n <= 31:
+        raise ValueError(f"no t quantile tabulated for n = {n}")
+    return _T975[n - 2]
 
 
 def mean_ci(xs: list[float]) -> tuple[float, float]:
@@ -197,6 +218,12 @@ def analyse(res: list[dict]) -> str:
         ok = abs(diff) <= half or (abs(diff) + half) <= 0.03 * NU0 or (diff - half >= -0.03 * NU0 and diff + half <= 0.03 * NU0)
         C &= ok
         out.append(f"- Poiseuille H {H} - shear wave same k: {diff:+.4f} ± {half:.4f} -> {'ok' if ok else 'disagree'}")
+        # sensitivity (review P2-04, not the registered rule): Welch-Satterthwaite with standard errors
+        n_p = len(nus[H][2])
+        se_p, se_s = nus[H][1] / tcrit(n_p), sh / tcrit(12)
+        se = math.hypot(se_p, se_s)
+        dof = se**4 / (se_p**4 / (n_p - 1) + se_s**4 / 11)
+        out.append(f"  (Welch sensitivity: ± {tcrit(min(31, int(dof) + 1)) * se:.4f}, {dof:.1f} dof)")
     out.append(f"C (cross-method agreement): {'PASS' if C else 'FAIL'}")
     common = sorted(set(nus[128][2]) & set(nus[32][2]))
     m, h = mean_ci([nus[128][2][s] - nus[32][2][s] for s in common])
@@ -240,6 +267,8 @@ def main() -> None:
         with open(PARTIAL) as fh:
             for line in fh:
                 r = json.loads(line)
+                if r.get("config") != CONFIG:  # provenance: never mix records from another configuration
+                    continue
                 done[(r["H"], r["umax"], r["seed"])] = r
     todo = [j for j in jobs if j not in done]
     t0 = time.time()

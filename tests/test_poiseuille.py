@@ -41,3 +41,39 @@ def test_uniform_parabola_walls():
 def test_small_run_ledger_exact():
     r = fp.run(12, 0.1, 7, ticks=300, width=64)
     assert r["ledger_checks"] == "exact" and r["flips"] > 0
+
+
+@pytest.mark.parametrize("H", [40, 80, 160])
+def test_fit_analytic_nonuniform_converges(H):
+    """Independent analytic case (review P2-06): F = F0 (1 + eps cos ky) has the closed-form solution
+    j = -F0 y^2 / (2 nu) + F0 eps cos(ky) / (nu k^2) + c1 y + c0; the fit error shrinks with refinement."""
+    nu, F0, eps = 0.7, 1e-3, 0.08
+    Ly = 40 * fp.DY
+    k = 2 * math.pi / Ly
+    y = np.arange(1, H + 1) * fp.DY * 40 / H
+    F = F0 * (1 + eps * np.cos(k * y))
+    j = -F0 * y**2 / (2 * nu) + F0 * eps * np.cos(k * y) / (nu * k**2) + 0.003 * y + 0.1
+    old = fp.DY
+    try:
+        fp.DY = old * 40 / H  # refine the row spacing over the same physical width
+        got, _, _ = fp.fit_nu(j, F)
+    finally:
+        fp.DY = old
+    assert abs(got / nu - 1) < {40: 2e-3, 80: 5e-4, 160: 1.3e-4}[H]
+
+
+def test_fit_rejects_bad_input():
+    F = np.full(10, 1e-3)
+    with pytest.raises(ValueError):
+        fp.fit_nu(np.full(10, np.nan), F)
+    with pytest.raises(ValueError):
+        fp.fit_nu(np.zeros(6), np.full(6, 1e-3))  # too few interior rows
+    y = np.arange(1, 21) * fp.DY
+    with pytest.raises(ValueError):
+        fp.fit_nu(+1e-3 * y**2, np.full(20, 1e-3))  # curvature of the wrong sign
+
+
+def test_tcrit_table():
+    assert fp.tcrit(8) == 2.365 and fp.tcrit(16) == 2.131
+    with pytest.raises(ValueError):
+        fp.tcrit(1)

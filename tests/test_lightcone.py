@@ -129,7 +129,10 @@ def test_open_mode_has_no_edge():
 def test_generator_region_and_out_of_box_obstacles_match_ledger():
     u = C.LazyUniverse(SEED, 1, 4)
     assert u.render(((q, 0) for q in range(2)), 2) == u.render([(0, 0), (1, 0)], 2)
-    obst = frozenset({(-1, 0), (3, 3)})  # (-1, 0) lies outside the box: ignored, as in the ledger
+    # Spec v0.3: an obstacle outside the box is rejected in box mode, as in the ledger.
+    with pytest.raises(ValueError):
+        C.LazyUniverse(SEED, 1, 4, frozenset({(-1, 0), (3, 3)}), 8, 8)
+    obst = frozenset({(3, 3)})
     worlds = box_states(8, 8, 4, obst)
     b = C.LazyUniverse(SEED, 1, 4, obst, 8, 8)
     assert b.params_hash() == L.genesis_params_hash(SEED, 8, 8, 1, 4, obst)

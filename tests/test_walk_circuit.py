@@ -35,7 +35,7 @@ def test_wrap_guard():
         wc.walk_circuit(3, 4)
 
 
-@pytest.mark.parametrize("ticks,start", [(1, "L"), (3, "sym"), (4, "L"), (7, "sym"), (8, "sym")])
+@pytest.mark.parametrize("ticks,start", [(1, "L"), (3, "sym"), (4, "L"), (7, "sym"), (8, "sym"), (15, "L"), (16, "sym")])
 @pytest.mark.parametrize("grow", [False, True])
 def test_steps_encoding_equals_exact_reference(ticks, start, grow):
     sv = Statevector(wc.walk_circuit_steps(ticks, start, grow=grow)).data

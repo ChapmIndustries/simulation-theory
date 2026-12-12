@@ -1,8 +1,9 @@
 """One command for the first quantum-hardware run: pre-registered Hadamard walk, recorded as quantum blocks.
 
 Runs the frozen pre-registration (simtheory.quantum.record.PREREG v2: steps-grow encoding, coin |L>
-start, t = 3..7, 8192 shots) plus two readout-calibration circuits (all 0, all 1 on the same
-physical qubits), writes one chained record per circuit to a JSONL file, then re-verifies the file
+start, t = 3..7, 8192 shots) plus two readout-calibration circuits per walk circuit (all 0, all 1 on
+its own physical qubits), writes one chained record per circuit to a JSONL file and the backend's full
+calibration data to <run>.calibration.json.gz, then re-verifies the file
 with the pure-Python checker and prints the verdict.
 
 Backends:
@@ -10,7 +11,7 @@ Backends:
   ibm_<name>              a real IBM device through qiskit-ibm-runtime SamplerV2. Needs an IBM Quantum
                           account: export QISKIT_IBM_TOKEN (and QISKIT_IBM_INSTANCE if you have several).
                           The token is read from the environment only and never written anywhere.
-                          Budget: 7 circuits x 8192 shots, about 30-60 s of QPU time on Heron.
+                          Budget: 15 circuits (5 walk + 10 readout) x 8192 shots, about 1-2 min of QPU time on Heron.
 
 Usage: python experiments/walk_hardware_run.py --backend fake_fez [--out runs/quantum/x.jsonl] [--quick]
        --quick uses 1024 shots and 100 bootstrap resamples (smoke test only; does not match PREREG).
@@ -20,8 +21,10 @@ Needs qiskit, qiskit-aer, qiskit-ibm-runtime (pip install simtheory[hardware-pla
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
+import subprocess
 import sys
 import time
 import warnings
@@ -53,15 +56,30 @@ def get_backend(name: str) -> tuple[Any, str]:
     return QiskitRuntimeService(**kw).backend(name), "hardware"
 
 
-def calibration_info(backend: Any) -> dict[str, Any]:
+def calibration_blob(backend: Any) -> bytes:
+    """The backend's full calibration data as canonical JSON bytes (stored beside the records, gzipped)."""
     try:
         props = backend.properties()
         blob = props.to_dict() if props is not None else {}
     except Exception:  # noqa: BLE001 - some backends expose no properties
         blob = {}
-    stamp = str(blob.get("last_update_date", "")) if blob else ""
-    return {"calibration_blake2b": R.blake(json.dumps(blob, sort_keys=True, default=str).encode()),
-            "calibration_time": stamp}
+    return json.dumps(blob, sort_keys=True, default=str, separators=(",", ":")).encode()
+
+
+def software_info() -> dict[str, str]:
+    import platform
+
+    import qiskit
+    import qiskit_aer
+    import qiskit_ibm_runtime
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        dirty = bool(subprocess.run(["git", "status", "--porcelain", "src", "experiments"],
+                                    capture_output=True, text=True).stdout.strip())
+    except OSError:
+        commit, dirty = "", False
+    return {"python": platform.python_version(), "qiskit": qiskit.__version__, "qiskit_aer": qiskit_aer.__version__,
+            "qiskit_ibm_runtime": qiskit_ibm_runtime.__version__, "repo_commit": commit + ("+dirty" if dirty else "")}
 
 
 def sample(backend: Any, kind: str, circuits: list[QuantumCircuit], shots: int) -> tuple[list[dict[str, int]], str]:
@@ -102,38 +120,48 @@ def main() -> None:
         twoq = sum(v for k, v in ops.items() if k in ("cz", "ecr", "cx"))
         layout = tc.layout.final_index_layout() if tc.layout else list(range(logical.num_qubits))
         circuits.append(tc)
-        meta.append({"logical_qasm3_blake2b": R.blake(qasm3.dumps(logical).encode()),
-                     "transpiled_qasm3_blake2b": R.blake(qasm3.dumps(tc).encode()),
+        lq, tq = qasm3.dumps(logical), qasm3.dumps(tc)
+        meta.append({"logical_qasm3": lq, "logical_qasm3_blake2b": R.blake(lq.encode()),
+                     "transpiled_qasm3": tq, "transpiled_qasm3_blake2b": R.blake(tq.encode()),
                      "two_qubit_gates": twoq, "depth": tc.depth(), "physical_qubits": layout,
                      "seed_transpiler": SEED_TRANSPILER})
-    # Readout calibration on the physical qubits of the largest circuit (t = 7 uses them all).
-    phys = meta[-1]["physical_qubits"]
-    for fill in (0, 1):
-        qc = QuantumCircuit(len(phys), len(phys), name=f"readout_{fill}")
-        if fill:
-            qc.x(range(len(phys)))
-        qc.measure(range(len(phys)), range(len(phys)))
-        circuits.append(transpile(qc, backend, initial_layout=phys, optimization_level=0))
+    # Readout calibration (all 0, all 1) on each circuit's own physical qubits, in the same job.
+    for m in meta:
+        phys = m["physical_qubits"]
+        for fill in (0, 1):
+            qc = QuantumCircuit(len(phys), len(phys), name=f"readout_{fill}")
+            if fill:
+                qc.x(range(len(phys)))
+            qc.measure(range(len(phys)), range(len(phys)))
+            circuits.append(transpile(qc, backend, initial_layout=phys, optimization_level=0))
     counts, job = sample(backend, kind, circuits, prereg["shots"])
-    readout = {"physical_qubits": phys, "all0": dict(sorted(counts[-2].items())),
-               "all1": dict(sorted(counts[-1].items()))}
-    bk = {"name": backend.name, "kind": kind, "job": job, **calibration_info(backend)}
+    n = len(meta)
+    readouts = [{"physical_qubits": m["physical_qubits"], "all0": dict(sorted(counts[n + 2 * i].items())),
+                 "all1": dict(sorted(counts[n + 2 * i + 1].items()))} for i, m in enumerate(meta)]
+    calib = calibration_blob(backend)
+    stamp = str(json.loads(calib).get("last_update_date", "")) if calib != b"{}" else ""
+    bk = {"name": backend.name, "kind": kind, "job": job, "calibration_blake2b": R.blake(calib),
+          "calibration_time": stamp, "retrieved_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    sw = software_info()
     def f(x: str) -> float:
         return float(Fraction(x))
 
     records, parent = [], None
-    for t, raw, m in zip(prereg["ticks"], counts, meta):
-        rec = R.build(t, raw, bk, m, readout, parent, prereg)
+    for t, raw, m, ro in zip(prereg["ticks"], counts, meta, readouts):
+        rec = R.build(t, raw, bk, m, ro, parent, prereg, sw)
         records.append(rec)
         parent = rec["record_hash"]
         res = rec["result"]
         print(f"t={t}: 2q={m['two_qubit_gates']:4d} depth={m['depth']:4d}  TV(hw,q)={f(res['tv_quantum']):.3f} "
-              f"TV(hw,c)={f(res['tv_classical']):.3f}  S={f(res['stat']):+.3f} upper95={f(res['upper']):+.3f}  "
+              f"TV(hw,c)={f(res['tv_classical']):.3f}  S={f(res['stat']):+.3f} upper995={f(res['upper']):+.3f}  "
               f"{'PASS' if res['pass'] else 'fail'}")
     out = args.out or f"runs/quantum/{time.strftime('%Y-%m-%d')}_{backend.name}{'' if prereg == R.PREREG else '_' + prereg['id']}.jsonl"
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     R.dump(records, out)
-    problems = R.verify(R.load(out)) if prereg == R.PREREG else []
+    cal_path = out.replace(".jsonl", ".calibration.json.gz")
+    with gzip.GzipFile(cal_path, "wb", mtime=0) as gz:
+        gz.write(calib)
+    problems = R.verify(R.load(out), calibration=calib) if prereg == R.PREREG else []
     print(f"run verdict: {'PASS' if R.run_verdict(records) else 'FAIL'}  ({out}; verify: "
           f"{'skipped: not the frozen PREREG' if prereg != R.PREREG else ('OK' if not problems else problems)})  {time.time()-t0:.0f} s")
 

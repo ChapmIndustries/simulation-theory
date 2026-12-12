@@ -1,6 +1,7 @@
 """Quantum blocks: records re-verify from their counts alone, with no qiskit and no numpy."""
 
 import copy
+import gzip
 from fractions import Fraction
 from pathlib import Path
 
@@ -49,15 +50,61 @@ def fez():
     return R.load(str(RUNS / "2026-12-12_fake_fez.jsonl"))
 
 
+def calib(name):
+    with gzip.open(RUNS / f"2026-12-12_{name}.calibration.json.gz") as f:
+        return f.read()
+
+
 def test_committed_dry_run_verifies_in_full(fez):
-    assert R.verify(fez) == []
+    assert R.verify(fez, calibration=calib("fake_fez")) == []
     assert R.run_verdict(fez)
     assert fez[0]["backend"]["kind"] == "fake-snapshot"   # a dry run, never to be read as hardware
 
 
-def test_second_backend_hash_chain():
+def test_second_backend_verifies_in_full():
     tor = R.load(str(RUNS / "2026-12-12_fake_torino.jsonl"))
-    assert R.verify(tor, recompute=False) == []
+    assert R.verify(tor, calibration=calib("fake_torino")) == []
+    assert R.run_verdict(tor)
+
+
+def test_wrong_calibration_file_is_caught(fez):
+    assert any("calibration file" in p for p in R.verify(fez, recompute=False, calibration=calib("fake_torino")))
+
+
+def test_each_record_has_its_own_readout_and_circuit_text(fez):
+    layouts = {len(r["circuit"]["physical_qubits"]) for r in fez}
+    assert layouts == {3, 4}                     # t = 3 uses 3 qubits, t >= 4 four
+    for r in fez:
+        assert r["readout"]["physical_qubits"] == r["circuit"]["physical_qubits"]
+        assert "OPENQASM 3" in r["circuit"]["transpiled_qasm3"]
+        assert r["software"]["qiskit"]
+
+
+@pytest.mark.parametrize("field,value", [("start", "sym"), ("encoding", "steps"), ("contract", "X")])
+def test_record_level_parameters_must_match_prereg(fez, field, value):
+    bad = copy.deepcopy(fez)
+    bad[0][field] = value
+    bad[0]["record_hash"] = R.record_hash(bad[0])
+    assert any("differs from the pre-registration" in p for p in R.verify(bad, recompute=False))
+
+
+def test_mixed_backends_and_bad_schemas_are_caught(fez):
+    bad = copy.deepcopy(fez)
+    bad[1]["backend"] = dict(bad[1]["backend"], job="other-job")
+    bad[2]["raw_counts"] = {"12x": 8192}
+    bad[3]["circuit"] = dict(bad[3]["circuit"], transpiled_qasm3="OPENQASM 3.0; // edited")
+    bad[4]["readout"] = fez[0]["readout"]
+    probs = " ".join(R.verify(bad, recompute=False))
+    for want in ("differs within the run", "bit strings", "transpiled circuit text", "readout calibration"):
+        assert want in probs
+
+
+def test_logical_circuits_are_the_contract_circuits(fez):
+    qasm3 = pytest.importorskip("qiskit.qasm3")
+    from simtheory.quantum import walk_circuit as wc
+    for r in fez:
+        qc = wc.walk_circuit_steps(r["ticks"], start="L", measure=True, grow=True)
+        assert qasm3.dumps(qc) == r["circuit"]["logical_qasm3"]
 
 
 def test_tampered_counts_are_caught(fez):

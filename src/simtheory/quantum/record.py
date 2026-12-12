@@ -16,7 +16,10 @@ binomial walk,
 
     S = TV(p_hw, q) - RATIO * TV(p_hw, c),      RATIO = 1/2
 
-and the circuit passes if the bootstrap one-sided 95% upper bound of S is below 0 (hardware is
+and the circuit passes if the bootstrap one-sided 99.5% upper bound of S is below 0. Budget: 1% false
+passes per circuit, Bonferroni over five circuits, so any claim about the run holds at simultaneous 95%.
+The percentile bootstrap is slightly liberal at the boundary, so the 99.5% quantile was calibrated by
+simulation to keep the worst measured false-pass rate at 0.7% (experiments/quantum_bootstrap_coverage.py) (hardware is
 clearly closer to the quantum answer than to the classical one). The run passes if t = 3 passes
 and at least three of t = 4, 5, 6, 7 pass.
 
@@ -46,10 +49,16 @@ PREREG: dict[str, Any] = {
     "shots": 8192,
     "ratio": "1/2",
     "bootstrap": 1000,
-    "quantile": "95/100",
+    "quantile": "995/1000",
+    "family": ("Bonferroni over the 5 circuits (1% false-pass budget per circuit, simultaneous 95%); the percentile "
+               "bootstrap runs slightly liberal at the boundary (up to 1.3% at a nominal 99% bound), so the bound "
+               "is taken at 99.5%, measured worst case 0.7% (experiments/quantum_bootstrap_coverage.py)"),
     "seed": 20261212,
     "min_others": 3,
     "device": "IBM Heron r2 or newer; Eagle-class devices excluded (the snapshot dry run fails there)",
+    "policy": ("one job holding all circuits on the least busy eligible device at submission; a failed or cancelled "
+               "job is logged and resubmitted unchanged; the first completed job is the result and is published "
+               "whatever it shows; no mitigation, raw counts only"),
     "run_rule": "t=3 passes and at least 3 of t=4,5,6,7 pass",
 }
 
@@ -162,8 +171,8 @@ def y_counts(raw: dict[str, int]) -> dict[int, int]:
 
 
 def build(ticks: int, raw_counts: dict[str, int], backend: dict[str, Any], circuit: dict[str, Any],
-          readout: dict[str, dict[str, int]], parent: str | None,
-          prereg: dict[str, Any] | None = None) -> dict[str, Any]:
+          readout: dict[str, Any], parent: str | None, prereg: dict[str, Any] | None = None,
+          software: dict[str, str] | None = None) -> dict[str, Any]:
     prereg = PREREG if prereg is None else prereg
     counts = y_counts(raw_counts)
     rec: dict[str, Any] = {
@@ -179,6 +188,7 @@ def build(ticks: int, raw_counts: dict[str, int], backend: dict[str, Any], circu
         "circuit": circuit,
         "raw_counts": dict(sorted(raw_counts.items())),
         "readout": readout,
+        "software": software or {},
         "result": evaluate(counts, ticks, prereg["start"], prereg),
         "parent": parent,
     }
@@ -196,10 +206,25 @@ def run_verdict(records: list[dict[str, Any]]) -> bool:
     return bool(passed.get(ticks[0])) and sum(bool(passed.get(t)) for t in ticks[1:]) >= need
 
 
-def verify(records: list[dict[str, Any]], recompute: bool = True) -> list[str]:
-    """Re-check a run. Returns a list of problems (empty = valid). Pure Python, no qiskit."""
+def _bits_ok(raw: Any, width: int) -> bool:
+    return isinstance(raw, dict) and all(
+        isinstance(k, str) and len(k) == width and set(k) <= {"0", "1"} and isinstance(v, int) and v > 0
+        for k, v in raw.items())
+
+
+def verify(records: list[dict[str, Any]], recompute: bool = True,
+           calibration: bytes | None = None) -> list[str]:
+    """Re-check a run. Returns a list of problems (empty = valid). Pure Python, no qiskit.
+
+    What this proves: every verdict follows from the stored counts under the frozen pre-registration, the
+    records are complete, consistent and unaltered since hashing, and the stored circuit texts and
+    calibration file are the ones hashed. What it cannot prove on its own: that IBM really produced the
+    counts. For that, the job id is retrievable from IBM by anyone with access to the job, and the
+    pre-registration hash and final record hash are anchored in public git history (see the run note).
+    """
     problems: list[str] = []
     parent = None
+    first = records[0] if records else {}
     for i, r in enumerate(records):
         tag = f"record {i} (t={r.get('ticks')})"
         if r.get("schema") != SCHEMA:
@@ -212,13 +237,34 @@ def verify(records: list[dict[str, Any]], recompute: bool = True) -> list[str]:
             problems.append(f"{tag}: prereg hash mismatch")
         if r.get("prereg") != PREREG:
             problems.append(f"{tag}: not the frozen pre-registration")
-        if r.get("shots") != sum(r.get("raw_counts", {}).values()) or r.get("shots") != PREREG["shots"]:
+        if (r.get("contract"), r.get("start"), r.get("encoding")) != (CONTRACT, PREREG["start"], PREREG["encoding"]):
+            problems.append(f"{tag}: contract, start or encoding differs from the pre-registration")
+        if r.get("backend") != first.get("backend") or r.get("software") != first.get("software"):
+            problems.append(f"{tag}: backend, job or software differs within the run")
+        t = r.get("ticks")
+        width = (t.bit_length() + 1) if isinstance(t, int) else -1
+        if not _bits_ok(r.get("raw_counts"), width):
+            problems.append(f"{tag}: raw counts are not {width}-bit strings with positive integer counts")
+        elif r.get("shots") != sum(r["raw_counts"].values()) or r.get("shots") != PREREG["shots"]:
             problems.append(f"{tag}: shot count wrong")
-        if recompute:
-            want = evaluate(y_counts(r["raw_counts"]), r["ticks"], r["start"], r["prereg"])
+        circ = r.get("circuit", {})
+        for kind in ("logical", "transpiled"):
+            text = circ.get(f"{kind}_qasm3")
+            if not isinstance(text, str) or blake(text.encode()) != circ.get(f"{kind}_qasm3_blake2b"):
+                problems.append(f"{tag}: {kind} circuit text missing or does not match its hash")
+        ro = r.get("readout", {})
+        nq = len(circ.get("physical_qubits", []))
+        if ro.get("physical_qubits") != circ.get("physical_qubits") or not (
+                _bits_ok(ro.get("all0"), nq) and _bits_ok(ro.get("all1"), nq)
+                and sum(ro["all0"].values()) == sum(ro["all1"].values()) == r.get("shots")):
+            problems.append(f"{tag}: readout calibration is not for this circuit's physical qubits")
+        if recompute and not any(p.startswith(tag) for p in problems):
+            want = evaluate(y_counts(r["raw_counts"]), r["ticks"], PREREG["start"], PREREG)
             if want != r.get("result"):
                 problems.append(f"{tag}: result does not follow from the counts")
         parent = r.get("record_hash")
+    if calibration is not None and blake(calibration) != first.get("backend", {}).get("calibration_blake2b"):
+        problems.append("calibration file does not match the hash in the records")
     ticks = sorted(int(r.get("ticks", -1)) for r in records)
     if ticks != PREREG["ticks"]:
         problems.append(f"run covers ticks {ticks}, pre-registered {PREREG['ticks']}")

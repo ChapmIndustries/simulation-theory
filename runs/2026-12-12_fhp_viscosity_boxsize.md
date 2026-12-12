@@ -3,8 +3,7 @@
 Date: 2026-12-12. Code: `experiments/fhp_viscosity_boxsize.py`, preregistered in commit be14242 (PR #19) before any
 run on seeds 0..11. 180 antithetic run pairs (12 seeds x 3 directions x 5 (L, m) settings), U0 = 0.12, faithful
 ruleset-1 engine. The first attempt was killed by a container restart after ~30 pairs; it was re-run from scratch
-with resume support (operational change only, PR #22; the reported numbers are all from the second run, final
-segment 34 min on 4 cores). Raw values: `runs/2026-12-12_fhp_viscosity_boxsize.json`.
+with resume support (operational change only, PR #22; the reported numbers are all from the second run, runtime 34 min on 4 cores). Raw values: `runs/2026-12-12_fhp_viscosity_boxsize.json`.
 
 ## Result (as printed by the script)
 

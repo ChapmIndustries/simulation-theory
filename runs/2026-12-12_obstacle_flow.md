@@ -33,9 +33,12 @@ wake behind it that lengthens with time. Streamlines bend round the disc and clo
    every tick. This is the "matter as tokens, conservation as an invariant" idea doing real physics.
 2. **It is a fluid.** Seen through 16 x 16 x 400-tick averages, a gas of single-bit particles on a hexagonal lattice
    gives the familiar picture of flow past a cylinder.
-3. **Reynolds number about 10** (Re = g U D / nu with g = (1 - 2d)/(1 - d) = 0.75, U = 0.2, D = 48, nu about 0.69
-   at d = 0.2): a laminar wake, no vortex street. Shedding starts near Re = 47 for a cylinder in an unbounded flow, so it
-   needs a disc about 5 times wider and a box about 25 times larger, a GPU job (roadmap Phase 2, Chris's RTX 5070).
+3. **Reynolds number about 5** (Re = g U D / nu with the contract's Galilean factor g = (1/2)(1 - 2d)/(1 - d) = 0.375,
+   U = 0.2, D = 48, nu about 0.69 at d = 0.2; docs/contracts/CONTRACT_LatticeGas_v0.1.md section 5): a laminar wake, no
+   vortex street. Shedding starts near Re = 47 for a cylinder in an unbounded flow, so at this flow speed it needs a disc
+   about 9 times wider and a box about 80 times larger in area (tens of millions of cells), a GPU job (roadmap Phase 2,
+   Chris's RTX 5070). Density near the Reynolds-optimal 0.19 is already used; the flow speed cannot rise much without
+   compressibility (Mach 0.28 now).
 
 ## What this does not show
 
@@ -44,5 +47,5 @@ wake behind it that lengthens with time. Streamlines bend round the disc and clo
   at this speed, beyond the run).
 - No quantitative drag comparison: periodic images and blockage (disc diameter is 1/7 of the box height) make
   textbook drag coefficients inapplicable. A channel with an inflow contract would allow one.
-- FHP-I is not Galilean invariant (the factor g above) and has the 2D long-time tails measured in
+- FHP-I is not Galilean invariant (g = 0.375 here, not 1) and has the 2D long-time tails measured in
   runs/2026-12-12_fhp_viscosity_sources.md.

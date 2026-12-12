@@ -11,8 +11,9 @@ mean particle velocity of 2 * u0 along x, drawn from a seeded NumPy generator. T
 condition, NOT the ledger's seeded-airdrop genesis (which has no flow); collisions use the
 ledger's tie bits, and every tick uses the bit-exact engine simtheory.fast.
 
-Honest scope: at this size the Reynolds number is about 5 to 10 (laminar wake, no vortex street;
-shedding needs Re of about 50, i.e. a lattice roughly 8x wider, a GPU job). The flow is
+Honest scope: at this size the Reynolds number is about 5 (g U D / nu with the contract's Galilean factor
+g = 0.375 at d = 0.2; laminar wake, no vortex street; shedding needs Re of about 47, i.e. a disc about 9x
+wider, a GPU job). The flow is
 impulsively started and slowly decays because the periodic box has no inflow.
 
 Usage: python experiments/obstacle_flow.py [--quick] [--out runs/2026-12-12_obstacle_flow.png]

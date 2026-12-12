@@ -101,7 +101,7 @@ def test_forged_force_fields_rejected(chain, name):
 
 
 def test_consistent_forgery_of_force_and_books_still_caught(chain):
-    """Forge a firing count AND adjust impulse and momentum so the momentum book balances: the root check catches it."""
+    """Forge a firing count AND adjust impulse and momentum so the momentum book balances: the recomputed firing count catches it."""
     world = L.genesis_world(SEED, W, HGT, A, D, WALLS)
     for parent, blk in zip(chain.blocks[:4], chain.blocks[1:5]):
         world = F.validate(world, parent, blk, SEED)
@@ -147,3 +147,135 @@ def test_golden_vectors(chain):
     assert g["block_hash_12"] == chain.blocks[12].hash().hex()
     assert g["force_firings_12"] == chain.blocks[12].force_firings
     assert g["header_12"] == chain.blocks[12].encode().hex()
+
+
+# ---- review of PR #28 (ChatGPT): strict representation, checkpoints, bounds, all directions ----
+
+def _checkpoint(chain, at):
+    world = L.genesis_world(SEED, W, HGT, A, D, WALLS)
+    for parent, blk in zip(chain.blocks[: at - 1], chain.blocks[1:at]):
+        world = F.validate(world, parent, blk, SEED)
+    return world
+
+
+MALFORMED = {
+    "float height": lambda b: replace(b, height=float(b.height)),
+    "float threshold": lambda b: replace(b, force_threshold=float(b.force_threshold)),
+    "bool direction": lambda b: replace(b, force_dir=bool(b.force_dir)),
+    "str producer": lambda b: replace(b, producer="x" * 32),
+    "bytearray state root": lambda b: replace(b, state_root=bytearray(b.state_root)),
+    "list momentum": lambda b: replace(b, momentum=list(b.momentum)),
+    "3-vector impulse": lambda b: replace(b, force_impulse=(*b.force_impulse, 0)),
+    "float firings": lambda b: replace(b, force_firings=float(b.force_firings)),
+}
+
+
+@pytest.mark.parametrize("name", sorted(MALFORMED))
+def test_malformed_representation_rejected_even_when_numerically_equal(chain, name):
+    world = _checkpoint(chain, 6)
+    with pytest.raises(L.InvalidBlock):
+        F.validate(world, chain.blocks[5], MALFORMED[name](chain.blocks[6]), SEED)
+
+
+def test_malformed_tip_rejected_by_replay(chain):
+    bad = F.ForcedChain(chain.seed, chain.k, chain.threshold, chain.world,
+                        chain.blocks[:-1] + [replace(chain.blocks[-1], producer="y" * 32)])
+    with pytest.raises(L.InvalidBlock):
+        F.replay(bad, W, HGT, A, D, K, THR, WALLS)
+    bad.blocks[0] = replace(chain.blocks[0], height=0.0)
+    with pytest.raises(L.InvalidBlock):
+        F.replay(bad, W, HGT, A, D, K, THR, WALLS)
+
+
+def test_ruleset_1_validator_also_rejects_numerically_equal_floats():
+    plain = L.Chain.start(SEED, W, HGT, A, D, WALLS)
+    g = plain.world.copy()
+    plain.advance()
+    with pytest.raises(L.InvalidBlock):
+        L.validate(g, plain.blocks[0], replace(plain.blocks[1], height=1.0), SEED)
+    with pytest.raises(L.InvalidBlock):
+        L.validate(g, plain.blocks[0], replace(plain.blocks[1], producer="z" * 32), SEED)
+
+
+def test_other_producer_bytes_allowed(chain):
+    world = _checkpoint(chain, 6)
+    F.validate(world, chain.blocks[5], replace(chain.blocks[6], producer=b"\x01" * 32), SEED)
+
+
+def test_checkpoint_accepts_honest_and_rejects_substituted_state(chain):
+    world = _checkpoint(chain, 6)
+    hist = chain.blocks[:6]
+    F.validate_checkpoint(world, hist, chain.blocks[6], SEED, W, HGT, A, D, WALLS)
+    # same mass and momentum, different arrangement: swap two different fluid cells
+    swapped = world.copy()
+    c = swapped.cells
+    i = next(i for i in range(len(c) - 1) if c[i] != c[i + 1] and not (c[i] | c[i + 1]) & lg.OBSTACLE)
+    c[i], c[i + 1] = c[i + 1], c[i]
+    assert L.totals(swapped) == L.totals(world)
+    with pytest.raises(L.InvalidBlock, match="state root"):
+        F.validate_checkpoint(swapped, hist, chain.blocks[6], SEED, W, HGT, A, D, WALLS)
+
+
+def test_checkpoint_authenticates_seed_history_and_parameters(chain):
+    world = _checkpoint(chain, 6)
+    hist = chain.blocks[:6]
+    blk = chain.blocks[6]
+    with pytest.raises(L.InvalidBlock, match="genesis commitment"):
+        F.validate_checkpoint(world, hist, blk, bytes(32), W, HGT, A, D, WALLS)
+    with pytest.raises(L.InvalidBlock, match="genesis commitment"):
+        F.validate_checkpoint(world, hist, blk, SEED, W, HGT, A, D + 1, WALLS)
+    with pytest.raises(L.InvalidBlock, match="hash-linked"):
+        F.validate_checkpoint(world, hist[:3] + hist[4:], blk, SEED, W, HGT, A, D, WALLS)
+    with pytest.raises(L.InvalidBlock, match="genesis header"):
+        F.validate_checkpoint(world, hist[1:], blk, SEED, W, HGT, A, D, WALLS)
+    with pytest.raises(L.InvalidBlock):
+        F.validate_checkpoint(world, [], blk, SEED, W, HGT, A, D, WALLS)
+
+
+def test_cumulative_overflow_is_an_invalid_transition(chain):
+    """A parent whose force impulse sits just below the i64 limit: the next firing cannot be represented, so the
+    transition is invalid (never wrapped or saturated), both when building and when validating."""
+    world = _checkpoint(chain, 6)
+    lim = (1 << 63) - 2
+    parent = replace(chain.blocks[5], force_impulse=(lim, 0))
+    parent.encode()  # representable
+    honest = chain.blocks[6]
+    fired = honest.force_firings - chain.blocks[5].force_firings
+    assert fired > 0
+    child = replace(honest, parent_hash=parent.hash(), force_impulse=(lim + 2 * fired, 0))
+    with pytest.raises(L.InvalidBlock, match="i64"):
+        F.validate(world, parent, child, SEED)
+    builder = F.ForcedChain(SEED, K, THR, world.copy(), chain.blocks[:5] + [parent])
+    with pytest.raises(L.InvalidBlock, match="i64"):
+        builder.advance()
+    assert len(builder.blocks) == 6  # nothing appended
+
+
+@pytest.mark.parametrize("k", range(6))
+@pytest.mark.parametrize("thr", [0, THR, F.THRESHOLD_MAX])
+def test_every_direction_fast_equals_reference_and_replays(k, thr):
+    ref, fst = make(n=5, k=k, thr=thr), make(n=5, k=k, thr=thr, fast=True)
+    assert [b.hash() for b in ref.blocks] == [b.hash() for b in fst.blocks]
+    assert F.replay(ref, W, HGT, A, D, k, thr, WALLS)
+    last, b0 = ref.blocks[-1], ref.blocks[0]
+    a, b = lg.OFFSETS[k]
+    assert last.force_impulse == (2 * last.force_firings * a, 2 * last.force_firings * b)
+    if thr:
+        assert last.force_firings > 0
+    for i in (0, 1):
+        assert last.momentum[i] + last.obstacle_impulse[i] - last.force_impulse[i] == b0.momentum[i]
+
+
+EXTRA_FORGERIES = {
+    "parent_hash": lambda b: replace(b, parent_hash=bytes(32)),
+    "height": lambda b: replace(b, height=b.height + 1),
+    "mass": lambda b: replace(b, mass=b.mass + 1),
+    "obstacle_impulse": lambda b: replace(b, obstacle_impulse=(b.obstacle_impulse[0] + 1, b.obstacle_impulse[1])),
+}
+
+
+@pytest.mark.parametrize("name", sorted(EXTRA_FORGERIES))
+def test_other_header_fields_forged_rejected(chain, name):
+    world = _checkpoint(chain, 6)
+    with pytest.raises(L.InvalidBlock):
+        F.validate(world, chain.blocks[5], EXTRA_FORGERIES[name](chain.blocks[6]), SEED)

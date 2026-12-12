@@ -1,0 +1,37 @@
+# REVIEW: Forced ledger (ruleset 3), PR #28 — ChatGPT
+
+Reviewer: ChatGPT (GPT-6.2, "Medium"), relayed by Claude for Chris, 2026-12-12 about 09:35 ET. ChatGPT read the files on
+branch `claude/project-thread-rihab2` from GitHub and replied in chat; summary saved by Claude (condensed, not verbatim).
+
+## Round 1 verdict
+
+- **PR #28: 8.8 / 10.** Physics contract 9.6, genesis and commitment architecture 9.4, validator robustness 7.7, tests 8.7,
+  scientific interpretation 9.1, spec and reproducibility 8.5. "Approve the architecture and physics contract. Request
+  targeted validation fixes before freezing ruleset 3." Expected 9.3 to 9.5 once the P1s are fixed with regression tests.
+- **Working simulator dimension: 9.0 / 10** (up from 8.5): "the project now meets the stated 9.0 Working simulator
+  milestone", meaning a working, tested simulator with an additional AI reviewer agreeing, not human scientific
+  certification. Pending for higher: an independent cross-language ruleset 3 implementation; external human replication.
+- **FORCING v0.1:** approval maintained at 9.2.
+- Passed: domain separation (genesis personalisation `st-genesis-frc`, ruleset field, separate force key); header layout
+  (181 bytes, keep the redundant cumulative impulse); collide → stream → force ordering; tick index t = n − 1; momentum
+  book signs; viscosity arithmetic (0.751 ± 0.101 recomputed from the four seeds) and the word "consistent".
+- P0: none.
+
+## Findings and what was done
+
+| ID | Finding | Status |
+|---|---|---|
+| P1-01 | Validator accepted numerically equal floats/bools (1 == 1.0) in header fields; such a block cannot be encoded | Fixed: strict type and wire-range check on every field before anything else (`check_fields`), in encode and both validators (ruleset 1 too) |
+| P1-02 | producer checked for length only; a 32-character string passed | Fixed (same check: type bytes, length 32) |
+| P1-03 | `validate` does not authenticate the supplied parent state against the parent's state root | Fixed: new `validate_checkpoint` (genesis commitment, hash-linked header history, parent root and totals); `validate` documented as the trusted internal step |
+| P1-04 | Cumulative firings / force impulse can leave u64 / i64 | Fixed: such a transition is invalid, checked when building and validating; tests at the i64 boundary |
+| P2-01 | Threshold 0: six directions, six identities, one physics | Documented, behaviour kept |
+| P2-02 | Ledger-level tests for all six directions | Fixed: 6 directions × thresholds 0, 0.3, 2^32, NumPy = reference, replay |
+| P2-03 | More forgeries (parent hash, height, mass, obstacle impulse, malformed types), producer positive control | Fixed |
+| P2-04 | Misleading test docstring | Fixed |
+| P2-05 | Ruleset 3 not yet in the C ledger | Open |
+| P2-06 | Publish genesis commitment, terminal height and tip hash for runs | Fixed (JSON + run note) |
+| P2-07 | Time-varying force needs its own cumulative-impulse rule and schedule commitment | Open, noted in spec |
+
+Wording adopted from the review (run note): the narrow box and few seeds "prevent a precise equivalence claim"; the run
+demonstrates replayable driven flow, not a new confirmation of the viscosity prediction.

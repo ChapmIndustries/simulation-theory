@@ -81,8 +81,10 @@ def run(seed_byte: int, W: int, H: int, ticks: int, burn: int) -> dict:
 
     # Forge copies of block `mid`; the validator starts from its parent's state (a checkpoint).
     assert mid_parent_world is not None
-    parent, blk = c.blocks[mid - 1], c.blocks[mid]
-    F.validate(mid_parent_world, parent, blk, seed)  # honest block accepted from the checkpoint
+    blk = c.blocks[mid]
+    hist = c.blocks[:mid]
+    # External checkpoint: the parent state is authenticated against the header history and genesis commitment.
+    F.validate_checkpoint(mid_parent_world, hist, blk, seed, W, H + 2, A, D, walls)  # honest block accepted
     forgeries = {
         "direction": replace(blk, force_dir=1),
         "threshold": replace(blk, force_threshold=blk.force_threshold * 2),
@@ -92,11 +94,23 @@ def run(seed_byte: int, W: int, H: int, ticks: int, burn: int) -> dict:
             blk, force_firings=blk.force_firings + 1, force_impulse=(blk.force_impulse[0] + 2, blk.force_impulse[1]),
             momentum=(blk.momentum[0] + 2, blk.momentum[1])),
         "state root": replace(blk, state_root=bytes(32)),
+        "height as a float (equal value)": replace(blk, height=float(blk.height)),
+        "producer as a 32-character string": replace(blk, producer="x" * 32),
     }
     caught = {}
+    # A different parent state with the same totals (two particles swapped between cells) must be refused.
+    swapped = mid_parent_world.copy()
+    cells = swapped.cells
+    i = next(i for i in range(len(cells) - 1) if cells[i] != cells[i + 1] and not (cells[i] | cells[i + 1]) & 64)
+    cells[i], cells[i + 1] = cells[i + 1], cells[i]
+    try:
+        F.validate_checkpoint(swapped, hist, blk, seed, W, H + 2, A, D, walls)
+        caught["substituted parent state, same totals"] = "ACCEPTED"
+    except L.InvalidBlock as e:
+        caught["substituted parent state, same totals"] = f"rejected: {e}"
     for name, f in forgeries.items():
         try:
-            F.validate(mid_parent_world, parent, f, seed)
+            F.validate_checkpoint(mid_parent_world, hist, f, seed, W, H + 2, A, D, walls)
             caught[name] = "ACCEPTED"
         except L.InvalidBlock as e:
             caught[name] = f"rejected: {e}"
@@ -108,7 +122,8 @@ def run(seed_byte: int, W: int, H: int, ticks: int, burn: int) -> dict:
         "firings": last.force_firings, "force_impulse": last.force_impulse, "obstacle_impulse": last.obstacle_impulse,
         "momentum_book": [last.momentum[i] + last.obstacle_impulse[i] - last.force_impulse[i] - b0.momentum[i]
                           for i in (0, 1)],
-        "nu": nu, "u_centre": float(j.max() / RHO), "tip_hash": last.hash().hex(), "forgeries": caught,
+        "nu": nu, "u_centre": float(j.max() / RHO), "terminal_height": last.height, "tip_hash": last.hash().hex(),
+        "genesis_params": b0.parent_hash.hex(), "forgeries": caught,
     }
 
 

@@ -64,11 +64,15 @@ class ForcedBlock:
     force_impulse: tuple[int, int]
     producer: bytes = L.ZERO32
 
-    def encode(self) -> bytes:
-        if len(self.parent_hash) != 32 or len(self.state_root) != 32 or len(self.producer) != 32:
-            raise L.InvalidBlock("hash fields must be exactly 32 bytes")
-        if not (0 <= self.force_dir < 6 and 0 <= self.force_threshold <= THRESHOLD_MAX and self.force_firings >= 0):
+    def check(self) -> None:
+        """Canonical types and wire ranges of every field; every accepted header must encode."""
+        L.check_fields(self, ("ruleset",), ("height", "mass", "force_threshold", "force_firings"),
+                       ("momentum", "obstacle_impulse", "force_impulse"), ("parent_hash", "state_root", "producer"))
+        if type(self.force_dir) is not int or not 0 <= self.force_dir < 6 or self.force_threshold > THRESHOLD_MAX:
             raise L.InvalidBlock("force fields out of range")
+
+    def encode(self) -> bytes:
+        self.check()
         return (
             self.parent_hash
             + L.u64(self.height)
@@ -174,16 +178,19 @@ class ForcedChain:
 
     def _append(self, nxt: L.World, imp: tuple[int, int], fired: int) -> ForcedBlock:
         b = block_for(nxt, self.blocks[-1], imp, fired, self.k, self.threshold)
+        b.check()  # a transition whose cumulative books leave the wire ranges is invalid, never wrapped
         self.world = nxt
         self.blocks.append(b)
         return b
 
 
 def validate(parent_world: L.World, parent: ForcedBlock, block: ForcedBlock, seed: bytes) -> L.World:
-    """Recompute the forced transition and check every rule. Returns the recomputed world or raises InvalidBlock."""
-    for name in ("parent_hash", "state_root", "producer"):
-        if len(getattr(block, name)) != 32:
-            raise L.InvalidBlock(f"{name} must be exactly 32 bytes")
+    """Recompute the forced transition and check every rule. Returns the recomputed world or raises InvalidBlock.
+
+    `parent_world` is trusted to be the state `parent` commits to: true inside replay(), which builds it. For a
+    state received from outside, use validate_checkpoint(), which authenticates it first.
+    """
+    block.check()
     if block.parent_hash != parent.hash():
         raise L.InvalidBlock("parent hash mismatch")
     if block.height != parent.height + 1:
@@ -210,9 +217,47 @@ def validate(parent_world: L.World, parent: ForcedBlock, block: ForcedBlock, see
     if (book(parent, 0), book(parent, 1)) != (book(block, 0), book(block, 1)):
         raise L.InvalidBlock("momentum + obstacle impulse - force impulse changed")
     expected = block_for(nxt, parent, imp, fired, k, threshold)
+    expected.check()  # overflow of a cumulative field makes the transition invalid
     if replace(expected, producer=block.producer) != block:
         raise L.InvalidBlock("header totals do not match recomputed state")
     return nxt
+
+
+def validate_checkpoint(parent_world: L.World, headers: list[ForcedBlock], block: ForcedBlock, seed: bytes,
+                        width: int, height: int, a: int, d: int,
+                        obstacles: frozenset[tuple[int, int]] = frozenset()) -> L.World:
+    """Validate `block` from an externally supplied checkpoint (review of PR #28, P1-03).
+
+    `headers` = blocks 0..n-1 of the chain. Authenticates, before recomputing anything:
+      - the seed and force parameters: headers[0] is a genesis header whose parent_hash is the ruleset 3 commitment
+        to (seed, box, density, obstacles, k, threshold);
+      - the header history: every header is canonical and hash-linked to its predecessor with consecutive heights;
+      - the parent state: its root and totals equal those committed by headers[-1].
+    A state with the same totals but a different arrangement of particles is therefore rejected.
+    Cost: one state root plus one hash per header, not a replay.
+    """
+    if not headers:
+        raise L.InvalidBlock("need the header history from genesis")
+    g = headers[0]
+    g.check()
+    if g.height != 0 or g.ruleset != RULESET_FHP1_FORCED_V1 or g.force_firings != 0 or g.force_impulse != (0, 0) \
+            or g.obstacle_impulse != (0, 0):
+        raise L.InvalidBlock("first header is not a ruleset 3 genesis header")
+    if g.parent_hash != genesis_params_hash(seed, width, height, a, d, g.force_dir, g.force_threshold, obstacles):
+        raise L.InvalidBlock("genesis commitment does not match seed and parameters")
+    for prev, cur in zip(headers, headers[1:]):
+        cur.check()
+        if cur.parent_hash != prev.hash() or cur.height != prev.height + 1:
+            raise L.InvalidBlock("header history is not hash-linked")
+    parent = headers[-1]
+    if (parent_world.width, parent_world.height) != (width, height):
+        raise L.InvalidBlock("checkpoint box size mismatch")
+    if L.state_root(parent_world) != parent.state_root:
+        raise L.InvalidBlock("checkpoint state does not match the parent's state root")
+    m, p1, p2 = L.totals(parent_world)
+    if (m, (p1, p2)) != (parent.mass, parent.momentum):
+        raise L.InvalidBlock("checkpoint totals do not match the parent header")
+    return validate(parent_world, parent, block, seed)
 
 
 def replay(chain: ForcedChain, width: int, height: int, a: int, d: int, k: int, threshold: int,
@@ -220,6 +265,7 @@ def replay(chain: ForcedChain, width: int, height: int, a: int, d: int, k: int, 
     """Re-run from genesis. The validator brings its own (k, threshold); a chain built with others fails at genesis."""
     w = L.genesis_world(chain.seed, width, height, a, d, obstacles)
     g = genesis_params_hash(chain.seed, width, height, a, d, k, threshold, obstacles)
+    chain.blocks[0].check()
     if block_for(w, None, (0, 0), 0, k, threshold, g) != chain.blocks[0]:
         raise L.InvalidBlock("genesis mismatch")
     for parent, blk in zip(chain.blocks, chain.blocks[1:]):

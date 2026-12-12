@@ -132,7 +132,13 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
 - **Validation** adds to section 7: force_dir and force_threshold equal the parent's (hence genesis's); the recomputed
   firing count equals force_firings − parent's; and the momentum rule becomes
   momentum + obstacle_impulse − force_impulse unchanged, componentwise, exactly. Mass is unchanged as before.
+- **Representation.** Every header field must have its canonical type and wire range (plain ints, 2-tuples of i64,
+  exactly 32 bytes of type bytes); a header that cannot be encoded is invalid. A transition whose cumulative firings
+  or force impulse would leave u64 / i64 is invalid (never wrapped).
+- **Checkpoints.** Validation from a state received from outside first authenticates it: genesis commitment from seed and
+  parameters, hash-linked header history, and the parent's state root and totals (`validate_checkpoint`).
 - **Evidence.** Four 5,136-block channel-flow chains replayed from genesis by the reference validator; forged direction,
   threshold, firing count, hidden force, a balanced forgery of firings + impulse + momentum, and a forged state root are
   each rejected (`runs/2026-12-12_forced_channel_chain.md`).
-- **Open.** The C and JavaScript ledgers do not implement ruleset 3 yet; a time-varying (committed-schedule) force.
+- **Open.** The C and JavaScript ledgers do not implement ruleset 3 yet. A time-varying force needs a committed schedule and
+  its own impulse rule (I = 2 Σ_t f_t c_{k_t}), as a new ruleset. Review: `docs/reviews/REVIEW_ForcedLedger_PR28_ChatGPT.md`.

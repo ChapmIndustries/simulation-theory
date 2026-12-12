@@ -222,11 +222,44 @@ class Chain:
         return b
 
 
+U32_MAX, U64_MAX = (1 << 32) - 1, (1 << 64) - 1
+I64_MIN, I64_MAX = -(1 << 63), (1 << 63) - 1
+
+
+def check_fields(block: object, u32s: tuple[str, ...], u64s: tuple[str, ...], pairs: tuple[str, ...],
+                 hashes: tuple[str, ...]) -> None:
+    """Strict canonical types and wire ranges for a header object (no bytes change; review of PR #28, P1-01/02/04).
+
+    Python treats 1 == 1.0 == True, so dataclass equality alone would accept a float or bool where the
+    encoding needs an int; such a block could be accepted yet fail to serialise. Every accepted header must
+    encode, so the validator checks the representation first.
+    """
+    for name in hashes:
+        v = getattr(block, name)
+        if type(v) is not bytes or len(v) != 32:
+            raise InvalidBlock(f"{name} must be exactly 32 bytes (type bytes)")
+    for name, hi in [(n, U32_MAX) for n in u32s] + [(n, U64_MAX) for n in u64s]:
+        v = getattr(block, name)
+        if type(v) is not int or not 0 <= v <= hi:
+            raise InvalidBlock(f"{name} must be a plain int in its unsigned wire range")
+    for name in pairs:
+        v = getattr(block, name)
+        if type(v) is not tuple or len(v) != 2 or any(type(x) is not int or not I64_MIN <= x <= I64_MAX for x in v):
+            raise InvalidBlock(f"{name} must be a pair of plain ints in the i64 range")
+
+
+def check_block(block: Block) -> None:
+    check_fields(block, ("ruleset",), ("height", "mass"), ("momentum", "obstacle_impulse"),
+                 ("parent_hash", "state_root", "producer"))
+
+
 def validate(parent_world: World, parent: Block, block: Block, seed: bytes) -> World:
     """Recompute the transition from the parent state and check every rule (spec section 7).
 
-    Returns the recomputed world on success; raises InvalidBlock otherwise.
+    Returns the recomputed world on success; raises InvalidBlock otherwise. `parent_world` is trusted to be
+    the state committed by `parent` (true inside replay, which builds it); see validate_checkpoint otherwise.
     """
+    check_block(block)
     for name in ("parent_hash", "state_root", "producer"):
         if len(getattr(block, name)) != 32:
             raise InvalidBlock(f"{name} must be exactly 32 bytes")
@@ -264,6 +297,7 @@ def replay(chain: Chain, width: int, height: int, a: int, d: int,
     """
     w = genesis_world(chain.seed, width, height, a, d, obstacles)
     g = genesis_params_hash(chain.seed, width, height, a, d, obstacles)
+    check_block(chain.blocks[0])
     if block_for(w, None, (0, 0), g) != chain.blocks[0]:
         raise InvalidBlock("genesis mismatch")
     for parent, blk in zip(chain.blocks, chain.blocks[1:]):

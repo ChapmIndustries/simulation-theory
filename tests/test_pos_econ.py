@@ -330,3 +330,30 @@ def test_late_cheat_repair_is_charged_to_the_bond_and_shortfall_is_reported(worl
         assert b.balance.get(E.AUDITORS, 0) + b.burned == bond - (charge - short)
     with pytest.raises(E.BooksError):
         E.Books().slash("x", "y", 0, repair=-1)
+
+
+def test_duplicate_assignment_is_stake_weighted_so_sybil_names_buy_nothing():
+    """An attacker with capital for 3 bonds among 12 bonded identities is drawn first 3/12 of the
+    time, whether it also registers 50 unbonded names or not; unbonded names are never drawn."""
+    b = E.Books()
+    honest = [f"h{i}" for i in range(9)]
+    cartel = [f"a{i}" for i in range(3)]
+    sybils = [f"s{i}" for i in range(50)]            # names without a bond
+    for w in honest + cartel:
+        b.mint(w, PRM.bond)
+        b.post_bond(w, PRM.bond)
+    for w in sybils:
+        b.mint(w, PRM.bond - 1)                      # almost a bond is not a bond
+    pool = honest + cartel + sybils
+    assert E.cartel_share(b, PRM, set(cartel + sybils), pool) == Fraction(3, 12)
+    first = 0
+    n = 6000
+    for i in range(n):
+        order = E.assign_duplicates(L.H(b"assign", L.u64(i)), 0, pool, b, PRM, primary="h0")
+        assert len(order) == 11 and "h0" not in order and not set(order) & set(sybils)
+        first += order[0] in cartel
+    assert abs(first / n - 3 / 11) < 0.02            # 3 of the 11 others (primary excluded)
+    assert E.assign_duplicates(b"c", 0, pool, b, PRM, "h0") == E.assign_duplicates(b"c", 0, pool, b, PRM, "h0")
+    assert E.assign_duplicates(b"c", 0, sybils, b, PRM, "h0") == []
+    with pytest.raises(E.BooksError):
+        E.cartel_share(b, PRM, set(), sybils)

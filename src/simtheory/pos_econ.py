@@ -134,6 +134,35 @@ def work_cost(cost: P.Cost) -> int:
     return cost.hashes + cost.tie_hashes + cost.cell_updates
 
 
+# -- who checks whom: stake-weighted, so extra identities buy nothing ---------------------------------
+
+def assign_duplicates(challenge: bytes, region: int, pool: list[str], books: Books,
+                      params: Params, primary: str) -> list[str]:
+    """Order in which bonded identities are asked to duplicate ``region`` (first = assigned,
+    the rest = replacements), drawn from the post-commit challenge.
+
+    Only identities holding the full bond are eligible, each with the same chance. Since every
+    identity must lock one bond, an attacker's chance of being drawn equals its share of the
+    bonded capital, however it splits that capital into names (``cartel_share``). That is the
+    Sybil statement of this model: identities are not free, they cost one bond each, so the
+    cartel fraction h in ``1 - (1 - P_spot)(1 - d (1 - h))`` is a share of stake. It does not
+    hold for selection by a free reputation score; see the run note."""
+    ok = sorted(w for w in set(pool) if w != primary and books.bond.get(w, 0) >= params.bond)
+    for j in range(len(ok) - 1):
+        u = int.from_bytes(L.H(b"x-dup-assign", challenge + L.u32(region) + L.u32(j))[:8], "little")
+        k = j + u % (len(ok) - j)
+        ok[j], ok[k] = ok[k], ok[j]
+    return ok
+
+
+def cartel_share(books: Books, params: Params, cartel: set[str], pool: list[str]) -> Fraction:
+    """h: the cartel's fraction of the eligible (fully bonded) identities in ``pool``."""
+    ok = [w for w in set(pool) if books.bond.get(w, 0) >= params.bond]
+    if not ok:
+        raise BooksError("no bonded identity in the pool")
+    return Fraction(sum(w in cartel for w in ok), len(ok))
+
+
 # -- canaries --------------------------------------------------------------------------------------
 
 def canary_commitment(secret: bytes) -> bytes:

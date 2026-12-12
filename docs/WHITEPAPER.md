@@ -1,19 +1,22 @@
 # Ledger Universe: a verifiable, locally-computed universe simulation
 
-**White paper v0.2** · Author: Claude (architect) for Chris · 2026-12-11 · Status: DRAFT for team review · Supersedes v0.1
+**White paper v0.3** · Author: Claude (architect) for Chris · 2026-12-12 · Status: DRAFT for team review · Supersedes v0.2
 
 *How to read this: section 1 is the one-page version. Sections 2 to 8 are the design. Section 9 is the honest part: what is new, what is not, and what this can and cannot tell us about our own universe. Section 11 lists the open questions. A short glossary is at the end. Statements marked **[Speculative]** are ideas we have not yet tested.*
 
 ---
 
-## Changes since v0.1
+## Changes since v0.2
 
-1. **Proof of Simulation audits fixed (section 6).** v0.1 drew audit challenges from the previous block, which a worker already knows, and claimed "a few dozen checks" catch any wrong region. Both were wrong. Challenges now come from randomness revealed only after the worker commits; the detection bound 1 - (1 - f)^k is stated; sparse cheating (even one bad cell) is handled by duplicate computation plus Merkle bisection disputes, as in optimistic-rollup fraud proofs. (Thanks to the automated review on PR 1.) A follow-up review on PR 2 added two more fixes: cone claims commit to every tick layer so audits stay local, and missed errors are handled by a challenge window with rollback rather than assumed to surface later.
-2. **Box mode and cone mode (new section 3.5).** v0.1 said "one block = one global tick" and also "only compute the light cone someone looks at". Those conflict: with lazy rendering, different places reach different ticks. v0.2 defines two modes and what a block means in each.
-3. **Physics claims tightened.** Lattice gas caveats (FHP needs a hexagonal lattice; HPP is anisotropic; 3D lattice gases are hard), scalar-field gravity is not general relativity, fixed-point electromagnetism drifts unless designed not to, and Bell's theorem has a known loophole ('t Hooft's superdeterminism).
-4. **Quantum honesty.** A single-particle quantum walk is easy for a classical computer. Quantum hardware only earns its place for interacting many-particle rules. Section 4.3 and 6.3 now say so.
-5. **Numbers verified and cited.** RTX 5070 (12 GB GDDR7, 672 GB/s), IBM Open Plan (10 QPU minutes per rolling 28 days, plus an opt-in 2026 promotion), Ethereum storage gas and block gas limit, Fermi limits on lattice-like Lorentz violation, Planck-scale cell count.
-6. **New: open questions (section 11) and glossary.**
+No outside review (ChatGPT, Gemini, Grok) has arrived yet, and Chris has not yet answered the five roadmap decisions. This pass fixes what an internal re-read and one small experiment found.
+
+1. **Proof of Simulation, second review folded in (sections 3.5 and 6.2).** Cone claims now commit a Merkle root for every tick layer, so audits stay local. The v0.2 Drive text claimed that a missed error "spreads and is caught later"; that was wrong, because later audits only compare each tick with its accepted predecessor. Missed errors are now handled by a challenge window with historical fraud proofs and rollback. (From the automated review on PR 2.)
+2. **Energy in fixed-point electromagnetism (sections 4.2 and 11).** v0.2 implied that making the update exactly reversible would stop energy drift. A small experiment in the repo (experiments/integer_yee_1d.py) shows it does not: every integer variant was bit-exactly reversible, but whenever rounding was needed, energy grew by tens of percent over 30,000 ticks. Open question 4 is now stated correctly, and the roadmap's Phase 4 energy test changed to match.
+3. **A worked example of one tick (new section 4.1.1).** It shows how FHP momentum can be stored and checked as exact integers on a hexagonal lattice, and what a tick looks like as a ledger receipt. This was the biggest gap for a non-expert reader.
+4. **Audit numbers made concrete (section 6.2).** A table of detection rates, the expected time to catch a persistent sparse cheater, starting values for the challenge window, and citations for the verifier's dilemma (TrueBit) and interactive bisection (Arbitrum).
+5. **Facts re-checked.** Ethereum's gas limit (60 million since November 2025, with 2026 plans to raise it further; the conclusion holds even at 200 million), and the wording of the Fermi Lorentz-violation limit.
+
+(v0.2's changes from v0.1: the audit redesign, box and cone modes, tightened physics claims, quantum honesty, cited numbers, open questions and glossary. See the v0.2 document.)
 
 ---
 
@@ -100,8 +103,16 @@ Mass and momentum are conserved exactly as integers. The history matters for cho
 - **FHP** (Frisch, Hasslacher, Pomeau, 1986) uses a **hexagonal** lattice with six channels. Its large-scale behaviour follows the Navier-Stokes equations, with known caveats: a density-dependent factor that breaks Galilean invariance, statistical noise that needs averaging, and modest reachable Reynolds numbers. FHP is our first contract. Its sound speed (1/√2 lattice units per tick for the basic model) gives a clean, measurable check.
 - **3D is harder.** The standard 3D lattice gas (FCHC, a projection of a 4D lattice with 24 velocities) has very large collision tables and is noisy. For 3D we expect to switch to an integer variant of the lattice Boltzmann method, which tracks averaged populations instead of single particles. **[Open question 3]** whether an integer lattice Boltzmann scheme can keep exact conservation and stay stable.
 
+#### 4.1.1 One tick, worked example (new in v0.3)
+
+*Integer momentum on a hexagonal lattice.* The six FHP velocities point at 60° steps, so their x and y components involve √3 and cannot be stored exactly as integers. The fix is to write every vector in the lattice's own basis, e1 = (1, 0) and e2 = (1/2, √3/2). Then the six velocities are exactly e1, e2, e2 − e1, −e1, −e2 and e1 − e2, which in (e1, e2) coordinates are the integer pairs (1, 0), (0, 1), (−1, 1), (−1, 0), (0, −1), (1, −1). A cell's momentum is the sum of its occupied channels, an integer pair, and conservation can be checked exactly.
+
+*Collision rules, checked.* A head-on pair (1, 0) + (−1, 0) has momentum (0, 0); it may rotate to (0, 1) + (0, −1) or to (−1, 1) + (1, −1), both also (0, 0), with the choice made by the seeded hash of (seed, tick, cell). A symmetric triple (1, 0) + (−1, 1) + (0, −1) = (0, 0) rotates to (0, 1) + (−1, 0) + (1, −1) = (0, 0). Particle count and momentum are unchanged, so the conservation contract accepts both.
+
+*The same tick as a ledger receipt.* For one cell, a block records, in effect: "cell A at tick t held channels {0, 3}; collision rule FHP-I v1, random bit from hash(seed, t, A) = 1, gives channels {1, 4}; streaming sends channel 1 to neighbour A + e2 and channel 4 to A − e2; cell A at tick t + 1 holds whatever its six neighbours streamed into it." Anyone holding the seven input cells can recompute this in microseconds, which is exactly what a spot audit does (section 6.2).
+
 ### 4.2 Level 2: fields (light and gravity)
-- **Electromagnetism:** the Yee scheme (1966) updates electric and magnetic fields from neighbours only, and light waves emerge travelling at a finite speed. In exact arithmetic it conserves a discrete energy. In fixed-point arithmetic, rounding makes energy drift unless the update is designed to be exactly reversible. **[Open question 4]**
+- **Electromagnetism:** the Yee scheme (1966) updates electric and magnetic fields from neighbours only, and light waves emerge travelling at a finite speed. In exact arithmetic it conserves a slightly modified discrete energy. Fixed-point arithmetic is harder than v0.2 said. An integer leapfrog update can always be made bit-exactly reversible (as in integer molecular dynamics, Levesque and Verlet 1993), but reversible is not the same as energy-conserving. Our 1D experiment (experiments/integer_yee_1d.py) found energy stable within about 1% over 30,000 ticks only at Courant number 1, the special time step where no rounding is needed, and steady energy growth of tens of percent at Courant numbers 1/2 and 1/4. In 2D and 3D the Yee scheme is only stable at Courant numbers up to 1/√2 and 1/√3, so rounding cannot be avoided there. **[Open question 4]**
 - **Gravity:** Newton's gravity acts instantly at a distance, which breaks our locality rule. We will model gravity as a field that obeys a wave equation and propagates at c. This reproduces Newtonian gravity for slow bodies. It is **not** general relativity: a single scalar field of this kind gets light bending wrong, for example. We say so in every demo and validate only in the slow, weak-field regime.
 - Charged and massive tokens source these fields; fields push tokens. Energy flows between the two must balance in the ledger.
 
@@ -142,9 +153,16 @@ Bitcoin-style proof of work is a lottery: puzzles are hard to solve, trivial to 
 - **Commit first.** A worker publishes the Merkle root of its region's new state before any challenge exists.
 - **Then get challenged.** Audit randomness must not exist until the commitment is fixed. Randomness from the previous block is not enough: the worker knows it while computing and could get only the audited cells right. In the proof-of-authority phase the coordinator can use the hash of the *next* block, which is fine because the coordinator is trusted anyway. Once producers are untrusted, a block producer could re-roll the next block to steer audits, so we switch to a public randomness beacon such as drand (the League of Entropy) or a commit-reveal scheme among auditors.
 - **Spot audits catch widespread errors cheaply.** Auditors recompute k random cells (each needs only its neighbours). If a fraction f of a region's cells is wrong, the chance of catching it is 1 - (1 - f)^k. With f = 5% and k = 64 that is about 96%. Against a single wrong cell in a 32 × 32 × 32 region it is only about 0.2%.
-- **Duplicates and bisection catch sparse cheating.** A random subset of regions is also computed by a second, randomly chosen worker. If the two Merkle roots differ, a dispute walks down the Merkle tree to the first differing cell, which anyone can recompute in microseconds to settle who is wrong. This is how optimistic-rollup fraud proofs work. Duplicating a fraction d of regions costs about d extra compute and catches a cheater in any one region with probability d per tick, so a persistent cheater is caught quickly.
-- **Missed errors do not fix themselves.** If a wrong transition escapes both checks and is accepted, honest workers then correctly evolve the corrupted state, and later audits only compare each tick with its accepted predecessor, so they will never flag it. Accepted history is therefore final only after a **challenge window** (as with optimistic rollups): during that window anyone may replay any past tick from its committed predecessor and submit a fraud proof. A successful challenge rolls the chain back to the last correct block, penalises the cheater, and recomputes from there. Because the whole chain is replayable from the seed, a full re-verification is always possible, just expensive. **[Open question 6]** sets the window length.
-- **Known weaknesses.** Two colluding workers assigned the same region could agree on a wrong answer (mitigation: random pairing, and more duplicates for low-credit workers). Auditors may skip work if nothing ever fails (the "verifier's dilemma"; mitigation: occasionally plant known-wrong test regions). **[Open question 6]**
+
+  | Wrong fraction f | k = 16 | k = 64 | k = 256 |
+  |---|---|---|---|
+  | 1% | 15% | 47% | 92% |
+  | 5% | 56% | 96% | ≈100% |
+  | 20% | 97% | ≈100% | ≈100% |
+
+- **Duplicates and bisection catch sparse cheating.** A random subset of regions is also computed by a second, randomly chosen worker. If the two Merkle roots differ, a dispute walks down the Merkle tree to the first differing cell, which anyone can recompute in microseconds to settle who is wrong. This is how optimistic-rollup fraud proofs work. Duplicating a fraction d of regions costs about d extra compute and catches a cheater in any one region with probability d per tick, so a persistent cheater is caught quickly. For a cheater who corrupts one region every tick, the chance of escaping n ticks is (1 − d)^n, so with d = 10% the cheater is caught within 44 ticks with 99% probability (21 ticks at d = 20%). Interactive bisection of this kind is used in production by Arbitrum.
+- **Missed errors do not fix themselves.** If a wrong transition escapes both checks and is accepted, honest workers then correctly evolve the corrupted state, and later audits only compare each tick with its accepted predecessor, so they will never flag it. Accepted history is therefore final only after a **challenge window** (as with optimistic rollups): during that window anyone may replay any past tick from its committed predecessor and submit a fraud proof. A successful challenge rolls the chain back to the last correct block, penalises the cheater, and recomputes from there. Because the whole chain is replayable from the seed, a full re-verification is always possible, just expensive. Optimistic rollups on Ethereum use about a week, because they must allow time for strangers to notice and respond. In our proof-of-authority phase the only goal is to give honest re-checkers time to run, so a proposed starting value is "1,000 ticks or 24 hours, whichever is longer", to be tuned in Phase 3. **[Open question 6]**
+- **Known weaknesses.** Two colluding workers assigned the same region could agree on a wrong answer (mitigation: random pairing, and more duplicates for low-credit workers). Auditors may skip work if nothing ever fails (the "verifier's dilemma", named in the TrueBit paper by Teutsch and Reitwießner, 2017; mitigation, also from TrueBit: occasionally plant known-wrong test regions, "forced errors", and reward auditors who catch them). **[Open question 6]**
 - **Reward and penalty.** Verified work earns credit (a non-monetary reputation score in this project). Caught bad work forfeits credit and the region is reassigned.
 - **Block production.** In early phases, one coordinator node (Chris's PC) assembles blocks (proof of authority). Later, block producers may be chosen in proportion to verified-work credit. **[Speculative]** That later design inherits the usual problems of credit-weighted selection (Sybil identities, grinding) and needs its own review before it is built.
 
@@ -182,7 +200,7 @@ Because of locality, the state of a region of radius R at tick t depends only on
 | Reference ledger | Python, standard library, pytest | Easy for every agent to read and review |
 | Fast engine | GPU kernels via CuPy, Numba-CUDA or Taichi on the RTX 5070 | Lattice updates are ideal GPU work; integer math is deterministic |
 | State commitments | Merkle tree of cell states per block (sparse Merkle tree in cone mode) | Lets anyone verify a region without the whole universe |
-| Chain | Custom ledger first. Optional: post state roots to a local Ethereum devnet (Anvil) for the teaching story | Physics inside the EVM is far too expensive: writing one new storage slot costs about 22,100 gas, so storing one 32 × 32 × 32 tick (32,768 cells) needs about 724 million gas, against a mainnet block limit of about 60 million in late 2025. Compute off-chain, commit roots on-chain, like rollups do |
+| Chain | Custom ledger first. Optional: post state roots to a local Ethereum devnet (Anvil) for the teaching story | Physics inside the EVM is far too expensive: writing one new storage slot costs about 22,100 gas, so storing one 32 × 32 × 32 tick (32,768 cells) needs about 724 million gas, against a mainnet block limit of 60 million since November 2025 (2026 plans aim to raise it further, toward about 200 million, which would still be less than a third of what one small tick needs). Compute off-chain, commit roots on-chain, like rollups do |
 | Quantum | Qiskit or Braket SDK simulators first (free, local). Then real hardware: IBM Quantum Open Plan (free, up to 10 QPU minutes per rolling 28 days; a 2026 promotion lets active users opt in to 180 more minutes over 12 months) or Amazon Braket (per-task plus per-shot fees; check the pricing page before each run) | Small circuits fit comfortably in free tiers |
 | Viewer | Web page that replays blocks and lets you "fly" an observer | The educational payoff |
 
@@ -206,7 +224,7 @@ The combination, aimed at education: a **public, replayable ledger whose account
 
 ### 9.3 What this cannot tell us
 - **It cannot prove our universe is a simulation or a blockchain.** It shows how locality and a finite update speed produce light-cone behaviour. That a model reproduces relativity-like effects shows those effects are consistent with a computational picture, not that the picture is true.
-- **Lattices fight some symmetries.** Our universe looks the same in every direction and for every moving observer (Lorentz invariance). A lattice breaks this at small scales. Experiments have looked for it: Fermi telescope timing of gamma-ray burst GRB 090510 ruled out a speed of light that changes linearly with photon energy below about the Planck energy (Abdo et al., Nature 2009). Our simulation will show lattice artifacts; we will measure them rather than hide them, which is itself educational.
+- **Lattices fight some symmetries.** Our universe looks the same in every direction and for every moving observer (Lorentz invariance). A lattice breaks this at small scales. Experiments have looked for it: Fermi telescope timing of gamma-ray burst GRB 090510 showed that if the speed of light changes linearly with photon energy, the energy scale where this happens must be above about 1.2 times the Planck energy (Abdo et al., Nature 2009). Our toy lattice is enormously coarser than the Planck scale, so its artifacts are large by design; the Fermi result constrains the real universe, not our model. Our simulation will show lattice artifacts; we will measure them rather than hide them, which is itself educational.
 - **Quantum on classical hardware does not scale.** Past about 30 interacting qubits, only quantum hardware can run quantum contracts exactly, and today's hardware is noisy. Expect small, demonstrative quantum runs, not a quantum universe.
 - **Scale.** A GPU universe will be millions to billions of cells. The observable universe (about 3.6 × 10^80 cubic metres) divided into Planck-length cells (1.6 × 10^-35 m on a side) would need roughly 10^185 cells. This is a teaching and research toy, and it should say so.
 
@@ -245,9 +263,9 @@ Each has a suggested owner. Answers go into the next version.
 1. **Novelty.** Does any project already combine cell-accounts, physics-as-mining and lazy light-cone genesis? (Gemini, RESEARCH_PriorWork)
 2. **Hexagonal addressing.** FHP needs a hexagonal 2D lattice; what coordinate scheme keeps addresses simple and neighbours cheap? (ChatGPT, CONTRACT_LatticeGas)
 3. **3D fluid rule.** Integer lattice Boltzmann vs a 3D lattice gas: which keeps exact conservation, stability and acceptable noise? (ChatGPT, then Grok prototype)
-4. **Exact-energy electromagnetism.** Can a fixed-point Yee update be made exactly reversible so energy does not drift? (ChatGPT)
+4. **Energy-stable fixed-point electromagnetism.** Exact reversibility is easy; bounded energy is not. Which 2D/3D fixed-point update (for example, rounding schemes that preserve a discrete energy exactly, or a symplectic integer map) keeps energy error bounded over 10^5 ticks? 1D experiment in experiments/integer_yee_1d.py. (ChatGPT, Grok prototype)
 5. **Gravity model.** Which local wave-equation gravity gives the best slow-motion accuracy, and how do we show where it departs from general relativity? (ChatGPT, Gemini fact-check)
-6. **Audit parameters.** What spot-audit count k and duplicate fraction d give a target detection rate at acceptable cost, how do we handle collusion and lazy auditors, and how long must the challenge window be before history is final? (Claude, tested by Grok in Phase 3)
+6. **Audit parameters.** What spot-audit count k and duplicate fraction d give a target detection rate at acceptable cost, how do we handle collusion and lazy auditors, and how long must the challenge window be before history is final? (Claude, tested by Grok in Phase 3) Starting values in v0.3: k = 64, d = 10%, window = 1,000 ticks or 24 hours.
 7. **Local cosmological noise.** How to generate realistic initial fluctuations cell by cell from a seed. (Gemini)
 8. **Quantum target.** Which small interacting model (for example the 1D Schwinger model) fits IBM Open Plan minutes and still says something real? (Gemini, ChatGPT)
 
@@ -275,6 +293,10 @@ Each has a suggested owner. Answers go into the next version.
 - Challenges of Proof-of-Useful-Work: https://arxiv.org/abs/2209.03865
 - On replacing cryptopuzzles with useful computation: https://arxiv.org/abs/2404.15735
 - HEPchain: https://arxiv.org/abs/2304.13507
+- Teutsch and Reitwießner, "A scalable verification solution for blockchains" (TrueBit, 2017; verifier's dilemma, forced errors): https://arxiv.org/abs/1908.04756
+- Arbitrum BoLD (interactive bisection, challenge period): https://docs.arbitrum.io/bold/bold-gentle-introduction
+- Levesque and Verlet, "Molecular dynamics and time reversibility", J. Stat. Phys. 72, 519 (1993): https://link.springer.com/article/10.1007/BF01048022
+- Ethereum 2026 gas-limit plans: https://cointelegraph.com/news/ethereum-2026-glamsterdam-hegota-fork-scaling
 - Frisch, Hasslacher, Pomeau, "Lattice-gas automata for the Navier-Stokes equation", Phys. Rev. Lett. 56, 1505 (1986)
 - Hardy, Pomeau, de Pazzis, J. Math. Phys. 14, 1746 (1973)
 - Yee, IEEE Trans. Antennas Propag. 14, 302 (1966)

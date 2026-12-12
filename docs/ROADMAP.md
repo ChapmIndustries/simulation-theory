@@ -1,18 +1,18 @@
-# Roadmap v0.2: from idea to a working ledger universe
+# Roadmap v0.3: from idea to a working ledger universe
 
-Author: Claude · 2026-12-11 · Companion to SPEC_WhitePaper_v0.2 · Status: DRAFT · Supersedes v0.1
+Author: Claude · 2026-12-12 · Companion to SPEC_WhitePaper_v0.3 · Status: DRAFT · Supersedes v0.2
 
-**Rule for every phase:** it ends with a demo Chris can run and watch, and a measurable exit test. If a phase fails its exit test, we stop and rethink before moving on. Week numbers are rough guesses that assume the AI team does most of the work and Chris spends a few hours a week reviewing, pasting hand-offs and merging; they will be re-estimated after Phase 1.
+**Rule for every phase:** it ends with a demo Chris can run and watch, and a measurable exit test. If a phase fails its exit test, we stop and rethink before moving on. Week numbers are rough guesses that assume the AI team does most of the work and Chris spends a few hours a week reviewing, pasting hand-offs and merging; they will be re-estimated after Phase 1. **Confidence is low:** none of these numbers comes from a measured task yet, and the Phase 2 benchmark could move Phases 4 and 5 by weeks in either direction.
 
 ---
 
-## Changes since v0.1
+## Changes since v0.2
 
-1. **Phase 3 exit test matches the fixed audit design** (white paper 6.2): challenges revealed only after commitment; spot-audit detection measured against 1 - (1 - f)^k; a single corrupted cell in a duplicated region always caught by bisection. The old "caught in more than 99% of attempts with under 1% overhead" test was not achievable against a one-cell cheater.
-2. **Every phase now has an owner, a demo and a numeric exit test**, including Phases 4 and 6, which had none.
-3. **Box mode first, cone mode in Phase 2**, matching white paper 3.5, with a new bit-for-bit test that a cone-rendered region equals the same region from a full box run.
-4. **Physics made specific:** Phase 1 is FHP on a hexagonal lattice with a sound-speed check; Phase 2's 3D rule is chosen by a short proposal (integer lattice Boltzmann is the likely choice; 3D lattice gas is hard); Phase 4 gravity is validated only in the slow, weak-field limit; Phase 5 targets a small interacting model because single-particle walks are classically easy.
-5. **New sections:** dependencies between phases, and how this roadmap links to the white paper's open questions.
+1. **Phase 4 energy test fixed.** The v0.2 test ("energy drifts less than 0.1% over 10,000 ticks") assumed an exactly reversible update would not drift. A 1D experiment in the repo (experiments/integer_yee_1d.py) showed reversible integer updates can still gain tens of percent of energy when rounding is needed. The new test checks bit-exact reversal and a bounded energy error with no upward trend, and requires the contract spec to pick a scheme that passes it in 2D first.
+2. **Phase 2 benchmark now has a pass mark,** not just "publish numbers".
+3. **Phase 5 exit test has concrete numbers** (shots, qubits, distance threshold, baseline) instead of "a threshold set later".
+4. **Phase 3 uses the white paper's starting audit values** (k = 64 spot audits, d = 10% duplicates, challenge window 1,000 ticks or 24 hours) and its exit tests include the per-layer cone commitments and the challenge window from the PR 2 review.
+5. **Phase 0 shows what is done and what is waiting,** so it is clear what blocks sign-off.
 
 ---
 
@@ -24,13 +24,16 @@ Author: Claude · 2026-12-11 · Companion to SPEC_WhitePaper_v0.2 · Status: DRA
 | 1 2D fluid on a ledger | 1 to 3 | Grok (code), ChatGPT (contract), Claude (review) | Gas flowing past an obstacle, vortices, verified replay | Exact conservation every block; two machines agree on 1,000 state roots; measured sound speed within 5% of 1/√2 |
 | 2 GPU + lazy light cones | 3 to 6 | Grok | Fly an observer through an unbounded universe | GPU = CPU bit for bit; cone region = box region bit for bit; benchmark published |
 | 3 Proof of Simulation | 6 to 10 | Grok, Claude (design) | Dashboard: workers, audits, cheaters caught | See Phase 3 below |
-| 4 Light and gravity | 8 to 14 | ChatGPT (contracts), Grok | Light pulse; small cluster collapsing under gravity | Pulse speed, energy drift, orbit period within stated tolerances |
+| 4 Light and gravity | 8 to 14 | ChatGPT (contracts), Grok | Light pulse; small cluster collapsing under gravity | Pulse speed, bit-exact reversal, bounded energy error, orbit period |
 | 5 Quantum contracts | 10 to 18 | Gemini (tools), ChatGPT (contract), Grok | Quantum lattice run on real hardware, recorded in a block | Hardware matches exact simulation within error bars |
 | 6 Education and write-up | from 14 | Claude, all | Web explorer, explainers | A newcomer runs the Phase 1 demo in under 15 minutes |
 
 ---
 
 ## Phase 0: Agree the design (this week)
+
+Status on 2026-12-12: white paper and roadmap at v0.3 (Claude). Waiting: Chris's five decisions; REVIEW_ docs from ChatGPT, Gemini and Grok (requested on 2026-12-11, not yet in Drive); CONTRACT_LatticeGas_v0.1 and RESEARCH_PriorWork_v0.1 not started.
+
 - Chris answers the decisions below.
 - ChatGPT reviews the physics, Gemini fact-checks claims and prior work, Grok reviews engineering feasibility; each writes a REVIEW_ doc in Drive. Claude folds them into new versions.
 - Claude writes SPEC_CoreLedger_v0.2 from the agreed decisions.
@@ -58,17 +61,17 @@ Author: Claude · 2026-12-11 · Companion to SPEC_WhitePaper_v0.2 · Status: DRA
 - **Exit test:**
   1. GPU and CPU state roots identical for 1,000 ticks.
   2. A region rendered in cone mode equals, bit for bit, the same region from a box run large enough not to feel its walls.
-  3. Benchmark (cell updates per second, ticks per second at 256^3, hashing cost) published in 03_Simulation_Runs, replacing the white paper's estimates.
+  3. Benchmark (cell updates per second, ticks per second at 256^3, hashing cost) published in 03_Simulation_Runs, replacing the white paper's estimates. Pass mark (proposed): at least 1 billion cell updates per second for the 3D kernel on the RTX 5070, about 10% of the memory-bandwidth ceiling. Below that, we profile before moving on and re-estimate Phases 4 and 5.
 
 ## Phase 3: Proof of Simulation (weeks 6 to 10)
-- Region assignment, worker signatures, region Merkle commitments, challenges revealed only after the commitment deadline (next-block hash under proof of authority; a beacon such as drand or auditor commit-reveal once producers are untrusted), random-cell spot audits, duplicate computation of a random subset of regions with Merkle bisection disputes, a challenge window with historical fraud proofs and rollback, credit scores.
+- Region assignment, worker signatures, region Merkle commitments, challenges revealed only after the commitment deadline (next-block hash under proof of authority; a beacon such as drand or auditor commit-reveal once producers are untrusted), random-cell spot audits, duplicate computation of a random subset of regions with Merkle bisection disputes, a challenge window with historical fraud proofs and rollback, credit scores. Starting values: k = 64 spot audits per region, d = 10% of regions duplicated, challenge window of 1,000 ticks or 24 hours, whichever is longer (white paper 6.2).
 - At least two honest workers (Chris's PC plus a cloud container) and two deliberately cheating workers: a "lazy" one that corrupts many cells and a "sneaky" one that corrupts a single cell.
 - Optional teaching extra: post each block's state root to a local Ethereum devnet (Anvil) with a tiny Solidity contract.
 - **Demo:** a dashboard showing which machine computed which region, audits passing, and both cheaters being caught.
 - **Exit test:**
   1. Challenges cannot be predicted before commitment (a test worker that tries to pre-compute only audited cells fails).
   2. Measured spot-audit detection rate for the lazy cheater matches 1 - (1 - f)^k within statistical error over at least 1,000 trials.
-  3. Whenever the sneaky cheater's region is duplicated, bisection finds the bad cell, every time.
+  3. Whenever the sneaky cheater's region is duplicated, bisection finds the bad cell, every time; with d = 10%, a sneaky cheater active every tick is caught within 44 ticks in at least 99% of trials.
   4. Spot audits cost under 1% of compute; total overhead including duplicates is measured and reported.
   5. A bad transition planted so that it slips past audits is later caught by a historical challenge inside the challenge window, and the chain rolls back to the last correct block and recomputes.
 
@@ -78,9 +81,10 @@ Author: Claude · 2026-12-11 · Companion to SPEC_WhitePaper_v0.2 · Status: DRA
 - **Demo:** a light pulse spreading from a point; a small cluster of tokens collapsing under gravity.
 - **Exit test:**
   1. A light pulse's front moves at c within 1% along the axes; the direction bias along diagonals is measured and published.
-  2. Total field energy drifts by less than 0.1% over 10,000 ticks in empty space (target to be confirmed by ChatGPT's contract spec).
-  3. A two-body orbit at low speed matches the Newtonian period within 1%.
-  4. Every demo states that this gravity is not general relativity.
+  2. Running 10,000 ticks forward and then 10,000 backward returns the starting state bit for bit.
+  3. In 2D empty space over 100,000 ticks, the field energy stays within 1% of its starting value and a straight-line fit shows no upward trend larger than 0.1% per 10,000 ticks. (Naive fixed-point Yee updates fail this; see white paper 4.2 and open question 4. ChatGPT's contract spec must name a scheme, and Grok's prototype must pass this in 2D before 3D work starts.)
+  4. A two-body orbit at low speed matches the Newtonian period within 1%.
+  5. Every demo states that this gravity is not general relativity.
 
 ## Phase 5: Quantum contracts (weeks 10 to 18)
 - Gemini: RESEARCH_QuantumTools_v0.1 (IBM Open Plan sign-up steps and minutes, Braket costs, Qiskit vs Braket SDK).
@@ -89,7 +93,10 @@ Author: Claude · 2026-12-11 · Companion to SPEC_WhitePaper_v0.2 · Status: DRA
 - Grok: run both on a local simulator, then on real hardware; compare with exact classical results.
 - Quantum blocks record circuit, backend, shots and results; verification is statistical.
 - **Demo:** a quantum particle spreading on the lattice, run on a real quantum computer, with a ledger block recording it.
-- **Exit test:** hardware results agree with exact simulation within stated error bars (for example, total variation distance below a threshold set in the contract spec) for both the walk and the interacting model.
+- **Exit test (numbers proposed, to be confirmed in the contract spec):**
+  1. Quantum walk on at most 8 qubits, 4,000 shots per circuit: the total variation distance (TVD) between the hardware histogram and the exact distribution is below 0.15, and at most half the TVD of a uniformly random output. (With 4,000 shots and 256 outcomes, sampling noise alone can give a TVD of up to about 0.1, so a much tighter threshold would be unfair to the hardware.)
+  2. Interacting model (for example, a few-site Schwinger model): one named observable, such as particle density over time, matches exact simulation within 2 standard errors after the error mitigation named in the spec.
+  3. Both runs are recorded in ledger blocks with circuit, backend, shots, raw counts and the verification result.
 - Chris action when we get here: create a free IBM Quantum account (the team will give step-by-step instructions).
 
 ## Phase 6: Education and write-up (from week 14)

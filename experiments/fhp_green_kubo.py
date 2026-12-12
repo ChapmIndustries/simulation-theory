@@ -491,6 +491,9 @@ def main() -> None:
     if PARTIAL.exists():
         rows = [json.loads(line) for line in PARTIAL.read_text().splitlines() if line.strip()]
     done = {job_id(r) for r in rows}
+    if what in ("shear", "analyse") and not any(r["part"] == "gk" and r["L"] == GK_L for r in rows):
+        # Codex review on PR 36: the analysis needs the Green-Kubo records; say so before an hour of shear runs
+        raise SystemExit(f"no Green-Kubo records in {PARTIAL.name}: run the gk stage first")
     kernel()
     t0 = time.time()
     with open(PARTIAL, "a") as fh, Pool(workers) as pool:

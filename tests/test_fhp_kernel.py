@@ -264,3 +264,12 @@ def test_staggered_momenta_are_exact_invariants_on_even_boxes():
         assert gk.staggered_momenta(state, t) == g0
     odd = random_cells(rng, 9, 9, 0.3)  # odd box: the checkerboard does not close, not conserved in general
     assert gk.staggered_momenta(fast.step(odd, prf_bits(5, 0, 9, 9))[0], 1) != gk.staggered_momenta(odd, 0)
+
+
+def test_shear_stage_refuses_to_start_without_green_kubo_records(tmp_path, monkeypatch):
+    """Codex review on PR 36: `shear` on a fresh checkout used to run every job and then fail in the analysis."""
+    monkeypatch.setattr(gk, "PARTIAL", tmp_path / "none.partial.jsonl")
+    for stage in ("shear", "analyse"):
+        monkeypatch.setattr(sys, "argv", ["fhp_green_kubo.py", stage])
+        with pytest.raises(SystemExit, match="run the gk stage first"):
+            gk.main()

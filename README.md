@@ -87,6 +87,8 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Kinetic-theory viscosity at finite wavelength (exact, no simulation) | `python experiments/fhp_boltzmann_dispersion.py` | `runs/2026-12-12_fhp_anisotropy.md` | seconds |
 | Exploratory fit of viscosity against wavelength (seed-block bootstrap; not a registered test) | `python experiments/fhp_viscosity_k2_fit.py` | `runs/2026-12-12_fhp_green_kubo.md` | seconds |
 | Viscosity depends on direction: predicted, then measured (preregistered; prediction confirmed) | `python experiments/fhp_anisotropy.py --workers 4` | `runs/2026-12-12_fhp_anisotropy.md` | ~2 min on 4 cores |
+| Hidden conserved quantities (staggered momenta): the stress they carry and their 9 to 1 diffusion (preregistered; both predictions confirmed) | `python experiments/fhp_staggered.py all --workers 4` | `runs/2026-12-12_fhp_staggered.md` | ~3 min on 4 cores |
+| Stress memory on the ledger's own tie bits against the fast kernel's (preregistered, with a registered replication) | `python experiments/fhp_tie_source.py` then `--replication` | `runs/2026-12-12_fhp_tie_source.md` | ~15 and ~16 min on 4 cores |
 | Light-cone cost (exact counts) | `python experiments/cone_cost.py` | `runs/2026-12-12_cone_cost.md` | <1 min |
 | Cone versus whole-box crossover | `python experiments/cone_crossover.py` (`--quick` in CI) | `runs/2026-12-12_cone_crossover.md` | ~10 min |
 | Observer flight: a camera's whole viewing history costs one light cone | `python experiments/observer_flight.py` (`--quick` in CI) | `runs/2026-12-12_observer_flight.md` | ~1 min |
@@ -96,13 +98,10 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Tie-bit PRF speed (ruleset-2 proposal) | `python experiments/tiebit_prf.py` | `docs/PROPOSAL_TieBitPRF_v0.1.md` | ~1 min |
 | Proof of Simulation audit arithmetic | `python experiments/pos_audit.py` (`--quick` in CI) | `runs/2026-12-12_pos_audit.md` | ~40 s |
 | Proof of Simulation, independent workers | `python experiments/pos_net_pilot.py` | `runs/2026-12-12_pos_net.md` | ~1 min |
-| Proof of Simulation economics (bonds, free riders, canaries; registered predictions) | `python experiments/pos_econ.py` (`--quick` for a short run) | `runs/2026-12-12_pos_econ.md` | ~4 min |
 | Rollback cost after a late-detected cheat | `python experiments/rollback_cost.py` | `runs/2026-12-12_rollback_cost.md` | ~2 min |
 | Quantum walk on noisy IBM device models | `python experiments/walk_hardware_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-12_walk_hardware_plan.md` | ~5 min |
 | Pre-registered quantum-hardware run as verifiable quantum blocks (dry run on IBM snapshots) | `python experiments/walk_hardware_run.py --backend fake_fez` (needs `.[hardware-plan]`; `--backend ibm` with `QISKIT_IBM_TOKEN` for hardware) | `runs/2026-12-12_walk_hardware_run.md` | ~1 min |
-| **First real quantum-hardware run: the pre-registered walk on IBM Fez (Heron r2), PASS on all five circuits** | `python experiments/walk_hardware_run.py --backend ibm` (needs an IBM Quantum account; re-check the records with `simtheory.quantum.record.verify`, no account needed) | `runs/2026-12-12_walk_hardware_ibm_fez.md` | ~1 min, 34 s QPU |
 | Bootstrap coverage of the quantum pass rule at its boundary | `python experiments/quantum_bootstrap_coverage.py` | `runs/2026-12-12_walk_hardware_run.md` | ~20 s |
-| Second quantum contract: exact Schwinger model (a lattice gauge theory), circuit, draft pass rule, dry runs on IBM snapshots | `python experiments/schwinger_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-12_schwinger_plan.md` | ~5 min |
 | Integer Yee: checkerboard mode at Courant 1 | `python experiments/integer_yee_1d.py` | `docs/WHITEPAPER.md` section 4.2 | ~1 min |
 | Integer Yee: rounding bias causes the drift | `python experiments/integer_yee_rounding.py` | `docs/WHITEPAPER.md` section 4.2 | ~45 s |
 

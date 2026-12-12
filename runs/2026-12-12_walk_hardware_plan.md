@@ -4,16 +4,16 @@ Fake backends are calibration snapshots, not live devices. 8192 shots, seeds fix
 
 | backend | encoding | n | t | qubits | 2q gates | depth | TV to quantum | TV to classical | TV quantum vs classical (ideal) | verdict |
 |---|---|---|---|---|---|---|---|---|---|---|
-| fake_fez | cycle | 2 | 1 | 3 | 15 | 54 | 0.030 | 0.030 | 0.000 | no quantum signal at this t |
-| fake_fez | cycle | 3 | 1 | 4 | 52 | 191 | 0.109 | 0.109 | 0.000 | no quantum signal at this t |
-| fake_fez | cycle | 3 | 2 | 4 | 103 | 386 | 0.136 | 0.136 | 0.000 | no quantum signal at this t |
-| fake_fez | cycle | 3 | 3 | 4 | 154 | 581 | 0.159 | 0.159 | 0.000 | no quantum signal at this t |
-| fake_fez | cycle | 4 | 3 | 5 | 573 | 1703 | 0.581 | 0.581 | 0.000 | no quantum signal at this t |
+| fake_fez | cycle | 2 | 1 | 3 | 15 | 54 | 0.030 | 0.030 | 0.000 | no position-marginal difference for this start |
+| fake_fez | cycle | 3 | 1 | 4 | 52 | 191 | 0.109 | 0.109 | 0.000 | no position-marginal difference for this start |
+| fake_fez | cycle | 3 | 2 | 4 | 103 | 386 | 0.136 | 0.136 | 0.000 | no position-marginal difference for this start |
+| fake_fez | cycle | 3 | 3 | 4 | 154 | 581 | 0.159 | 0.159 | 0.000 | no position-marginal difference for this start |
+| fake_fez | cycle | 4 | 3 | 5 | 573 | 1703 | 0.581 | 0.581 | 0.000 | no position-marginal difference for this start |
 | fake_fez | cycle | 4 | 4 | 5 | 754 | 2256 | 0.588 | 0.588 | 0.250 | noise-dominated |
 | fake_fez | cycle | 4 | 5 | 5 | 944 | 2820 | 0.623 | 0.623 | 0.375 | noise-dominated |
 | fake_fez | cycle | 4 | 7 | 5 | 1328 | 3954 | 0.567 | 0.596 | 0.344 | noise-dominated |
 | fake_fez | cycle | 5 | 8 | 6 | 3611 | 9042 | 0.774 | 0.775 | 0.469 | noise-dominated |
-| fake_fez | steps | 2 | 3 | 3 | 26 | 86 | 0.020 | 0.020 | 0.000 | no quantum signal at this t |
+| fake_fez | steps | 2 | 3 | 3 | 26 | 86 | 0.020 | 0.020 | 0.000 | no position-marginal difference for this start |
 | fake_fez | steps | 3 | 4 | 4 | 105 | 385 | 0.111 | 0.238 | 0.250 | informative |
 | fake_fez | steps | 3 | 5 | 4 | 131 | 486 | 0.158 | 0.343 | 0.375 | informative |
 | fake_fez | steps | 3 | 6 | 4 | 157 | 581 | 0.122 | 0.359 | 0.375 | informative |
@@ -22,16 +22,16 @@ Fake backends are calibration snapshots, not live devices. 8192 shots, seeds fix
 | fake_fez | steps | 4 | 10 | 5 | 944 | 2810 | 0.387 | 0.483 | 0.547 | noise-dominated |
 | fake_fez | steps | 4 | 12 | 5 | 1138 | 3380 | 0.387 | 0.501 | 0.537 | noise-dominated |
 | fake_fez | steps | 4 | 15 | 5 | 1426 | 4229 | 0.347 | 0.492 | 0.580 | noise-dominated |
-| fake_torino | cycle | 2 | 1 | 3 | 15 | 54 | 0.044 | 0.044 | 0.000 | no quantum signal at this t |
-| fake_torino | cycle | 3 | 1 | 4 | 59 | 219 | 0.180 | 0.180 | 0.000 | no quantum signal at this t |
-| fake_torino | cycle | 3 | 2 | 4 | 118 | 442 | 0.205 | 0.205 | 0.000 | no quantum signal at this t |
-| fake_torino | cycle | 3 | 3 | 4 | 177 | 669 | 0.212 | 0.212 | 0.000 | no quantum signal at this t |
-| fake_torino | cycle | 4 | 3 | 5 | 573 | 1699 | 0.623 | 0.623 | 0.000 | no quantum signal at this t |
+| fake_torino | cycle | 2 | 1 | 3 | 15 | 54 | 0.044 | 0.044 | 0.000 | no position-marginal difference for this start |
+| fake_torino | cycle | 3 | 1 | 4 | 59 | 219 | 0.180 | 0.180 | 0.000 | no position-marginal difference for this start |
+| fake_torino | cycle | 3 | 2 | 4 | 118 | 442 | 0.205 | 0.205 | 0.000 | no position-marginal difference for this start |
+| fake_torino | cycle | 3 | 3 | 4 | 177 | 669 | 0.212 | 0.212 | 0.000 | no position-marginal difference for this start |
+| fake_torino | cycle | 4 | 3 | 5 | 573 | 1699 | 0.623 | 0.623 | 0.000 | no position-marginal difference for this start |
 | fake_torino | cycle | 4 | 4 | 5 | 754 | 2247 | 0.627 | 0.627 | 0.250 | noise-dominated |
 | fake_torino | cycle | 4 | 5 | 5 | 944 | 2810 | 0.643 | 0.643 | 0.375 | noise-dominated |
 | fake_torino | cycle | 4 | 7 | 5 | 1328 | 3942 | 0.590 | 0.613 | 0.344 | noise-dominated |
 | fake_torino | cycle | 5 | 8 | 6 | 3609 | 9016 | 0.775 | 0.777 | 0.469 | noise-dominated |
-| fake_torino | steps | 2 | 3 | 3 | 26 | 86 | 0.032 | 0.032 | 0.000 | no quantum signal at this t |
+| fake_torino | steps | 2 | 3 | 3 | 26 | 86 | 0.032 | 0.032 | 0.000 | no position-marginal difference for this start |
 | fake_torino | steps | 3 | 4 | 4 | 120 | 437 | 0.189 | 0.233 | 0.250 | noise-dominated |
 | fake_torino | steps | 3 | 5 | 4 | 150 | 555 | 0.205 | 0.348 | 0.375 | noise-dominated |
 | fake_torino | steps | 3 | 6 | 4 | 180 | 668 | 0.170 | 0.380 | 0.375 | informative |
@@ -55,7 +55,7 @@ Runtime 82 s.
    Fez (Heron r2) snapshot the noisy histogram is about twice as close to the quantum answer as to the classical
    one for t = 4 to 7 (TV 0.11 to 0.16 vs 0.24 to 0.36). Torino is borderline. t >= 8 needs a 4-qubit register
    (750+ gates) and is noise-dominated.
-4. **Up to t = 3 there is nothing to see.** From the symmetric start the quantum and classical distributions are
+4. **Up to t = 3 the position marginal shows nothing.** (The state is already coherent; only the position histogram coincides, and only for this start: the |L⟩ start differs at t = 3.) From the symmetric start the quantum and classical distributions are
    identical for t <= 3 (TV 0), so the first informative hardware point is t = 4.
 5. **Proposed pre-registration for the first hardware run** (fix before any hardware time): steps encoding,
    symmetric start, t = 4, 5, 6, 7; 8,192 shots each on a Heron r2 device; pass if TV(hardware, quantum) is below

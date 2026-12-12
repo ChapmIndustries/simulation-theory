@@ -16,7 +16,7 @@ def test_statevector_equals_exact_reference(n_pos, ticks, start):
     ref = np.zeros_like(sv)
     for i, a in wc.reference_amplitudes(n_pos, ticks, start).items():
         ref[i] = a
-    assert np.allclose(sv, ref, atol=1e-10)
+    assert np.allclose(sv, ref, atol=1e-10, rtol=0.0)
 
 
 def test_position_distribution_and_tv():
@@ -41,4 +41,4 @@ def test_steps_encoding_equals_exact_reference(ticks, start):
     ref = np.zeros_like(sv)
     for i, a in wc.reference_amplitudes_steps(ticks, start).items():
         ref[i] = a
-    assert np.allclose(sv, ref, atol=1e-10)
+    assert np.allclose(sv, ref, atol=1e-10, rtol=0.0)

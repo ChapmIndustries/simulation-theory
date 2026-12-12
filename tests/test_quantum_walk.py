@@ -1,6 +1,8 @@
 """Exact integer Hadamard walk: worked examples, exact unitarity, exact reversal, known asymptotics."""
 
 import math
+
+import pytest
 from fractions import Fraction as F
 
 from simtheory.contracts import quantum_walk as Q
@@ -52,3 +54,17 @@ def test_locality_light_cone():
     # Amplitude never travels more than one cell per tick, and parity of x matches parity of t.
     w = Q.run(37)
     assert all(abs(x) <= 37 and (x - 37) % 2 == 0 for x in w.cells)
+
+
+def test_guards():
+    with pytest.raises(ValueError):
+        Q.Walk.start((0, 0), (0, 0))
+    with pytest.raises(ValueError):
+        Q.Walk.start().unstep()
+
+
+def test_symmetric_start_matches_classical_until_t3_then_differs():
+    exact = {3: {-3: F(1, 8), -1: F(3, 8), 1: F(3, 8), 3: F(1, 8)},
+             4: {-4: F(1, 16), -2: F(6, 16), 0: F(2, 16), 2: F(6, 16), 4: F(1, 16)}}
+    for t, d in exact.items():
+        assert Q.run(t, (1, 0), (0, 1)).distribution() == d

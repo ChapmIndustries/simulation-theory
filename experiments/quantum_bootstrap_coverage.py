@@ -89,9 +89,9 @@ def main(quick: bool) -> None:
         u_reach[: t + 1] = 1 / (t + 1)
         cases = {"mix-classical": 2 / 3 * q + 1 / 3 * c}
         for name, u in (("mix-uniform", u_all), ("mix-reachable", u_reach)):
-            lam = solve(lambda x, u=u: s_stat((1 - x) * q + x * u, q, c))
+            lam = solve(lambda x, u=u, q=q, c=c: s_stat((1 - x) * q + x * u, q, c))
             cases[name] = (1 - lam) * q + lam * u
-        rate = solve(lambda x: s_stat(flip(q, x, m), q, c), 0.0, 0.5)
+        rate = solve(lambda x, q=q, c=c, m=m: s_stat(flip(q, x, m), q, c), 0.0, 0.5)
         cases["mix-flip"] = flip(q, rate, m)
         for name, p in cases.items():
             rates = false_pass(p, q, c, reps, rng)

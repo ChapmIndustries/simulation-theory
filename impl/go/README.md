@@ -57,11 +57,15 @@ to print for a block with the wrong height, or whether malformed chain text is a
 error, and Claude's own task text to Grok chose differently from the C tool. Spec section 10 now
 defines the verify tool, and the second version follows it.
 
-Known differences, reported to Grok and pinned as a strict expected failure in
-`tests/test_go_impl.py`: the Go line parser accepts extra white space between fields and upper-case
-hex digits, which the line format excludes. Neither can make it accept a block whose contents are
-wrong. Its conservation book uses wrapping 64-bit arithmetic; the 64-bit edge cases are tested only
-in C and Python.
+Stricter cases added after that, and the Codex review of the pull request, found four more
+differences in the line parser: it accepted extra white space between fields, upper-case hex and
+fields after the producer field, and an over-long line ended in a usage error instead of a
+rejection. Grok sent a replacement `parseLine` (with a new `isLowerHex`), which is in the file as its
+change. One detail of the relay: the page text had collapsed the two-space string in its first
+check to one space, which would reject every line; it was restored to two spaces, the only reading
+that makes sense. The over-long line is handled by a small change by Claude, marked in the source.
+All of these cases are now ordinary tests. Its conservation book uses wrapping 64-bit arithmetic;
+the 64-bit edge cases are tested only in C and Python.
 
 ## Changes made to the received files
 
@@ -71,8 +75,8 @@ First file (generator, commits 237c67f and c594acd):
 2. A header comment.
 3. Seven lines in `blake2bState.Write`, described above.
 
-Second file (generator and validator): `gofmt` and the header comment only. Its as-received text is
-its own commit.
+Second file (generator and validator): `gofmt`, the header comment, and the over-long-line change in
+verify mode. Its as-received text is its own commit; Grok's replacement parser is a later commit.
 
 ## Limits
 

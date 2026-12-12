@@ -259,18 +259,22 @@ def test_unusable_arguments_exit_2_like_c(binary, c_binary):
         assert _verdict(c_binary, args, "")[0] == 2, args
 
 
-@pytest.mark.xfail(strict=True, reason="known difference, reported to Grok 2026-12-12: the Go parser splits on any run of "
-                                       "white space and accepts upper-case hex, which the spec's line format excludes")
 def test_validator_line_format_is_strict(binary, c_binary):
-    """Not a consensus fault (the header bytes checked are the same), but the verify tool's input format
-    is exact: one space between fields, none at the ends, lower-case hex. C rejects these lines; Go as
-    delivered accepts them."""
+    """The verify tool's input format is exact: one space between fields, none at the ends, lower-case
+    hex, nothing after the producer field, and an over-long line is a rejection. The second Go file
+    accepted the first five and exited 2 on the last; Grok replaced its line parser, and the over-long
+    line (found by the Codex review) is the one place Claude changed."""
     seed = "22" * 32
     lines = subprocess.run([str(binary), seed, "6", "6", "1", "2", "4"], check=True, capture_output=True,
                            text=True).stdout.splitlines()
     vargs = ["--verify", seed, 6, 6, 1, 2]
     chain = "\n".join(lines) + "\n"
     for text in (chain.replace(" ", "  ", 1), " " + chain, chain.replace(" ", "\t", 1), chain.replace("\n", " \n", 1),
-                 chain.replace(lines[0].split()[1], lines[0].split()[1].upper(), 1)):
+                 chain.replace(lines[0].split()[1], lines[0].split()[1].upper(), 1),
+                 chain.replace("\n", " producer=" + "00" * 32 + " garbage\n", 1),
+                 chain.replace("\n", " producer=" + "00" * 31 + "0A\n", 1)):
         assert _verdict(c_binary, vargs, text) == (4, "reject 0")
         assert _verdict(binary, vargs, text) == (4, "reject 0")
+    long_line = lines[0] + "\n" + "x" * 70000 + "\n"
+    assert _verdict(c_binary, vargs, long_line) == (4, "reject 1")
+    assert _verdict(binary, vargs, long_line) == (4, "reject 1")

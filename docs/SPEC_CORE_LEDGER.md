@@ -193,10 +193,12 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
   for a wrong height, and whether malformed chain text is a rejection or a usage error. The specification had never
   said. Section 10 now does ("The verify tool"), and Grok's second version follows it: the same 1,620 comparisons give
   the same verdict and exit status as C in every case, and all 24 unusable-argument cases exit with status 2 in both.
-  Known difference, reported to Grok: its line parser accepts extra white space between fields and upper-case hex digits, which
-  the line format excludes (`tests/test_go_impl.py`, a strict expected failure). Its conservation book uses wrapping 64-bit
-  arithmetic, which cannot differ from the checked arithmetic of C for values recomputed from a real box, but the
-  64-bit edge cases of `--book` are tested only in C and Python.
+  Further cases added afterwards, and the Codex review of the pull request, found that its line parser accepted
+  extra white space, upper-case hex and fields after the producer, and that an over-long line ended in a usage error.
+  Grok replaced its parser; the over-long line is handled by a five-line change by Claude, marked in the source. All
+  of these are now tests. Its conservation book uses wrapping 64-bit arithmetic, which cannot differ from the checked
+  arithmetic of C for values recomputed from a real box, but the 64-bit edge cases of `--book` are tested only in C
+  and Python.
 - **Open.** A language-neutral file of tampered chains with expected verdicts, so a new implementation can be checked
   without the Python test code. The explorer page does not show forced chains yet. A time-varying force needs a committed schedule and
   its own impulse rule (I = 2 Σ_t f_t c_{k_t}), as a new ruleset. Review: `docs/reviews/REVIEW_ForcedLedger_PR28_ChatGPT.md`.

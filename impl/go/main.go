@@ -6,7 +6,9 @@
 // vector files, without reading any project source code. Standard library only;
 // BLAKE2b is Grok's own, from RFC 7693.
 //
-// Changes made by Claude to the received text: gofmt and this header, nothing else.
+// Changes made by Claude to the received text: gofmt, this header, and the handling of an
+// over-long input line in verify mode (marked there). parseLine and isLowerHex are Grok's
+// own replacement after the first test round.
 // The as-received text is the previous commit. History and test results: impl/go/README.md.
 package main
 
@@ -638,12 +640,18 @@ type ChainLine struct {
 }
 
 func parseLine(line string, expectForce bool) (ChainLine, bool) {
-	fields := strings.Fields(line)
+	if strings.TrimSpace(line) != line || strings.Contains(line, "  ") || strings.Contains(line, "\t") {
+		return ChainLine{}, false
+	}
+	fields := strings.Split(line, " ")
 	if len(fields) < 8 {
 		return ChainLine{}, false
 	}
 	h, ok := parseCanonicalUint(fields[0], 64)
 	if !ok {
+		return ChainLine{}, false
+	}
+	if !isLowerHex(fields[1]) || !isLowerHex(fields[2]) {
 		return ChainLine{}, false
 	}
 	hash, err1 := hex.DecodeString(fields[1])
@@ -682,7 +690,7 @@ func parseLine(line string, expectForce bool) (ChainLine, bool) {
 			return ChainLine{}, false
 		}
 		ph := fields[idx][9:]
-		if len(ph) != 64 {
+		if len(ph) != 64 || !isLowerHex(ph) {
 			return ChainLine{}, false
 		}
 		pb, err := hex.DecodeString(ph)
@@ -691,7 +699,19 @@ func parseLine(line string, expectForce bool) (ChainLine, bool) {
 		}
 		cl.producer = pb
 	}
+	if idx+1 < len(fields) {
+		return ChainLine{}, false
+	}
 	return cl, true
+}
+
+func isLowerHex(s string) bool {
+	for _, c := range s {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
 }
 
 func main() {
@@ -899,8 +919,12 @@ func main() {
 		linePos++
 	}
 	if err := scanner.Err(); err != nil {
-		fmt.Fprintln(os.Stderr, "read error")
-		os.Exit(2)
+		// Changed by Claude (Codex review of PR 30): a line too long for the scanner, or a
+		// read error, is bad chain text, so it is a rejection at that position (spec section
+		// 10, "The verify tool"), not a usage error. As received this printed "read error"
+		// and exited with status 2.
+		fmt.Printf("reject %d\n", linePos)
+		os.Exit(4)
 	}
 	if !sawAny {
 		fmt.Printf("reject 0\n")

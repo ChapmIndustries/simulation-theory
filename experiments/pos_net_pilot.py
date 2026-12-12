@@ -3,12 +3,14 @@
 Box 32x32 FHP-I, 4 regions of 16x16 = 256 cells, k = 16 spot audits, duplicate rate d = 25%.
 Region 0 is a cheater; region 0's duplicate is in its cartel with probability h (drawn per beacon).
 Prediction: catch rate = 1 - (1 - P_spot)(1 - d (1 - h)).
-Writes runs/2026-12-12_pos_net.md.
+Prints the tables; with --write it regenerates the data sections of runs/2026-12-12_pos_net.md
+(the hand-written "Reading it" sections are then re-added from git).
 """
 
 from __future__ import annotations
 
 import math
+import sys
 import time
 
 from simtheory import ledger as L
@@ -107,7 +109,8 @@ def main() -> None:
               "| worker in region 0 | wrong cells | caught [Wilson 95%] | predicted | caught by |",
               "|---|---|---|---|---|", *rows, "",
               f"Runtime {time.time() - t0:.0f} s."]
-    open("runs/2026-12-12_pos_net.md", "w").write("\n".join(lines) + "\n")
+    if "--write" in sys.argv:
+        open("runs/2026-12-12_pos_net.md", "w").write("\n".join(lines) + "\n")
     print("\n".join(lines))
 
 

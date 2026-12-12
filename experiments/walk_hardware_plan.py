@@ -85,7 +85,7 @@ def main(quick: bool) -> None:
             tvq, tvc = wc.total_variation(h, quantum), wc.total_variation(h, classical)
             gap = wc.total_variation(quantum, classical)
             ok = tvq < 0.5 * tvc if gap > 0 else False
-            verdict = "informative" if ok else ("no quantum signal at this t" if gap < 1e-12 else "noise-dominated")
+            verdict = "informative" if ok else ("no position-marginal difference for this start" if gap < 1e-12 else "noise-dominated")
             say(f"| {be.name} | {enc} | {n} | {t} | {n + 1} | {two_q} | {tq.depth()} | {tvq:.3f} | {tvc:.3f} | "
                 f"{gap:.3f} | {verdict} |")
     say()

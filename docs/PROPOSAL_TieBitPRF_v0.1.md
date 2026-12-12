@@ -1,5 +1,7 @@
 # PROPOSAL_TieBitPRF_v0.1 (Claude, 2026-12-12) — for a future ruleset, not a change to ruleset 1
 
+> **Update 2026-12-12 (runs/2026-12-12_lazy_tiebits.md):** hashing tie bits only for the three head-on pair states is bit-exact with ruleset 1 and already makes a faithful NumPy tick ~13x faster. The case for a new ruleset must now be made against that baseline (remaining gain ~5x, not ~70x).
+
 ## Finding
 Ruleset 1 draws each FHP-I collision tie bit from BLAKE2b(seed, tick, q, r). Measured with
 `experiments/tiebit_prf.py` (this machine, 256 x 256 box):

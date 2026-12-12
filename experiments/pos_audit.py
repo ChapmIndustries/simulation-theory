@@ -37,8 +37,13 @@ def chain_worlds(ticks: int):
     return out
 
 
-def ci95(p: float, n: int) -> float:
-    return 1.96 * math.sqrt(max(p * (1 - p), 1e-12) / n)
+def wilson95(x: int, n: int) -> tuple[float, float]:
+    """Wilson score 95% interval for x successes in n trials (ChatGPT review: not Wald)."""
+    z = 1.959964
+    p = x / n
+    c = (p + z * z / (2 * n)) / (1 + z * z / n)
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return c - h, c + h
 
 
 def per_tick(rnd: P.Round, trials: int, k: int, d_ppm: int, region: int, tag: int):
@@ -48,7 +53,7 @@ def per_tick(rnd: P.Round, trials: int, k: int, d_ppm: int, region: int, tag: in
         caught += res.verdicts[region].caught
     n = TILE * TILE
     theory = P.p_tick(n, rnd.bad[region], k, d_ppm / P.PPM)
-    return caught / trials, theory
+    return caught, theory
 
 
 def ticks_to_catch(worlds, make_workers, region: int, trials: int, k: int, d_ppm: int, tag: int,
@@ -87,7 +92,7 @@ def main(quick: bool) -> None:
     say()
     say("## 1. Per-tick catch rate, cheater in region 0 (others honest)")
     say()
-    say("| cheater | wrong cells in region | totals exact if all workers cheat so? | measured catch rate (95% CI) | closed form |")
+    say("| cheater | wrong cells in region | totals exact if all workers cheat so? | caught / beacons [Wilson 95%] | closed form |")
     say("|---|---|---|---|---|")
     cases = [
         ("single cell", lambda i: P.SingleCell(salt=bytes([i]))),
@@ -106,9 +111,11 @@ def main(quick: bool) -> None:
             for c, v in zip(tree.keys, tree.values):
                 cheat.cells[cheat.idx(*c)] = v
         exact = L.totals(cheat) == L.totals(rnd.honest_next)
-        m, th = per_tick(rnd, 2 * trials if not quick else trials, K, D_PPM, 0, tag)
+        nt = 2 * trials if not quick else trials
+        x, th = per_tick(rnd, nt, K, D_PPM, 0, tag)
+        lo, hi = wilson95(x, nt)
         say(f"| {name} | {rnd.bad[0]} / {n} ({rnd.bad[0] / n:.2%}) | {'yes' if exact else 'no'} | "
-            f"{m:.3f} ± {ci95(m, 2 * trials if not quick else trials):.3f} | {th:.3f} |")
+            f"{x}/{nt} = {x / nt:.3f} [{lo:.3f}, {hi:.3f}] | {th:.4f} |")
     for parent_t, ph_t, tick_t in worlds[1:21]:
         r = P.Round(parent_t, ph_t, SEED, tick_t, TILE, [P.SkipHash()] * 4)
         skip_bad.append(sum(r.bad) / (W * H))

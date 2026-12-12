@@ -13,7 +13,7 @@ and reads only the two neighbours, so the rule is local and cone mode applies un
     L'(x) = L(x+1) + R(x+1)        (moves left)
     R'(x) = L(x-1) - R(x-1)        (moves right)
 
-The physical amplitude is the stored integer divided by sqrt2^t.
+The physical amplitude is the stored integer divided by sqrt(2^t * n0), n0 the initial integer norm.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ ZERO: GInt = (0, 0)
 
 @dataclass(frozen=True)
 class Walk:
-    """State after `t` ticks: {x: (L, R)}; physical amplitude = stored / sqrt2^t; initial norm `n0`."""
+    """State after `t` ticks: {x: (L, R)}; physical amplitude = stored / sqrt(2^t * n0); initial norm `n0`."""
 
     t: int
     cells: dict[int, tuple[GInt, GInt]]
@@ -53,7 +53,10 @@ class Walk:
 
         (1, 0), (0, 0) is coin |L>; (1, 0), (0, 1) is the symmetric start (|L> + i|R>), norm 2.
         """
-        return cls(0, {0: (left, right)}, norm2(left) + norm2(right))
+        n0 = norm2(left) + norm2(right)
+        if n0 == 0:
+            raise ValueError("initial state has zero norm")
+        return cls(0, {0: (left, right)}, n0)
 
     def get(self, x: int) -> tuple[GInt, GInt]:
         return self.cells.get(x, (ZERO, ZERO))
@@ -73,7 +76,9 @@ class Walk:
         return Walk(self.t + 1, out, self.n0)
 
     def unstep(self) -> Walk:
-        """Exact inverse tick (H is its own inverse up to the factor 2, which divides exactly)."""
+        """Exact inverse tick (A = [[1, 1], [1, -1]] satisfies A^2 = 2I; the factor 2 divides exactly)."""
+        if self.t == 0:
+            raise ValueError("cannot reverse past the initial tick")
         out: dict[int, tuple[GInt, GInt]] = {}
         xs = set()
         for x in self.cells:

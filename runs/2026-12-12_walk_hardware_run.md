@@ -19,7 +19,7 @@ Re-check any record file with no quantum software: `PYTHONPATH=src python -c "fr
    pre-registration, record-level start/encoding/contract that differ from it, mixed backends or jobs within a run,
    malformed count tables, edited circuit text, readout calibration for the wrong qubits, a swapped calibration
    file, and a verdict that does not follow from the counts (tests/test_quantum_record.py, 19 tests).
-3. **`experiments/walk_hardware_run.py`: one command for the hardware run.** `--backend ibm_<name>` with
+3. **`experiments/walk_hardware_run.py`: one command for the hardware run.** `--backend ibm` with
    `QISKIT_IBM_TOKEN` in the environment (never written to disk) runs the same code path through SamplerV2; budget
    15 circuits (5 walk + 10 readout) x 8192 shots, about 1-2 QPU minutes, inside the 10-minute Open Plan.
 4. **`grow` option for the steps encoding** (`walk_circuit_steps(..., grow=True)`): before tick k, y <= k - 1, so
@@ -99,7 +99,13 @@ ChatGPT scored quantum integration 8.0, "conditional approval", and found one P0
 | budget | 0.05 | 0.01 | 0.01 | 0.01 |
 
   At a nominal 99% bound up to 1.3% of boundary cases pass, over the 1% budget; at 99.5% the worst is 0.7%. The
-  adopted bound is 99.5%. Both Heron dry runs still pass with margin (worst upper bound -0.022).
+  adopted bound is 99.5%. Both Heron dry runs still pass with margin (worst upper bound -0.022). This is
+  empirical support, not a guarantee: 0.7% is 14 of 2,000 (Wilson 95% interval 0.42% to 1.17%), and four noise
+  directions do not exhaust the composite null.
+- **Second pass (ChatGPT, 8.8, "approved for hardware pilot"):** two P1s remained and are fixed: the runner now
+  enforces the device rule itself (`--backend ibm` picks the least busy operational Heron r2+ device; a hand-picked
+  device is refused), fails closed when the backend returns no calibration data, and reports INVALID with a
+  non-zero exit if its own verification finds any problem; the coverage claim is worded as empirical (above).
 - **P2s:** register-growth boundary tests added (t = 15, 16); Torino records recomputed in full in tests; retry and
   failed-job policy frozen in the pre-registration.
 

@@ -19,7 +19,8 @@ binomial walk,
 and the circuit passes if the bootstrap one-sided 99.5% upper bound of S is below 0. Budget: 1% false
 passes per circuit, Bonferroni over five circuits, so any claim about the run holds at simultaneous 95%.
 The percentile bootstrap is slightly liberal at the boundary, so the 99.5% quantile was calibrated by
-simulation to keep the worst measured false-pass rate at 0.7% (experiments/quantum_bootstrap_coverage.py) (hardware is
+simulation to keep the worst measured false-pass rate at 0.7% (experiments/quantum_bootstrap_coverage.py;
+empirical support, not a guarantee: 14 of 2,000, Wilson 95% interval 0.42-1.17%) (hardware is
 clearly closer to the quantum answer than to the classical one). The run passes if t = 3 passes
 and at least three of t = 4, 5, 6, 7 pass.
 

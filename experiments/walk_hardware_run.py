@@ -8,12 +8,13 @@ with the pure-Python checker and prints the verdict.
 
 Backends:
   fake_fez, fake_torino   calibration snapshots run on Aer with their noise model (dry run, no account)
-  ibm_<name>              a real IBM device through qiskit-ibm-runtime SamplerV2. Needs an IBM Quantum
+  ibm                     the least busy operational IBM Heron r2+ device (the pre-registered rule) through
+                          qiskit-ibm-runtime SamplerV2; a hand-picked device is refused. Needs an IBM Quantum
                           account: export QISKIT_IBM_TOKEN (and QISKIT_IBM_INSTANCE if you have several).
                           The token is read from the environment only and never written anywhere.
                           Budget: 15 circuits (5 walk + 10 readout) x 8192 shots, about 1-2 min of QPU time on Heron.
 
-Usage: python experiments/walk_hardware_run.py --backend fake_fez [--out runs/quantum/x.jsonl] [--quick]
+Usage: python experiments/walk_hardware_run.py --backend fake_fez|fake_torino|ibm [--out runs/quantum/x.jsonl] [--quick]
        --quick uses 1024 shots and 100 bootstrap resamples (smoke test only; does not match PREREG).
 Needs qiskit, qiskit-aer, qiskit-ibm-runtime (pip install simtheory[hardware-plan]).
 """
@@ -46,6 +47,9 @@ def get_backend(name: str) -> tuple[Any, str]:
         from qiskit_ibm_runtime import fake_provider
         cls = getattr(fake_provider, "Fake" + name[5:].capitalize())
         return cls(), "fake-snapshot"
+    if name != "ibm":
+        sys.exit("hardware runs pick the device by the pre-registered rule: use --backend ibm (least busy eligible "
+                 "Heron r2+ device at submission); a hand-picked device is refused")
     from qiskit_ibm_runtime import QiskitRuntimeService
     token = os.environ.get("QISKIT_IBM_TOKEN")
     if not token:
@@ -53,7 +57,17 @@ def get_backend(name: str) -> tuple[Any, str]:
     kw: dict[str, Any] = {"channel": "ibm_quantum_platform", "token": token}
     if os.environ.get("QISKIT_IBM_INSTANCE"):
         kw["instance"] = os.environ["QISKIT_IBM_INSTANCE"]
-    return QiskitRuntimeService(**kw).backend(name), "hardware"
+    service = QiskitRuntimeService(**kw)
+    eligible = [b for b in service.backends(operational=True, simulator=False) if heron_r2_plus(b)]
+    if not eligible:
+        sys.exit("no operational Heron r2+ device is available to this account; nothing was submitted")
+    return min(eligible, key=lambda b: b.status().pending_jobs), "hardware"
+
+
+def heron_r2_plus(backend: Any) -> bool:
+    """PREREG device rule: IBM Heron revision 2 or newer."""
+    proc = getattr(backend, "processor_type", None) or {}
+    return proc.get("family") == "Heron" and float(proc.get("revision", 0)) >= 2
 
 
 def calibration_blob(backend: Any) -> bytes:
@@ -139,6 +153,8 @@ def main() -> None:
     readouts = [{"physical_qubits": m["physical_qubits"], "all0": dict(sorted(counts[n + 2 * i].items())),
                  "all1": dict(sorted(counts[n + 2 * i + 1].items()))} for i, m in enumerate(meta)]
     calib = calibration_blob(backend)
+    if calib == b"{}":
+        sys.exit("the backend returned no calibration data; the run cannot be recorded (fail closed)")
     stamp = str(json.loads(calib).get("last_update_date", "")) if calib != b"{}" else ""
     bk = {"name": backend.name, "kind": kind, "job": job, "calibration_blake2b": R.blake(calib),
           "calibration_time": stamp, "retrieved_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
@@ -162,8 +178,11 @@ def main() -> None:
     with gzip.GzipFile(cal_path, "wb", mtime=0) as gz:
         gz.write(calib)
     problems = R.verify(R.load(out), calibration=calib) if prereg == R.PREREG else []
-    print(f"run verdict: {'PASS' if R.run_verdict(records) else 'FAIL'}  ({out}; verify: "
+    verdict = "INVALID" if problems else ("PASS" if R.run_verdict(records) else "FAIL")
+    print(f"run verdict: {verdict}  ({out}; verify: "
           f"{'skipped: not the frozen PREREG' if prereg != R.PREREG else ('OK' if not problems else problems)})  {time.time()-t0:.0f} s")
+    if problems:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -124,8 +124,15 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
   used as block 0's parent_hash.
 - **Tick.** Block n holds collide (ruleset 1 tie bits, tick index t = n − 1), stream, then the force at the same t: each
   cell (q, r), in-box coordinates, obstacle flag clear, with channel k+3 occupied and channel k empty, moves that particle
-  to channel k iff `draw(key, t, q, r) < threshold`, where key = the 8-byte digest of BLAKE2b (digest_size 8, no key,
-  person `st-forcekey`) of the seed, read little-endian, and draw is the top 32 bits of the SplitMix64 chain in the contract.
+  to channel k iff `draw(key, t, q, r) < threshold` (strictly less: a draw equal to the threshold does not fire).
+- **Draw (normative, self-contained).** key = the 8-byte digest of BLAKE2b with digest length 8 (not a truncated
+  longer digest), no key, personalisation `st-forcekey`, of the 32-byte seed, read as an unsigned little-endian
+  integer. All arithmetic is modulo 2^64. With `mix(z)`: `z = (z xor (z >> 30)) * 0xBF58476D1CE4E5B9`;
+  `z = (z xor (z >> 27)) * 0x94D049BB133111EB`; result `z xor (z >> 31)`:
+  `z = mix(key xor (t * 0x9E3779B97F4A7C15))`; `z = mix(z xor (q * 0xBF58476D1CE4E5B9))`;
+  `z = mix(z xor (r * 0x94D049BB133111EB))`; `draw = z >> 32` (the top 32 bits). t is a u64; q and r enter as their
+  64-bit two's-complement values. Check values (seed = bytes 0x00..0x1f): see `tests/golden/forced_v0_1.json`
+  field `prf`.
 - **Header.** The ten ruleset 1 fields in order (ruleset = 3), then `force_dir u8 ‖ force_threshold u64 ‖
   force_firings u64 (cumulative) ‖ force_impulse_e1 i64 ‖ force_impulse_e2 i64 (cumulative, = 2 · firings · c_k)`,
   hashed with person `st-block`.
@@ -153,6 +160,9 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
   validator); `viewer/check_golden.js` and `tests/test_js_viewer.py` check the golden vector including all 181 header
   bytes, six fresh chains against Python block for block, and the named rejection of each forgery. CI also rebuilds the
   four published 5,136-block chains in C on every push and compares their tip hashes with the published identities.
+- **Domain of the JavaScript ledger.** It supports header integers with |x| < 2^53 (exact in JavaScript numbers; its
+  conservation book is evaluated in BigInt). Headers beyond that, legal on the wire up to 64 bits, are refused by its
+  encoder, block builder and validators, never rounded (tested). Python and C cover the full wire range.
 - **Open.** All three implementations were written by Claude from this spec; an implementation by another author is the
   remaining independence step. The explorer page does not show forced chains yet. A time-varying force needs a committed schedule and
   its own impulse rule (I = 2 Σ_t f_t c_{k_t}), as a new ruleset. Review: `docs/reviews/REVIEW_ForcedLedger_PR28_ChatGPT.md`.

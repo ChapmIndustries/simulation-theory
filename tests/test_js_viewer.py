@@ -322,3 +322,49 @@ console.log(JSON.stringify({fired:b.forceFirings,honest:v(b),
     assert out["root"].startswith("state root does not match")
     assert out["mass"].startswith("mass changed")
     assert out["ruleset"] == "ruleset mismatch" and out["floatDir"] == "force fields out of range"
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_js_ledger_is_strict_and_exact_at_the_edge_of_its_integer_domain():
+    """Round 2 reviews of PR #29 (ChatGPT P2-R2-01/02, Grok P2): the JavaScript ledger supports header integers with
+    |x| < 2^53 only. Inside that domain the conservation book is exact (BigInt), and anything outside it, or any
+    malformed header, is refused by the encoder and both validators, never rounded or silently converted."""
+    script = r"""
+const L=require(process.argv[1]);const s=L.blake2b256("st-js-check",L.ascii("edge"));
+const walls=[];for(const r of [0,9])for(let q=0;q<16;q++)walls.push([q,r]);
+const c=L.startForcedChain(s,16,10,1,3,0,1<<30,walls);for(let i=0;i<6;i++)L.advanceForced(c);
+const pw=c.worlds[5],par=c.blocks[5],b=c.blocks[6];
+const thr=(f)=>{try{f();return "ok";}catch(e){return e.constructor.name;}};
+// The book where float sums would round: obstacle and force impulse near 2^53, momentum off by one.
+const D=Number.MAX_SAFE_INTEGER-1-Math.max(Math.abs(par.impulse[0]),Math.abs(par.forceImpulse[0]),Math.abs(b.impulse[0]),Math.abs(b.forceImpulse[0]))-8;
+const par2={...par,impulse:[par.impulse[0]+D,par.impulse[1]],forceImpulse:[par.forceImpulse[0]+D,par.forceImpulse[1]]};
+const shift=(x,dm)=>({...x,parentHash:L.blockHash(par2),impulse:[x.impulse[0]+D,x.impulse[1]],forceImpulse:[x.forceImpulse[0]+D,x.forceImpulse[1]],momentum:[x.momentum[0]+dm,x.momentum[1]]});
+const big=Number.MAX_SAFE_INTEGER;
+console.log(JSON.stringify({
+ floatsWouldRound:(par2.momentum[0]+par2.impulse[0])+1===(par2.momentum[0]+par2.impulse[0])+2||D>2**52,
+ bookOffByOne:L.validateForced(pw,par2,shift(b,1),s).why,
+ bookExactPasses:L.validateForced(pw,par2,shift(b,0),s).why,
+ enc:{dir256:thr(()=>L.encodeBlock({...b,forceDir:256})),dirNeg:thr(()=>L.encodeBlock({...b,forceDir:-1})),
+  negFirings:thr(()=>L.encodeBlock({...b,forceFirings:-1})),negMass:thr(()=>L.encodeBlock({...b,mass:-1})),
+  shortRoot:thr(()=>L.encodeBlock({...b,stateRoot:new Uint8Array(31)})),longProducer:thr(()=>L.encodeBlock({...b,producer:new Uint8Array(33)})),
+  vec3:thr(()=>L.encodeBlock({...b,forceImpulse:[1,2,3]})),unsafe:thr(()=>L.encodeBlock({...b,forceFirings:2**53})),
+  thrBig:thr(()=>L.encodeBlock({...b,forceThreshold:2**32+1})),hashBad:thr(()=>L.blockHash({...b,height:1.5})),honest:thr(()=>L.encodeBlock(b)),
+  plainNegHeight:thr(()=>L.encodeBlock({...b,ruleset:1,height:-1}))},
+ val:{unsafeFirings:L.validateForced(pw,par,{...b,forceFirings:2**53},s).why,unsafeImpulse:L.validateForced(pw,par,{...b,impulse:[2**53,0]},s).why,
+  dir256:L.validateForced(pw,par,{...b,forceDir:256},s).why},
+ build:{atEdge:thr(()=>L.forcedBlockFor(c.worlds[6],{...par,forceFirings:big},[0,0],1,0,1<<30)),
+  impulseEdge:thr(()=>L.forcedBlockFor(c.worlds[6],{...par,forceFirings:2**52},[0,0],1,0,1<<30)),
+  obstacleEdge:thr(()=>L.forcedBlockFor(c.worlds[6],{...par,impulse:[big,0]},[1,0],0,0,1<<30)),
+  fine:thr(()=>L.forcedBlockFor(c.worlds[6],par,[0,0],1,0,1<<30))},
+ plainForcedBlock:L.validate(pw,par,b,s).why}));
+"""
+    out = _js(script)
+    assert out["floatsWouldRound"] is True
+    assert out["bookOffByOne"].startswith("momentum plus obstacle impulse minus force impulse changed")
+    assert out["bookExactPasses"] == "header totals do not match the recomputed state"  # book itself balances
+    assert out["enc"].pop("honest") == "ok"
+    assert set(out["enc"].values()) == {"RangeError"}, out["enc"]
+    assert out["val"] == {"unsafeFirings": "malformed header integer", "unsafeImpulse": "impulse must be two integers",
+                          "dir256": "force fields out of range"}
+    assert out["build"] == {"atEdge": "RangeError", "impulseEdge": "RangeError", "obstacleEdge": "RangeError", "fine": "ok"}
+    assert out["plainForcedBlock"] == "ruleset mismatch"

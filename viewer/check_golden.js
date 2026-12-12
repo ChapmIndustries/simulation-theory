@@ -50,6 +50,9 @@ const f = JSON.parse(fs.readFileSync(path.join(dir, "forced_v0_1.json")));
   check("forced block hash 12", L.hex(L.blockHash(c.blocks[12])), f.block_hash_12);
   check("forced firings 12", c.blocks[12].forceFirings, f.force_firings_12);
   check("forced header 12", L.hex(L.encodeBlock(c.blocks[12])), f.header_12);
+  const key = L.forceKey(L.fromHex(f.prf.seed));
+  check("forced prf key", key.toString(), f.prf.key);
+  for (const d of f.prf.draws) check("forced prf draw t=" + d.t, L.forceDraw(key, BigInt(d.t), BigInt(d.q), BigInt(d.r)), d.draw);
   for (let t = 0; t < 12; t++) check("forced validate " + (t + 1), L.validateForced(c.worlds[t], c.blocks[t], c.blocks[t + 1], seed).ok, true);
 }
 console.log(JSON.stringify(out));

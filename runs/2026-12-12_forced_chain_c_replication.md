@@ -62,10 +62,16 @@ from the rerun on the fixed code):
 - The C validator accepts any producer (`producer=<hex>` on a line), as the reference does, and binds it.
 - `--force-draw` takes the whole u64 tick range; `--headers` prints the encoded header for byte-level comparison;
   options in any order; NUL bytes, over-long lines and read errors reject instead of ending the input.
-- Mutation testing: 16 deliberate faults planted in the C forcing path (digest size, tick index, swapped
+- Mutation testing: 17 deliberate faults planted in the C forcing path (digest size, tick index, swapped
   coordinates, comparator, source channel, obstacle exemption, draw bits, impulse sign, non-cumulative firings, book
-  sign, genesis commitment and domain tag, header field, skipped ticks); the differential checks catch all 16
+  sign, genesis commitment and domain tag, header field, skipped ticks, force before streaming); the differential
+  checks catch all 17
   (`tests/test_c_impl.py`). One needed a new boundary case: a threshold equal to an eligible cell's draw.
 - The JSON records compiler, flags, the SHA-256 of `stledger.c` and the commit for the full run.
 - Ruleset 3 added to the JavaScript ledger as a third implementation (golden vector with all 181 header bytes, six
   fresh chains equal to Python block for block, each forgery rejected by name).
+- Round 2 (ChatGPT approved, Grok closed its findings; record in `docs/reviews/REVIEW_CReplication_PR29_ChatGPT_Grok.md`):
+  JavaScript book in exact integers, one strict header check shared by its encoder and validators, collision
+  invariant in its forced validator, a stated and tested integer domain (|x| < 2^53); the four published identities
+  are pinned in the replication script so a damaged manifest cannot pass; the forcing PRF is written out in the spec
+  with check values in the golden file.

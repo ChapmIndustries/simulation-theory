@@ -646,9 +646,23 @@ MUTANTS = {
                                                "put_u8(&f, 0); put_u64(&f, (uint64_t)FT);"),
     "genesis domain tag": ('H("st-genesis-frc", f.p', 'H("st-genesis-par", f.p'),
     "header omits the firing count": ("put_u64(b, h->fthr); put_u64(b, h->ffired);", "put_u64(b, h->fthr); put_u64(b, 0);"),
-    "force applied before streaming is committed (skipped on odd ticks)":
+    "force skipped on odd ticks":
         ("        if (forced)\n            for (long long r = 0; r < Hh; r++)",
          "        if (forced && t % 2 == 0)\n            for (long long r = 0; r < Hh; r++)"),
+    # Order collide -> force -> stream instead of collide -> stream -> force: the force acts on the
+    # post-collision buffer before streaming, and the pass after streaming is switched off.
+    "force applied before streaming": [
+        ("        for (long long r = 0; r < Hh; r++)\n            for (long long q = 0; q < W; q++) {\n"
+         "                unsigned s = cur[(size_t)r * W + q] & OBST;",
+         "        uint64_t early = 0;\n"
+         "        if (forced)\n            for (long long r = 0; r < Hh; r++)\n                for (long long q = 0; q < W; q++) {\n"
+         "                    size_t k = (size_t)r * W + q;\n"
+         "                    post[k] = (uint8_t)force_cell(post[k], fkey, (uint64_t)t, q, r, (unsigned)FK, (uint64_t)FT, &early);\n"
+         "                }\n"
+         "        for (long long r = 0; r < Hh; r++)\n            for (long long q = 0; q < W; q++) {\n"
+         "                unsigned s = cur[(size_t)r * W + q] & OBST;"),
+        ("        uint64_t fired = 0;\n        if (forced)", "        uint64_t fired = early;\n        if (0)"),
+    ],
 }
 
 
@@ -658,11 +672,56 @@ def test_the_kill_suite_accepts_the_real_program(binary):
 
 @pytest.mark.parametrize("name", MUTANTS)
 def test_ruleset3_mutant_is_caught(name, tmp_path):
-    old, new = MUTANTS[name]
+    edits = MUTANTS[name] if isinstance(MUTANTS[name], list) else [MUTANTS[name]]
     src = SRC.read_text()
-    assert src.count(old) == 1, f"mutation site for '{name}' not found exactly once"
+    for old, new in edits:
+        assert src.count(old) == 1, f"mutation site for '{name}' not found exactly once"
+        src = src.replace(old, new)
     mutant = tmp_path / "mutant.c"
-    mutant.write_text(src.replace(old, new))
+    mutant.write_text(src)
     out = tmp_path / "mutant"
     subprocess.run([CC, "-std=c99", "-O1", "-w", "-o", str(out), str(mutant)], check=True)
     assert not _agrees_with_python(out), f"mutant survived: {name}"
+
+
+@pytest.mark.parametrize("damage", ["empty", "one run removed", "tip edited", "seed edited"])
+def test_replication_script_refuses_a_damaged_manifest(damage, tmp_path):
+    """The full-size CI replication must not pass on an empty, shortened or edited list of published runs."""
+    import importlib.util
+    import sys
+    spec = importlib.util.spec_from_file_location("repl", ROOT / "experiments" / "forced_chain_c_replication.py")
+    repl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(repl)
+    pub = json.loads((ROOT / "runs/2026-12-12_forced_channel_chain.json").read_text())
+    assert {r["seed_hex"]: r["tip_hash"] for r in pub["runs"]} == repl.PUBLISHED  # the real manifest is the pinned one
+    if damage == "empty":
+        pub["runs"] = []
+    elif damage == "one run removed":
+        pub["runs"].pop()
+    elif damage == "tip edited":
+        pub["runs"][0]["tip_hash"] = "00" * 32
+    else:
+        pub["runs"][0]["seed_hex"] = "65" * 32
+    (tmp_path / "runs").mkdir()
+    (tmp_path / "runs" / "2026-12-12_forced_channel_chain.json").write_text(json.dumps(pub))
+    old_root, old_argv, old_build = repl.ROOT, sys.argv, repl.build
+    repl.ROOT, sys.argv, repl.build = str(tmp_path), ["x", "--tips"], lambda: "unused"
+    try:
+        with pytest.raises(SystemExit) as e:
+            repl.main()
+        assert "four published chain identities" in str(e.value.code)
+    finally:
+        repl.ROOT, sys.argv, repl.build = old_root, old_argv, old_build
+
+
+def test_golden_prf_check_values_in_python_and_c(binary):
+    """The spec's self-contained PRF text points at these values; every implementation must reproduce them."""
+    from simtheory.contracts import forcing
+    prf = json.loads((ROOT / "tests/golden/forced_v0_1.json").read_text())["prf"]
+    seed = bytes.fromhex(prf["seed"])
+    assert str(forcing.key_from_seed(seed)) == prf["key"]
+    for d in prf["draws"]:
+        assert forcing.draw(int(prf["key"]), int(d["t"]), int(d["q"]), int(d["r"])) == d["draw"]
+        out = subprocess.run([str(binary), "--force-draw", prf["seed"], d["t"], d["q"], d["r"]],
+                             capture_output=True, text=True, check=True).stdout.split()
+        assert out == [prf["key"], str(d["draw"])]

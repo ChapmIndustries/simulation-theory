@@ -140,7 +140,10 @@
     for (let i = 0; i < 8; i++) { out[i] = Number(b & 255n); b >>= 8n; }
     return out;
   }
-  const u64 = i64; // all u64 fields here are non-negative safe integers
+  function u64(x) { // unsigned: a negative value is an error, not a two's-complement pattern
+    if (!Number.isSafeInteger(x) || x < 0) throw new RangeError("u64 out of range: " + x);
+    return i64(x);
+  }
   function hex(b) { let s = ""; for (const x of b) s += x.toString(16).padStart(2, "0"); return s; }
   function fromHex(s) { const o = new Uint8Array(s.length / 2); for (let i = 0; i < o.length; i++) o[i] = parseInt(s.substr(2 * i, 2), 16); return o; }
   function ascii(s) { return Uint8Array.from(s, (c) => c.charCodeAt(0)); }
@@ -272,7 +275,38 @@
     return { post: { width: w, height: h, cells: post }, next: { width: w, height: h, cells: nxt }, impulse: [i1, i2] };
   }
   const ZERO32 = new Uint8Array(32);
+  /** Canonical types and ranges of every header field, shared by the encoder and both validators (as Python's
+   * Block.check / ForcedBlock.check). Returns null or the first problem. Integers are limited to JavaScript's
+   * safe-integer domain |x| < 2^53: a header beyond it, legal on the wire up to 64 bits, is refused, never rounded. */
+  function checkBlock(b) {
+    for (const f of ["parentHash", "stateRoot", "producer"]) {
+      if (!(b[f] instanceof Uint8Array) || b[f].length !== 32) return f + " must be exactly 32 bytes";
+    }
+    const u64ok = (x) => Number.isSafeInteger(x) && x >= 0, i64ok = Number.isSafeInteger;
+    if (!u64ok(b.height) || !u64ok(b.mass) || !(Number.isInteger(b.ruleset) && b.ruleset >= 0 && b.ruleset <= 0xffffffff)) return "malformed header integer";
+    for (const f of ["momentum", "impulse"]) {
+      if (!Array.isArray(b[f]) || b[f].length !== 2 || !b[f].every(i64ok)) return f + " must be two integers";
+    }
+    if (b.ruleset !== RULESET_FORCED) return null;
+    if (!u64ok(b.forceFirings) || !u64ok(b.forceThreshold)) return "malformed header integer";
+    if (!Array.isArray(b.forceImpulse) || b.forceImpulse.length !== 2 || !b.forceImpulse.every(i64ok)) return "forceImpulse must be two integers";
+    if (!Number.isInteger(b.forceDir) || b.forceDir < 0 || b.forceDir > 5 || b.forceThreshold > THRESHOLD_MAX) return "force fields out of range";
+    return null;
+  }
+  /** Exact integer sum of header fields (a sum of two safe integers need not be a safe integer). */
+  function big(...xs) { let t = 0n; for (const x of xs) t += BigInt(x); return t; }
+  /** A collision may not change a fluid cell's particle count or momentum (obstacle cells bounce back). */
+  function collisionKeepsInvariants(before, post) {
+    for (let k = 0; k < post.cells.length; k++) {
+      const a = before.cells[k], o = post.cells[k];
+      if (!(a & OBSTACLE) && (MASS[a] !== MASS[o] || P1[a] !== P1[o] || P2[a] !== P2[o])) return false;
+    }
+    return true;
+  }
+  /** Header bytes. Refuses a header that is not canonical (throws), as the reference encoder does. */
   function encodeBlock(b) {
+    const problem = checkBlock(b);
+    if (problem) throw new RangeError("cannot encode header: " + problem);
     const base = cat(b.parentHash, u64(b.height), u32(b.ruleset), b.stateRoot, u64(b.mass),
       i64(b.momentum[0]), i64(b.momentum[1]), i64(b.impulse[0]), i64(b.impulse[1]), b.producer);
     if (b.ruleset !== RULESET_FORCED) return base;
@@ -297,27 +331,18 @@
    * state root (Python checks the root first) so the explorer can name the rule a forgery breaks. */
   function validate(parentWorld, parent, block, seed) {
     checkSeed(seed);
-    for (const f of ["parentHash", "stateRoot", "producer"]) {
-      if (!(block[f] instanceof Uint8Array) || block[f].length !== 32) return { ok: false, why: f + " must be exactly 32 bytes" };
-    }
-    // Field types and ranges exactly as the header encoding allows (Python's to_bytes rejects the rest).
-    const u64ok = (x) => Number.isSafeInteger(x) && x >= 0, i64ok = Number.isSafeInteger;
-    if (!u64ok(block.height) || !u64ok(block.mass) || !(Number.isInteger(block.ruleset) && block.ruleset >= 0 && block.ruleset <= 0xffffffff)) return { ok: false, why: "malformed header integer" };
-    for (const f of ["momentum", "impulse"]) {
-      if (!Array.isArray(block[f]) || block[f].length !== 2 || !block[f].every(i64ok)) return { ok: false, why: f + " must be two integers" };
-    }
+    const problem = checkBlock(block); // field types and ranges exactly as the header encoding allows
+    if (problem) return { ok: false, why: problem };
+    if (block.ruleset === RULESET_FORCED) return { ok: false, why: "ruleset mismatch" }; // forced chains: validateForced
     if (!eq(block.parentHash, blockHash(parent))) return { ok: false, why: "parent hash mismatch" };
     if (block.height !== parent.height + 1) return { ok: false, why: "height mismatch" };
     if (block.ruleset !== parent.ruleset) return { ok: false, why: "ruleset mismatch" };
     const { post, next, impulse } = step(parentWorld, seed, parent.height);
-    for (let k = 0; k < post.cells.length; k++) {
-      const s = parentWorld.cells[k], o = post.cells[k];
-      if (!(s & OBSTACLE) && (MASS[s] !== MASS[o] || P1[s] !== P1[o] || P2[s] !== P2[o])) return { ok: false, why: "collision broke a cell invariant" };
-    }
+    if (!collisionKeepsInvariants(parentWorld, post)) return { ok: false, why: "collision broke a cell invariant" };
     if (block.mass !== parent.mass) return { ok: false, why: "mass changed (a token was created or destroyed)" };
-    const before = [parent.momentum[0] + parent.impulse[0], parent.momentum[1] + parent.impulse[1]];
-    const after = [block.momentum[0] + block.impulse[0], block.momentum[1] + block.impulse[1]];
-    if (before[0] !== after[0] || before[1] !== after[1]) return { ok: false, why: "momentum plus obstacle impulse changed" };
+    for (const i of [0, 1]) { // exact (BigInt): the sum of two safe integers can leave the safe range
+      if (big(parent.momentum[i], parent.impulse[i]) !== big(block.momentum[i], block.impulse[i])) return { ok: false, why: "momentum plus obstacle impulse changed" };
+    }
     if (!eq(stateRoot(next), block.stateRoot)) return { ok: false, why: "state root does not match the recomputed transition" };
     const e = blockFor(next, parent, impulse);
     const same = eq(e.parentHash, block.parentHash) && e.height === block.height && e.ruleset === block.ruleset &&
@@ -399,11 +424,16 @@
     const base = { stateRoot: stateRoot(world), mass: ms, momentum: [p1, p2], producer: ZERO32, ruleset: RULESET_FORCED, forceDir: k, forceThreshold: threshold };
     if (parent === null) return { ...base, parentHash: genesisParams, height: 0, impulse: [0, 0], forceFirings: 0, forceImpulse: [0, 0] };
     const n = parent.forceFirings + fired;
-    return {
+    const b = {
       ...base, parentHash: blockHash(parent), height: parent.height + 1,
       impulse: [parent.impulse[0] + impulse[0], parent.impulse[1] + impulse[1]],
       forceFirings: n, forceImpulse: [2 * n * OFFSETS[k][0], 2 * n * OFFSETS[k][1]],
     };
+    // A cumulative field that leaves the supported (safe-integer) domain makes the block unbuildable here,
+    // never silently rounded; the wire format itself allows 64 bits (Python and C cover that range).
+    const problem = checkBlock(b);
+    if (problem) throw new RangeError("cumulative header field outside the JavaScript ledger's domain: " + problem);
+    return b;
   }
   function startForcedChain(seed, w, h, a, d, k, threshold, obstacles) {
     checkGenesis(seed, w, h, a, d, obstacles);
@@ -424,26 +454,22 @@
    * momentum + obstacle impulse - force impulse unchanged, state root and every header total recomputed. */
   function validateForced(parentWorld, parent, block, seed) {
     checkSeed(seed);
-    for (const f of ["parentHash", "stateRoot", "producer"]) {
-      if (!(block[f] instanceof Uint8Array) || block[f].length !== 32) return { ok: false, why: f + " must be exactly 32 bytes" };
-    }
-    const u64ok = (x) => Number.isSafeInteger(x) && x >= 0, i64ok = Number.isSafeInteger;
-    if (!u64ok(block.height) || !u64ok(block.mass) || !u64ok(block.forceFirings) || !u64ok(block.forceThreshold) || !Number.isInteger(block.ruleset)) return { ok: false, why: "malformed header integer" };
-    for (const f of ["momentum", "impulse", "forceImpulse"]) {
-      if (!Array.isArray(block[f]) || block[f].length !== 2 || !block[f].every(i64ok)) return { ok: false, why: f + " must be two integers" };
-    }
-    if (!Number.isInteger(block.forceDir) || block.forceDir < 0 || block.forceDir > 5 || block.forceThreshold > THRESHOLD_MAX) return { ok: false, why: "force fields out of range" };
+    const problem = checkBlock(block);
+    if (problem) return { ok: false, why: problem };
     if (!eq(block.parentHash, blockHash(parent))) return { ok: false, why: "parent hash mismatch" };
     if (block.height !== parent.height + 1) return { ok: false, why: "height mismatch" };
     if (block.ruleset !== parent.ruleset || block.ruleset !== RULESET_FORCED) return { ok: false, why: "ruleset mismatch" };
     if (block.forceDir !== parent.forceDir || block.forceThreshold !== parent.forceThreshold) return { ok: false, why: "force parameters differ from the genesis commitment" };
-    const { next, impulse, fired } = forcedStep(parentWorld, seed, parent.height, parent.forceDir, parent.forceThreshold);
+    const { post, next, impulse, fired } = forcedStep(parentWorld, seed, parent.height, parent.forceDir, parent.forceThreshold);
+    if (!collisionKeepsInvariants(parentWorld, post)) return { ok: false, why: "collision broke a cell invariant" };
     if (!eq(stateRoot(next), block.stateRoot)) return { ok: false, why: "state root does not match the recomputed transition" };
     if (block.forceFirings !== parent.forceFirings + fired) return { ok: false, why: "force firing count does not match the recomputation" };
     if (block.mass !== parent.mass) return { ok: false, why: "mass changed (a token was created or destroyed)" };
-    const book = (b, i) => b.momentum[i] + b.impulse[i] - b.forceImpulse[i];
+    const book = (b, i) => big(b.momentum[i], b.impulse[i]) - BigInt(b.forceImpulse[i]); // exact, no rounding
     if (book(parent, 0) !== book(block, 0) || book(parent, 1) !== book(block, 1)) return { ok: false, why: "momentum plus obstacle impulse minus force impulse changed" };
-    const e = forcedBlockFor(next, parent, impulse, fired, parent.forceDir, parent.forceThreshold);
+    let e;
+    try { e = forcedBlockFor(next, parent, impulse, fired, parent.forceDir, parent.forceThreshold); }
+    catch (err) { return { ok: false, why: "cumulative field outside the supported integer domain" }; }
     if (!eq(encodeBlock({ ...e, producer: block.producer }), encodeBlock(block))) return { ok: false, why: "header totals do not match the recomputed state" };
     return { ok: true, why: "valid", world: next };
   }
@@ -499,7 +525,7 @@
     genesisWorld, genesisParamsHash, stateRoot, totals, step, blockFor, blockHash, encodeBlock, validate,
     startChain, advance, hexDist, coneCells, coneReplay, TABLE,
     blake2b, forceKey, forceDraw, forceWorld, forcedStep, forcedGenesisParamsHash, forcedBlockFor, startForcedChain,
-    advanceForced, validateForced, RULESET_FORCED,
+    advanceForced, validateForced, RULESET_FORCED, checkBlock,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.STLedger = api;

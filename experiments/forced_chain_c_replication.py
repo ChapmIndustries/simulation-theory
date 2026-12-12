@@ -36,6 +36,16 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 from simtheory import forced_ledger as F  # noqa: E402
 
 
+# The identities published in runs/2026-12-12_forced_channel_chain.md (merged in PR #28, commit 064dba8), pinned here
+# so that an emptied, shortened or edited manifest cannot make this script pass (ChatGPT review of PR #29, round 2).
+PUBLISHED = {
+    "61" * 32: "a1bf0b9a272391dde8a9e5820dba1c1300c767129f0ef37f0628f1189aab00d5",
+    "62" * 32: "0aceed09d22baa1b491528b3c0b84f3da5a88cadc3613505616478f7d217ce68",
+    "63" * 32: "0b37979fbdb028fdef12732b225879de0761ad1cd04557719068fa773fd59aba",
+    "64" * 32: "b727760c4839de4f0f1850ebf2bdc3c2716f340a6de9b57b319bf669f183798d",
+}
+TERMINAL_HEIGHT = 5135
+
 FLAGS = ["-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic"]
 ENV: dict[str, str] = {}
 
@@ -105,6 +115,10 @@ def main() -> None:
         ok = same and accept == f"ok {ticks}" and rej == "reject 30" and c.blocks[-1].force_firings > 0
     else:
         pub = json.load(open(os.path.join(ROOT, "runs", "2026-12-12_forced_channel_chain.json")))
+        got = {r.get("seed_hex"): r.get("tip_hash") for r in pub["runs"]}
+        if got != PUBLISHED or len(pub["runs"]) != len(PUBLISHED) or any(
+                r["terminal_height"] != TERMINAL_HEIGHT or r["blocks"] != TERMINAL_HEIGHT + 1 for r in pub["runs"]):
+            sys.exit("the manifest does not hold exactly the four published chain identities")
         results = []
         for r in pub["runs"]:
             # Only the declared inputs of the published record are used: full seed, box, density, direction, threshold.

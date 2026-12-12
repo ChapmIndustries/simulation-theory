@@ -125,7 +125,20 @@ All intervals are 95% (Student t over runs or seeds; Welch for differences).
 `experiments/fhp_green_kubo_followup.py`: one new wavenumber k4 = 0.0071 (L = 1024, m = 1), 16 seeds 300..315.
 LOG (fresh slope 0.0123) predicts nu(k4) - nu(k3) = +0.0085; SATURATION predicts +0.0007.
 
-FOLLOWUP_RESULT
+```
+L = 1024, m = 1 (k4 = 0.00709), 16 seeds: nu 0.7035 ± 0.0018 (+5.8% over Boltzmann)
+step nu(k4) - nu(k3) = -0.0024 ± 0.0038   (LOG predicts +0.0085, SATURATION +0.0007)
+verdict: SATURATION
+- nu(k4) minus Green-Kubo plateau 0.700: +0.0035 (plateau ± 0.003, nu(k4) ± 0.0018)
+- nu(k4) minus nu_inf 0.7038: -0.0003
+```
+
+48 antithetic pairs, 82 min on 4 cores (shared with the controls), about 11:50 to 13:12 ET. The registered verdict is
+SATURATION: doubling the wavelength once more did not raise the viscosity. The fixed forecast +0.0085 (continued
+logarithmic growth at the fresh slope) is outside the interval; so is addendum A2's mixed forecast +0.0050 (it
+was wrong). As the review says, this compares fixed forecast values: it does not prove the infinite-system
+viscosity is finite, and a logarithm with a much smaller coefficient (the ordinary-mode estimate gives 2A ln 2 =
++0.001 per halving) would be invisible at this precision.
 
 ## Control C1, drive amplitude (preregistered in 4d1fa1f; review P1-32-09)
 
@@ -142,7 +155,47 @@ Quartering the drive changes nothing detectable at k1, and the clamped-logarithm
 
 ## Control C2, same box (preregistered in 4d1fa1f; review P1-32-08)
 
-C2_RESULT
+```
+C2 same box: L = 1024, m = 2 (k3): nu 0.7031 ± 0.0020
+- BOX = nu(L = 1024, k3) - nu(L = 512, k3) = -0.0028 ± 0.0038  ->  NO BOX EFFECT DETECTED
+- STEP_IN_BOX = nu(1024, m = 1) - nu(1024, m = 2) = +0.0004 ± 0.0032 (paired, 16 seeds)
+- forecast LOG +0.0085: outside the interval
+- forecast MIX +0.0050: outside the interval
+- forecast SATURATION +0.0007: compatible
+```
+
+The cleaner contrast (same box, same seeds, only the wavelength changes) agrees with the follow-up: from k3 to k4
+the viscosity changes by +0.0004 ± 0.0032. Read as a bound on any logarithmic term over this range: b below
+about 0.005 (95%), against the withdrawn 0.0165 and the failed registered 0.0072.
+
+## Where this leaves the physics (Claude, about 13:30 ET; the fit below is exploratory)
+
+Fresh shear-wave viscosities on the C kernel, all for wave vectors perpendicular to a lattice direction:
+
+| k | box | nu | Boltzmann nu_B(k) | excess over Boltzmann |
+|---|---|---|---|---|
+| 0.0567 | 512 | 0.6889 ± 0.0033 | 0.6569 | 0.0320 |
+| 0.0283 | 512 | 0.7001 ± 0.0031 | 0.6631 | 0.0370 |
+| 0.0142 | 512 | 0.7059 ± 0.0034 | 0.6646 | 0.0413 |
+| 0.0142 | 1024 | 0.7031 ± 0.0020 | 0.6646 | 0.0385 |
+| 0.0071 | 1024 | 0.7035 ± 0.0018 | 0.6650 | 0.0385 |
+
+- A weighted fit of nu_inf - C k^2 to these five points gives nu_inf = 0.7042 ± 0.0013 and C = 4.8 ± 1.1 (95%),
+  chi-square 2.9 on 3 degrees of freedom. The H-k2 forecast written in addendum A1 before any of this shear data
+  (nu_inf = 0.7033, C = 4.81) was right; H-log, H-gk and H-mix were each contradicted by at least one registered
+  or pre-recorded comparison.
+- The k^2 coefficient is about twice the kinetic-theory value 2.54: the beyond-Boltzmann excess itself grows from
+  0.032 to about 0.0385 and then stops. Kinetic theory explains half of the wavelength dependence and none of the
+  5.8% offset.
+- The equilibrium Green-Kubo sum (0.700 ± 0.003 from t = 64 to 256, L = 256) is 0.004 below nu_inf. Not resolved
+  whether that is chance, the finite box of the equilibrium runs, or a small remaining tail.
+- Honest summary of the day's predictions on this question: one registered prediction failed (b = 2A); one
+  pre-recorded alternative survived three later tests (H-k2); one pre-recorded alternative failed (H-mix); one
+  registered parameter-free prediction passed (direction dependence, `runs/2026-12-12_fhp_anisotropy.md`).
+- For the project: a quoted FHP-I viscosity at d = 1/4 should be 0.704 at long wavelength, lower by about 4.8 k^2
+  for waves across the lattice directions and (from kinetic theory plus the anisotropy test) higher for waves
+  along them. Long-time-tail growth is below what this hardware can resolve in an hour; it would need the
+  staggered-mode theory or a GPU.
 
 ## Staggered momenta: implemented, exact, and no plateau seen (exploratory; review P1-32-02, P2-32-04)
 

@@ -14,8 +14,8 @@ density, the "expansion" would only be tokens spreading at light speed, and real
 also start shortly after the Big Bang from a nearly uniform, fluctuating state (white paper section 7). Both choices were decided by the team; Chris may override. See `docs/WHITEPAPER.md`.
 
 Because every law is local, we never need to compute the whole universe at once: one region's history
-needs only that region's past light cone. Quantum-mechanical pieces (an exact integer quantum walk now)
-are being offloaded to quantum hardware with verifiable run records.
+needs only that region's past light cone. Quantum-mechanical pieces (an exact integer quantum walk, run once on IBM hardware; an exact Schwinger
+model, not yet run) go to quantum hardware with verifiable run records.
 
 ## Explore it in your browser
 
@@ -50,10 +50,12 @@ impl/go/                  fourth ledger implementation, written by Grok from the
 
 ## Roadmap
 
-The current plan is `docs/ROADMAP.md` (mirrored from the Drive doc). In short: Phase 1, the exact 2D
-lattice-gas ledger with preregistered physics tests, is done apart from an outside re-run; Phase 2 is
-lazy light-cone rendering and the GPU engine; Phase 3 is Proof of Simulation with independent workers;
-quantum work runs alongside (exact integer quantum walk now, IBM hardware next). Ethereum is optional.
+The current plan is `docs/ROADMAP.md` (mirrored from the Drive doc), which gives the status of every exit
+test. In short: Phase 1, the exact 2D lattice-gas ledger with preregistered physics tests, is done apart
+from one cross-machine replay at full size; Phase 2 (lazy light-cone rendering) is done on CPU in 2D, with
+the GPU engine and 3D not started; Phase 3 (Proof of Simulation) passes its tests in simulation and has not
+yet run on separate machines; the first quantum contract has passed on IBM hardware and the second (the
+Schwinger model) is built but not run. Ethereum is optional.
 
 ## Getting started
 

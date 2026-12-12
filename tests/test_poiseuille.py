@@ -68,6 +68,8 @@ def test_fit_rejects_bad_input():
         fp.fit_nu(np.full(10, np.nan), F)
     with pytest.raises(ValueError):
         fp.fit_nu(np.zeros(6), np.full(6, 1e-3))  # too few interior rows
+    with pytest.raises(ValueError):
+        fp.fit_nu(np.zeros(20), np.zeros(20))  # zero forcing
     y = np.arange(1, 21) * fp.DY
     with pytest.raises(ValueError):
         fp.fit_nu(+1e-3 * y**2, np.full(20, 1e-3))  # curvature of the wrong sign

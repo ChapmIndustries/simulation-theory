@@ -13,10 +13,16 @@ Each firing adds exactly 2 * OFFSETS[k] to the lattice momentum and changes no p
 books are: momentum(after) = momentum(before) + 2 * fired * OFFSETS[k]. The contract reads only the cell itself
 (locality 0) and is applied after streaming, before the next collision.
 
-PRF: key = first 8 bytes (little endian) of BLAKE2b(seed, person=b"st-forcekey"); z = mix64(key ^ t*G);
+PRF: key = the whole 8-byte digest of BLAKE2b with digest_size = 8 (NOT a truncated 64-byte digest; the digest
+length enters BLAKE2b's initialisation), no key, personalisation b"st-forcekey", read as an unsigned little-endian
+integer; z = mix64(key ^ t*G);
 z = mix64(z ^ q*M1); z = mix64(z ^ r*M2) with SplitMix64's finaliser (q, r as unsigned 64-bit, two's complement
 for negatives). Domain-separated from the tie bits. Not a cryptographic claim: a verifier only needs
 determinism, and a cheater gains nothing from predicting draws that are fixed by the public seed.
+
+Block encoding of the parameters: direction k as u8 (0..5); threshold as u64 little endian (0..2^32 inclusive;
+2^32 means "always fires" and does not fit 32 bits); tick as u64; q, r as i64, as everywhere in the ledger.
+Inputs must be plain ints (bool and float are rejected).
 
 The reference implementation is pure Python; simtheory.contracts.forcing.apply_np is the vectorised engine and
 must agree bit for bit (tests/test_forcing.py).
@@ -60,10 +66,19 @@ def threshold_for(p: float) -> int:
     return round(p * (1 << 32))
 
 
+def _check(k: object, threshold: object, tick: object = 0) -> None:
+    for name, v in (("direction", k), ("threshold", threshold), ("tick", tick)):
+        if type(v) is not int:
+            raise ValueError(f"{name} must be a plain int")
+    if not 0 <= k < 6 or not 0 <= threshold <= 1 << 32 or not 0 <= tick < 1 << 64:
+        raise ValueError("bad direction, threshold or tick")
+
+
 def apply_cell(state: int, key: int, tick: int, q: int, r: int, k: int, threshold: int) -> tuple[int, int]:
     """Reference rule for one cell. Returns (new byte, 1 if it fired else 0)."""
-    if not 0 <= k < 6 or not 0 <= threshold <= 1 << 32:
-        raise ValueError("bad direction or threshold")
+    _check(k, threshold, tick)
+    if not -(1 << 63) <= q < 1 << 63 or not -(1 << 63) <= r < 1 << 63:
+        raise ValueError("coordinates must fit i64")
     src = (k + 3) % 6
     if state & lg.OBSTACLE or not (state >> src) & 1 or (state >> k) & 1:
         return state, 0
@@ -97,8 +112,7 @@ def apply_np(cells, key: int, tick: int, k: int, threshold: int, q0: int = 0, r0
     cell (q0 + j, r0 + i). Returns (new array, number fired, per-row fired counts)."""
     import numpy as np
 
-    if not 0 <= k < 6 or not 0 <= threshold <= 1 << 32:
-        raise ValueError("bad direction or threshold")
+    _check(k, threshold, tick)
     src = (k + 3) % 6
     h, w = cells.shape
     elig = ((cells & lg.OBSTACLE) == 0) & (((cells >> src) & 1) == 1) & (((cells >> k) & 1) == 0)

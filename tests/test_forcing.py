@@ -112,3 +112,35 @@ def test_channel_with_contract_forcing_books_exact():
         fa, fb = fa + da, fb + db
         assert tot(arr) == (m0, a0 + fa - wa, b0 + fb - wb)
     assert fa > 0
+
+
+@pytest.mark.parametrize("k", range(6))
+def test_crop_equals_whole_all_directions(k):
+    """A verifier recomputing a sub-box (with its origin) gets exactly the whole-box result there."""
+    rows = _box(500 + k, 20, 26)
+    key = fc.key_from_seed(b"crop")
+    thr = fc.threshold_for(0.4)
+    arr = np.array(rows, dtype=np.uint8)
+    whole, _, per_row = fc.apply_np(arr, key, 77, k, thr, -9, 4)
+    sub, fired, _ = fc.apply_np(arr[5:13, 7:19], key, 77, k, thr, -9 + 7, 4 + 5)
+    assert np.array_equal(sub, whole[5:13, 7:19])
+    changed = (whole != arr).sum(axis=1)
+    assert np.array_equal(changed, per_row)  # independent per-row count
+
+
+def test_rejects_noncanonical_inputs():
+    for bad in (True, 0.5, 2**32 + 1, -1):
+        with pytest.raises(ValueError):
+            fc.apply_cell(1 << 3, 1, 0, 0, 0, 0, bad)
+    with pytest.raises(ValueError):
+        fc.apply_cell(1 << 3, 1, 0, 1 << 63, 0, 0, 10)
+    with pytest.raises(ValueError):
+        fc.apply_np(np.zeros((2, 2), np.uint8), 1, -1, 0, 10)
+
+
+def test_prf_low_correlation():
+    key = fc.key_from_seed(b"corr")
+    d = np.array([[fc.draw(key, t, q, 0) for q in range(200)] for t in range(30)], dtype=float) / 2**32
+    assert abs(d.mean() - 0.5) < 0.02
+    for a, b in ((d[:, 1:], d[:, :-1]), (d[1:, :], d[:-1, :])):  # spatial and temporal lag-1
+        assert abs(np.corrcoef(a.ravel(), b.ravel())[0, 1]) < 0.05

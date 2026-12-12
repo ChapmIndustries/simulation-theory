@@ -43,7 +43,12 @@ R: nu(128) - nu(32) = +0.0354 ± 0.0175 (b ln 4 = +0.023 for reference) -> PASS 
 M: slope of nu vs u_max^2 = +1.765 ± 3.132 -> PASS (linear response)
 ```
 
-All intervals are 95% (Student t over seeds, 7 dof; shear-wave half-widths combined in quadrature).
+All intervals are 95% (Student t over seeds; shear-wave half-widths combined in quadrature).
+
+**Correction found by the tcrit fix (review P2-05):** the H = 32, u_max = 0.05 cell pools 12 runs (seeds 100..107
+plus the M seeds 200..203, as the registered analysis code does), and the old t lookup fell back to 2.0 for 11 dof.
+With the correct 2.201 its half-width is ± 0.0053, not ± 0.0048. No verdict changes (R uses only the paired seeds
+100..107 and 7 dof). Re-running `analyse()` on the committed JSON prints the corrected line.
 
 ## Reading it (Claude, 2026-12-12, about 07:25 ET; wording tightened after ChatGPT's review, see below)
 
@@ -81,7 +86,7 @@ All intervals are 95% (Student t over seeds, 7 dof; shear-wave half-widths combi
 - Next: H = 128 and 256 with 16 seeds (decides C's chance reading; ~1 h on 4 cores, or minutes on Chris's GPU),
   and the Green-Kubo prediction of b registered before that run.
 
-## Follow-up (preregistered in 4d9ca36 before any run): the C failure was chance
+## Follow-up (preregistered in 4d9ca36 before any run): the C failure did not replicate
 
 `experiments/fhp_poiseuille_followup.py` re-ran H = 128 with 16 fresh seeds (300..315), identical method. Raw values and
 saved profiles: `runs/2026-12-12_fhp_poiseuille_followup.json`. 13 min on 4 cores, about 07:21 to 07:34 ET.
@@ -98,11 +103,16 @@ skip 4: nu 0.6997 ± 0.0083
 skip 5: nu 0.7004 ± 0.0087
 ```
 
-Reading: with twice the seeds, the channel and the shear wave agree at k2 to 0.2% (0.6982 vs 0.6994). The first
+Reading (heading and this paragraph tightened after ChatGPT's second review): the original C failure did not
+replicate, and the fresh result supports cross-method agreement. With twice the seeds, the channel and the shear wave agree at k2 to 0.2% (0.6982 vs 0.6994). The first
 batch's 0.716 was a high draw (its 8 values, 0.685 to 0.731, overlap the fresh ones, 0.668 to 0.721). The original C
-result stays FAIL as registered; C2, registered before the new data, passes. The wall-skip rule moves nu by under
+result stays FAIL as registered; C2, registered before the new data, passes, and its interval [-0.012, +0.009]
+lies wholly inside the ±3% band. Caveat (exploratory): the two batches differ by 0.018 ± 0.007 (Welch t 2.6,
+p about 0.02), so chance is supported, not proven. The follow-up's preregistration says a second failure would
+have shown geometry dependence; strictly it would have shown a reproducible discrepancy, whose cause would still
+need controlled experiments. The wall-skip rule moves nu by under
 0.001 per row (P2-01 answered). Not registered, for orientation only: with the fresh value, nu(128) - nu(32) =
-+0.018 ± 0.009, still a rise, now closer to the shear-wave b ln 4 = +0.023. As the review notes, chance agreement
++0.018 ± 0.010, still a rise, now closer to the shear-wave b ln 4 = +0.023. As the review notes, chance agreement
 does not rule out small systematic effects (sine-mode forcing and a lower drive at H = 128 remain the controls).
 
 ## Forcing as a ledger contract (review P1-07)

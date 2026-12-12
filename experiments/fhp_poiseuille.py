@@ -105,6 +105,14 @@ def fit_nu(j: np.ndarray, F: np.ndarray, skip: int = SKIP) -> tuple[float, float
     """nu from j = G/nu + c1 y + c0 with G'' = -F (trapezoid). Returns (nu, wall_lo, wall_hi), walls from a
     plain quadratic fit (y measured from the lower wall row)."""
     H = len(j)
+    if j.shape != F.shape or j.ndim != 1:
+        raise ValueError("j and F must be 1-D arrays of equal length")
+    if not 0 <= skip or H - 2 * skip < 4:
+        raise ValueError("need at least 4 interior rows")
+    if not np.all(np.isfinite(j)) or not np.all(np.isfinite(F)):
+        raise ValueError("need finite profiles")
+    if not np.any(F != 0):
+        raise ValueError("zero forcing: the viscosity is not identifiable")
     y = np.arange(1, H + 1) * DY
     S = np.zeros(H)
     G = np.zeros(H)
@@ -113,9 +121,9 @@ def fit_nu(j: np.ndarray, F: np.ndarray, skip: int = SKIP) -> tuple[float, float
         G[k] = G[k - 1] + 0.5 * (S[k] + S[k - 1]) * DY
     s = slice(skip, H - skip)
     X = np.vstack([G[s], y[s], np.ones(H - 2 * skip)]).T
-    co = np.linalg.lstsq(X, j[s], rcond=None)[0]
-    if not np.all(np.isfinite(j[s])) or not np.all(np.isfinite(F)) or H - 2 * skip < 4:
-        raise ValueError("need finite profiles and at least 4 interior rows")
+    co, _, rank, _ = np.linalg.lstsq(X, j[s], rcond=None)
+    if rank < 3:
+        raise ValueError("rank-deficient fit")
     if co[0] <= 0:
         raise ValueError("non-positive curvature coefficient: no viscosity can be fitted")
     roots = np.roots(np.polyfit(y[s], j[s], 2))
@@ -246,7 +254,7 @@ def analyse(res: list[dict]) -> str:
             vals = [r["nu"] for r in by[(32, u)] if r["seed"] in MACH_SEEDS]
             out.append(f"- H 32, u_max {u}: nu {np.mean(vals):.4f} (n = {len(vals)})")
         Mok = abs(co[0]) <= half
-        out.append(f"M: slope of nu vs u_max^2 = {co[0]:+.3f} ± {half:.3f} -> {'PASS (linear response)' if Mok else 'FAIL (Mach bias)'}")
+        out.append(f"M: slope of nu vs u_max^2 = {co[0]:+.3f} ± {half:.3f} -> {'PASS (no drive dependence detected)' if Mok else 'FAIL (Mach bias)'}")
     return "\n".join(out)
 
 

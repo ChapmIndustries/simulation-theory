@@ -62,6 +62,8 @@ def main() -> None:
     if os.path.exists(PARTIAL):
         for line in open(PARTIAL):
             r = json.loads(line)
+            if r.get("config") != fp.CONFIG or r.get("H") != 128:  # provenance (review round 2)
+                continue
             done[r["seed"]] = r
     t0 = time.time()
     with Pool(a.workers) as pool, open(PARTIAL, "a") as fh:

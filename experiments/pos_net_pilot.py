@@ -41,13 +41,14 @@ def main() -> None:
     parent, ph, tick = chain.world, chain.blocks[-1].hash(), chain.blocks[-1].height
     honest_next = L.step(parent, SEED, tick)[1]
     store = N.Store(parent)
+    root = store.root  # stands in for the parent block's committed layer root
     regs = P.regions(W, H, TILE)
     honest0 = {c: honest_next.get(*c) for c in regs[0]}
     n = len(regs[0])
 
     def new_tick():
-        return N.Tick(ph, store, SEED, tick, TILE, beacon_round=10, commit_deadline=9,
-                      open_deadline=12, k=K, d_ppm=D_PPM)
+        return N.Tick(ph, root, W, H, store, SEED, tick, TILE, beacon_round=10,
+                      commit_deadline=9, open_deadline=12, k=K, d_ppm=D_PPM)
 
     # Honest workers once, in separate processes, to record costs and check agreement.
     t = new_tick()

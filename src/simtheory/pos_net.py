@@ -202,6 +202,16 @@ class Worker:
         assert self.tree is not None
         return [(self.tree.values[i], self.tree.proof(i)) for i in indices]
 
+    # Answers in the bisection game (see ``dispute``).
+    def top(self) -> bytes:
+        return self.tree.levels[-1][0]
+
+    def children(self, level: int, i: int) -> tuple[bytes, bytes]:
+        return self.tree.levels[level][i], self.tree.levels[level][i + 1]
+
+    def leaf(self, i: int) -> int:
+        return self.tree.values[i]
+
 
 class FlipCheater(Worker):
     """Flips one channel in ``bad`` cells of its region (chosen by its own salt)."""
@@ -302,11 +312,69 @@ class RegionVerdict:
     refused: Cell | None = None     # worker refused: bad halo opening at this cell (store at fault)
     missed_commit: bool = False
     duplicated: bool = False
+    failed_dispute: bool = False    # missing or non-verifying answer during bisection
+    store_fault: Cell | None = None  # the auditor's own parent fetch failed: store at fault
 
     @property
     def caught(self) -> bool:
         return (self.caught_by_spot or self.caught_by_duplicate or self.withheld
-                or self.bad_opening or self.missed_commit)
+                or self.bad_opening or self.missed_commit or self.failed_dispute)
+
+
+def well_formed_opening(op) -> bool:
+    """Structure check at the untrusted boundary: (value 0..255, list of 32-byte hashes or None)."""
+    if not isinstance(op, tuple | list) or len(op) != 2:
+        return False
+    val, proof = op
+    if type(val) is not int or not 0 <= val <= 255 or not isinstance(proof, list):
+        return False
+    return all(x is None or (isinstance(x, bytes) and len(x) == 32) for x in proof)
+
+
+def _is_hash(x) -> bool:
+    return isinstance(x, bytes) and len(x) == 32
+
+
+def dispute(root: bytes, n: int, worker, other: P.Tree, cost: P.Cost) -> tuple[int, int] | None:
+    """Bisection game against a worker whose committed root differs from ``other``'s.
+
+    The worker answers ``top()``, then ``children(level, i)`` pairs down the tree, then
+    ``leaf(i)``; each answer must hash to the node above it, starting from the committed root.
+    Returns (leaf index, authenticated value) of the first differing leaf, or None if the worker
+    fails to answer consistently (which counts as caught).
+    """
+    widths = [n]
+    while widths[-1] > 1:
+        widths.append((widths[-1] + 1) // 2)
+    try:
+        h = worker.top()
+        if not _is_hash(h) or L.H(b"st-cone-layer", L.u64(n) + h) != root:
+            return None
+        cost.hashes += 1
+        i = 0
+        for lvl in range(len(widths) - 1, 0, -1):
+            if 2 * i + 1 < widths[lvl - 1]:
+                pair = worker.children(lvl - 1, 2 * i)
+                if not isinstance(pair, tuple | list) or len(pair) != 2:
+                    return None
+                left, right = pair
+                if not (_is_hash(left) and _is_hash(right)) or L.H(b"st-node", left + right) != h:
+                    return None
+                cost.hashes += 1
+                if left != other.levels[lvl - 1][2 * i]:
+                    i, h = 2 * i, left
+                else:
+                    i, h = 2 * i + 1, right
+            else:  # promoted node: its only child is itself
+                i = 2 * i
+        val = worker.leaf(i)
+        key = other.keys[i]
+        if type(val) is not int or not 0 <= val <= 255 or P.leaf_hash(*key, val) != h:
+            return None
+        cost.hashes += 1
+        return i, val
+    except Exception:
+        return None
 
 
 class Tick:
@@ -316,13 +384,16 @@ class Tick:
     commit deadline, fixed at open, so no committer can know the challenge.
     """
 
-    def __init__(self, parent_hash: bytes, store: Store, seed: bytes, tick: int, tile: int,
-                 beacon_round: int, commit_deadline: int, open_deadline: int, k: int, d_ppm: int):
+    def __init__(self, parent_hash: bytes, parent_root: bytes, width: int, height: int,
+                 store: Store, seed: bytes, tick: int, tile: int, beacon_round: int,
+                 commit_deadline: int, open_deadline: int, k: int, d_ppm: int):
+        """``parent_root`` comes from the accepted parent block, never from the store: every
+        opening the store serves is checked against it (Codex review of PR #18, P1)."""
         if not commit_deadline < beacon_round <= open_deadline:
             raise ProtocolError("need commit_deadline < beacon_round <= open_deadline")
         self.parent_hash, self.store, self.seed, self.tick = parent_hash, store, seed, tick
-        self.width, self.height = store.width, store.height
-        self.parent_root, self.n_parent = store.root, store.n
+        self.width, self.height = width, height
+        self.parent_root, self.n_parent = parent_root, width * height
         self.regions = P.regions(self.width, self.height, tile)
         self.beacon_round, self.commit_deadline, self.open_deadline = (
             beacon_round, commit_deadline, open_deadline)
@@ -379,37 +450,57 @@ class Tick:
             n = len(cells)
             keys = sorted(cells, key=lambda x: (x[1], x[0]))
             idx = P.pick_cells(ch, ri, n, self.k, cost)
-            ops = w.openings(idx) if now <= self.open_deadline else None
-            if ops is None or len(ops) != len(idx):
+            try:
+                ops = w.openings(idx) if now <= self.open_deadline else None
+            except Exception:  # an adversarial worker may raise; that is a failure to open
+                ops = None
+            if ops is None or not isinstance(ops, list) or len(ops) != len(idx):
                 v.withheld = True
             else:
                 need = halo([keys[i] for i in idx], self.width, self.height)
-                par = fetch_verified(self.store, self.parent_root, self.n_parent, need,
-                                     row_major_index(self.width), cost)
+                try:
+                    par = fetch_verified(self.store, self.parent_root, self.n_parent, need,
+                                         row_major_index(self.width), cost)
+                except HaloError as e:
+                    v.store_fault = e.cell
+                    out.append(v)
+                    continue
                 tie: dict[Cell, int] = {}
-                for i, (val, proof) in zip(idx, ops):
+                for i, op in zip(idx, ops):
                     cell = keys[i]
                     cost.hashes += 1
-                    if not P.verify_proof(c.root, n, i, P.leaf_hash(*cell, val), proof, cost):
+                    if not well_formed_opening(op) or not P.verify_proof(
+                            c.root, n, i, P.leaf_hash(*cell, op[0]), op[1], cost):
                         v.bad_opening = True
-                    elif val != next_value(par, cell, self.seed, self.tick, self.width,
-                                           self.height, tie, cost):
+                    elif op[0] != next_value(par, cell, self.seed, self.tick, self.width,
+                                             self.height, tie, cost):
                         v.caught_by_spot = True
             if P.is_duplicated(ch, ri, self.d_ppm, cost) and duplicates and ri in duplicates:
                 v.duplicated = True
                 dup = duplicates[ri]
                 dc = dup.compute(self.job(ri), self.store)
                 cost.add(dc.cost)
-                if dc.root is not None and dc.root != c.root and w.tree and dup.tree:
-                    j = P.bisect(w.tree, dup.tree, cost)
-                    cell = w.tree.keys[j]
-                    par = fetch_verified(self.store, self.parent_root, self.n_parent,
-                                         halo([cell], self.width, self.height),
-                                         row_major_index(self.width), cost)
-                    truth = next_value(par, cell, self.seed, self.tick, self.width, self.height,
-                                       {}, cost)
-                    if w.tree.values[j] != truth:
-                        v.caught_by_duplicate = True
+                if dc.root is not None and dc.root != c.root and dup.tree is not None:
+                    # Interactive bisection: the worker must answer from the tree it committed;
+                    # every answer is checked against its committed root (Codex review, P1).
+                    res = dispute(c.root, n, w, dup.tree, cost)
+                    if res is None:
+                        v.failed_dispute = True
+                    else:
+                        j, val = res
+                        cell = keys[j]
+                        try:
+                            par = fetch_verified(self.store, self.parent_root, self.n_parent,
+                                                 halo([cell], self.width, self.height),
+                                                 row_major_index(self.width), cost)
+                        except HaloError as e:
+                            v.store_fault = e.cell
+                            out.append(v)
+                            continue
+                        truth = next_value(par, cell, self.seed, self.tick, self.width,
+                                           self.height, {}, cost)
+                        if val != truth:
+                            v.caught_by_duplicate = True
             out.append(v)
         self.phase = Phase.DONE
         return out

@@ -78,7 +78,7 @@ Runtime 242 s.
 - R2, skipping 128 cells, 1000 pulls: 0 escapes where 0.170 are expected (two-sided probability 1.00); mean advantage -4000. pass.
 - Books out of balance in 0 of 26600 ticks.
 
-## Reading it (Claude, 2026-12-12, about 6:15 PM ET)
+## Reading it (Claude, 2026-12-12, about 5:20 PM ET)
 
 Credits are test tokens inside the simulator. Nothing here is a currency or touches a real chain.
 
@@ -149,7 +149,7 @@ Credits are test tokens inside the simulator. Nothing here is a currency or touc
   and a worker, stake concentration, bond opportunity cost and outside attack rewards remain open (ChatGPT
   P1-33-02, P1-33-03).
 
-## Outside review and what changed (about 6:45 PM ET)
+## Outside review and what changed (about 5:30 PM ET)
 
 - **Codex (automated, P2), fixed:** the batched worker crashed when an authenticated cache covered its whole
   halo (one region spanning the periodic box, persistent mode). It now returns at once when nothing needs

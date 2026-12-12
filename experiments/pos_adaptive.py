@@ -62,7 +62,7 @@ failed. Not registered, reported as arithmetic: how A1 moves if a read is priced
 
 Usage: python experiments/pos_adaptive.py [--quick] [--write]   (or --replicate [--write])
 
-REPLICATION, REGISTERED AFTER THE FIRST RUN AND BEFORE ITS OWN (2026-12-12, about 6 PM ET).
+REPLICATION, REGISTERED AFTER THE FIRST RUN AND BEFORE ITS OWN (2026-12-12, 5:16 PM ET).
 The first run (runs/2026-12-12_pos_adaptive.md) failed two rows by the letter of the rule:
 A1 measured +4006 [+3985, +4027] against +3984.4 predicted (0 slashed and 221 of 221 canaries
 reported, as predicted; 221 canaries fell where 200 were expected), and A4's arm m = 128 was

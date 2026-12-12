@@ -1,6 +1,6 @@
 """FHP-I lattice gas contract (2D hexagonal lattice, six moving channels, no rest channel).
 
-Spec: SPEC_CoreLedger_v0.2 section 4 (provisional table until CONTRACT_LatticeGas_v0.1 lands).
+Spec: CONTRACT_LatticeGas_v0.1 (docs/contracts/) and SPEC_CoreLedger_v0.2 section 4. Phase 1 density d = 1/4.
 
 Cell state is one byte: bits 0..5 are channel occupancies, bit 6 is the obstacle flag.
 Channel i points along axial offset OFFSETS[i]; channel (i + 3) % 6 is its opposite.

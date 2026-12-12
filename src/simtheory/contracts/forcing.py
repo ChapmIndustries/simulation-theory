@@ -70,6 +70,7 @@ def _check(k: object, threshold: object, tick: object = 0) -> None:
     for name, v in (("direction", k), ("threshold", threshold), ("tick", tick)):
         if type(v) is not int:
             raise ValueError(f"{name} must be a plain int")
+    assert isinstance(k, int) and isinstance(threshold, int) and isinstance(tick, int)  # narrowed above
     if not 0 <= k < 6 or not 0 <= threshold <= 1 << 32 or not 0 <= tick < 1 << 64:
         raise ValueError("bad direction, threshold or tick")
 

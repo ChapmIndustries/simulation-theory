@@ -62,5 +62,10 @@ from the rerun on the fixed code):
 - The C validator accepts any producer (`producer=<hex>` on a line), as the reference does, and binds it.
 - `--force-draw` takes the whole u64 tick range; `--headers` prints the encoded header for byte-level comparison;
   options in any order; NUL bytes, over-long lines and read errors reject instead of ending the input.
+- Mutation testing: 16 deliberate faults planted in the C forcing path (digest size, tick index, swapped
+  coordinates, comparator, source channel, obstacle exemption, draw bits, impulse sign, non-cumulative firings, book
+  sign, genesis commitment and domain tag, header field, skipped ticks); the differential checks catch all 16
+  (`tests/test_c_impl.py`). One needed a new boundary case: a threshold equal to an eligible cell's draw.
+- The JSON records compiler, flags, the SHA-256 of `stledger.c` and the commit for the full run.
 - Ruleset 3 added to the JavaScript ledger as a third implementation (golden vector with all 181 header bytes, six
   fresh chains equal to Python block for block, each forgery rejected by name).

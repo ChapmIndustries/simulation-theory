@@ -1,5 +1,13 @@
 {
  "all_match": true,
+ "environment": {
+  "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "flags": "-std=c99 -O2 -Wall -Wextra -Werror -pedantic",
+  "stledger_c_sha256": "f68df8457d2d2d0c2fcf5fa89305ff5a577cf2674545ac14be1849aacf27f96d",
+  "git_commit_at_run": "b4798614db00cb3a4def3f20c1d3965a356d10fd (first commit containing this source; the run used the working tree just before it)",
+  "machine": "Linux x86_64",
+  "python": "3.13.18"
+ },
  "runs": [
   {
    "seed": "61616161",

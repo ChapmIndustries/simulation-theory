@@ -20,8 +20,10 @@ Usage: python experiments/forced_chain_c_replication.py [--quick | --tips]     (
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -34,13 +36,25 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 from simtheory import forced_ledger as F  # noqa: E402
 
 
+FLAGS = ["-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic"]
+ENV: dict[str, str] = {}
+
+
 def build() -> str:
     cc = shutil.which(os.environ.get("CC", "cc")) or shutil.which("gcc") or shutil.which("clang")
     if cc is None:
         sys.exit("no C compiler found")
     out = os.path.join(tempfile.mkdtemp(), "stledger")
-    subprocess.run([cc, "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic", "-o", out,
-                    os.path.join(ROOT, "impl", "c", "stledger.c")], check=True)
+    src = os.path.join(ROOT, "impl", "c", "stledger.c")
+    subprocess.run([cc, *FLAGS, "-o", out, src], check=True)
+    # What exactly ran: compiler, flags, the source file's own hash, the commit and the machine.
+    version = subprocess.run([cc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
+    commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    with open(src, "rb") as fh:
+        digest = hashlib.sha256(fh.read()).hexdigest()
+    ENV.update({"compiler": version, "flags": " ".join(FLAGS), "stledger_c_sha256": digest,
+                "git_commit_at_run": commit or "unknown", "machine": f"{platform.system()} {platform.machine()}",
+                "python": platform.python_version()})
     return out
 
 
@@ -124,7 +138,7 @@ def main() -> None:
             print(json.dumps(results[-1]))
         if not args.tips:
             with open(os.path.join(ROOT, "runs", "2026-12-12_forced_chain_c_replication.json"), "w") as fh:
-                json.dump({"all_match": ok, "runs": results}, fh, indent=1)
+                json.dump({"all_match": ok, "environment": ENV, "runs": results}, fh, indent=1)
     print("PASS" if ok else "FAIL")
     sys.exit(0 if ok else 1)
 

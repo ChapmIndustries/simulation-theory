@@ -581,3 +581,88 @@ def test_published_forced_runs_declare_their_full_inputs():
     for r in pub["runs"]:
         assert len(bytes.fromhex(r["seed_hex"])) == 32 and r["seed_hex"].startswith(r["seed"])
         assert {"a", "d", "k", "threshold", "W", "H", "terminal_height", "tip_hash"} <= r.keys()
+
+
+# --- Mutation testing of ruleset 3 (ChatGPT review of PR #29, section 5) ----------------------------
+# Each mutant is the C source with one deliberate fault in the forcing path. The differential checks
+# below must notice every one of them; a fault no check notices would mean the tests are not looking there.
+
+def _threshold_on_a_draw():
+    """A chain whose threshold equals the draw of a cell that is eligible at tick 0, so `draw < threshold`
+    and `draw <= threshold` give different chains (the comparator boundary; chance alone would need 2^32 cells)."""
+    from simtheory.contracts import forcing
+    seed, w, h, a, d, k = bytes(range(32)), 9, 8, 1, 2, 1
+    _, streamed, _ = L.step(L.genesis_world(seed, w, h, a, d), seed, 0)
+    key = forcing.key_from_seed(seed)
+    src = (k + 3) % 6
+    q, r = next((q, r) for r in range(h) for q in range(w)
+                if (streamed.cells[r * w + q] >> src) & 1 and not (streamed.cells[r * w + q] >> k) & 1)
+    return k, forcing.draw(key, 0, q, r), seed, w, h, a, d, 3, ()
+
+
+def _kill_suite():
+    return [_threshold_on_a_draw(),
+            (0, 1 << 31, bytes(range(32)), 7, 6, 1, 2, 6, ((2, 2),)),
+            (2, 1 << 32, bytes([5]) * 32, 6, 5, 1, 3, 5, ()),
+            (4, 3 << 30, bytes([9]) * 32, 5, 7, 2, 3, 6, ((0, 0), (3, 4)))]
+
+
+def _agrees_with_python(binary) -> bool:
+    for k, thr, seed, w, h, a, d, ticks, obst in _kill_suite():
+        args = [str(binary), "--forced", str(k), str(thr), seed.hex(), str(w), str(h), str(a), str(d), str(ticks)]
+        if obst:
+            args.append(";".join(f"{q},{r}" for q, r in obst))
+        p = subprocess.run(args, capture_output=True, text=True)
+        rows = [line.split() for line in p.stdout.strip().splitlines()]
+        if p.returncode != 0 or rows != python_forced_rows(k, thr, seed, w, h, a, d, ticks, obst):
+            return False
+    return True
+
+
+def test_threshold_equal_to_a_draw_does_not_fire(binary):
+    """Boundary of the comparator: the cell whose draw equals the threshold must not fire (draw < threshold)."""
+    k, thr, seed, w, h, a, d, ticks, _ = _threshold_on_a_draw()
+    assert run_c_forced(binary, k, thr, seed, w, h, a, d, ticks) == python_forced_rows(k, thr, seed, w, h, a, d, ticks)
+    assert run_c_forced(binary, k, thr, seed, w, h, a, d, 1)[1] != run_c_forced(binary, k, thr + 1, seed, w, h, a, d, 1)[1]
+
+
+MUTANTS = {
+    "force key is a truncated 32-byte digest, not an 8-byte digest":
+        ('uint8_t d[8];\n    b2b_init(&c, 8, "st-forcekey");', 'uint8_t d[32];\n    b2b_init(&c, 32, "st-forcekey");'),
+    "force key personalisation": ('b2b_init(&c, 8, "st-forcekey");', 'b2b_init(&c, 8, "st-forcekeY");'),
+    "force uses the next tick index": ("fkey, (uint64_t)t, q, r, (unsigned)FK", "fkey, (uint64_t)t + 1, q, r, (unsigned)FK"),
+    "force coordinates swapped": ("fkey, (uint64_t)t, q, r, (unsigned)FK", "fkey, (uint64_t)t, r, q, (unsigned)FK"),
+    "comparator <= instead of <": (">= threshold) return s;", "> threshold) return s;"),
+    "source channel k+2 instead of k+3": ("unsigned src = (k + 3) % 6;", "unsigned src = (k + 2) % 6;"),
+    "force also acts on obstacle cells": ("if ((s & OBST) || !((s >> src) & 1u) || ((s >> k) & 1u)) return s;",
+                                          "if (!((s >> src) & 1u) || ((s >> k) & 1u)) return s;"),
+    "draw keeps the low 32 bits": ("    return z >> 32;", "    return z & 0xFFFFFFFFULL;"),
+    "force impulse sign": ("c.f1 = force_impulse(c.ffired, DQ[FK]);", "c.f1 = force_impulse(c.ffired, -DQ[FK]);"),
+    "firings not cumulative": ("    *out = parent + fired;", "    *out = fired;"),
+    "book adds the force impulse": ("(c.p1 - h.p1) + di1 - df1 != 0", "(c.p1 - h.p1) + di1 + df1 != 0"),
+    "genesis commitment omits the threshold": ("put_u8(&f, (unsigned)FK); put_u64(&f, (uint64_t)FT);",
+                                               "put_u8(&f, (unsigned)FK); put_u64(&f, 0);"),
+    "genesis commitment omits the direction": ("put_u8(&f, (unsigned)FK); put_u64(&f, (uint64_t)FT);",
+                                               "put_u8(&f, 0); put_u64(&f, (uint64_t)FT);"),
+    "genesis domain tag": ('H("st-genesis-frc", f.p', 'H("st-genesis-par", f.p'),
+    "header omits the firing count": ("put_u64(b, h->fthr); put_u64(b, h->ffired);", "put_u64(b, h->fthr); put_u64(b, 0);"),
+    "force applied before streaming is committed (skipped on odd ticks)":
+        ("        if (forced)\n            for (long long r = 0; r < Hh; r++)",
+         "        if (forced && t % 2 == 0)\n            for (long long r = 0; r < Hh; r++)"),
+}
+
+
+def test_the_kill_suite_accepts_the_real_program(binary):
+    assert _agrees_with_python(binary)
+
+
+@pytest.mark.parametrize("name", MUTANTS)
+def test_ruleset3_mutant_is_caught(name, tmp_path):
+    old, new = MUTANTS[name]
+    src = SRC.read_text()
+    assert src.count(old) == 1, f"mutation site for '{name}' not found exactly once"
+    mutant = tmp_path / "mutant.c"
+    mutant.write_text(src.replace(old, new))
+    out = tmp_path / "mutant"
+    subprocess.run([CC, "-std=c99", "-O1", "-w", "-o", str(out), str(mutant)], check=True)
+    assert not _agrees_with_python(out), f"mutant survived: {name}"

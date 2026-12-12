@@ -226,6 +226,14 @@ def test_lying_duplicate_cannot_convict_an_honest_worker(world):
     t.reveal_beacon(10, 10, beacon(0))
     v = t.audit(11, duplicates={0: N.FlipCheater("liar", 3)})[0]
     assert v.duplicated and not v.caught
+    # The bisection cleared one leaf only, so the region is not yet checked: the lying duplicate
+    # is at fault and, with no replacement, the region stays unresolved rather than passing.
+    assert v.duplicate_faults == ["liar"] and v.unresolved and not v.finalizable
+    t = new_tick(world, k=0, d_ppm=P.PPM)
+    commit_all(t, [N.Worker(f"w{i}") for i in range(4)])
+    t.reveal_beacon(10, 10, beacon(0))
+    v = t.audit(11, duplicates={0: [N.FlipCheater("liar", 3), N.Worker("d2")]})[0]
+    assert v.duplicate_faults == ["liar"] and v.duplicate_worker == "d2" and v.finalizable
 
 
 def test_stale_cache_is_discarded(world):

@@ -264,11 +264,11 @@ def _hex_distance(region, reach: int) -> tuple[int, int, np.ndarray]:
     q0, r0 = min(qs) - reach, min(rs) - reach
     h, w = max(rs) - min(rs) + 1 + 2 * reach, max(qs) - min(qs) + 1 + 2 * reach
     if len(region) <= reach:  # few frame cells: min of closed-form axial distances is cheaper
-        rr = np.arange(r0, r0 + h, dtype=np.int32)[:, None]
-        qq = np.arange(q0, q0 + w, dtype=np.int32)[None, :]
-        dist = np.full((h, w), reach + 1, dtype=np.int32)
+        rr = np.arange(h, dtype=np.int64)[:, None]  # offsets from (q0, r0): no large absolute values
+        qq = np.arange(w, dtype=np.int64)[None, :]
+        dist = np.full((h, w), reach + 1, dtype=np.int64)
         for a, b in region:
-            dq, dr = qq - a, rr - b
+            dq, dr = qq - (a - q0), rr - (b - r0)
             np.minimum(dist, np.maximum(np.maximum(np.abs(dq), np.abs(dr)), np.abs(dq + dr)), out=dist)
         return q0, r0, dist
     dist = np.full((h, w), reach + 1, dtype=np.int32)
@@ -317,7 +317,7 @@ class Spacetime:
         self.seed, self.a, self.d, self.audit = seed, a, d, audit
         self.obstacles = frozenset(obstacles)
         self.layers: dict[int, _Layer] = {}
-        self.stats = Stats()
+        self.stats = Stats(recomputed=0 if audit else None)
         self.total = Stats(recomputed=0 if audit else None)
 
     @property

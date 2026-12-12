@@ -58,3 +58,10 @@ Claude's fixes (next commit): per-layer base + 16-bit offsets, dense fallback on
 (test writes at exactly 65,536); recomputed None when audit off; H5 clean start; workspace
 qualified; untraced timings (+64% wall); dictionary-oracle storage tests incl. bases near and beyond
 +-32768; empty-frame handling.
+
+## Round 3 (commit 5134c2a)
+- **APPROVED TO MERGE.** PR **9.5 / 10**; Local rendering **9.4 / 10**. P0 0, P1 0.
+- Four minor P2s, none needing another round: initial `stats.recomputed` with audit off; scope the
+  memory claim to compactly representable layers (dense fallback); relative arithmetic in the
+  closed-form `_hex_distance` path; narrow a few doc statements (T = 0 skin formula, "real peak",
+  rewind, shrinking). All four fixed by Claude in the following commit.

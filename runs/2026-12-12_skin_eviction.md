@@ -33,7 +33,7 @@ Hypotheses.
   FHP-I with static obstacles).
 - (H2) Causal frame containment: each observer's consecutive frames satisfy F_o(s) within one hex step
   of F_o(s + 1) (`causally_contained`). Fixed-shape moves of at most one step satisfy it; shrinking a
-  frame or jumping does not. (Camera-centre speed alone is not enough.)
+  frame faster than one step per tick, or jumping, does not. (Camera-centre speed alone is not enough.)
 - (H3) Coverage: every render so far was a frame of a currently registered observer (observers may
   join at any place at the current tick; none is removed).
 - (H4) Synchronous eviction: all registered frames are at the same tick t, rendered before eviction,
@@ -69,7 +69,7 @@ already-known sources, distance maps, mask bookkeeping) is not covered and is me
 
 Exact counts. For a hexagonal frame of radius r (B(R) = 3R^2 + 3R + 1 cells), after T ticks the cone holds
 V = sum over j = 0..T of B(r + j) cells and the skin S = B(r + T) + B(r + T - 1) (the shell differences
-telescope), for a stationary or a moving camera alike. Tests assert both formulas for every T up to 11.
+telescope) for T >= 1, and S = B(r) at T = 0, for a stationary or a moving camera alike. Tests assert both formulas for every T up to 11.
 
 ## Storage that actually shrinks
 
@@ -83,6 +83,10 @@ planner keeps only one dense dependency mask at a time and the others as coordin
 record of every computed cell (`audit=True`, one byte per computed cell, cubic) is optional; with it
 off `Stats.recomputed` is `None` (unknown), and memory measurements check zero recomputation by
 comparing compute totals instead.
+
+Scope: the storage saving holds for layers whose stored cells fit within 65,536 steps of a base;
+a layer holding cells farther apart falls back to dense storage (exact, but without the saving).
+Segmented sparse storage would lift this; not built.
 
 Planner workspace, qualified: the coordinate lists hold every new cell of one query (8 bytes each). In
 a continuous flight under H2 a query's new cells are a thin shell, so the workspace is quadratic; a cold
@@ -115,7 +119,7 @@ One camera, hexagon frame radius 3, random walk no faster than light (audit off)
 "Peak traced allocation" is tracemalloc's peak over the whole run (all NumPy and Python allocations,
 including transient planning and distance-map workspace; not total process memory). Wall times come
 from separate untraced runs. With skins it is about 4x the stored
-skin, so the real peak is 4.1x lower than keeping everything at T = 128, not 13x; the gap grows with T.
+skin, so the peak traced allocation is 4.1x lower than keeping everything at T = 128, not 13x.
 Eviction costs about 60% more wall time in this NumPy prototype (distance maps every tick, sparse
 lookups).
 
@@ -137,7 +141,7 @@ observer is dropped from the registry (breaks H3).
 
 Lessons. (1) The renderer must know its observers: the observer-blind rule fails on non-convex frames
 and merging cones. (2) The causal speed limit (H2) is what makes forgetting safe; a camera that outruns
-light and comes back pays again. (3) Rewinding is not free: a past frame costs its full cone. Keyframes
+light and comes back pays again. (3) Rewinding is not free: in the measured case the past frame cost its full cone. Keyframes
 (whole layers kept every K ticks) would bound that at extra memory; not built.
 
 ## What this means for the project

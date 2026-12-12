@@ -84,6 +84,8 @@ def verify_proof(root: bytes, n: int, i: int, leaf: bytes, proof: list[bytes | N
         width = (width + 1) // 2
     if width != 1:
         return False
+    if cost:
+        cost.hashes += 1  # the root wrapper
     return L.H(b"st-cone-layer", L.u64(n) + h) == root
 
 

@@ -101,12 +101,15 @@ exists to check a random sample instead.
   checked when building and when validating.
 - P2-02/03/04: all six force directions at thresholds 0, 0.3 and 2^32, NumPy equals reference and replays; forged
   parent hash, height, mass and obstacle impulse; legitimate producer change accepted; docstring fixed.
-- Still open: P2-05 (ruleset 3 in the C ledger), P2-07 (time-varying force needs its own impulse rule and schedule
+- P2-05 (ruleset 3 in the C ledger): done in the follow-up, see `runs/2026-12-12_forced_chain_c_replication.md`.
+- Still open: P2-07 (time-varying force needs its own impulse rule and schedule
   commitment), P2-01 (threshold 0 with six directions: six identities, one physics; documented, kept).
 
 ## Limits
 
 - Ruleset 3 is a team draft (decided by team, Chris may override). It has one implementation plus the NumPy engine
-  (bit-exact, tested); the C and JavaScript ledgers do not implement it yet.
+  (bit-exact, tested). Update, same day: the C ledger now implements it and rebuilt all four chains from their
+  parameters with identical tip hashes (`runs/2026-12-12_forced_chain_c_replication.md`); the JavaScript ledger
+  does not implement it yet.
 - One constant force. A time-varying drive (the sine-mode forcing the science track asks for) needs a committed
   schedule; the header already carries the per-block parameters so that extension changes the rule, not the layout.

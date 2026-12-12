@@ -142,5 +142,11 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
 - **Evidence.** Four 5,136-block channel-flow chains replayed from genesis by the reference validator; forged direction,
   threshold, firing count, hidden force, a balanced forgery of firings + impulse + momentum, and a forged state root are
   each rejected (`runs/2026-12-12_forced_channel_chain.md`).
-- **Open.** The C and JavaScript ledgers do not implement ruleset 3 yet. A time-varying force needs a committed schedule and
+- **Second implementation.** `impl/c/stledger.c --forced K THRESHOLD` implements ruleset 3 independently (own BLAKE2b
+  key derivation, PRF, header layout and book) and `--verify --forced` replays a chain. CI (`tests/test_c_impl.py`, under
+  the address and undefined-behaviour sanitizers) checks the golden vector, every printed header field of 38 randomised
+  chains (all six directions, thresholds 0, 1, 2^32 − 1 and 2^32), the PRF at negative coordinates, rejection of each of
+  the 11 fields changed by one unit, rejection of wrong force parameters at block 0, and a 150-block channel chain
+  produced by the NumPy engine and accepted by the C validator.
+- **Open.** The JavaScript ledger does not implement ruleset 3 yet. A time-varying force needs a committed schedule and
   its own impulse rule (I = 2 Σ_t f_t c_{k_t}), as a new ruleset. Review: `docs/reviews/REVIEW_ForcedLedger_PR28_ChatGPT.md`.

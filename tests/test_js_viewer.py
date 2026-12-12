@@ -194,3 +194,36 @@ def test_js_cone_replay_equals_whole_box_and_python():
     for (q, r, T), (byte, updates) in zip(probes, got):
         assert byte == worlds[2 + T].get(q, r), (q, r, T)
         assert updates == (T + 1) ** 3 - 1
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_js_genesis_rejects_what_python_and_c_reject():
+    """SPEC_CoreLedger v0.3 sections 2 and 6: an obstacle outside the box changes the commitment but not the
+    state, so all three implementations must refuse it (Codex review of PR #28 found JavaScript accepting it)."""
+    from simtheory import ledger as L
+
+    cases = {
+        "outside_q": [8, 8, 1, 2, [[8, 0]]], "outside_r": [8, 8, 1, 2, [[0, 8]]], "negative": [8, 8, 1, 2, [[-1, 0]]],
+        "fraction": [8, 8, 1, 2, [[1.5, 0]]], "triple": [8, 8, 1, 2, [[1, 1, 1]]], "side_3": [3, 8, 1, 2, []],
+        "side_big": [65537, 8, 1, 2, []], "a_gt_d": [8, 8, 3, 2, []], "d_wide": [8, 8, 1, 2 ** 32, []],
+        "ok": [8, 8, 1, 2, [[7, 7], [0, 0]]],
+    }
+    script = (
+        "const L=require(process.argv[1]);const cs=JSON.parse(process.argv[2]);const s=new Uint8Array(32);const o={};"
+        "for(const [n,[w,h,a,d,ob]] of Object.entries(cs)){o[n]=['genesisParamsHash','genesisWorld','startChain'].map(f=>{"
+        "try{L[f](s,w,h,a,d,ob);return 'accepted';}catch(e){return 'rejected';}});}console.log(JSON.stringify(o));"
+    )
+    p = subprocess.run([NODE, "-e", script, str(ROOT / "viewer" / "stledger.js"), json.dumps(cases)],
+                       capture_output=True, text=True, timeout=120, check=True)
+    out = json.loads(p.stdout)
+    for name, (w, h, a, d, ob) in cases.items():
+        want = "accepted" if name == "ok" else "rejected"
+        assert out[name] == [want] * 3, name
+        if name not in ("fraction", "triple"):  # Python agrees on every integer case
+            try:
+                L.genesis_params_hash(bytes(32), w, h, a, d, frozenset(map(tuple, ob)))
+                L.genesis_world(bytes(32), w, h, a, d, frozenset(map(tuple, ob)))
+                py = "accepted"
+            except (ValueError, OverflowError):
+                py = "rejected"
+            assert py == want, name

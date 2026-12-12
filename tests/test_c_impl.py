@@ -220,3 +220,166 @@ def test_reference_rejects_oversized_box_and_wide_density():
 @pytest.mark.parametrize("person", ["seventeen-bytes-x", "caf\u00e9"])
 def test_rejects_long_or_non_ascii_personalisation(binary, person):
     assert subprocess.run([str(binary), "--hash", person, "00"], capture_output=True).returncode == 2
+
+
+# --- Ruleset 3 (forced ledger, SPEC_CoreLedger section 11) in the C implementation -----------------
+# The C side has its own force PRF (8-byte BLAKE2b key, SplitMix64 mixing), header layout and book.
+# Every one of the 11 printed fields of every block must equal the Python reference.
+
+def run_c_forced(binary, k, threshold, seed: bytes, w, h, a, d, ticks, obstacles=()):
+    args = [str(binary), "--forced", str(k), str(threshold), seed.hex(), str(w), str(h), str(a), str(d), str(ticks)]
+    if obstacles:
+        args.append(";".join(f"{q},{r}" for q, r in obstacles))
+    out = subprocess.run(args, check=True, capture_output=True, text=True).stdout
+    return [line.split() for line in out.strip().splitlines()]
+
+
+def _forced_row(b):
+    return [str(b.height), b.hash().hex(), b.state_root.hex(), str(b.mass), str(b.momentum[0]), str(b.momentum[1]),
+            str(b.obstacle_impulse[0]), str(b.obstacle_impulse[1]),
+            str(b.force_firings), str(b.force_impulse[0]), str(b.force_impulse[1])]
+
+
+def python_forced_rows(k, threshold, seed: bytes, w, h, a, d, ticks, obstacles=frozenset(), fast=False):
+    from simtheory import forced_ledger as F
+    c = F.ForcedChain.start(seed, w, h, a, d, k, threshold, frozenset(obstacles))
+    for _ in range(ticks):
+        c.advance_fast() if fast else c.advance()
+    return [_forced_row(b) for b in c.blocks]
+
+
+def _verify_forced(binary, k, threshold, seed, w, h, a, d, rows, obstacles=()):
+    args = [str(binary), "--verify", "--forced", str(k), str(threshold), seed.hex(), str(w), str(h), str(a), str(d)]
+    if obstacles:
+        args.append(";".join(f"{q},{r}" for q, r in obstacles))
+    return subprocess.run(args, input=_lines(rows), capture_output=True, text=True)
+
+
+def test_forced_golden_vectors(binary):
+    g = json.loads((ROOT / "tests/golden/forced_v0_1.json").read_text())
+    walls = [(q, r) for r in (0, g["height"] - 1) for q in range(g["width"])]
+    rows = run_c_forced(binary, g["k"], g["threshold"], bytes.fromhex(g["seed"]), g["width"], g["height"],
+                        g["a"], g["d"], 12, walls)
+    assert rows[0][1] == g["genesis_block_hash"]
+    assert rows[12][1] == g["block_hash_12"]
+    assert int(rows[12][8]) == g["force_firings_12"]
+
+
+def _forced_cases(n=30, rng_seed=20261212_3):
+    rng = random.Random(rng_seed)
+    cases = [  # edges: never fires, always fires (2^32 does not fit 32 bits), each direction on the smallest box
+        (0, 0, bytes(32), 4, 4, 1, 2, 6, ()),
+        (3, 1 << 32, bytes([255]) * 32, 5, 4, 1, 2, 6, ((0, 0),)),
+        *[(k, 1 << 31, bytes(range(32)), 4, 5, 1, 3, 5, ()) for k in range(6)],
+    ]
+    for _ in range(n):
+        w, h = rng.randint(4, 13), rng.randint(4, 13)
+        d = rng.randint(1, 12)
+        a = rng.randint(0, d)
+        cells = [(q, r) for q in range(w) for r in range(h)]
+        obstacles = tuple(rng.sample(cells, rng.randint(0, len(cells) // 4)))
+        thr = rng.choice([1, rng.randrange(1 << 32), rng.randrange(1 << 32), (1 << 32) - 1, 1 << 32])
+        cases.append((rng.randrange(6), thr, rng.randbytes(32), w, h, a, d, rng.randint(1, 25), obstacles))
+    return cases
+
+
+@pytest.mark.parametrize("case", _forced_cases(),
+                         ids=lambda c: f"k{c[0]}-thr{c[1]}-{c[3]}x{c[4]}-{c[5]}/{c[6]}-t{c[7]}-o{len(c[8])}")
+def test_forced_differential_every_header_field(binary, case):
+    k, thr, seed, w, h, a, d, ticks, obstacles = case
+    assert run_c_forced(binary, k, thr, seed, w, h, a, d, ticks, obstacles) == \
+        python_forced_rows(k, thr, seed, w, h, a, d, ticks, obstacles)
+
+
+def test_forced_threshold_zero_has_ruleset_1_states_but_its_own_hashes(binary):
+    """With threshold 0 nothing fires: state roots and totals equal ruleset 1; block hashes do not (ruleset 3)."""
+    seed = bytes(range(32))
+    plain = run_c(binary, seed, 7, 6, 1, 3, 8, ((2, 2),))
+    forced = run_c_forced(binary, 2, 0, seed, 7, 6, 1, 3, 8, ((2, 2),))
+    assert [r[2:8] for r in plain] == [r[2:8] for r in forced]
+    assert all(p[1] != f[1] for p, f in zip(plain, forced))
+    assert all(f[8:] == ["0", "0", "0"] for f in forced)
+
+
+def test_forced_draw_matches_the_reference_prf(binary):
+    """Key and 32-bit draw, including negative coordinates (two's complement) and the largest tick."""
+    from simtheory.contracts import forcing
+    rng = random.Random(7)
+    pts = [(0, 0, 0), (1, -1, -1), ((1 << 63) - 1, -(1 << 63), (1 << 63) - 1)]
+    pts += [(rng.randrange(1 << 63), rng.randrange(-(1 << 63), 1 << 63), rng.randrange(-(1 << 63), 1 << 63))
+            for _ in range(40)]
+    for i, (t, q, r) in enumerate(pts):
+        seed = rng.randbytes(32) if i else bytes(32)
+        out = subprocess.run([str(binary), "--force-draw", seed.hex(), str(t), str(q), str(r)],
+                             capture_output=True, text=True, check=True).stdout.split()
+        key = forcing.key_from_seed(seed)
+        assert [int(x) for x in out] == [key, forcing.draw(key, t, q, r)], (t, q, r)
+
+
+FORCED_VERIFY = (4, 1 << 30, bytes(range(32)), 7, 6, 1, 3)
+
+
+def test_forced_verify_accepts_the_reference_chain(binary):
+    k, thr, seed, w, h, a, d = FORCED_VERIFY
+    rows = python_forced_rows(k, thr, seed, w, h, a, d, 12, {(2, 2), (5, 1)})
+    assert int(rows[-1][8]) > 0  # the force really fired in this chain
+    out = _verify_forced(binary, k, thr, seed, w, h, a, d, rows, ((2, 2), (5, 1)))
+    assert out.returncode == 0 and out.stdout.strip() == "ok 12"
+
+
+@pytest.mark.parametrize("field", range(11))
+def test_forced_verify_rejects_any_tampered_field(binary, field):
+    """Change one field of block 6 by one unit, the force book included: rejected at 6."""
+    k, thr, seed, w, h, a, d = FORCED_VERIFY
+    rows = python_forced_rows(k, thr, seed, w, h, a, d, 12, {(2, 2)})
+    v = rows[6][field]
+    rows[6][field] = (v[:-1] + ("0" if v[-1] != "0" else "1")) if field in (1, 2) else str(int(v) + 1)
+    out = _verify_forced(binary, k, thr, seed, w, h, a, d, rows, ((2, 2),))
+    assert out.returncode == 4 and out.stdout.strip() == "reject 6"
+
+
+@pytest.mark.parametrize("claim", [(3, 1 << 30), (4, (1 << 30) + 1)])
+def test_forced_verify_rejects_a_chain_built_with_other_force_parameters(binary, claim):
+    """The validator brings its own (k, threshold); the genesis commitment binds them, so block 0 fails."""
+    k, thr, seed, w, h, a, d = FORCED_VERIFY
+    rows = python_forced_rows(k, thr, seed, w, h, a, d, 4)
+    out = _verify_forced(binary, claim[0], claim[1], seed, w, h, a, d, rows)
+    assert out.returncode == 4 and out.stdout.strip() == "reject 0"
+
+
+def test_forced_and_plain_chains_do_not_verify_as_each_other(binary):
+    seed = bytes(range(32))
+    plain = python_rows(seed, 6, 6, 1, 2, 3)
+    forced = python_forced_rows(0, 0, seed, 6, 6, 1, 2, 3)
+    assert _verify_forced(binary, 0, 0, seed, 6, 6, 1, 2, plain).returncode == 4
+    out = subprocess.run([str(binary), "--verify", seed.hex(), "6", "6", "1", "2"], input=_lines(forced),
+                         capture_output=True, text=True)
+    assert out.returncode == 4 and out.stdout.strip() == "reject 0"
+
+
+def test_forced_channel_from_the_numpy_engine_verifies_in_c(binary):
+    """A Poiseuille-style channel (walls on rows 0 and H-1) produced by the fast NumPy engines, 150 blocks,
+    replayed and accepted block by block by the C validator: three code paths (NumPy producer, Python
+    header code, C validator) and one chain."""
+    seed = L.H(b"st-xmachine", b"forced-channel")
+    w, h, k, thr = 48, 18, 0, 128849019  # p = 0.03
+    walls = [(q, r) for r in (0, h - 1) for q in range(w)]
+    rows = python_forced_rows(k, thr, seed, w, h, 1, 4, 150, walls, fast=True)
+    assert int(rows[-1][8]) > 100
+    out = _verify_forced(binary, k, thr, seed, w, h, 1, 4, rows, walls)
+    assert out.returncode == 0 and out.stdout.strip() == "ok 150", out.stdout
+
+
+@pytest.mark.parametrize("args", [
+    ["--forced", "6", "1", "00" * 32, "8", "8", "1", "2", "1"],              # direction above 5
+    ["--forced", "-1", "1", "00" * 32, "8", "8", "1", "2", "1"],             # negative direction
+    ["--forced", "0", str((1 << 32) + 1), "00" * 32, "8", "8", "1", "2", "1"],  # threshold above 2^32
+    ["--forced", "0", "-1", "00" * 32, "8", "8", "1", "2", "1"],             # negative threshold
+    ["--forced", "0", "01", "00" * 32, "8", "8", "1", "2", "1"],             # non-canonical threshold
+    ["--forced", "0", "1.5", "00" * 32, "8", "8", "1", "2", "1"],            # not an integer
+    ["--forced", "0"],                                                       # missing threshold
+    ["--forced", "0", "1", "00" * 32, "8", "8", "1", "2"],                   # missing TICKS
+    ["--force-draw", "00" * 32, "-1", "0", "0"],                             # negative tick
+])
+def test_forced_rejects_bad_input(binary, args):
+    assert subprocess.run([str(binary), *args], capture_output=True).returncode == 2

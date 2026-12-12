@@ -193,16 +193,27 @@
     return [...obstacleSet(obstacles)].map((k) => k.split(",").map(Number)).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   }
   function checkSeed(seed) { if (!(seed instanceof Uint8Array) || seed.length !== 32) throw new Error("seed must be 32 bytes"); }
-  function genesisWorld(seed, w, h, a, d, obstacles) {
+  /** Genesis inputs as SPEC_CoreLedger v0.3 sections 2 and 6 allow them, the same in Python and C: sides 4..65536,
+   * 0 <= a <= d, 0 < d < 2^32, and every obstacle an integer cell INSIDE the box. An obstacle outside the box
+   * would change the commitment but not the physics (two parameter hashes, one state), so it is rejected. */
+  function checkGenesis(seed, w, h, a, d, obstacles) {
     checkSeed(seed);
-    if (!(w >= 4 && h >= 4 && a >= 0 && a <= d && d > 0)) throw new Error("bad genesis parameters");
+    const int = Number.isInteger;
+    if (!(int(w) && int(h) && int(a) && int(d) && w >= 4 && h >= 4 && w <= 65536 && h <= 65536 && a >= 0 && a <= d && d > 0 && d <= 0xffffffff)) throw new Error("bad genesis parameters");
+    if (!Array.isArray(obstacles)) throw new Error("obstacles must be an array of [q, r]");
+    for (const o of obstacles) {
+      if (!Array.isArray(o) || o.length !== 2 || !int(o[0]) || !int(o[1]) || o[0] < 0 || o[1] < 0 || o[0] >= w || o[1] >= h) throw new Error("obstacle outside the box");
+    }
+  }
+  function genesisWorld(seed, w, h, a, d, obstacles) {
+    checkGenesis(seed, w, h, a, d, obstacles);
     const os = obstacleSet(obstacles);
     const cells = new Uint8Array(w * h);
     for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) cells[r * w + q] = genesisCell(seed, q, r, a, d, os);
     return { width: w, height: h, cells };
   }
   function genesisParamsHash(seed, w, h, a, d, obstacles) {
-    checkSeed(seed);
+    checkGenesis(seed, w, h, a, d, obstacles);
     const sorted = canonObstacles(obstacles);
     const mask = cat(...sorted.map(([q, r]) => cat(i64(q), i64(r))));
     return blake2b256("st-genesis-par", cat(seed, u32(w), u32(h), u32(a), u32(d), blake2b256("st-obstacles", mask)));
@@ -307,6 +318,7 @@
   }
   /** A chain that keeps every world, so the explorer can rewind and re-validate. */
   function startChain(seed, w, h, a, d, obstacles) {
+    checkGenesis(seed, w, h, a, d, obstacles);
     obstacles = canonObstacles(obstacles);
     const world = genesisWorld(seed, w, h, a, d, obstacles);
     const g = genesisParamsHash(seed, w, h, a, d, obstacles);

@@ -17,6 +17,12 @@
  *   stledger --verify SEED_HEX W H A D [OBSTACLES] < chain
  *     reads a chain in the format above, recomputes every block (spec 7: recompute, don't trust)
  *     and prints "ok N" (exit 0) or "reject HEIGHT" at the first differing line (exit 4)
+ *   stledger [--verify] --forced K THRESHOLD SEED_HEX W H A D ...
+ *     ruleset 3 (SPEC_CoreLedger section 11): ruleset 1 physics plus the FORCING v0.1 body force after
+ *     streaming, direction K in 0..5, integer THRESHOLD in 0..2^32. The genesis commitment and every
+ *     header carry the force parameters; each line gains three fields:
+ *       ... impulse1 impulse2 force_firings force_impulse1 force_impulse2   (all cumulative)
+ *   stledger --force-draw SEED_HEX TICK Q R   prints "key draw" of the forcing PRF (decimal)
  *   stledger --collide-table            every (byte, tie bit) -> post-collision byte, 128 x 2 lines
  *   stledger --hash PERSON HEX          H(person, bytes) for any input length
  *   stledger --seed-from PERSON DATA   prints H(person, data) as hex (for test seeds)
@@ -219,6 +225,49 @@ static unsigned tie_bit(const uint8_t seed[32], uint64_t tick, int64_t q, int64_
     return d[0] & 1u;
 }
 
+/* ---------------- body force (FORCING v0.1, spec section 11) ---------------- */
+
+/* key = the 8-byte BLAKE2b digest (digest length 8, NOT a truncated longer digest) of the seed with
+ * personalisation "st-forcekey", read little endian. */
+static uint64_t force_key(const uint8_t seed[32]) {
+    b2b_ctx c;
+    uint8_t d[8];
+    b2b_init(&c, 8, "st-forcekey");
+    b2b_update(&c, seed, 32);
+    b2b_final(&c, d);
+    return load64(d);
+}
+/* SplitMix64 finaliser; unsigned 64-bit arithmetic wraps by definition in C. */
+static uint64_t mix64(uint64_t z) {
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
+}
+/* 32-bit draw for cell (q, r) at tick t; q, r enter as two's-complement u64. */
+static uint64_t force_draw(uint64_t key, uint64_t tick, int64_t q, int64_t r) {
+    uint64_t z = mix64(key ^ (tick * 0x9E3779B97F4A7C15ULL));
+    z = mix64(z ^ ((uint64_t)q * 0xBF58476D1CE4E5B9ULL));
+    z = mix64(z ^ ((uint64_t)r * 0x94D049BB133111EBULL));
+    return z >> 32;
+}
+/* One cell: a fluid cell with channel k+3 occupied and channel k empty moves that particle to
+ * channel k when draw < threshold. Returns the new byte; *fired is incremented on a firing. */
+static unsigned force_cell(unsigned s, uint64_t key, uint64_t tick, int64_t q, int64_t r, unsigned k,
+                           uint64_t threshold, uint64_t *fired) {
+    unsigned src = (k + 3) % 6;
+    if ((s & OBST) || !((s >> src) & 1u) || ((s >> k) & 1u)) return s;
+    if (force_draw(key, tick, q, r) >= threshold) return s;
+    (*fired)++;
+    return s ^ ((1u << src) | (1u << k));
+}
+
+/* Cumulative impulse component 2 * firings * c for c in {-1, 0, 1}, without signed overflow at -2^63. */
+static int64_t force_impulse(uint64_t firings, int c) {
+    if (c == 0) return 0;
+    if (c > 0) return (int64_t)(2 * firings);
+    return firings == (uint64_t)1 << 62 ? INT64_MIN : -(int64_t)(2 * firings);
+}
+
 /* ---------------- state root (spec section 3) ---------------- */
 
 static void state_root(const uint8_t *cells, uint32_t W, uint32_t Hh, uint8_t out[32]) {
@@ -256,6 +305,10 @@ typedef struct {
     uint64_t height, mass;
     uint32_t ruleset;
     int64_t p1, p2, i1, i2;
+    /* ruleset 3 only (spec section 11): force direction, threshold, cumulative firings and impulse */
+    unsigned fdir;
+    uint64_t fthr, ffired;
+    int64_t f1, f2;
 } header_t;
 
 static void header_hash(const header_t *h, uint8_t out[32]) {
@@ -263,7 +316,10 @@ static void header_hash(const header_t *h, uint8_t out[32]) {
     put(&b, h->parent, 32); put_u64(&b, h->height); put_u32(&b, h->ruleset); put(&b, h->root, 32);
     put_u64(&b, h->mass); put_i64(&b, h->p1); put_i64(&b, h->p2); put_i64(&b, h->i1); put_i64(&b, h->i2);
     put(&b, h->producer, 32);
-    if (b.n != 32 + 8 + 4 + 32 + 8 + 8 * 4 + 32) { fprintf(stderr, "header length\n"); exit(3); }
+    if (h->ruleset == 3) {
+        put_u8(&b, h->fdir); put_u64(&b, h->fthr); put_u64(&b, h->ffired); put_i64(&b, h->f1); put_i64(&b, h->f2);
+    }
+    if (b.n != 32 + 8 + 4 + 32 + 8 + 8 * 4 + 32 + (h->ruleset == 3 ? 1 + 8 * 4 : 0)) { fprintf(stderr, "header length\n"); exit(3); }
     H("st-block", b.p, b.n, out);
     free(b.p);
 }
@@ -285,14 +341,16 @@ static void format_block(const header_t *h, char *out, size_t cap) {
     char hx[65], rx[65];
     header_hash(h, bh);
     for (int i = 0; i < 32; i++) { sprintf(hx + 2 * i, "%02x", bh[i]); sprintf(rx + 2 * i, "%02x", h->root[i]); }
-    snprintf(out, cap, "%llu %s %s %llu %lld %lld %lld %lld", (unsigned long long)h->height, hx, rx,
+    int n = snprintf(out, cap, "%llu %s %s %llu %lld %lld %lld %lld", (unsigned long long)h->height, hx, rx,
              (unsigned long long)h->mass, (long long)h->p1, (long long)h->p2, (long long)h->i1, (long long)h->i2);
+    if (h->ruleset == 3 && n > 0 && (size_t)n < cap)
+        snprintf(out + n, cap - (size_t)n, " %llu %lld %lld", (unsigned long long)h->ffired, (long long)h->f1, (long long)h->f2);
 }
 
 /* Print mode: write the line. Verify mode: read the next claimed line and compare. Returns
  * 1 to continue, 0 at end of input (verify), -1 on a mismatch (verify). */
 static int emit_block(const header_t *h, int verify) {
-    char mine[256], claim[512];
+    char mine[384], claim[768];
     format_block(h, mine, sizeof mine);
     if (!verify) { printf("%s\n", mine); return 1; }
     if (!fgets(claim, sizeof claim, stdin)) return 0;
@@ -415,13 +473,31 @@ int main(int argc, char **argv) {
             for (unsigned b = 0; b < 2; b++) printf("%u %u %u\n", st, b, collide(st, b));
         return 0;
     }
+    if (argc == 6 && !strcmp(argv[1], "--force-draw")) {
+        uint8_t sd[32];
+        long long t, q, r;
+        if (!parse_hex(argv[2], strlen(argv[2]), sd, 32) || !parse_int(argv[3], &t) || t < 0 ||
+            !parse_int(argv[4], &q) || !parse_int(argv[5], &r)) { fprintf(stderr, "bad parameters\n"); return 2; }
+        uint64_t key = force_key(sd);
+        printf("%llu %llu\n", (unsigned long long)key, (unsigned long long)force_draw(key, (uint64_t)t, q, r));
+        return 0;
+    }
     /* --verify reads a chain (one header line per block, genesis first, in the format this
      * program prints) from stdin, recomputes every block and rejects at the first difference. */
     int verify = argc >= 2 && !strcmp(argv[1], "--verify");
     if (verify) { argv++; argc--; }
+    /* --forced K THRESHOLD selects ruleset 3; both must be canonical decimals in range (0..5, 0..2^32). */
+    int forced = argc >= 2 && !strcmp(argv[1], "--forced");
+    long long FK = 0, FT = 0;
+    if (forced) {
+        if (argc < 4 || !parse_int(argv[2], &FK) || !parse_int(argv[3], &FT) || FK < 0 || FK > 5 || FT < 0 ||
+            FT > 0x100000000LL) { fprintf(stderr, "bad force parameters (K 0..5, THRESHOLD 0..2^32)\n"); return 2; }
+        argv[3] = argv[0];
+        argv += 3; argc -= 3;
+    }
     if ((!verify && (argc < 7 || argc > 8)) || (verify && (argc < 6 || argc > 7))) {
-        fprintf(stderr, "usage: %s SEED_HEX W H A D TICKS [q,r;q,r;...]\n"
-                        "       %s --verify SEED_HEX W H A D [q,r;...] < chain\n", argv[0], argv[0]);
+        fprintf(stderr, "usage: %s [--forced K THRESHOLD] SEED_HEX W H A D TICKS [q,r;q,r;...]\n"
+                        "       %s --verify [--forced K THRESHOLD] SEED_HEX W H A D [q,r;...] < chain\n", argv[0], argv[0]);
         return 2;
     }
     const char *obs_arg = verify ? (argc == 7 ? argv[6] : "") : (argc == 8 ? argv[7] : "");
@@ -471,6 +547,12 @@ int main(int argc, char **argv) {
         put_u32(&g, (uint32_t)A); put_u32(&g, (uint32_t)D); put(&g, obs_hash, 32);
         H("st-genesis-par", g.p, g.n, gpar);
         free(g.p);
+        if (forced) { /* ruleset 3 commitment: H("st-genesis-frc", ruleset-1 commitment || u8 k || u64 threshold) */
+            bytes_t f = {0};
+            put(&f, gpar, 32); put_u8(&f, (unsigned)FK); put_u64(&f, (uint64_t)FT);
+            H("st-genesis-frc", f.p, f.n, gpar);
+            free(f.p);
+        }
     }
 
     /* Seeded airdrop. Obstacle cells hold only the obstacle flag. */
@@ -495,7 +577,10 @@ int main(int argc, char **argv) {
     header_t h = {0};
     memcpy(h.parent, gpar, 32);
     h.height = 0;
-    h.ruleset = 1;
+    h.ruleset = forced ? 3 : 1;
+    h.fdir = (unsigned)FK;
+    h.fthr = (uint64_t)FT;
+    const uint64_t fkey = forced ? force_key(seed) : 0;
     state_root(cur, (uint32_t)W, (uint32_t)Hh, h.root);
     totals(cur, n, &h.mass, &h.p1, &h.p2);
     int rc = 0, st = emit_block(&h, verify);
@@ -531,6 +616,15 @@ int main(int argc, char **argv) {
             }
         uint8_t *tmp = cur; cur = nxt; nxt = tmp;
 
+        /* Ruleset 3: the body force acts after streaming, before the next collision, at tick index t. */
+        uint64_t fired = 0;
+        if (forced)
+            for (long long r = 0; r < Hh; r++)
+                for (long long q = 0; q < W; q++) {
+                    size_t k = (size_t)r * W + q;
+                    cur[k] = (uint8_t)force_cell(cur[k], fkey, (uint64_t)t, q, r, (unsigned)FK, (uint64_t)FT, &fired);
+                }
+
         header_t c = {0};
         header_hash(&h, c.parent);
         c.height = h.height + 1;
@@ -539,7 +633,22 @@ int main(int argc, char **argv) {
         totals(cur, n, &c.mass, &c.p1, &c.p2);
         c.i1 = h.i1 + di1;
         c.i2 = h.i2 + di2;
-        if (c.mass != h.mass || c.p1 + c.i1 != h.p1 + h.i1 || c.p2 + c.i2 != h.p2 + h.i2) {
+        c.fdir = h.fdir;
+        c.fthr = h.fthr;
+        /* Each firing adds exactly 2 * (DQ[k], DR[k]). A cumulative impulse that would leave i64 makes the
+         * transition invalid, never wrapped, exactly as in the reference: firings <= 2^62 - 1 when a
+         * component of the direction is +1, <= 2^62 otherwise (unreachable in practice). */
+        uint64_t fmax = (DQ[FK] > 0 || DR[FK] > 0) ? (uint64_t)INT64_MAX / 2 : (uint64_t)1 << 62;
+        if (fired > fmax || h.ffired > fmax - fired) {
+            fprintf(stderr, "force impulse leaves the wire range at block %llu\n", (unsigned long long)c.height);
+            rc = 3;
+            goto done;
+        }
+        c.ffired = h.ffired + fired;
+        c.f1 = force_impulse(c.ffired, DQ[FK]);
+        c.f2 = force_impulse(c.ffired, DR[FK]);
+        /* Book: mass constant; momentum + obstacle impulse - force impulse constant (section 11). */
+        if (c.mass != h.mass || c.p1 + c.i1 - c.f1 != h.p1 + h.i1 - h.f1 || c.p2 + c.i2 - c.f2 != h.p2 + h.i2 - h.f2) {
             fprintf(stderr, "conservation broken at block %llu\n", (unsigned long long)c.height);
             rc = 3;
             goto done;

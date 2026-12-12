@@ -158,16 +158,21 @@ def genesis_world(seed: bytes, width: int, height: int, a: int, d: int,
     cells = bytearray(width * height)
     for r in range(height):
         for q in range(width):
-            if (q, r) in obstacles:
-                cells[r * width + q] = lg.OBSTACLE
-                continue
-            s = 0
-            for i in range(6):
-                u = int.from_bytes(H(b"st-genesis", seed + i64(q) + i64(r) + bytes([i]))[:8], "little")
-                if u % d < a:
-                    s |= 1 << i
-            cells[r * width + q] = s
+            cells[r * width + q] = genesis_cell(seed, q, r, a, d, obstacles)
     return World(width, height, cells)
+
+
+def genesis_cell(seed: bytes, q: int, r: int, a: int, d: int,
+                 obstacles: frozenset[tuple[int, int]] = frozenset()) -> int:
+    """Genesis byte of one cell. Depends only on (seed, q, r), so genesis is local (cone mode)."""
+    if (q, r) in obstacles:
+        return lg.OBSTACLE
+    s = 0
+    for i in range(6):
+        u = int.from_bytes(H(b"st-genesis", seed + i64(q) + i64(r) + bytes([i]))[:8], "little")
+        if u % d < a:
+            s |= 1 << i
+    return s
 
 
 def block_for(world: World, parent: Block | None, impulse: tuple[int, int],

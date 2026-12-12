@@ -12,6 +12,8 @@ dependencies = []
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 fast = ["numpy>=1.26"]
+quantum = ["qiskit>=1.0"]
+hardware-plan = ["qiskit>=1.0", "qiskit-aer>=0.15", "qiskit-ibm-runtime>=0.30"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

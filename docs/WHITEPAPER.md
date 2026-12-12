@@ -13,6 +13,8 @@
 
 - **Proof of Simulation pilot (PR, runs/2026-12-12_pos_audit.md).** `simtheory.pos` runs the section 6.2 protocol (commit, post-commit challenge, spot audits with Merkle proofs, duplicates, bisection) against deliberate cheaters. Measured catch rates match the closed forms; an adaptive cheater beats a pre-known challenge and loses to the post-commit one; skipping the tie hash keeps all totals exact but makes ~12% of cells wrong. Correction for section 8: spot audits cost 6k/n of a region's tie hashes (37.5% at n = 1,024), so "well under 1%" needs regions of ~38,400+ cells or cheap/reused tie bits.
 
+- **Quantum walk circuits and a hardware plan (runs/2026-12-12_walk_hardware_plan.md).** Gate-model circuits reproduce the exact integer walk (CI). In noisy simulation of IBM Heron snapshots the textbook cycle encoding is noise-dominated; a "steps taken" encoding (105 to 183 two-qubit gates for t = 4 to 7) keeps a clear quantum signal. Quantum and classical walks coincide up to t = 3, so the first hardware point is t = 4. Hardware run needs an IBM Quantum account.
+
 ## Changes since v0.5
 
 Two relayed re-checks of v0.5 arrived: ChatGPT's physics re-check (REVIEW_Physics_v0.5_ChatGPT, top model, verdict "revise", 8.0 / 8.0) and Gemini's fact-check (REVIEW_FactCheck_v0.5_Gemini, everything verified except one citation). Grok's re-check could not run (grok.com was signed out). The five Phase 0 decisions were taken by the team.

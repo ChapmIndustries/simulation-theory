@@ -81,6 +81,7 @@
   function personWords(person) {
     let w = PERSON_CACHE.get(person);
     if (w) return w;
+    if (person.length > 16 || !/^[\x00-\x7f]*$/.test(person)) throw new RangeError("personalisation must be ASCII, at most 16 bytes");
     const p = new Uint8Array(16);
     for (let i = 0; i < person.length; i++) p[i] = person.charCodeAt(i);
     w = new Uint32Array(4);
@@ -119,8 +120,11 @@
     for (const p of parts) { out.set(p, o); o += p.length; }
     return out;
   }
-  function u32(x) { return new Uint8Array([x & 255, (x >>> 8) & 255, (x >>> 16) & 255, (x >>> 24) & 255]); }
+  function u32(x) {
+    if (!Number.isInteger(x) || x < 0 || x > 0xffffffff) throw new RangeError("u32 out of range: " + x);
+    return new Uint8Array([x & 255, (x >>> 8) & 255, (x >>> 16) & 255, (x >>> 24) & 255]); }
   function i64(x) { // little-endian two's complement of a safe integer
+    if (!Number.isSafeInteger(x)) throw new RangeError("not a safe integer: " + x);
     const out = new Uint8Array(8);
     if (x >= -0x80000000 && x <= 0xffffffff && Number.isInteger(x)) { // fast path: one 32-bit word + sign fill
       const lo = x >>> 0, fill = x < 0 ? 255 : 0;
@@ -183,7 +187,13 @@
     return s;
   }
   function obstacleSet(obstacles) { return new Set(obstacles.map(([q, r]) => q + "," + r)); }
+  /** Obstacles are a set (as in Python): duplicates removed, sorted by (q, r). */
+  function canonObstacles(obstacles) {
+    return [...obstacleSet(obstacles)].map((k) => k.split(",").map(Number)).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  }
+  function checkSeed(seed) { if (!(seed instanceof Uint8Array) || seed.length !== 32) throw new Error("seed must be 32 bytes"); }
   function genesisWorld(seed, w, h, a, d, obstacles) {
+    checkSeed(seed);
     if (!(w >= 4 && h >= 4 && a >= 0 && a <= d && d > 0)) throw new Error("bad genesis parameters");
     const os = obstacleSet(obstacles);
     const cells = new Uint8Array(w * h);
@@ -191,7 +201,8 @@
     return { width: w, height: h, cells };
   }
   function genesisParamsHash(seed, w, h, a, d, obstacles) {
-    const sorted = obstacles.slice().sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    checkSeed(seed);
+    const sorted = canonObstacles(obstacles);
     const mask = cat(...sorted.map(([q, r]) => cat(i64(q), i64(r))));
     return blake2b256("st-genesis-par", cat(seed, u32(w), u32(h), u32(a), u32(d), blake2b256("st-obstacles", mask)));
   }
@@ -224,7 +235,7 @@
     let i1 = 0, i2 = 0;
     for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) {
       const s = cells[r * w + q];
-      // Lazy tie bits: only the two head-on pair states depend on the bit, so hash only for them.
+      // Lazy tie bits: only the three head-on pair states depend on the bit, so hash only for them.
       const ch = s & CHANNEL_MASK;
       const out = (s & OBSTACLE) || TABLE[ch][0] === TABLE[ch][1] ? collide(s, 0) : collide(s, tieBit(seed, tick, q, r));
       if (s & OBSTACLE) { i1 += P1[s] - P1[out]; i2 += P2[s] - P2[out]; }
@@ -261,6 +272,15 @@
    * Accepts exactly the blocks ledger.validate accepts. It checks the conservation rules before the
    * state root (Python checks the root first) so the explorer can name the rule a forgery breaks. */
   function validate(parentWorld, parent, block, seed) {
+    for (const f of ["parentHash", "stateRoot", "producer"]) {
+      if (!(block[f] instanceof Uint8Array) || block[f].length !== 32) return { ok: false, why: f + " must be exactly 32 bytes" };
+    }
+    // Field types and ranges exactly as the header encoding allows (Python's to_bytes rejects the rest).
+    const u64ok = (x) => Number.isSafeInteger(x) && x >= 0, i64ok = Number.isSafeInteger;
+    if (!u64ok(block.height) || !u64ok(block.mass) || !(Number.isInteger(block.ruleset) && block.ruleset >= 0 && block.ruleset <= 0xffffffff)) return { ok: false, why: "malformed header integer" };
+    for (const f of ["momentum", "impulse"]) {
+      if (!Array.isArray(block[f]) || block[f].length !== 2 || !block[f].every(i64ok)) return { ok: false, why: f + " must be two integers" };
+    }
     if (!eq(block.parentHash, blockHash(parent))) return { ok: false, why: "parent hash mismatch" };
     if (block.height !== parent.height + 1) return { ok: false, why: "height mismatch" };
     if (block.ruleset !== parent.ruleset) return { ok: false, why: "ruleset mismatch" };
@@ -274,12 +294,16 @@
     const after = [block.momentum[0] + block.impulse[0], block.momentum[1] + block.impulse[1]];
     if (before[0] !== after[0] || before[1] !== after[1]) return { ok: false, why: "momentum plus obstacle impulse changed" };
     if (!eq(stateRoot(next), block.stateRoot)) return { ok: false, why: "state root does not match the recomputed transition" };
-    const expect = blockFor(next, parent, impulse);
-    if (!eq(blockHash({ ...expect, producer: block.producer }), blockHash(block))) return { ok: false, why: "header totals do not match the recomputed state" };
+    const e = blockFor(next, parent, impulse);
+    const same = eq(e.parentHash, block.parentHash) && e.height === block.height && e.ruleset === block.ruleset &&
+      eq(e.stateRoot, block.stateRoot) && e.mass === block.mass && e.momentum[0] === block.momentum[0] &&
+      e.momentum[1] === block.momentum[1] && e.impulse[0] === block.impulse[0] && e.impulse[1] === block.impulse[1];
+    if (!same) return { ok: false, why: "header totals do not match the recomputed state" }; // producer is opaque, as in Python
     return { ok: true, why: "valid", world: next };
   }
   /** A chain that keeps every world, so the explorer can rewind and re-validate. */
   function startChain(seed, w, h, a, d, obstacles) {
+    obstacles = canonObstacles(obstacles);
     const world = genesisWorld(seed, w, h, a, d, obstacles);
     const g = genesisParamsHash(seed, w, h, a, d, obstacles);
     return { seed, worlds: [world], blocks: [blockFor(world, null, [0, 0], g)] };
@@ -302,10 +326,44 @@
     return out;
   }
 
+  /** Compute cell (q, r) at tick t + T from the tick-t world using ONLY its past light cone.
+   * Each tick k collides the cells within T - k hex steps and streams into those within T - k - 1.
+   * Returns the byte and the number of cell updates, to compare with T whole-box ticks. */
+  function coneReplay(world, seed, t, q, r, T) {
+    const { width: w, height: h } = world;
+    const wrap = (qq, rr) => (((rr % h) + h) % h) * w + (((qq % w) + w) % w);
+    if (2 * T + 1 > Math.min(w, h)) throw new RangeError("cone wraps around the box");
+    let cur = new Map();
+    for (let dr = -T; dr <= T; dr++) for (let dq = -T; dq <= T; dq++) {
+      if (hexDist(dq, dr) <= T) cur.set(dq + "," + dr, world.cells[wrap(q + dq, r + dr)]);
+    }
+    let updates = 0;
+    for (let k = 0; k < T; k++) {
+      const post = new Map();
+      for (const [key, s] of cur) {
+        const [dq, dr] = key.split(",").map(Number);
+        const qq = (((q + dq) % w) + w) % w, rr = (((r + dr) % h) + h) % h;
+        const ch = s & CHANNEL_MASK;
+        post.set(key, (s & OBSTACLE) || TABLE[ch][0] === TABLE[ch][1] ? collide(s, 0) : collide(s, tieBit(seed, t + k, qq, rr)));
+        updates++;
+      }
+      const nxt = new Map();
+      for (const [key, s] of cur) {
+        const [dq, dr] = key.split(",").map(Number);
+        if (hexDist(dq, dr) > T - k - 1) continue;
+        let out = s & OBSTACLE;
+        for (let i = 0; i < 6; i++) if ((post.get((dq - OFFSETS[i][0]) + "," + (dr - OFFSETS[i][1])) >> i) & 1) out |= 1 << i;
+        nxt.set(key, out);
+      }
+      cur = nxt;
+    }
+    return { byte: cur.get("0,0"), updates, boxUpdates: T * w * h };
+  }
+
   const api = {
     blake2b256, hex, fromHex, ascii, OFFSETS, OBSTACLE, CHANNEL_MASK, MASS, P1, P2, collide, tieBit,
     genesisWorld, genesisParamsHash, stateRoot, totals, step, blockFor, blockHash, encodeBlock, validate,
-    startChain, advance, hexDist, coneCells,
+    startChain, advance, hexDist, coneCells, coneReplay, TABLE,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.STLedger = api;

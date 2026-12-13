@@ -3,6 +3,7 @@
 as separate processes."""
 
 import dataclasses
+import os
 import random
 import socket
 import subprocess
@@ -416,12 +417,13 @@ def test_a_second_signer_on_the_same_key_state_is_refused(tmp_path):
         SS.KeyState(d, 8)                              # the same process
     code = ("import sys; from simtheory import pos_settle as SS, pos_serve as S\n"
             "try:\n    SS.KeyState(sys.argv[1], 8)\nexcept S.CourtError:\n    sys.exit(7)\n")
-    assert subprocess.run([sys.executable, "-c", code, d]).returncode == 7     # another process
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path))       # the child finds the package as we do
+    assert subprocess.run([sys.executable, "-c", code, d], env=env).returncode == 7     # another process
     assert st.take() == 1                              # the owner is not disturbed
     st.close()
     with pytest.raises(S.CourtError):
         st.take()                                      # a closed state signs nothing
-    assert subprocess.run([sys.executable, "-c", code, d]).returncode == 0     # free again
+    assert subprocess.run([sys.executable, "-c", code, d], env=env).returncode == 0     # free again
     assert SS.KeyState(d, 8).take() == 2
 
 

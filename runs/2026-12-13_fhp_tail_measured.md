@@ -3,8 +3,8 @@
 Run 2026-12-13 (15:04 ET hourly run, Claude). Script `experiments/fhp_tail_measured.py`, tests
 `tests/test_fhp_tail_measured.py`. Registration id `fhp-tail-measured-v1`.
 
-**Result in one paragraph (added after the run).** The shortfall is still there, and it is now clearly not in
-the inputs. With vertices checked and propagators measured in the simulation itself, the difference between the
+**Result in one paragraph (added after the run).** The shortfall is still there after the
+inputs of the prediction were replaced by measured ones. With vertices checked and propagators measured in the simulation itself, the difference between the
 128 box and the 64 box is 0.643 ± 0.267 of the predicted one (95% interval 0.38 to 0.91; MISMATCH), and 192 minus
 64 gives 0.507 ± 0.364 (MISMATCH). Every gate and diagnostic passed, and the two ratios together reject the
 prediction at p = 0.003. The measured static vertices equal the exact ones to 2% (ordinary 1.014 ± 0.020,
@@ -192,13 +192,17 @@ error is the jackknife over the eight measurement groups per box.
 4. **What is now established.** Three ways of building the leading-order prediction (scaled Boltzmann, unscaled
    full Boltzmann, measured propagators) all give a box-dependent slow part with the right shape and about two
    thirds of the predicted size: 0.64 ± 0.27 and 0.51 ± 0.36 here, 0.72 ± 0.36 on the first test's independent
-   kernels, 0.67 ± 0.22 for the two 128-minus-64 data sets combined (not a test). The shortfall is not a matter of
-   transport coefficients or of vertices.
+   kernels, 0.67 ± 0.22 for the two 128-minus-64 data sets combined (not a test). Checking the vertices and replacing
+   model propagators by measured ones does not remove the shortfall.
 5. **What this does not show** (Amendment 1, from ChatGPT's review). It does not single out the Gaussian
    factorisation of the four-point function. Still open: quadratic modes may not exhaust the slow part of the
    stress; cubic and higher projections; dynamical corrections to the vertex (this gas has no Galilean
    invariance to protect it); and a contribution proportional to the template that both diagnostics would pass.
-   The cutoff is not a candidate: the outermost measured shell contributes 0.01%.
+   On the cutoff: the outermost measured shell contributes 0.01% of the projected amplitude (V4). That makes the
+   cutoff an unlikely cause; it is not a rigorous bound on every omitted mode.
+   Also: this is an independently measured TEMPLATE tested on the same stress kernels as the re-test. It is not
+   an independent replication of the stress measurement (the first test's kernels, 0.72 ± 0.36, are the only
+   independent stress data, and they were already known).
 6. **The single boxes still sit above 1** against their own measured template (1.09, 1.24, 1.12; not
    transient-free), while the differences sit below. As in the re-test: a slow positive part common to all boxes
    plus a box-dependent part at about two thirds of the leading-order size. (Interpretation, not tested.)
@@ -208,3 +212,15 @@ error is the jackknife over the eight measurement groups per box.
    full stress with Q. Q has roughly 1/250 of the variance of the stress (estimate from the mode count), so this needs far fewer ticks than the
    kernels did. If <Q Q> matches Wick and <J Q> accounts for only two thirds of it, the loss is in the projection;
    if <Q Q> itself is two thirds of Wick, it is the factorisation. To be registered before running.
+
+## Reviews of the result
+
+- Grok (same chat as its registration review; `docs/reviews/REVIEW_TailMeasuredResult_PR53_Grok_2026-12-13.md`):
+  no P0 or P1, pull request 9, science 9. It compared the note with the published numbers; it did not recompute
+  from the raw kernels (they are not in the repository).
+- ChatGPT (`docs/reviews/REVIEW_TailMeasuredResult_PR53_ChatGPT_2026-12-13.md`): approved, no P0 or P1, pull
+  request 9.5, science 9.1. Three P2 wording points, all taken into the text above (narrower language in the
+  opening paragraph; V4 is not a rigorous bound on all omitted modes; measured template, not an independent
+  replication of the stress data). It recalculated the intervals and the joint p-value from the published
+  summaries; it did not rerun anything.
+- Scorecard rule (lower of the two): science 9.0.

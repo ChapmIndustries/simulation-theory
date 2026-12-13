@@ -32,3 +32,33 @@ remain, mitigated by the unscaled templates the code reports.
   accepted for the 9 but the registered 'second ratio disagrees' clause is recorded as a limitation."
 
 No amendment was requested and none was made.
+
+## Round 2, after the result (2026-12-13, about 14:25 ET, commit a7381ce, pull request 45)
+
+**Recomputation** from the per-seed arrays in `runs/2026-12-12_fhp_tail_box3.json`: PA = 0.705014, Welch standard
+error 0.14522, half-width 0.2846 ("matches the printed 0.705 ± 0.285"); PB = 0.569981, standard error 0.19589,
+half-width 0.3839; joint test chi-square 7.636, p = 0.0220, correlation of the two differences +0.172 ("matches
+the printed B2 exactly"). "The interruption disclosure is accurate: each seed is an independent file, so finishing
+the last 265 of the L = 64 set the next day changes nothing."
+
+**Write-up.** "The write-up claims nothing the data do not support." Point 3 supported (4.85 and 2.91 standard
+errors from zero; the combination 0.73 ± 0.23 "is correctly labelled 'not a test'"); point 5 "correctly flags the
+single-box vs difference tension and labels the common-mode interpretation as Claude's, not a registered test";
+point 6 "stays inside the data". "Amendments 1 and 2 add only pre-specified reports; no seed, window, estimator or
+gate was altered after any kernel was loaded."
+
+**Scores.** Pull request 45: **8.5 / 10** ("the only deduction is the quantitative failure itself, which is the
+scientific outcome, not a technical flaw"). Scientific value: **7.5** (was 7.0). "This re-test converts [the mixed
+first result] into a clean quantitative failure of the leading-order amplitude (both ratios about 0.7, shape
+consistent, joint p = 0.022) on fresh seeds and a third box. That is real progress on the box-law question, but it
+is still a failure of the registered prediction, so the dimension rises only modestly."
+
+**What would earn a 9 from here.** "A clean SEEN or ABSENT on a registered primary test of a concrete,
+pre-specified prediction remains the condition." One of:
+- "A new template that replaces the leading-order vertex with a quantity measured in the simulation itself
+  (equal-time stress-mode coupling, or an equivalent static correlator), registered before any comparison with the
+  existing 6.7 x 10^10 ticks, and then evaluated on the already-collected per-seed arrays under the same reading
+  rule and cancellation diagnostics."
+- "Or a fresh registered run (new seeds) of a higher-order or corrected mode-coupling prediction, sized for
+  half-width at most 0.3 on the primary ratio, with the same window, diagnostics and reading rule."
+"Any result that again returns MISMATCH, UNDECIDED, or a failed diagnostic on the primary does not."

@@ -411,8 +411,6 @@ def main(quick: bool, write: bool) -> None:
             json.dump({"sizes": sizes, "lazy": lazy, "detection": det,
                        "rows": [{"row": a, "pass": b, "measured": c} for a, b, c in rows]}, fh, indent=1)
             fh.write("\n")
-        with open(NOTE + "_table.md", "w") as fh:
-            fh.write("\n".join(lines) + "\n")
     if quick and not all(ok for name, ok, _ in rows if not name.startswith("E6")):
         raise SystemExit(1)
 

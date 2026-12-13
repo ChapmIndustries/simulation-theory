@@ -51,6 +51,8 @@ quantum answer still grows with depth (0.03 at 19 gates to 0.11 at 123 gates), a
   advantage (these circuits are trivially simulable), or anything about physics beyond the walk contract.
 - It is one job in one calibration session on one device. A repeat in a second session or on a second device
   would show the pass is not a lucky calibration; PREREG v2 does not require it.
+  **Update 2026-12-13:** a registered replication on IBM Kingston passed 5 of 5
+  (`runs/2026-12-13_walk_replication_ibm_kingston.md`).
 
 ## Disclosures
 

@@ -63,7 +63,35 @@ PREREG: dict[str, Any] = {
     "run_rule": "t=3 passes and at least 3 of t=4,5,6,7 pass",
 }
 
+# Replication 1 of the frozen test above (registered 2026-12-12 before any hardware time on a second device).
+# PREREG v2 is unchanged: same circuits, shots, statistic, bound, seed and run rule. Only the device rule is
+# narrowed, so that the second session cannot land on the device of the first run.
+REPLICATION: dict[str, Any] = {
+    "id": "hwalk-v2-replication-1",
+    "of_prereg": "hwalk-steps-grow-L-v2",
+    "of_prereg_hash": "e51d4ab6",   # first 8 hex digits; verify_replication checks the full hash in the records
+    "first_run": {"device": "ibm_fez", "job": "dceq1vvamn1s73arur40",
+                  "final_record_hash": "4af4d0e116f5e46cfb11988da3da4cc52242b7fdf635ce953e1d7c1d95ef89dd"},
+    "exclude_devices": ["ibm_fez"],
+    "device": ("the least busy operational IBM Heron r2 or newer device at submission, other than the excluded "
+               "devices; if no such device is available nothing is submitted and the replication stays open"),
+    "policy": ("one job holding all 15 circuits; no job of any kind on the chosen device beforehand; a failed or "
+               "cancelled job is logged and resubmitted unchanged; the first completed job is the result and is "
+               "published whatever it shows; no mitigation, raw counts only"),
+    "verdict": ("REPLICATED if the run passes the PREREG v2 run rule (t=3 passes and at least 3 of t=4,5,6,7 "
+                "pass); NOT REPLICATED otherwise. The number of circuits passing (0 to 5) is reported either way."),
+    "reported_without_a_gate": ("per circuit: TV to quantum, TV to classical, S and its bound on both devices side "
+                                "by side; two-qubit gate counts; readout fidelities. No claim is registered about "
+                                "which device is better."),
+    "claim_if_replicated": ("the pass is not specific to one device or one calibration session; still distribution "
+                            "fidelity (level Q1) on 3 to 4 qubits, not coherence beyond it and not advantage"),
+}
+
 _MASK = (1 << 64) - 1
+
+
+def replication_hash() -> str:
+    return blake(canonical(REPLICATION))
 
 
 def prereg_hash() -> str:
@@ -269,6 +297,31 @@ def verify(records: list[dict[str, Any]], recompute: bool = True,
     ticks = sorted(int(r.get("ticks", -1)) for r in records)
     if ticks != PREREG["ticks"]:
         problems.append(f"run covers ticks {ticks}, pre-registered {PREREG['ticks']}")
+    return problems
+
+
+def verify_replication(records: list[dict[str, Any]], calibration: bytes | None = None) -> list[str]:
+    """Re-check a replication run: verify() in full, plus the replication's own device rule.
+
+    The records must be real hardware (never a snapshot), on a device outside REPLICATION["exclude_devices"],
+    from a job other than the first run's, and must carry the hash of the registered REPLICATION.
+    """
+    problems = verify(records, calibration=calibration)
+    for i, r in enumerate(records):
+        b = r.get("backend", {})
+        tag = f"record {i} (t={r.get('ticks')})"
+        if b.get("kind") != "hardware":
+            problems.append(f"{tag}: a replication must be a hardware run")
+        if not all(isinstance(b.get(k), str) and b.get(k) for k in ("name", "job")):
+            problems.append(f"{tag}: device name or job id missing")
+        if b.get("name") in REPLICATION["exclude_devices"]:
+            problems.append(f"{tag}: device {b.get('name')} is excluded by the replication rule")
+        if b.get("job") == REPLICATION["first_run"]["job"]:
+            problems.append(f"{tag}: this is the first run's job, not a replication")
+        if b.get("replication") != {"id": REPLICATION["id"], "hash": replication_hash()}:
+            problems.append(f"{tag}: records do not carry the registered replication")
+        if not str(r.get("prereg_hash", "")).startswith(REPLICATION["of_prereg_hash"]):
+            problems.append(f"{tag}: not the pre-registration this replication is of")
     return problems
 
 

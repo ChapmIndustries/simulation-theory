@@ -118,3 +118,13 @@ Closed: R2-01, R2-03, P1-SCHW-03, P1-SCHW-04. "Almost closed": R2-02, R2-04, P1-
 |---|---|
 | R3-01 | `drive()` writes `SUBMITTING` before the one call that reaches the provider (all checks that can refuse run before it and leave no trace). If that call raises or the script dies, every restart exits without submitting and tells the operator to reconcile against the provider's job list, by hand, and to report it. Tested with a provider that takes the job and loses the reply: one submission ever; after a person enters the found job id the same job is resumed. |
 | P2-R3-01 | A restart with `DONE` and the raw counts on disk returns those counts and submits nothing; with `DONE` and no counts it retrieves the same job again. Tested. |
+
+## Round 4, freeze decision (same chat, commit e3510b9, about 2:45 PM ET): APPROVED, contract 9.6 / 10
+
+P1-SCHW-R3-01 closed; P2-SCHW-R3-01 closed; all earlier freeze blockers closed; no new blocker. ChatGPT inspected `drive()` and the regression tests; it did not run the suite.
+
+"YES. I authorize the status-only freeze commit changing the registration from CANDIDATE to FROZEN. Scientific design, statistical acceptance rules, circuit verification and hardware execution protocol are approved." "No further pre-registration review is required provided the freeze commit changes only the status field."
+
+Operational conditions it added: one runner and one designated output path; after an uncertain submission, require positive reconciliation with IBM before another attempt ("mere temporary absence from the job list is insufficient"; the script's message now says so). Hardware execution approved "from the scientific and contractual standpoint, subject to Chris's authorization of the QPU expenditure. Publish the result whether it passes or fails."
+
+Scores by round: 8.5, 9.2, 9.5, **9.6**. Quantum integration, ChatGPT's projection: 9.2 once frozen, 9.5 after a passing hardware result.

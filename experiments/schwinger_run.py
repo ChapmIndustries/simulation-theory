@@ -243,8 +243,9 @@ def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any,
         if any(a["state"] == "SUBMITTING" for a in attempts):
             sys.exit("a submission was started and its outcome is unknown (state SUBMITTING). Nothing is submitted. "
                      "Look at the provider's job list for this account: if a job was created at that time, put its "
-                     "id in the state file and set the state to SUBMITTED; if none was, delete that entry. Record "
-                     "which of the two you did in the run note.")
+                     "id in the state file and set the state to SUBMITTED. Delete the entry only on positive "
+                     "confirmation from the provider that no job was created; a job that is merely not listed yet "
+                     "is not confirmation. Record which of the two you did in the run note.")
         done = [a for a in attempts if a["state"] == "DONE"]
         if done:
             if done[-1] is not attempts[-1] or len(done) > 1:

@@ -247,8 +247,8 @@ def test_failing_data_is_fail_not_invalid():
 
 
 def test_hardware_records_need_a_frozen_registration_a_clean_commit_the_selection_rule_and_the_calibration():
-    cand = chain(kind="hardware")
-    assert any("not frozen" in p for p in V.verify(cand, SMALL, calibration=b"cal"))
+    candidate = dict(SMALL, status="CANDIDATE")
+    assert any("not frozen" in p for p in V.verify(chain(candidate, kind="hardware"), candidate, calibration=b"cal"))
     froz = dict(SMALL, status="FROZEN test")
 
     def hw(**over):

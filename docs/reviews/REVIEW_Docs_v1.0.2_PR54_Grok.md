@@ -85,3 +85,17 @@ Saved by Claude from the chat; Grok cannot write to Drive.
 "(c) The white paper reaches 9.0 overall. The roadmap remains at 8.9 because the detailed exit-test paragraphs that sit under the at-a-glance tables in Phases 1 and 3, while shorter, still contain residual technical density and historical status language that a newcomer must filter even after the dated histories were moved to the appendix. That is the only structural item still holding the roadmap below 9."
 
 Not done in this run: the roadmap's Phase 1 and Phase 3 exit-test paragraphs. That is the next step for the roadmap row.
+
+## Round 7, roadmap only, on v1.0.5 (commit b199e3b, pull request 56, same chat, 6:07 PM ET)
+
+Saved by Claude from the chat; Grok cannot write to Drive. Grok thought for 14 seconds; it read the file at the commit and did not run code (none changed).
+
+"(a) Check of the move. No claim was strengthened and no limit was dropped. In Phases 1 and 3 the long numbered lists are gone; each phase now shows only the at-a-glance table of plain one-line milestones plus a single pointer to the appendix. The full wording (exact pass marks, measured numbers, evidence, and all caveats) appears unchanged under 'Phase 1 exit tests in full' and 'Phase 3 exit tests in full.'" It listed limits still explicit in the tables: the 256 × 256 run on Chris's PC not done; the unexplained 6% viscosity excess; "every 'met' here is simulation only"; test 8 not met, with "Until test 8 passes, Proof of Simulation is a simulated design"; test 4 "1.3% when every hash is counted". "The tables still give a reader everything needed for the present status of each exit test; the appendix supplies the exact wording and evidence."
+
+| | Accuracy | Honesty about limits | Clarity for a newcomer | Overall (Grok's own figure) |
+|---|---|---|---|---|
+| Roadmap | 9.2 | 9.3 | 9.0 | **9.0** |
+
+"The text earns the rise: the single remaining cause named for the previous 8.9 (the long numbered lists under the at-a-glance tables in Phases 1 and 3) has been removed from the phases, leaving clean plain-line tables and a pointer. No other change affects the score." Findings: none.
+
+Claude's note: the white paper was not re-read in this round (unchanged, 9.0). ChatGPT has not read v1.0.3 to v1.0.5; its 9.4 for the roadmap is from v1.0.2.

@@ -83,3 +83,22 @@ def test_overall_wording():
     assert "fails at the larger ratio" in t3.overall("SEEN", True, "MISMATCH", True)
     assert t3.overall("MISMATCH", True, "SEEN", True) == "quantitative prediction fails again"
     assert t3.overall("SEEN", True, "SEEN", False).startswith("VOID")
+
+
+def test_amendment_1_second_ratio_needs_its_own_diagnostics():
+    assert t3.overall_amended("SEEN", True, "SEEN", True, True).endswith("confirmed at both ratios")
+    assert "unresolved (diagnostics or power)" in t3.overall_amended("SEEN", True, "SEEN (CANCELLATION NOT SHOWN)", False, True)
+    assert "unresolved (diagnostics or power)" in t3.overall_amended("SEEN", True, "MISMATCH", False, True)
+    assert "evidence against" in t3.overall_amended("SEEN", True, "ABSENT", True, True)
+    assert t3.overall_amended("MISMATCH", True, "SEEN", True, True) == t3.overall("MISMATCH", True, "SEEN", True)
+
+
+def test_amendment_1_template_check_and_bad_inputs():
+    tm = {}
+    with pytest.raises(RuntimeError):
+        t3.check_templates(tm)
+    rng, tm = np.random.default_rng(4), _templates()
+    data = {L: _fake(rng, tm[f"pred_{L}"], 50, 1.0) for L in (64, 128, 192)}
+    data[64][0, 0, 100] = np.nan
+    with pytest.raises(ValueError):
+        t3.analyse(data, tm)

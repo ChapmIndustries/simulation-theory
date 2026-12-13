@@ -80,6 +80,28 @@ the per-seed scatter of the new amplitudes (above) and the templates for L = 192
 per box size (400,000 ticks, seed 7, correlation output discarded unread). No run on any registered seed.
 Team decisions (Chris may override): the four bands, p >= 0.05, the split at lag 128, the seed counts.
 
+AMENDMENT 1 (committed while the run was computing, about 19:45 ET, before any registered kernel was loaded or any
+result computed; prompted by ChatGPT's review of the registration, findings P1-TAIL3-01..04 and P2-TAIL3-05,
+docs/reviews/REVIEW_TailResult_Retest_PR39_ChatGPT_2026-12-12.md). Seeds, window, estimators, PA, PB, C2, C3 and
+their numerical gates are unchanged. The line "Overall" above is still printed as registered; added:
+  A1 (P1-TAIL3-01): the registered overall line read PB by its verdict alone. Amended reading, printed as "Overall
+     (Amendment 1)": "confirmed at both ratios" only if PB is SEEN and C2 and C3 pass for 192/64. PB with a failed
+     diagnostic or half-width over 0.5 is "second ratio unresolved (diagnostics or power)", whatever its verdict.
+     PB MISMATCH or ABSENT with its diagnostics passed is "second ratio disagrees", evidence against the three-box
+     prediction. Where the two overall lines differ, the amended one is the one we stand on.
+  A2 (P1-TAIL3-02): G1 is enforced. `analyse` refuses to load any kernel unless the replay audit file exists; if
+     the audit failed, the only output is "VOID - G1 FAILED".
+  A3 (P1-TAIL3-03), wording: passing C2 and C3 establishes that the registered diagnostics did not detect a shape
+     discrepancy or an early-to-late amplitude change. It does not establish that the transient cancels, and it
+     cannot exclude a contamination proportional to the template. CLEAN is an operational classification, not
+     proof of physical isolation.
+  A4 (P1-TAIL3-04), output only: for every registered seed, the four band means used by C2 and the early and late
+     amplitudes used by C3 (per box pair) are published in runs/2026-12-12_fhp_tail_box3_per_seed.json.gz, with
+     seed numbers and template hashes, so C2 and C3 can be recomputed without the simulation.
+  A5 (P2-TAIL3-05): before analysis the templates are recomputed from the theory and must equal the cached ones
+     bit for bit; non-finite kernels and an ill-conditioned band covariance (condition number above 1e12) raise an
+     error instead of producing a verdict.
+
 Usage: ST_FHP_NATIVE=1 python experiments/fhp_tail_box3.py [run|audit|analyse|all] [--workers N]
 """
 
@@ -109,6 +131,7 @@ PAIRS = {"PA": (128, 64), "PB": (192, 64)}
 POWER_PRIMARY = 0.3
 OUT = gk.ROOT / "runs" / "2026-12-12_fhp_tail_box3.json"
 KERNELS = gk.ROOT / "runs" / "2026-12-12_fhp_tail_box3_kernels.json.gz"
+PER_SEED = gk.ROOT / "runs" / "2026-12-12_fhp_tail_box3_per_seed.json.gz"
 OLD_KERNELS = tb.KERNELS
 RAW = Path(os.environ.get("ST_TAIL_RAW3", str(gk.ROOT / "runs" / "fhp_tail_box3.raw")))
 
@@ -130,6 +153,16 @@ def templates() -> dict[str, np.ndarray]:
             RAW.mkdir(parents=True, exist_ok=True)
             np.savez(cache, **_TM)
     return _TM
+
+
+def check_templates(tm: dict[str, np.ndarray]) -> None:
+    """Amendment 1, A5: the cached templates must equal a fresh computation from the theory, bit for bit."""
+    for L in BOXES:
+        fresh = {f"pred_{L}": tb.total(tb.prediction(L)),
+                 f"boltz_{L}": tb.total(tb.prediction(L, scale_ord=1.0, scale_stag=1.0))}
+        for k, v in fresh.items():
+            if k not in tm or not np.array_equal(tm[k], v):
+                raise RuntimeError(f"cached template {k} differs from the theory")
 
 
 def chi2_sf3(x: float) -> float:
@@ -166,6 +199,8 @@ def shape_test(c_big: np.ndarray, c_small: np.ndarray, m: np.ndarray) -> tuple[f
     b1, b2, mb = bands(c_big), bands(c_small), bands(m)
     d = b1.mean(axis=0) - b2.mean(axis=0)
     cov = np.cov(b1, rowvar=False) / len(b1) + np.cov(b2, rowvar=False) / len(b2)
+    if not np.isfinite(cov).all() or np.linalg.cond(cov) > 1e12:
+        raise ValueError("band covariance is not finite or is ill-conditioned (Amendment 1, A5)")
     ci = np.linalg.inv(cov)
     r = float(mb @ ci @ d) / float(mb @ ci @ mb)
     e = d - r * mb
@@ -203,12 +238,31 @@ def overall(va: str, clean_a: bool, vb: str, g0: bool) -> str:
         "" if clean_a else " (diagnostics or power not met)")
 
 
+def overall_amended(va: str, clean_a: bool, vb: str, diag_b: bool, g0: bool) -> str:
+    """Amendment 1, A1: the second ratio counts only with its own diagnostics passed."""
+    if not g0:
+        return "VOID (normalisation failed)"
+    a, b = va.split(" ")[0], vb.split(" ")[0]
+    if a != "SEEN":
+        return overall(va, clean_a, vb, g0)
+    if not diag_b or "UNDERPOWERED" in vb:
+        second = "second ratio unresolved (diagnostics or power)"
+    else:
+        second = {"SEEN": "confirmed at both ratios", "UNDECIDED": "second ratio unresolved"}.get(
+            b, "second ratio disagrees: evidence against the three-box prediction")
+    head = "box law seen at the predicted size (clean)" if clean_a else "box law seen at the predicted size, NOT CLEAN"
+    return f"{head}; {second}"
+
+
 def analyse(data: dict[int, np.ndarray], tm: dict[str, np.ndarray]) -> tuple[list[str], dict]:
     """data[L]: (seeds, 2, lags). Everything registered, in the registered order."""
+    if not all(np.isfinite(x).all() for x in data.values()):
+        raise ValueError("non-finite kernel values (Amendment 1, A5)")
     c = {L: data[L].mean(axis=1) for L in data}
     lines: list[str] = []
     res: dict = {}
     g0 = True
+    diag = {}
     for L in sorted(c, reverse=True):
         c0, h0 = gk.mean_ci(c[L][:, 0])
         ok = abs(c0 - 0.25) <= 0.001
@@ -227,6 +281,7 @@ def analyse(data: dict[int, np.ndarray], tm: dict[str, np.ndarray]) -> tuple[lis
         sd, sh = split_test(c[big], c[small], m)
         c2, c3 = p >= 0.05, abs(sd) <= sh
         clean[name] = powered and c2 and c3 and "UNDERPOWERED" not in v
+        diag[name] = c2 and c3
         if not (c2 and c3):
             v += " (CANCELLATION NOT SHOWN)"
         verdicts[name] = v
@@ -239,6 +294,9 @@ def analyse(data: dict[int, np.ndarray], tm: dict[str, np.ndarray]) -> tuple[lis
                      f"{'PASS' if c3 else 'FAIL'}")
     res["overall"] = overall(verdicts["PA"], clean["PA"], verdicts["PB"], g0)
     lines.append(f"Overall: {res['overall']}")
+    res["overall_amended"] = overall_amended(verdicts["PA"], clean["PA"], verdicts["PB"], diag["PB"], g0)
+    lines.append(f"Overall (Amendment 1): {res['overall_amended']}")
+    lines.append("  (CLEAN means the registered diagnostics detected nothing; it is not proof that the transient cancels.)")
     lines.append("Reported, not tests:")
     for name, (big, small) in PAIRS.items():
         for lo, hi in ((8, 31), (48, 63)):
@@ -311,6 +369,21 @@ def publish(data: dict[int, np.ndarray], res: dict, tm: dict[str, np.ndarray]) -
             "template_sha256": {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest()
                                 for k, v in sorted(tm.items())}}
     OUT.write_text(json.dumps({"result": res, "provenance": prov, "per_seed": per_seed}, indent=1) + "\n")
+    diag: dict = {"note": "Amendment 1, A4: per registered seed, in seed order; c is the mean of the two stresses. "
+                          "bands = means of c over the four C2 bands; early / late = C3 amplitudes per box pair.",
+                  "bands": [list(b) for b in BANDS], "template_sha256": prov["template_sha256"]}
+    for L in data:
+        cc = data[L].mean(axis=1)
+        entry = {"first_seed": BOXES[L][0], "last_seed": BOXES[L][-1],
+                 "band_means": np.stack([cc[:, lo:hi + 1].mean(axis=1) for lo, hi in BANDS], axis=1).tolist()}
+        for name, (big, small) in PAIRS.items():
+            if L in (big, small):
+                m = tm[f"pred_{big}"] - tm[f"pred_{small}"]
+                entry[f"early_{name}"] = amps(cc, m, (W[0], SPLIT - 1)).tolist()
+                entry[f"late_{name}"] = amps(cc, m, (SPLIT, W[1])).tolist()
+        diag[str(L)] = entry
+    with gzip.open(PER_SEED, "wt") as f:
+        json.dump(diag, f)
 
 
 def _init(raw: str) -> None:
@@ -348,16 +421,19 @@ def main() -> None:
         (RAW / "audit.json").write_text(json.dumps({"seeds": len(jobs), "pass": all(ok)}))
         print(f"G1 exact replay of {len(jobs)} seeds: {'PASS' if all(ok) else 'FAIL'}")
     if what in ("analyse", "all"):
+        audit = RAW / "audit.json"
+        if not audit.exists():  # Amendment 1, A2: no kernel is loaded before the replay audit
+            raise SystemExit("PENDING G1 - NO VALID VERDICT (run the audit stage first)")
+        g1 = json.loads(audit.read_text())
+        if not g1["pass"]:
+            raise SystemExit("VOID - G1 FAILED")
         tm = templates()
+        check_templates(tm)
         data = {L: load(L) for L in BOXES}
         lines, res = analyse(data, tm)
         lines.append(combined_line(res, tm))
-        audit = RAW / "audit.json"
-        if audit.exists():
-            res["G1"] = json.loads(audit.read_text())
-            lines.append(f"- G1 exact replay of {res['G1']['seeds']} seeds: {'PASS' if res['G1']['pass'] else 'FAIL (run void)'}")
-        else:
-            lines.append("- G1 exact replay: NOT RUN YET")
+        res["G1"] = g1
+        lines.append(f"- G1 exact replay of {g1['seeds']} seeds: PASS (required before analysis)")
         res["lines"] = lines
         print("\n".join(lines))
         publish(data, res, tm)

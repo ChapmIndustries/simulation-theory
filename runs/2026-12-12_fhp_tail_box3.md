@@ -29,3 +29,18 @@ The full registration is the docstring of the script. In short:
   (50000..51499), 4,000,000 ticks each: 6.7 x 10^10 ticks. Expected half-widths 0.29 (PA) and 0.39 (PB).
 - Seen before the registration: all of the first test, including its data on this window (0.79 ± 0.39); the
   scatter of the new amplitudes on the first test's data (for sizing); kernel timing. No registered seed was run.
+
+## Amendment 1 (about 19:45 ET, run in progress, no kernel loaded, no result computed)
+
+Grok reviewed the registration and asked for no change
+(`docs/reviews/REVIEW_TailBoxRetest_Grok_2026-12-12.md`). ChatGPT asked for five
+(`docs/reviews/REVIEW_TailResult_Retest_PR39_ChatGPT_2026-12-12.md`), all adopted; seeds, window, estimators and
+numerical gates are untouched:
+
+- The second ratio counts as confirmed only if its own diagnostics pass (the registered overall line is still
+  printed; the amended line is the one we stand on where they differ).
+- The replay audit G1 is enforced: the analysis will not load a kernel before the audit exists and has passed.
+- Wording: passing C2 and C3 means the diagnostics detected nothing. It is not proof that the transient cancels,
+  and a contamination proportional to the template would pass both. "Clean" is an operational label.
+- Per-seed band means and early/late amplitudes are published so C2 and C3 can be recomputed.
+- Templates are recomputed and compared with the cache before analysis; bad inputs raise an error.

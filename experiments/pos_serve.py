@@ -321,6 +321,9 @@ def main() -> None:
              "another key index"]
     accepted = {k: 0 for k in kinds}
     verdicts: dict[str, set[str]] = {k: set() for k in kinds}
+    court = S.Court(books, pb, reg)
+    court.assign(job, "claimant", SRC, bs)
+    court.record_loss(job, "claimant", BOND)
     for i in range(n4):
         u = int.from_bytes(L.H(b"x-serve-forge", L.u64(i)), "little")
         x = honest_src.serve(job, need0, "claimant")
@@ -335,7 +338,7 @@ def main() -> None:
                   re(x, source="other"),
                   re(x, sig=S.Signature((x.sig.index + 1) % key_a.n, x.sig.reveal, x.sig.other, x.sig.path))]
         for kname, ev in zip(kinds, forged, strict=True):
-            cl = S.settle_claim(books, pb, reg, job, "claimant", ev, BOND)
+            cl = court.claim(job, "claimant", ev)
             accepted[kname] += cl.accepted
             verdicts[kname].add(cl.verdict)
     ok = sum(accepted.values()) == 0 and books.bond[SRC] == bs and books.bond["other"] == bs

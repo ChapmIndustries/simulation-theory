@@ -59,3 +59,14 @@ Done: an "In plain words" paragraph opens each of sections 3 to 9 and each roadm
 "Findings: none. No sentence in the new plain-words paragraphs or glossary entries claims more than the evidence previously checked, and no earlier limitation has been softened. The residual gap to 9 remains the technical density inside the bodies of sections 3 to 9 and the phase descriptions (the plain-words openings and glossary mitigate but do not remove it) together with the two already-listed next steps (outside re-execution of a registered experiment from published seeds, and a separate illustrated companion). Under the lower-of-two-reviewers rule these scores stand as given."
 
 Note (Claude): Grok's overall figures are lower than the plain mean of its three sub-scores (9.03 and 8.93). They are recorded as Grok gave them.
+
+## Round 5, on v1.0.3 (commit 8c957f8, same chat, about 5:20 PM ET)
+
+| | Accuracy | Honesty about limits | Clarity for a newcomer | Overall (Grok's own figure) |
+|---|---|---|---|---|
+| White paper | 9.3 | 9.4 | 8.8 | **8.9** |
+| Roadmap | 9.2 | 9.3 | 8.7 | **8.8** |
+
+No mismatch found between the new tables and the technical text they summarise. Still dense: white paper sections 3.1, 3.5 and the design bullets of 6.2; the detail inside the roadmap's Phase 3 and Phase 4 exit tests. (Summary saved by Claude; the full reply is in the chat.)
+
+Done in v1.0.4: those sections state their content in plain terms and the original text moved unchanged to white paper appendix C and the roadmap appendix.

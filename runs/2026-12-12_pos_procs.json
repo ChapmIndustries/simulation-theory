@@ -1,0 +1,238 @@
+{
+ "quick": false,
+ "smoke": false,
+ "fee": 3200,
+ "p": 0.296875,
+ "P1": {
+  "n": 400,
+  "h": 9,
+  "honest_roots": 400,
+  "worker": 987,
+  "source": 3200,
+  "response_bytes": 25741,
+  "request_bytes": 9375,
+  "source_hashes_per_response": 1203.0,
+  "keygen_hashes_per_key": 1026.001953125,
+  "audit_work_per_tick": 2664.475,
+  "ms_per_tick": 11.025279760360718,
+  "source_cpu_us": 2425.64,
+  "worker_cpu_us": 4445.0075,
+  "pass": true
+ },
+ "P2": {
+  "n": 1600,
+  "h": 11,
+  "bond": 26000,
+  "slashed": 469,
+  "claims": 469,
+  "repaid": 9380000,
+  "final_wrong": 1131,
+  "fees": 3619200,
+  "claim_bytes": 25805,
+  "worker": [
+   918.25,
+   855.7776832235699,
+   980.7223167764301
+  ],
+  "source": [
+   -5359.25,
+   -6010.747017811343,
+   -4707.752982188657
+  ],
+  "attacker": [
+   1709.5,
+   834.8875651299782,
+   2584.112434870022
+  ],
+  "pred_worker": 907.75,
+  "pred_source": -5468.75,
+  "pred_attacker": 1562.5,
+  "wilson": [
+   0.27133716727748963,
+   0.31590386699921197
+  ],
+  "pass": true
+ },
+ "P3a": {
+  "n": 1600,
+  "h": 11,
+  "bond": 7816,
+  "slashed": 483,
+  "claims": 483,
+  "repaid": 3775128,
+  "final_wrong": 1117,
+  "fees": 3574400,
+  "claim_bytes": 25805,
+  "worker": [
+   -2784.295,
+   -3121.457894178051,
+   -2447.132105821949
+  ],
+  "source": [
+   -125.455,
+   -373.3318314378943,
+   122.42183143789434
+  ],
+  "attacker": [
+   6855.795,
+   6382.90288947905,
+   7328.68711052095
+  ],
+  "pred_worker": -2709.375,
+  "pred_source": -70.375,
+  "pred_attacker": 6960.875,
+  "wilson": [
+   0.2798770084887697,
+   0.3248221089303071
+  ],
+  "pass": true
+ },
+ "P3b": {
+  "n": 1600,
+  "h": 11,
+  "bond": 125053,
+  "slashed": 493,
+  "claims": 493,
+  "repaid": 9860000,
+  "final_wrong": 1107,
+  "fees": 3542400,
+  "claim_bytes": 25805,
+  "worker": [
+   876.25,
+   812.8824146804475,
+   939.6175853195525
+  ],
+  "source": [
+   -36317.955625,
+   -39220.48523928163,
+   -33415.42601071837
+  ],
+  "attacker": [
+   -29399.205625,
+   -32528.04804399432,
+   -26270.363206005677
+  ],
+  "pred_worker": 907.75,
+  "pred_source": -34875.109375,
+  "pred_attacker": -27843.859375,
+  "wilson": [
+   0.285982819702289,
+   0.3311863571041985
+  ],
+  "pass": true
+ },
+ "P4": {
+  "n": 400,
+  "h": 9,
+  "refused": 400,
+  "claims": 400,
+  "worker": 11977,
+  "source": -26000,
+  "pass": true
+ },
+ "P5a": {
+  "n": 100,
+  "slashed": 100,
+  "recovered": 100,
+  "accepted": 100,
+  "verdicts": {
+   "lie": 100
+  },
+  "worker": 0,
+  "source": -26000,
+  "recovery_ms_median": 83.26101303100586,
+  "recovery_ms_max": 112.83397674560547,
+  "pass": true
+ },
+ "P5b": {
+  "n": 100,
+  "slashed": 100,
+  "recovered": 100,
+  "accepted": 0,
+  "verdicts": {
+   "no-open-assignment": 100
+  },
+  "worker": -20000,
+  "source": 0,
+  "recovery_ms_median": 85.12711524963379,
+  "recovery_ms_max": 98.07372093200684,
+  "pass": true
+ },
+ "P5c": {
+  "n": 100,
+  "slashed": 100,
+  "recovered": 100,
+  "accepted": 0,
+  "verdicts": {
+   "honest": 100
+  },
+  "worker": -20000,
+  "source": 0,
+  "recovery_ms_median": 84.2428207397461,
+  "recovery_ms_max": 96.7864990234375,
+  "pass": true
+ },
+ "P6": {
+  "n": 800,
+  "h": 12,
+  "completed": 692,
+  "unavailable": 108,
+  "mismatch": 0,
+  "cut": 711,
+  "responses": 1403,
+  "flags": {
+   "": 692,
+   "unavailable": 108
+  },
+  "pass": true
+ },
+ "P7": {
+  "n": 200,
+  "completed": 167,
+  "unavailable": 33,
+  "late": 33,
+  "mismatch": 0,
+  "pass": true
+ },
+ "P8a": {
+  "n": 1200,
+  "accepted": 0,
+  "verdicts": {
+   "malformed": 600,
+   "unsigned": 600
+  },
+  "pass": true
+ },
+ "P8b": {
+  "n": 400,
+  "accepted": 0,
+  "verdicts": {
+   "malformed": 200,
+   "unsigned": 200
+  },
+  "worker": -1023,
+  "pass": true
+ },
+ "P9": {
+  "h": 9,
+  "sent": 25750.0,
+  "received": 9375.0,
+  "sign": 1203.0,
+  "keygen": 1026.001953125,
+  "bytes_cost": 274.3965,
+  "carry": 2.34,
+  "source_cost": 2505.738453125,
+  "source_net": 694.261546875,
+  "worker_work": 1813,
+  "worker_net": 712.6034999999999,
+  "fee_range": [
+   2505.738453125,
+   3912.6035
+  ],
+  "pass": true
+ },
+ "all_pass": true,
+ "trials": 8500,
+ "imbalances": 0,
+ "runtime_s": 162
+}

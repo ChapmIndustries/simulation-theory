@@ -82,6 +82,8 @@ jobs:
         run: PYTHONPATH=src python experiments/fhp_green_kubo.py --quick
       - name: Experiment smoke run (Proof of Simulation, independent workers)
         run: PYTHONPATH=src python experiments/pos_net_pilot.py
+      - name: Experiment smoke run (authenticated settlement, three processes, quick mode)
+        run: PYTHONPATH=src python experiments/pos_settle.py --quick
   quantum-dryrun:
     runs-on: ubuntu-latest
     steps:

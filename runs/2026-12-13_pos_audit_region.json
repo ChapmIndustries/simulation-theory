@@ -1,0 +1,231 @@
+{
+ "sizes": [
+  {
+   "box": 400,
+   "tile": 50,
+   "regions": 64,
+   "n": 2500,
+   "workers_exact": true,
+   "lazy_auditor_exact": true,
+   "nobody_caught": true,
+   "worker_tie_per_region": [
+    2702
+   ],
+   "worker_tie": 172928,
+   "worker_lazy_tie": 10136,
+   "worker_hashes": 320000,
+   "auditor_tie": 24576,
+   "auditor_tie_counter": 24576,
+   "auditor_hashes": 59972,
+   "auditor_hashes_counter": 59972,
+   "auditor_lazy_tie": 1436,
+   "tie_ratio": 0.14211695040710584,
+   "all_ratio": 0.17152200727083874,
+   "worker_seconds": 0.6309712419999869,
+   "auditor_seconds": 0.0746957989999828,
+   "time_ratio": 0.11838225584294435
+  },
+  {
+   "box": 400,
+   "tile": 100,
+   "regions": 16,
+   "n": 10000,
+   "workers_exact": true,
+   "lazy_auditor_exact": true,
+   "nobody_caught": true,
+   "worker_tie_per_region": [
+    10402
+   ],
+   "worker_tie": 166432,
+   "worker_lazy_tie": 9753,
+   "worker_hashes": 320000,
+   "auditor_tie": 6144,
+   "auditor_tie_counter": 6144,
+   "auditor_hashes": 17058,
+   "auditor_hashes_counter": 17058,
+   "auditor_lazy_tie": 363,
+   "tie_ratio": 0.03691597769659681,
+   "all_ratio": 0.047698342214328004,
+   "worker_seconds": 0.6275684500000125,
+   "auditor_seconds": 0.02178406000001587,
+   "time_ratio": 0.034711846970661826
+  },
+  {
+   "box": 400,
+   "tile": 200,
+   "regions": 4,
+   "n": 40000,
+   "workers_exact": true,
+   "lazy_auditor_exact": true,
+   "nobody_caught": true,
+   "worker_tie_per_region": [
+    40802
+   ],
+   "worker_tie": 163208,
+   "worker_lazy_tie": 9566,
+   "worker_hashes": 320000,
+   "auditor_tie": 1536,
+   "auditor_tie_counter": 1536,
+   "auditor_hashes": 4770,
+   "auditor_hashes_counter": 4770,
+   "auditor_lazy_tie": 96,
+   "tie_ratio": 0.009411303367481987,
+   "all_ratio": 0.013050280624492972,
+   "worker_seconds": 0.718672056999992,
+   "auditor_seconds": 0.008741828000040641,
+   "time_ratio": 0.012163862383257706
+  },
+  {
+   "box": 400,
+   "tile": 400,
+   "regions": 1,
+   "n": 160000,
+   "workers_exact": true,
+   "lazy_auditor_exact": true,
+   "nobody_caught": true,
+   "worker_tie_per_region": [
+    160000
+   ],
+   "worker_tie": 160000,
+   "worker_lazy_tie": 9396,
+   "worker_hashes": 320000,
+   "auditor_tie": 384,
+   "auditor_tie_counter": 384,
+   "auditor_hashes": 1333,
+   "auditor_hashes_counter": 1333,
+   "auditor_lazy_tie": 24,
+   "tie_ratio": 0.0024,
+   "all_ratio": 0.003577083333333333,
+   "worker_seconds": 0.845596506999982,
+   "auditor_seconds": 0.004978966999999557,
+   "time_ratio": 0.005888112070926119
+  },
+  {
+   "box": 480,
+   "tile": 240,
+   "regions": 4,
+   "n": 57600,
+   "workers_exact": true,
+   "lazy_auditor_exact": true,
+   "nobody_caught": true,
+   "worker_tie_per_region": [
+    58562
+   ],
+   "worker_tie": 234248,
+   "worker_lazy_tie": 13862,
+   "worker_hashes": 460800,
+   "auditor_tie": 1536,
+   "auditor_tie_counter": 1536,
+   "auditor_hashes": 4870,
+   "auditor_hashes_counter": 4870,
+   "auditor_lazy_tie": 78,
+   "tie_ratio": 0.00655715310269458,
+   "all_ratio": 0.00921662964284481,
+   "worker_seconds": 1.1589312909999876,
+   "auditor_seconds": 0.012087857999972584,
+   "time_ratio": 0.010430176572023124
+  }
+ ],
+ "lazy": {
+  "tile": 200,
+  "beacons": 400,
+  "lazy_worker_tie": 9566,
+  "worker_sources": 163208,
+  "hashed_fraction": 0.058612322925346794,
+  "expected": 90.2016,
+  "mean": 89.8675,
+  "lo": 88.96557145097638,
+  "hi": 90.76942854902363,
+  "ratio": 0.009394469997909263,
+  "ratio_lo": 0.009300185181996276,
+  "ratio_hi": 0.009488754813822248
+ },
+ "detection": {
+  "rows": [
+   {
+    "cheater": "single wrong cell",
+    "wrong_cells": 1,
+    "n": 40000,
+    "caught": 182,
+    "beacons": 2000,
+    "closed_form": 0.10144000000000064,
+    "p_value": 0.12880852035882215
+   },
+   {
+    "cheater": "1% of cells flipped",
+    "wrong_cells": 376,
+    "n": 40000,
+    "caught": 1024,
+    "beacons": 2000,
+    "closed_form": 0.5084957268912462,
+    "p_value": 0.7542770158695106
+   },
+   {
+    "cheater": "tie hash skipped",
+    "wrong_cells": 4357,
+    "n": 40000,
+    "caught": 1999,
+    "beacons": 2000,
+    "closed_form": 0.9994427161578091,
+    "p_value": 0.9999999999991207
+   }
+  ],
+  "duplicated": 789,
+  "draws": 8000,
+  "dup_p_value": 0.6955762376764195,
+  "total_tie_ratio": 0.10610106734963973,
+  "expected_total_tie_ratio": 0.10744571344541934
+ },
+ "rows": [
+  {
+   "row": "E1 exact workers and tie-hash counts",
+   "pass": true,
+   "measured": "side 50: [2702]; side 100: [10402]; side 200: [40802]; side 400: [160000]; side 240: [58562]"
+  },
+  {
+   "row": "E2 exact auditor counts",
+   "pass": true,
+   "measured": "side 50: 384 tie, 59972 other (counter 59972); side 100: 384 tie, 17058 other (counter 17058); side 200: 384 tie, 4770 other (counter 4770); side 400: 384 tie, 1333 other (counter 1333); side 240: 384 tie, 4870 other (counter 4870)"
+  },
+  {
+   "row": "E3 tie-hash ratio under 1% from 40,000 cells",
+   "pass": true,
+   "measured": "side 50: 14.21%; side 100: 3.69%; side 200: 0.941%; side 400: 0.240%; side 240: 0.656%"
+  },
+  {
+   "row": "E4 lazy tie bits",
+   "pass": true,
+   "measured": "hashed 5.86%; mean 89.87 [88.97, 90.77] vs 90.20; ratio 0.939% [0.930%, 0.949%]"
+  },
+  {
+   "row": "E5 all hashes: over 1% at side 200, under at 240 and 400",
+   "pass": true,
+   "measured": "side 200: 1.305%; side 240: 0.922%; side 400: 0.358%"
+  },
+  {
+   "row": "E6 wall clock (machine dependent)",
+   "pass": true,
+   "measured": "side 50: 11.838%; side 100: 3.471%; side 200: 1.216%; side 400: 0.589%; side 240: 1.043%"
+  },
+  {
+   "row": "E7.1 catch rate, single wrong cell",
+   "pass": true,
+   "measured": "182/2000 vs 0.1014 (p = 0.129)"
+  },
+  {
+   "row": "E7.2 catch rate, 1% of cells flipped",
+   "pass": true,
+   "measured": "1024/2000 vs 0.5085 (p = 0.754)"
+  },
+  {
+   "row": "E7.3 catch rate, tie hash skipped",
+   "pass": true,
+   "measured": "1999/2000 vs 0.9994 (p = 1.000)"
+  },
+  {
+   "row": "E8 duplicate rate",
+   "pass": true,
+   "measured": "789/8000 (p = 0.696); total tie-hash overhead 10.61% vs 10.74% expected"
+  }
+ ]
+}

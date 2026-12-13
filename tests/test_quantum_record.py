@@ -146,3 +146,75 @@ def test_run_verdict_rule():
 ])
 def test_calibration_path_never_equals_the_records_path(out, want):
     assert R.calibration_path(out) == want != out
+
+
+# -- replication 1 (registered before any hardware time on a second device) --------------------
+def test_replication_leaves_the_frozen_preregistration_untouched():
+    assert R.prereg_hash().startswith(R.REPLICATION["of_prereg_hash"])
+    assert R.REPLICATION["of_prereg"] == R.PREREG["id"]
+    first = R.load(str(RUNS / "2026-12-12_ibm_fez.jsonl"))
+    assert first[-1]["record_hash"] == R.REPLICATION["first_run"]["final_record_hash"]
+    assert first[0]["backend"]["job"] == R.REPLICATION["first_run"]["job"]
+    assert first[0]["backend"]["name"] in R.REPLICATION["exclude_devices"]
+
+
+def test_first_run_cannot_pass_as_its_own_replication():
+    first = R.load(str(RUNS / "2026-12-12_ibm_fez.jsonl"))
+    assert R.verify(first) == []
+    probs = " ".join(R.verify_replication(first))
+    for want in ("excluded by the replication rule", "first run's job", "do not carry the registered replication"):
+        assert want in probs
+
+
+def test_snapshot_cannot_pass_as_a_replication(fez):
+    assert any("must be a hardware run" in p for p in R.verify_replication(fez))
+
+
+def _relabel(records, **backend):
+    out, parent = [], None
+    for r in copy.deepcopy(records):
+        r["backend"] = dict(r["backend"], **backend)
+        r["parent"] = parent
+        r["record_hash"] = parent = R.record_hash(r)
+        out.append(r)
+    return out
+
+
+def test_replication_check_accepts_only_the_registered_shape(fez):
+    tag = {"id": R.REPLICATION["id"], "hash": R.replication_hash()}
+    good = _relabel(fez, kind="hardware", name="ibm_other", job="job-2", replication=tag)
+    assert R.verify_replication(good) == []
+    assert R.verify_replication(_relabel(good, name="ibm_fez"))
+    assert R.verify_replication(_relabel(good, replication=dict(tag, hash="0" * 64)))
+    assert R.verify_replication(_relabel(good, job=R.REPLICATION["first_run"]["job"]))
+    for field in ("name", "job"):                # an unnamed device or job proves nothing (Codex review of PR #42)
+        for blank in (None, ""):
+            assert any("missing" in p for p in R.verify_replication(_relabel(good, **{field: blank})))
+
+
+def test_device_rule_skips_excluded_devices(capsys):
+    import importlib.util
+    import types
+    pytest.importorskip("qiskit")
+    path = Path(__file__).resolve().parents[1] / "experiments" / "walk_hardware_run.py"
+    spec = importlib.util.spec_from_file_location("walk_hardware_run", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def dev(name, pending, family="Heron", revision="2"):
+        return types.SimpleNamespace(name=name, processor_type={"family": family, "revision": revision},
+                                     status=lambda: types.SimpleNamespace(pending_jobs=pending))
+    devs = [dev("ibm_fez", 0), dev("ibm_kingston", 7), dev("ibm_marrakesh", 3), dev("ibm_old", 0, "Eagle", "3")]
+    assert mod.pick_device(devs).name == "ibm_fez"
+    assert mod.pick_device(devs, ("ibm_fez",)).name == "ibm_marrakesh"
+    with pytest.raises(SystemExit):
+        mod.pick_device(devs[:1], ("ibm_fez",))
+
+
+def test_committed_replication_run_verifies_in_full():
+    k = R.load(str(RUNS / "2026-12-13_ibm_kingston.jsonl"))
+    with gzip.open(RUNS / "2026-12-13_ibm_kingston.calibration.json.gz") as f:
+        assert R.verify_replication(k, calibration=f.read()) == []
+    assert R.run_verdict(k) and all(r["result"]["pass"] for r in k)
+    assert k[0]["backend"]["name"] == "ibm_kingston" and k[0]["backend"]["kind"] == "hardware"
+    assert k[0]["software"]["repo_commit"].startswith("56141c9")   # run at the registration commit, clean tree

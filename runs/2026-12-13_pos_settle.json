@@ -1,0 +1,652 @@
+{
+ "S1": {
+  "control": {
+   "n": 600,
+   "honest": 600,
+   "paid": 600,
+   "slashed": 0,
+   "noshow": 0,
+   "claims": 0,
+   "fees": 1920000,
+   "profits": {
+    "986": 600
+   },
+   "fired": 0,
+   "by_how": {
+    "flip": 0,
+    "twice": 0,
+    "kind": 0,
+    "cut": 0,
+    "drop": 0
+   },
+   "by_link": [
+    0,
+    0
+   ],
+   "seconds": 12.9,
+   "reconnects": 1,
+   "bad_tags_seen_by_adjudicator": 0,
+   "source": {
+    "signed": 600,
+    "repeated": 0,
+    "refused": 0,
+    "unauthenticated": 0,
+    "next_key": 600,
+    "sent": 15532273,
+    "received": 5709119,
+    "keygen_hashes": 1050625,
+    "hashes": 724202,
+    "cpu_us": 2695963
+   },
+   "pending_receipts": 0
+  },
+  "tampered": {
+   "n": 600,
+   "honest": 600,
+   "paid": 600,
+   "slashed": 0,
+   "noshow": 0,
+   "claims": 0,
+   "fees": 1920000,
+   "profits": {
+    "986": 600
+   },
+   "fired": 600,
+   "by_how": {
+    "flip": 128,
+    "twice": 131,
+    "kind": 116,
+    "cut": 116,
+    "drop": 109
+   },
+   "by_link": [
+    289,
+    311
+   ],
+   "seconds": 195.7,
+   "reconnects": 286,
+   "bad_tags_seen_by_adjudicator": 96,
+   "source": {
+    "signed": 600,
+    "repeated": 49,
+    "refused": 0,
+    "unauthenticated": 103,
+    "next_key": 600,
+    "sent": 16816066,
+    "received": 6490184,
+    "keygen_hashes": 1050625,
+    "hashes": 724559,
+    "cpu_us": 2885857
+   },
+   "pending_receipts": 0
+  }
+ },
+ "seconds": {
+  "S1": 211.1,
+  "S2": 9.0,
+  "S4": 4.2,
+  "S5": 196.5,
+  "S6": 57.6,
+  "S7": 7.7,
+  "S8": 6.7,
+  "S9": 167.9
+ },
+ "S2": {
+  "junk": 1000,
+  "junk_answered": 0,
+  "keys_after_junk": 0,
+  "refused_after_junk": 1000,
+  "jobs": 200,
+  "requests": 1200,
+  "answers_that_differ": 0,
+  "unanswered": 0,
+  "restarts": 9,
+  "distinct_indices": 200,
+  "max_index": 208,
+  "keys_wasted": 9,
+  "honest": 200,
+  "next_key": 209,
+  "key_tree": 256
+ },
+ "S4": {
+  "n": 150,
+  "flags": {
+   "bad-content": 150
+  },
+  "receipts": 150,
+  "receipt_bytes": 4497000,
+  "largest_frame": 509697,
+  "frame_limit": 1048576,
+  "first_pass": {
+   "lie": 150
+  },
+  "acks_lost": 58,
+  "pending_after_first": 58,
+  "second_pass": {
+   "no-open-assignment": 58
+  },
+  "pending_at_end": 0,
+  "worker_gain": 75000,
+  "source_loss": 150000,
+  "books": "balanced"
+ },
+ "S5": [
+  {
+   "q": 1.0,
+   "reserve": 15631,
+   "n": 1200,
+   "wrong_cells": {
+    "1": 1200
+   },
+   "caught": 381,
+   "accepted": 381,
+   "not_delivered": 0,
+   "late_verdicts": {},
+   "final_wrong": 819,
+   "attacker_mean": 4046.2,
+   "ci": [
+    3286.5,
+    4805.8
+   ],
+   "predicted": 4640.8,
+   "b_star": 31263.2
+  },
+  {
+   "q": 1.0,
+   "reserve": 62526,
+   "n": 1200,
+   "wrong_cells": {
+    "1": 1200
+   },
+   "caught": 381,
+   "accepted": 381,
+   "not_delivered": 0,
+   "late_verdicts": {},
+   "final_wrong": 819,
+   "attacker_mean": -10843.0,
+   "ci": [
+    -12838.3,
+    -8847.7
+   ],
+   "predicted": -9281.2,
+   "b_star": 31263.2
+  },
+  {
+   "q": 0.75,
+   "reserve": 20842,
+   "n": 1200,
+   "wrong_cells": {
+    "1": 1200
+   },
+   "caught": 359,
+   "accepted": 269,
+   "not_delivered": 90,
+   "late_verdicts": {
+    "no-open-assignment": 90
+   },
+   "final_wrong": 841,
+   "attacker_mean": 4578.9,
+   "ci": [
+    3781.4,
+    5376.5
+   ],
+   "predicted": 4640.6,
+   "b_star": 41684.2
+  },
+  {
+   "q": 0.75,
+   "reserve": 83368,
+   "n": 1200,
+   "wrong_cells": {
+    "1": 1200
+   },
+   "caught": 358,
+   "accepted": 256,
+   "not_delivered": 102,
+   "late_verdicts": {
+    "no-open-assignment": 102
+   },
+   "final_wrong": 842,
+   "attacker_mean": -8523.2,
+   "ci": [
+    -10738.9,
+    -6307.4
+   ],
+   "predicted": -9281.2,
+   "b_star": 41684.2
+  },
+  {
+   "q": 0.5,
+   "reserve": 31263,
+   "n": 1200,
+   "wrong_cells": {
+    "1": 1200
+   },
+   "caught": 346,
+   "accepted": 179,
+   "not_delivered": 167,
+   "late_verdicts": {
+    "no-open-assignment": 167
+   },
+   "final_wrong": 854,
+   "attacker_mean": 4730.6,
+   "ci": [
+    3840.3,
+    5620.9
+   ],
+   "predicted": 4640.6,
+   "b_star": 62526.3
+  },
+  {
+   "q": 0.5,
+   "reserve": 125052,
+   "n": 1200,
+   "wrong_cells": {
+    "1": 1200
+   },
+   "caught": 372,
+   "accepted": 184,
+   "not_delivered": 188,
+   "late_verdicts": {
+    "no-open-assignment": 188
+   },
+   "final_wrong": 828,
+   "attacker_mean": -10066.6,
+   "ci": [
+    -12849.3,
+    -7284.0
+   ],
+   "predicted": -9281.2,
+   "b_star": 62526.3
+  }
+ ],
+ "S6": [
+  {
+   "c": 0.02,
+   "when": "before-commit",
+   "noshow": null,
+   "n": 400,
+   "crashes": 9,
+   "good_tick": 987,
+   "mean": 514.8,
+   "mismatch": 0,
+   "spawns": 10
+  },
+  {
+   "c": 0.1,
+   "when": "before-commit",
+   "noshow": null,
+   "n": 400,
+   "crashes": 46,
+   "good_tick": 987,
+   "mean": -1426.5,
+   "mismatch": 0,
+   "spawns": 47
+  },
+  {
+   "c": 0.1,
+   "when": "before-commit",
+   "noshow": 3200,
+   "n": 400,
+   "crashes": 33,
+   "good_tick": 987,
+   "mean": 641.6,
+   "mismatch": 0,
+   "spawns": 34
+  },
+  {
+   "c": 0.4,
+   "when": "before-commit",
+   "noshow": 3200,
+   "n": 400,
+   "crashes": 157,
+   "good_tick": 987,
+   "mean": -656.4,
+   "mismatch": 0,
+   "spawns": 157
+  },
+  {
+   "c": 0.1,
+   "when": "after-commit",
+   "noshow": 3200,
+   "n": 200,
+   "crashes": 21,
+   "good_tick": 988,
+   "mean": -1406.0,
+   "mismatch": 0,
+   "spawns": 22
+  }
+ ],
+ "S7": {
+  "n": 400,
+  "paid": 400,
+  "fees": 1280000,
+  "work_per_tick": [
+   1813
+  ],
+  "audit_values": 146,
+  "source": {
+   "signing_and_serving": 1207.01,
+   "key_generation": 1026.0,
+   "bandwidth": 276.31,
+   "tags": 276.31,
+   "durable_bytes": 201.34,
+   "collateral": 2.81
+  },
+  "worker": {
+   "work": 1813.0,
+   "bandwidth": 346.08,
+   "tags": 346.08,
+   "journal": 234.7,
+   "collateral": 0.2
+  },
+  "validators": {
+   "audit": 1471.03,
+   "duplicate_work": 1176.58,
+   "bandwidth": 69.77,
+   "tags": 69.77,
+   "duplicate_collateral": 0.2
+  },
+  "totals": {
+   "source": 2989.8,
+   "worker": 2740.1,
+   "validators": 2787.4
+  },
+  "total": 8517.2,
+  "issued_per_region": 7500,
+  "primary_reward": 6000,
+  "bare_recompute": 512,
+  "bytes": {
+   "to_source": 9515.0,
+   "from_source": 25855.0,
+   "to_adjudicator": 4446.17,
+   "from_adjudicator": 4485.2975,
+   "journal": 30044.0,
+   "source_disk": 25773.1
+  },
+  "source_cpu_ms": 5.01,
+  "worker_cpu_ms": 6.02
+ },
+ "S8": {
+  "n": 400,
+  "paid": 400,
+  "audit_pay": 1500,
+  "minted_per_region": 9045.0,
+  "net": {
+   "source": 210.2,
+   "worker": 59.9,
+   "validators": 162.1
+  },
+  "fees": 1280000,
+  "work_per_tick": [
+   1813
+  ],
+  "audit_values": 156,
+  "source": {
+   "signing_and_serving": 1207.01,
+   "key_generation": 1026.0,
+   "bandwidth": 276.31,
+   "tags": 276.31,
+   "durable_bytes": 201.34,
+   "collateral": 2.81
+  },
+  "worker": {
+   "work": 1813.0,
+   "bandwidth": 346.08,
+   "tags": 346.08,
+   "journal": 234.7,
+   "collateral": 0.2
+  },
+  "validators": {
+   "audit": 1467.54,
+   "duplicate_work": 1275.65,
+   "bandwidth": 69.77,
+   "tags": 69.77,
+   "duplicate_collateral": 0.2
+  },
+  "totals": {
+   "source": 2989.8,
+   "worker": 2740.1,
+   "validators": 2882.9
+  },
+  "total": 8612.8,
+  "issued_per_region": 7500,
+  "primary_reward": 6000,
+  "bare_recompute": 512,
+  "bytes": {
+   "to_source": 9515.0,
+   "from_source": 25855.0,
+   "to_adjudicator": 4446.17,
+   "from_adjudicator": 4485.2975,
+   "journal": 30044.0,
+   "source_disk": 25773.1
+  },
+  "source_cpu_ms": 4.03,
+  "worker_cpu_ms": 5.07
+ },
+ "S9": {
+  "honest": [
+   {
+    "n": 1200,
+    "paid": 1196,
+    "audit_pay": 1500,
+    "minted_per_region": 8965.0,
+    "reserve": 50000,
+    "crashes": 4,
+    "noshow_fees": 12800,
+    "noshows_recorded": 4,
+    "worker_good_tick": 56.4,
+    "worker_unbooked_per_tick": 928.6,
+    "worker_break_even_crash_rate": 0.0135,
+    "key_generation_whole_tree_per_tick": 1751.0,
+    "net": {
+     "source": 194.4,
+     "worker": 42.5,
+     "validators": 157.8
+    },
+    "fees": 3827200,
+    "work_per_tick": [
+     0,
+     1815
+    ],
+    "audit_values": 228,
+    "source": {
+     "signing_and_serving": 1209.0,
+     "key_generation": 1026.0,
+     "bandwidth": 276.81,
+     "tags": 276.81,
+     "durable_bytes": 201.84,
+     "collateral": 4.5
+    },
+    "worker": {
+     "work": 1808.95,
+     "bandwidth": 346.59,
+     "tags": 346.59,
+     "journal": 235.2,
+     "collateral": 0.2
+    },
+    "validators": {
+     "audit": 1467.84,
+     "duplicate_work": 1230.24,
+     "bandwidth": 69.78,
+     "tags": 69.78,
+     "duplicate_collateral": 0.2
+    },
+    "totals": {
+     "source": 2995.0,
+     "worker": 2737.5,
+     "validators": 2837.8
+    },
+    "total": 8570.3,
+    "issued_per_region": 7500,
+    "primary_reward": 6000,
+    "bare_recompute": 512,
+    "bytes": {
+     "to_source": 9515.0,
+     "from_source": 25919.0,
+     "to_adjudicator": 4446.284280936455,
+     "from_adjudicator": 4485.497491638796,
+     "journal": 30108.0,
+     "source_disk": 25837.033333333333
+    },
+    "source_cpu_ms": 3.82,
+    "worker_cpu_ms": 4.68
+   },
+   {
+    "n": 1200,
+    "paid": 1183,
+    "audit_pay": 1500,
+    "minted_per_region": 8828.8,
+    "reserve": 50000,
+    "crashes": 17,
+    "noshow_fees": 54400,
+    "noshows_recorded": 17,
+    "worker_good_tick": 56.4,
+    "worker_unbooked_per_tick": 928.6,
+    "worker_break_even_crash_rate": 0.0135,
+    "key_generation_whole_tree_per_tick": 1751.0,
+    "net": {
+     "source": 159.7,
+     "worker": -2.9,
+     "validators": 185.3
+    },
+    "fees": 3785600,
+    "work_per_tick": [
+     0,
+     1815
+    ],
+    "audit_values": 228,
+    "source": {
+     "signing_and_serving": 1209.0,
+     "key_generation": 1026.0,
+     "bandwidth": 276.81,
+     "tags": 276.81,
+     "durable_bytes": 201.84,
+     "collateral": 4.5
+    },
+    "worker": {
+     "work": 1789.29,
+     "bandwidth": 346.6,
+     "tags": 346.6,
+     "journal": 235.2,
+     "collateral": 0.2
+    },
+    "validators": {
+     "audit": 1449.16,
+     "duplicate_work": 1184.83,
+     "bandwidth": 69.79,
+     "tags": 69.79,
+     "duplicate_collateral": 0.2
+    },
+    "totals": {
+     "source": 2995.0,
+     "worker": 2717.9,
+     "validators": 2773.8
+    },
+    "total": 8486.6,
+    "issued_per_region": 7500,
+    "primary_reward": 6000,
+    "bare_recompute": 512,
+    "bytes": {
+     "to_source": 9515.0,
+     "from_source": 25919.0,
+     "to_adjudicator": 4447.034657650042,
+     "from_adjudicator": 4486.8106508875735,
+     "journal": 30108.0,
+     "source_disk": 25837.033333333333
+    },
+    "source_cpu_ms": 4.05,
+    "worker_cpu_ms": 4.77
+   },
+   {
+    "n": 1200,
+    "paid": 1161,
+    "audit_pay": 1500,
+    "minted_per_region": 8696.2,
+    "reserve": 50000,
+    "crashes": 39,
+    "noshow_fees": 124800,
+    "noshows_recorded": 39,
+    "worker_good_tick": 56.3,
+    "worker_unbooked_per_tick": 928.7,
+    "worker_break_even_crash_rate": 0.0135,
+    "key_generation_whole_tree_per_tick": 1751.0,
+    "net": {
+     "source": 101.0,
+     "worker": -79.7,
+     "validators": 247.0
+    },
+    "fees": 3715200,
+    "work_per_tick": [
+     0,
+     1815
+    ],
+    "audit_values": 222,
+    "source": {
+     "signing_and_serving": 1209.0,
+     "key_generation": 1026.0,
+     "bandwidth": 276.81,
+     "tags": 276.81,
+     "durable_bytes": 201.84,
+     "collateral": 4.5
+    },
+    "worker": {
+     "work": 1756.01,
+     "bandwidth": 346.63,
+     "tags": 346.63,
+     "journal": 235.2,
+     "collateral": 0.2
+    },
+    "validators": {
+     "audit": 1419.41,
+     "duplicate_work": 1188.96,
+     "bandwidth": 69.82,
+     "tags": 69.82,
+     "duplicate_collateral": 0.2
+    },
+    "totals": {
+     "source": 2995.0,
+     "worker": 2684.7,
+     "validators": 2748.2
+    },
+    "total": 8427.8,
+    "issued_per_region": 7500,
+    "primary_reward": 6000,
+    "bare_recompute": 512,
+    "bytes": {
+     "to_source": 9515.0,
+     "from_source": 25919.0,
+     "to_adjudicator": 4448.342807924203,
+     "from_adjudicator": 4489.099913867356,
+     "journal": 30108.0,
+     "source_disk": 25837.033333333333
+    },
+    "source_cpu_ms": 4.68,
+    "worker_cpu_ms": 5.35
+   }
+  ],
+  "attack": {
+   "q": 0.75,
+   "reserve": 50000,
+   "n": 4800,
+   "wrong_cells": {
+    "1": 4800
+   },
+   "caught": 1374,
+   "accepted": 1053,
+   "not_delivered": 321,
+   "late_verdicts": {
+    "no-open-assignment": 321
+   },
+   "final_wrong": 3426,
+   "attacker_mean": -1547.2,
+   "ci": [
+    -2279.8,
+    -814.7
+   ],
+   "predicted": -1851.6,
+   "b_star": 41684.2,
+   "reserve_over_b_star": 1.199
+  }
+ }
+}

@@ -14,7 +14,11 @@ Backends:
                           The token is read from the environment only and never written anywhere.
                           Budget: 15 circuits (5 walk + 10 readout) x 8192 shots, about 1-2 min of QPU time on Heron.
 
+  ibm --replication       the registered replication (simtheory.quantum.record.REPLICATION): the same frozen test,
+                          with the first run's device (ibm_fez) excluded from the least-busy rule.
+
 Usage: python experiments/walk_hardware_run.py --backend fake_fez|fake_torino|ibm [--out runs/quantum/x.jsonl] [--quick]
+                                               [--replication]
        --quick uses 1024 shots and 100 bootstrap resamples (smoke test only; does not match PREREG).
 Needs qiskit, qiskit-aer, qiskit-ibm-runtime (pip install simtheory[hardware-plan]).
 """
@@ -42,7 +46,7 @@ SEED_TRANSPILER = 11
 SEED_SIMULATOR = 2026
 
 
-def get_backend(name: str) -> tuple[Any, str]:
+def get_backend(name: str, exclude: tuple[str, ...] = ()) -> tuple[Any, str]:
     if name.startswith("fake_"):
         from qiskit_ibm_runtime import fake_provider
         cls = getattr(fake_provider, "Fake" + name[5:].capitalize())
@@ -58,10 +62,18 @@ def get_backend(name: str) -> tuple[Any, str]:
     if os.environ.get("QISKIT_IBM_INSTANCE"):
         kw["instance"] = os.environ["QISKIT_IBM_INSTANCE"]
     service = QiskitRuntimeService(**kw)
-    eligible = [b for b in service.backends(operational=True, simulator=False) if heron_r2_plus(b)]
+    return pick_device(service.backends(operational=True, simulator=False), exclude), "hardware"
+
+
+def pick_device(backends: list[Any], exclude: tuple[str, ...] = ()) -> Any:
+    """The registered device rule: least busy eligible Heron r2+ device, minus the replication's excluded ones."""
+    eligible = [b for b in backends if heron_r2_plus(b) and b.name not in exclude]
     if not eligible:
-        sys.exit("no operational Heron r2+ device is available to this account; nothing was submitted")
-    return min(eligible, key=lambda b: b.status().pending_jobs), "hardware"
+        sys.exit("no operational Heron r2+ device is available to this account"
+                 + (f" other than {', '.join(exclude)}" if exclude else "") + "; nothing was submitted")
+    queue = {b.name: b.status().pending_jobs for b in eligible}
+    print("eligible devices and pending jobs:", queue)
+    return min(eligible, key=lambda b: queue[b.name])
 
 
 def heron_r2_plus(backend: Any) -> bool:
@@ -113,6 +125,9 @@ def main() -> None:
     ap.add_argument("--backend", default="fake_fez")
     ap.add_argument("--out", default=None)
     ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--replication", action="store_true",
+                    help="run the registered replication (record.REPLICATION): same frozen test, the first run's "
+                         "device excluded; needs --backend ibm")
     ap.add_argument("--explore", default=None, metavar="START,ENCODING,T1:T2:...",
                     help="design study only, e.g. L,steps-grow,3:4:5:6 (does not match PREREG; not verifiable)")
     args = ap.parse_args()
@@ -123,8 +138,10 @@ def main() -> None:
         st, enc, ts = args.explore.split(",")
         prereg.update(start=st, encoding=enc, ticks=[int(x) for x in ts.split(":")], bootstrap=200,
                       id=f"explore-{st}-{enc}")
+    if args.replication and (args.backend != "ibm" or args.quick or args.explore):
+        sys.exit("--replication runs the frozen test on hardware only: use it with --backend ibm and nothing else")
     t0 = time.time()
-    backend, kind = get_backend(args.backend)
+    backend, kind = get_backend(args.backend, tuple(R.REPLICATION["exclude_devices"]) if args.replication else ())
     circuits, meta = [], []
     for t in prereg["ticks"]:
         logical = wc.walk_circuit_steps(t, start=prereg["start"], measure=True,
@@ -158,6 +175,8 @@ def main() -> None:
     stamp = str(json.loads(calib).get("last_update_date", "")) if calib != b"{}" else ""
     bk = {"name": backend.name, "kind": kind, "job": job, "calibration_blake2b": R.blake(calib),
           "calibration_time": stamp, "retrieved_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    if args.replication:
+        bk["replication"] = {"id": R.REPLICATION["id"], "hash": R.replication_hash()}
     sw = software_info()
     def f(x: str) -> float:
         return float(Fraction(x))
@@ -177,7 +196,10 @@ def main() -> None:
     cal_path = R.calibration_path(out)
     with gzip.GzipFile(cal_path, "wb", mtime=0) as gz:
         gz.write(calib)
-    problems = R.verify(R.load(out), calibration=calib) if prereg == R.PREREG else []
+    if args.replication:
+        problems = R.verify_replication(R.load(out), calibration=calib)
+    else:
+        problems = R.verify(R.load(out), calibration=calib) if prereg == R.PREREG else []
     verdict = "INVALID" if problems else ("PASS" if R.run_verdict(records) else "FAIL")
     print(f"run verdict: {verdict}  ({out}; verify: "
           f"{'skipped: not the frozen PREREG' if prereg != R.PREREG else ('OK' if not problems else problems)})  {time.time()-t0:.0f} s")

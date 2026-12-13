@@ -125,6 +125,26 @@ def test_active_pick_adds_only_active_cells_and_is_deterministic():
         tick_for(world, t, k_active=-1)
 
 
+def test_a_store_that_fails_the_auditors_read_cannot_get_a_region_finalised():
+    """A store in league with a replayer must not be able to switch the active audits off."""
+    world, t, ri = one_particle_region()
+    params = E.Params(reward=6000, dup_reward=0, bond=1000)
+    honest_store = N.Store(world)
+    keys = sorted(P.regions(W, H, TILE)[ri], key=lambda c: (c[1], c[0]))
+    paid = 0
+    for j in range(20):
+        tick = PR.ActiveTick(b"p" * 32, honest_store.root, W, H, N.LyingStore(world, keys[0]), SEED,
+                             t, TILE, k=8, k_active=8, **KW)
+        books = E.Books()
+        books.mint("r", 10 ** 6)
+        books.post_bond("r", params.bond)
+        s = E.play_tick(books, params, tick, {ri: PR.Replayer("r", PR.vacuum_tree(keys))},
+                        L.H(b"b", L.u64(j)))[ri]
+        assert s.reason in ("caught", "store-fault")
+        paid += s.paid
+    assert paid == 0
+
+
 @pytest.mark.parametrize("k_active,always", [(0, False), (8, True)])
 def test_split_audit_catches_every_wrong_vacuum_guess_and_uniform_does_not(k_active, always):
     world, t, ri = one_particle_region()

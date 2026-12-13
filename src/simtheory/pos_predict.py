@@ -135,14 +135,16 @@ class ActiveTick(N.Tick):
 
     The auditor reads the region's halo with one batch proof against the accepted parent root
     (counted in ``audit_cost``) to derive the active set. If the store cannot serve that read,
-    only the uniform cells are opened; the store's fault then surfaces, or not, exactly as in
-    ``N.Tick``."""
+    only the uniform cells are opened and the region's verdict carries ``store_fault``: it is
+    not finalised (a caught worker is still caught). A store must not be able to switch the
+    active audits off by failing the read."""
 
     def __init__(self, *args, k_active: int, **kwargs):
         super().__init__(*args, **kwargs)
         if k_active < 0:
             raise N.ProtocolError("k_active must be non-negative")
         self.k_active = k_active
+        self.active_faults: dict[int, Cell] = {}
 
     def pick(self, region: int, n: int, cost: P.Cost) -> list[int]:
         idx = super().pick(region, n, cost)
@@ -154,7 +156,8 @@ class ActiveTick(N.Tick):
         try:
             par = A.EfficientWorker("auditor").fetch(
                 self.store, job, N.halo(job.cells, self.width, self.height), cost)
-        except N.HaloError:
+        except N.HaloError as e:
+            self.active_faults[region] = e.cell
             return idx
         act = active_cells(par, keys, self.width, self.height)
         seen = set(idx)
@@ -164,6 +167,13 @@ class ActiveTick(N.Tick):
                 seen.add(act[j])
                 idx.append(act[j])
         return idx
+
+    def audit(self, now, duplicates=None, refusals=None, audit_duplicates=False):
+        out = super().audit(now, duplicates, refusals, audit_duplicates)
+        for v in out:
+            if v.region in self.active_faults and v.store_fault is None:
+                v.store_fault = self.active_faults[v.region]
+        return out
 
 
 # -- closed forms (exact) -----------------------------------------------------------------------------

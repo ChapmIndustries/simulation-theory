@@ -16,8 +16,8 @@ because 200 blocks in a 48 x 26 channel give a profile too noisy to see anything
 1. **"Why a parabola?"** A plain-words argument (layers, equal push, momentum handed to neighbours and finally to the
    walls, so the slope of the speed grows in step with distance from the centre), then the formula
    u = F y (W - y) / (2 nu rho).
-2. **A prediction with no number fitted to the flow** (dashed line). F (push per cell per tick) and rho come from the
-   chain's own header; W = 24 rows x 0.866 with textbook no-slip walls half a row beyond the last fluid row;
+2. **A prediction with no number fitted to the flow** (dashed line). F (push per cell per tick) comes from the
+   firings counted in the chain's own header, rho from counting the particles in the fluid rows; W = 24 rows x 0.866 with textbook no-slip walls half a row beyond the last fluid row;
    nu = 0.6801, the value measured in the registered 32-row channel runs (`runs/2026-12-12_fhp_poiseuille.md`).
 3. **"Run 2,000 blocks"** with a Stop button. Past block 600 the bars average every block since block 300 instead
    of the last 400, so a longer run gives a smoother profile. About 90 seconds in headless Chromium here.
@@ -40,20 +40,29 @@ with the JavaScript ledger only.
 
 | seed | centre speed, free quadratic fit | predicted (nothing fitted) | ratio | nu from curvature | zero-speed plane, rows behind each wall row |
 |---|---|---|---|---|---|
-| hello universe | 0.0767 | 0.0644 | 1.19 | 0.712 | 0.87 / 0.93 |
-| hello universe 2 | 0.0768 | 0.0644 | 1.19 | 0.702 | 0.70 / 0.95 |
-| hello universe 3 | 0.0794 | 0.0652 | 1.22 | 0.696 | 1.01 / 0.78 |
-| hello universe 4 | 0.0752 | 0.0645 | 1.17 | 0.730 | 0.93 / 0.91 |
-| mean ± sample sd | | | 1.19 ± 0.02 | 0.710 ± 0.015 | 0.89 ± 0.04 |
+| hello universe | 0.0767 | 0.0662 | 1.16 | 0.732 | 0.87 / 0.93 |
+| hello universe 2 | 0.0768 | 0.0662 | 1.16 | 0.722 | 0.70 / 0.95 |
+| hello universe 3 | 0.0794 | 0.0670 | 1.19 | 0.716 | 1.01 / 0.78 |
+| hello universe 4 | 0.0752 | 0.0663 | 1.13 | 0.750 | 0.93 / 0.91 |
+| mean ± sample sd | | | 1.16 ± 0.02 | 0.730 ± 0.015 | 0.89 ± 0.04 |
+
+**Correction, 2026-12-13 5:50 PM ET.** The first version of this note (commit 9b53a82) took the density as the
+header's total mass divided by the number of fluid cells. The total mass also counts the particles that sit inside a
+wall row for one tick while they bounce: 1,708 particles in all, 1,661.9 on average in the fluid rows. The density
+was therefore 2.8% too high, the prediction 2.8% too low and the viscosity from the curvature 2.8% too low. The
+automated reviewer on the pull request (Codex, P2) found it; the finding was checked against the stored row sums and
+is right. Before the correction this table read 1.19 ± 0.02 and 0.710 ± 0.015. The slip is unchanged (it does not
+depend on the density), and so are all hashes and integer sums. Grok's review was of the uncorrected numbers.
 
 ## Reading
 
-- The textbook prediction is **19% too slow**. The lesson says so; it does not hide the miss.
-- The curvature of the measured profile gives nu = 0.710 ± 0.015, 4% above the 0.6801 used. On its own that would
-  make the flow slower than predicted, so the viscosity is not the cause.
+- The textbook prediction is **16% too slow**. The lesson says so; it does not hide the miss.
+- The curvature of the measured profile gives nu = 0.730 ± 0.015, 7% above the 0.6801 used. On its own that would
+  make the flow slower than predicted, so the viscosity is not the cause of the miss. (The 7% itself is not
+  explained here; the registered runs found 0.68 to 0.72 depending on width, at a gentler push.)
 - The speed does not reach zero at the nominal wall position. The fitted curve reaches zero 0.89 ± 0.04 rows behind
   each wall row, against the assumed half row in front of it. Effective width 26.8 rows instead of 24:
-  (26.8 / 24)^2 x (0.6801 / 0.710) = 1.19, which accounts for the whole difference.
+  (26.8 / 24)^2 x (0.6801 / 0.730) = 1.16, which accounts for the whole difference.
 - This agrees in direction and rough size with the registered channel runs, which found the zero-speed plane 1.03,
   0.43 and 0.21 lattice units behind the wall rows at 16, 32 and 64 rows (lattice units; one row is 0.866).
 
@@ -61,7 +70,7 @@ with the JavaScript ledger only.
 
 - Not registered in advance; four seeds; the spread is a sample standard deviation, not a confidence interval.
 - The free fit uses all 24 rows, including the rows next to the walls where the profile is not expected to be
-  exactly quadratic. Leaving out 1 to 3 rows at each wall moves seed 1's nu between 0.70 and 0.72 and its slip
+  exactly quadratic. Leaving out 1 to 3 rows at each wall moves seed 1's nu between 0.72 and 0.74 and its slip
   between 0.76 and 1.01 rows. The registered runs left out two rows.
 - Centre speed 0.077 is about 11% of the sound speed, higher than the registered runs (0.05).
 - Equal hashes between JavaScript and Python are reproducibility of the ledger, not evidence about physics.

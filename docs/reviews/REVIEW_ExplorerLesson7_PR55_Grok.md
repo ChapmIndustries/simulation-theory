@@ -39,5 +39,10 @@ sends the reader to the long run for the comparison).
   force and see the width-squared dependence; optionally a one-line "compute the centre speed yourself" prompt using
   only numbers already on the page.
 
-Spot-check by Claude: the three recomputed means equal the JSON's `spread` values; the description of the code
+**Note added 5:50 PM ET.** After this review, the automated reviewer on the pull request (Codex, P2) found that the
+density used the header's total mass, which also counts particles inside the wall rows (2.8% too high). Corrected
+numbers: ratio 1.16 ± 0.02, viscosity from curvature 0.730 ± 0.015, slip unchanged. Grok's text above refers to the
+uncorrected 1.19 and 0.710; it was told of the correction in the same chat (see the end of this file).
+
+Spot-check by Claude (of the uncorrected numbers): the three recomputed means equal the JSON's `spread` values; the description of the code
 matches the diff.

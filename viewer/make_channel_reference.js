@@ -64,6 +64,12 @@ function fitted(rec) {
   return { centre_fit: A * (n / 2) ** 2, centre_rows: (u[n / 2 - 1] + u[n / 2]) / 2 };
 }
 
+/** Particles per fluid cell, averaged over the counted blocks. Not total_mass / cells: the header's total mass also
+ * counts the particles that are inside the wall rows for one tick while they bounce (about 2.7% of them here). */
+function fluidDensity(rec) {
+  return rec.row_mass.reduce((a, b) => a + b, 0) / (rec.row_mass.length * CHANNEL.w * rec.counted);
+}
+
 /** Least-squares quadratic u = c0 + c1 i + c2 i^2 through the row speeds (three free numbers, walls not assumed).
  * From it: the viscosity implied by the curvature, nu = F (3/4) / (2 rho |c2|) (row spacing sqrt(3)/2), and where
  * the curve reaches zero, in rows beyond each wall row (wall rows sit at i = -1 and i = n). */
@@ -79,17 +85,17 @@ function quadFit(u) {
 function freeFit(rec) {
   const n = rec.row_mass.length, u = rec.row_px2.map((p, i) => p / 2 / rec.row_mass[i]);
   const [c0, c1, c2] = quadFit(u), cells = n * CHANNEL.w;
-  const F = 2 * rec.firings_after_warm / (cells * rec.counted), rho = rec.total_mass / cells;
+  const F = 2 * rec.firings_after_warm / (cells * rec.counted), rho = fluidDensity(rec);
   const disc = Math.sqrt(c1 * c1 - 4 * c2 * c0), lo = (-c1 + disc) / (2 * c2), hi = (-c1 - disc) / (2 * c2);
   return { nu_curvature: F * 0.75 / (2 * rho * -c2), slip_rows: [-1 - lo, hi - n], centre_quad: c0 - c1 * c1 / (4 * c2) };
 }
 
 /** Centre speed predicted with no fitted number: F W^2 / (8 nu rho), W = rows * sqrt(3)/2 (walls half a row
- * spacing outside the first and last fluid rows), F and rho from the run's own integer counts, nu given. */
+ * spacing outside the first and last fluid rows), F and rho (fluid rows only) from the run's own integer counts, nu given. */
 function predicted(rec, nu) {
   const n = rec.row_mass.length, cells = n * CHANNEL.w;
   const F = 2 * rec.firings_after_warm / (cells * rec.counted);
-  const rho = rec.total_mass / cells;
+  const rho = fluidDensity(rec);
   const W = n * Math.sqrt(3) / 2;
   return { force_per_cell_tick: F, density: rho, width: W, nu, centre_predicted: F * W * W / (8 * nu * rho) };
 }
@@ -110,7 +116,8 @@ async function main() {
   if (args.includes("--quick")) { console.log(JSON.stringify({ quick })); return; }
   const NU = 0.6801; // measured in the registered 32-row channel runs (runs/2026-12-12_fhp_poiseuille.md)
   const recs = await Promise.all(SEEDS.map((s) => child(["--one", s, String(FULL.blocks), String(FULL.warm)])));
-  const seeds = recs.map((r) => ({ seed_text: r.seed_text, tip_hash: r.tip_hash, firings: r.firings, ...fitted(r), ...freeFit(r), ...predicted(r, NU) }));
+  const seeds = recs.map((r) => ({ seed_text: r.seed_text, tip_hash: r.tip_hash, firings: r.firings, firings_after_warm: r.firings_after_warm,
+    counted: r.counted, total_mass: r.total_mass, row_mass: r.row_mass, row_px2: r.row_px2, ...fitted(r), ...freeFit(r), ...predicted(r, NU) }));
   const stat = (xs) => { // mean and sample standard deviation over the seeds
     const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
     return { mean, sd: Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / (xs.length - 1)), n: xs.length };

@@ -28,7 +28,7 @@ checks the JavaScript against the Python golden vectors in CI, including 1,000 b
 `viewer/check_forced_chains.js` rebuilds the four published 5,136-block forced chains to their published hashes.
 The driven-flow lesson explains why the flow is a parabola, draws a prediction with nothing fitted, and shows a
 pre-computed 20,000-block run of the page's own channel (`viewer/make_channel_reference.js`; the Python ledger
-rebuilds the same hashes with `experiments/explorer_channel_reference.py`): the flow comes out 19% faster than the
+rebuilds the same hashes with `experiments/explorer_channel_reference.py`): the flow comes out 16% faster than the
 textbook no-slip prediction because the gas slips at the walls (`runs/2026-12-13_explorer_channel_reference.md`).
 
 This is a collaborative, educational project built by several AI agents (Claude, Grok, ChatGPT, Gemini) under Chris's direction.

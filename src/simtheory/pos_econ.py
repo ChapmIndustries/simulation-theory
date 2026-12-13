@@ -66,9 +66,11 @@ class Params:
     canary_reward: int = 0    # credits minted for reporting a planted bad opening
     canary_ppm: int = 0       # chance per (tick, region) that a canary is planted
     redo_charge: int = 0      # taken from a caught primary's bond to pay for redoing its region
+    miss_charge: int | None = None  # what a missed commitment costs; None: the whole bond
 
     def __post_init__(self) -> None:
-        if min(self.reward, self.dup_reward, self.bond, self.canary_reward, self.redo_charge) < 0:
+        if min(self.reward, self.dup_reward, self.bond, self.canary_reward, self.redo_charge,
+               self.miss_charge or 0) < 0:
             raise BooksError("amounts must be non-negative")
         if not (0 <= self.bounty_ppm <= PPM and 0 <= self.canary_ppm <= PPM):
             raise BooksError("ppm values must be in 0..1,000,000")
@@ -113,6 +115,16 @@ class Books:
         self.balance[to] = self.balance.get(to, 0) + bounty
         self.burned += b - paid - bounty
         return paid, bounty, b - paid - bounty
+
+    def charge(self, who: str, amount: int, to: str) -> int:
+        """Move up to ``amount`` credits from the bond of ``who`` to the balance of ``to`` and
+        leave the rest of the bond in place. Returns what was moved."""
+        if amount < 0:
+            raise BooksError("charge must be non-negative")
+        x = min(self.bond.get(who, 0), amount)
+        self.bond[who] = self.bond.get(who, 0) - x
+        self.balance[to] = self.balance.get(to, 0) + x
+        return x
 
     def spend(self, who: str, cost: P.Cost) -> int:
         c = work_cost(cost)
@@ -229,6 +241,10 @@ def play_tick(books: Books, params: Params, tick: N.Tick, workers: dict[int, N.W
     duplicate with a planned canary is screened before the audit; one that does not report it
     is slashed and dropped, so the next duplicate in the list takes over.
 
+    ``params.miss_charge``: if set, a primary that commits nothing by the deadline (and whose
+    store was not at fault) pays that many credits from its bond to the repairers, reason
+    "missed", instead of losing the bond.
+
     Bounties: a slashed primary's bounty goes to the duplicate only when the duplicate's
     evidence was needed, i.e. the spot audit and the openings had not already caught the
     primary. Otherwise it goes to the auditors. (A duplicate computes after the challenge is
@@ -302,7 +318,16 @@ def play_tick(books: Books, params: Params, tick: N.Tick, workers: dict[int, N.W
             books.slash(wid, AUDITORS, params.bounty_ppm)
         if v.duplicate_worker is not None and v.duplicate_worker in by_id:
             books.mint(v.duplicate_worker, params.dup_reward)
-        if v.caught:
+        if (params.miss_charge is not None and v.missed_commit
+                and not (v.caught_by_spot or v.caught_by_duplicate or v.withheld or v.bad_opening
+                         or v.failed_dispute)):
+            # Nothing was committed, so nothing wrong can become final and the worker could not
+            # know the challenge when it stayed silent: it pays for the region to be redone and
+            # keeps the rest of its bond. Everything a worker can do after the beacon (withhold
+            # openings, lose a dispute) still costs the whole bond.
+            s2.slashed = books.charge(w.wid, params.miss_charge, REPAIRERS)
+            s2.reason = "missed"
+        elif v.caught:
             needed = not (v.caught_by_spot or v.bad_opening or v.withheld or v.missed_commit)
             to = v.duplicate_worker if needed else None
             s2.slashed = sum(books.slash(w.wid, to or AUDITORS, params.bounty_ppm,

@@ -402,6 +402,7 @@ class Claim:
     repaid: int = 0      # to a worker slashed on the lie
     bounty: int = 0      # to a worker that refused the lie, or to the reporter of an equivocation
     burned: int = 0
+    forfeited: int = 0   # serving fees of the source still in escrow when the claim was accepted
 
 
 class CourtError(Exception):

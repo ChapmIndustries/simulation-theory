@@ -822,7 +822,8 @@ def play_wire_tick(books: E.Books, params: E.Params, reg: S.Registry, court: S.C
 
     The job is assigned to ``source`` with ``reserve`` credits set aside; the audit is
     ``pos_econ.play_tick``; a finalised region moves ``fee`` from the worker to the source; the
-    worker is told the result and may answer with a claim, which is judged from its bytes. The
+    worker is told the result and may answer with a claim, which is judged from its bytes. With
+    an ``EscrowCourt`` the fee goes into escrow instead of straight to the source. The
     assignment stays open: the caller closes the claim window with ``court.release(job)``."""
     job = tick.job(0)
     court.assign(job, worker.wid, source, reserve)
@@ -834,8 +835,11 @@ def play_wire_tick(books: E.Books, params: E.Params, reg: S.Registry, court: S.C
     court.record_loss(job, worker.wid, s.slashed, caught)
     out = WireOutcome(s, S.Claim(), flag=worker.flag, root=worker.root)
     if fee and s.paid >= params.reward and not s.slashed and books.balance.get(worker.wid, 0) >= fee:
-        books.balance[worker.wid] -= fee
-        books.balance[source] = books.balance.get(source, 0) + fee
+        if isinstance(court, EscrowCourt):
+            court.hold_fee(job.tick, source, worker.wid, fee)
+        else:
+            books.balance[worker.wid] -= fee
+            books.balance[source] = books.balance.get(source, 0) + fee
         out.fee = fee
     raw = worker.result(caught)
     if raw is not None:
@@ -892,3 +896,80 @@ class WindowedCourt(S.Court):
             self.books.balance[source] = self.books.balance.get(source, 0) + x
             self.books.check()
         return x
+
+
+# -- serving fees held until the claim window has passed ---------------------------------------------
+
+ESCROW = "escrow"         # the account in the books that holds fees not yet released
+
+
+class EscrowCourt(WindowedCourt):
+    """A windowed court that also holds every serving fee for the length of the claim window.
+
+    The fee for the job of tick t is taken from the worker at once and reaches the source only
+    when tick t + window has passed (``close_expired``), the same edge at which the job's
+    reserve is freed. If a claim against the source is accepted, or it is caught signing two
+    messages with one key, every fee of that source still in escrow is burned. An honest source
+    signs no lie, so no claim against it can be accepted and it loses nothing but the wait.
+
+    Why: paid at once, a lying source keeps the fee of every lie that is not caught on the spot,
+    which adds (1 - p) f to what a lie is worth (PR 41, P3). Held for W ticks, the fee of an
+    uncaught lie survives only if none of the next W lies is caught either."""
+
+    def __init__(self, books: E.Books, params: E.Params, reg: S.Registry, window: int):
+        super().__init__(books, params, reg, window)
+        self.held: list[tuple[int, str, int]] = []     # (tick, source, amount), oldest first
+        self.released: dict[str, int] = {}
+        self.forfeited: dict[str, int] = {}
+        self.log: list[tuple[str, int, str, int]] = []  # ("released" | "forfeited", tick, source, amount)
+
+    def holding(self, source: str) -> int:
+        return sum(a for _, s, a in self.held if s == source)
+
+    def hold_fee(self, tick: int, source: str, payer: str, amount: int) -> None:
+        """Take ``amount`` from ``payer`` and hold it for ``source`` as the fee of ``tick``."""
+        if amount <= 0 or self.books.balance.get(payer, 0) < amount:
+            raise S.CourtError("payer cannot fund the fee")
+        self.books.balance[payer] -= amount
+        self.books.balance[ESCROW] = self.books.balance.get(ESCROW, 0) + amount
+        self.held.append((tick, source, amount))
+        self.books.check()
+
+    def close_expired(self, now: int) -> int:
+        n = super().close_expired(now)
+        keep = []
+        for tick, source, amount in self.held:
+            if tick + self.window < self.now:
+                self.books.balance[ESCROW] -= amount
+                self.books.balance[source] = self.books.balance.get(source, 0) + amount
+                self.released[source] = self.released.get(source, 0) + amount
+                self.log.append(("released", tick, source, amount))
+            else:
+                keep.append((tick, source, amount))
+        self.held = keep
+        return n
+
+    def _forfeit(self, source: str) -> int:
+        x = self.holding(source)
+        if x:
+            self.log += [("forfeited", t, s, a) for t, s, a in self.held if s == source]
+            self.held = [h for h in self.held if h[1] != source]
+            self.books.balance[ESCROW] -= x
+            self.books.burned += x
+            self.forfeited[source] = self.forfeited.get(source, 0) + x
+            self.books.check()
+        return x
+
+    def claim(self, job: N.Job, claimant: str, r: S.Response | None,
+              cost: P.Cost | None = None) -> S.Claim:
+        a = self.assignments.get((job.tick, job.region))
+        out = super().claim(job, claimant, r, cost)
+        if out.accepted and a is not None:
+            out.forfeited = self._forfeit(a.source)
+        return out
+
+    def equivocation(self, reporter: str, x: S.Response, y: S.Response) -> S.Claim:
+        out = super().equivocation(reporter, x, y)
+        if out.accepted:
+            out.forfeited = self._forfeit(x.source)
+        return out

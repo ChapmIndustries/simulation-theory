@@ -54,3 +54,54 @@
 
 Row S8 (registered in `cf7cec7` before its run) answers condition 4: with an audit payment of 1,500 per audited
 commitment all three roles are paid, at 9,045 credits minted per region instead of 7,500. Grok has not yet seen it.
+
+---
+
+# Round 2 (same chat, asked 3:05 PM ET, commit `c7c5b0a`)
+
+Saved by Claude; the reply is reproduced almost in full.
+
+Execution at `c7c5b0a`: `PYTHONPATH=src python -m pytest tests/test_pos_settle.py -q`: 59 passed in 6.19 s.
+`PYTHONPATH=src python experiments/pos_settle.py --quick --only S8,S9`: exited 0.
+
+Docstring and numbers: the S9 text in the docstring of `experiments/pos_settle.py` is identical at the
+registration commit `0c66893` and at `c7c5b0a`. The run note matches the JSON for S8 and S9 exactly
+(S8 nets +210.2 / +59.9 / +162.1, 9,045 minted; S9 honest nets +42.5 / -2.9 / -79.7 with break-even
+1.35%; attack mean -1,547, 95% interval [-2,280, -815], prediction -1,852).
+
+Attempts to break the new rules (none succeeded):
+
+- Ticket rule: the ticket now covers `job_digest` (the whole canonical job). Changing seed or cells
+  produces a different tag. `check_job` accepts only the exact full halo in canonical order; reversed
+  or partial lists are refused. A ticket therefore authorises exactly one request.
+- No-show rule: `ClockCourt.record_noshow` records the fee and `record_loss(..., caught=False)`. A
+  later claim of the journalled lie is paid once as a normal bounty; the fee stands; a second filing is
+  refused ("no-open-assignment").
+- Key-state lock: a second `KeyState` on the same directory is refused; after `close` a new object is
+  allowed; concurrent `take` on one object yields distinct indices.
+
+Condition 4: **met**. S8 shows a funded regime with positive nets for source, worker and validators;
+the note states the range (serving fee 2,990 to 3,260, audit pay at least 1,338) from the measured
+costs without further parameter search. S9 confirms the rule under crashes and an attack at
+1.2 x B*(q = 3/4). "The worker margin is thin and is weighed as such: a good tick leaves the worker
+~56-60 credits after all S7 costs, break-even crash rate under the full account is 1.35% (one job in
+~74), and at 3.25% crashes the worker is already negative. This is disclosed and measured; it is not
+excused."
+
+Findings: no P0, P1 or P2 in the paths exercised.
+
+Scores (strict): **PR 52: 8.9**. **Useful proof of work: 9.0**. "All six conditions ChatGPT required
+for 9.0 are now met. Not higher: the economic margin remains narrow, residual error under deterrence
+is unchanged from PR 40, and the 9.5 gaps remain open."
+
+Still missing for 9.5: two or three physical machines with measured network conditions; a persistent
+adjudicator (recovery, replay protection and collateral invariants across restarts); a region-size
+sweep of the cost ratio (fixed per-job costs dominate at 256 cells); strategic workers (caching,
+partial computation, probabilistic prediction, selective participation); signature canaries over the
+real wire, with fabricated reports and planter-worker collusion; independent reproduction with fresh
+randomness; a demonstrated way to widen the honest worker's margin so that a crash rate above about
+1.35% stays profitable under the full account.
+
+Note by Claude: in other chats the same afternoon Grok scored this row 9.3 (PR 44) and 9.4 (PR 50),
+before it had seen the full account of this PR. This chat is its newest and lowest view, and the
+scorecard takes it.

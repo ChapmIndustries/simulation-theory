@@ -126,8 +126,31 @@ E5R  E5 repeated four times with fresh beacons and keys (labels e5r1 to e5r4; 64
      the catch rate of an occasional lie is higher than modelled and E5's arithmetic (which uses
      p) is withdrawn until that is understood.
 
+ROTATION, REGISTERED AFTER GROK'S REVIEW OF PR 51 AND BEFORE IT IS RUN (2026-12-13). The run
+note says that a liar who spaces its lies more than a window apart, or rotates identities, keeps
+its fees; that was arithmetic from E5. Grok (7.8 for the pull request) asked for it to be
+measured with several source processes. Known before: E1 to E5R above; a smoke run of 36 ticks
+of this row to see that the script runs. Nothing else.
+E6   NINE IDENTITIES TAKING TURNS KEEP THE WHOLE FEE. Nine source identities, each its own
+     process and key, each with a bond of one reserve of 26,000 (together the 234,000 that E2's
+     single source has bonded). Identity i mod 9 serves tick i and lies every time it serves, so
+     each identity's lies are nine ticks apart and the window is eight. Signature-only worker,
+     escrow on, 16,000 ticks.
+     (i)   Slashed at rate p (Wilson interval contains 0.296875); accepted claims = slashes, on
+           the same ticks, 20,000 repaid each; a wrong region is final on exactly the other
+           ticks and a fee goes into escrow on exactly those.
+     (ii)  Every fee that entered escrow is released; burned: 0. Fates equal the model (a fee is
+           burned only by a claim against the same identity inside its window): differences 0.
+           The sources' books together move on every tick by exactly -26,000 x (claim accepted)
+           + 3200 x (the fee of tick i - 9 was released): differences 0.
+     (iii) Fee reaching the sources per tick: mean (1 - p) f = 2250.0, inside its 95% interval
+           (E2: 134.4 predicted, 142.0 measured).
+     (iv)  Attacker's mean (1 - p)(G + f) - p 26,000 = +1562.5 per tick: inside its interval,
+           whole interval above zero. Escrow does not deter this attacker at 26,000.
+     Intervals as for E2 (80 blocks of 200 ticks, t = 1.99).
+
 Usage: python experiments/pos_escrow.py [--write]     (--smoke: 12 ticks per row; --probe K;
-       --replicate: E5R only)
+       --replicate: E5R only; --rotation: E6 only)
 """
 
 from __future__ import annotations
@@ -188,8 +211,8 @@ class LazyChainStore:
     it. On the ticks for which ``lies(i)`` is true (i = 0 for the first tick) it falsifies the
     halo cell given by ``one_cell_lie``."""
 
-    def __init__(self, key: S.SourceKey, ticks: int, lies):
-        self.key, self.lies = key, lies
+    def __init__(self, key: S.SourceKey, ticks: int, lies, sid: str = SRC):
+        self.key, self.lies, self.sid = key, lies, sid
         self.layers = M.chain_layers(ticks)
         self.i = -1
         self.cache: dict[int, S.SignedStore] = {}
@@ -198,16 +221,19 @@ class LazyChainStore:
         while job.tick not in self.cache:
             parent, _, t = next(self.layers)
             self.i += 1
+            if t != job.tick:
+                continue                 # a tick served by another identity (requests come in order)
             bad = one_cell_lie(parent, t) if self.lies(self.i) else None
             base = N.LyingStore(parent, bad) if bad is not None else N.Store(parent)
-            self.cache = {t: S.SignedStore(SRC, base, self.key)}
+            self.cache = {t: S.SignedStore(self.sid, base, self.key)}
         return self.cache[job.tick].serve(job, need, worker)
 
 
 def role_source(a: dict) -> None:
     key = S.SourceKey(L.H(b"x-wire-key", a["key"].encode()), a["height"])
     every, offset = a.get("lie_every", 0), a.get("lie_offset", 0)
-    store = LazyChainStore(key, a["ticks"], lambda i: bool(every) and i % every == offset)
+    store = LazyChainStore(key, a["ticks"], lambda i: bool(every) and i % every == offset,
+                           a.get("sid", SRC))
     lsock = Wr.listen()
     print(lsock.getsockname()[1], key.root.hex(), key.n, flush=True)
     Wr.serve_source(lsock, store)
@@ -228,29 +254,38 @@ def spawn(role: str, **a) -> tuple[subprocess.Popen, list[str]]:
     return p, line
 
 
-def model_fates(held: list[int], accepts: list[int], window: int) -> list[str]:
+def model_fates(held: list[int], accepts: list[int], window: int, identities: int = 1) -> list[str]:
     """Independent of the court: the fee held on tick t is burned if a claim against the source
-    is accepted on one of the ticks t + 1 .. t + window, and released otherwise."""
+    of that tick is accepted on one of the ticks t + 1 .. t + window, and released otherwise.
+    With several identities, tick t belongs to identity t mod ``identities``."""
     acc = set(accepts)
     return ["" if not h else
-            "forfeited" if any(u in acc for u in range(t + 1, t + window + 1)) else "released"
+            "forfeited" if any(u in acc and u % identities == t % identities
+                               for u in range(t + 1, t + window + 1)) else "released"
             for t, h in enumerate(held)]
 
 
 def run(label: str, n: int, reserve: int = RESERVE, escrow: bool = True, lie_every: int = 0,
         lie_offset: int = 0, worker: dict | None = None, crash: bool = False,
         miss: int | None = None, claim_delay: int | None = None, key: str = "",
-        want_cost: bool = False, timeout: float = 20.0) -> dict:
+        want_cost: bool = False, timeout: float = 20.0, identities: int = 1) -> dict:
     """``n`` measured ticks followed by WINDOW more, so that the fate of every measured fee is
     known. Adjudicator here; one source process; one worker process (a new one per tick when
-    ``crash``). Returns plain per-tick lists."""
+    ``crash``). Returns plain per-tick lists.
+
+    ``identities`` > 1: that many source identities, each its own process and key; identity
+    i mod identities serves tick i and holds a bond of one reserve."""
     total = n + WINDOW
-    h = M.height_for(total)
-    sp, line = spawn("source", key=key or label, height=h, ticks=total,
-                     lie_every=lie_every, lie_offset=lie_offset)
-    port, root, n_keys = int(line[0]), bytes.fromhex(line[1]), int(line[2])
+    h = M.height_for(total if identities == 1 else total // identities + 1)
+    sids = [SRC] if identities == 1 else [f"source{k}" for k in range(identities)]
     reg = S.Registry()
-    reg.keys[SRC] = (root, n_keys)
+    sps, ports = [], {}
+    for k, sid in enumerate(sids):
+        sp, line = spawn("source", key=(key or label) + (f"-{k}" if identities > 1 else ""), height=h,
+                         ticks=total, lie_every=lie_every, lie_offset=lie_offset, sid=sid)
+        sps.append(sp)
+        ports[sid] = int(line[0])
+        reg.keys[sid] = (bytes.fromhex(line[1]), int(line[2]))
     params = E.Params(reward=R, dup_reward=X.DUP_REWARD, bond=BOND, miss_charge=miss)
     books = E.Books()
     court = (Wr.EscrowCourt if escrow else Wr.WindowedCourt)(books, params, reg, WINDOW)
@@ -272,10 +307,11 @@ def run(label: str, n: int, reserve: int = RESERVE, escrow: bool = True, lie_eve
     first = None
     for i, (parent, ph, t) in enumerate(M.chain_layers(total)):
         first = t if first is None else first
-        for who in ("w", "dup", SRC):
+        for who in ("w", "dup", *sids):
             if who not in books.balance:
                 books.mint(who, X.FUNDS)
-        before_w, before_s = books.worth("w"), books.worth(SRC)
+        sid = sids[i % identities]
+        before_w, before_s = books.worth("w"), sum(books.worth(x) for x in sids)
         before_r = books.balance.get(E.REPAIRERS, 0)
         court.close_expired(t)
         acc_now = False
@@ -291,7 +327,8 @@ def run(label: str, n: int, reserve: int = RESERVE, escrow: bool = True, lie_eve
                                      "verdict": c.verdict, "repaid": c.repaid, "bounty": c.bounty,
                                      "burned": c.burned, "forfeited": c.forfeited})
             acc_now = acc_now or c.accepted
-        for who, bond in [("w", BOND), ("dup", BOND), (SRC, (WINDOW + 1) * reserve)]:
+        for who, bond in [("w", BOND), ("dup", BOND),
+                          (sid, (WINDOW + 1) * reserve if identities == 1 else reserve)]:
             books.post_bond(who, bond)
         store = N.Store(parent)
         tick = N.Tick(ph, store.root, X.W, X.H, store, X.SEED, t, X.TILE, beacon_round=10,
@@ -307,7 +344,7 @@ def run(label: str, n: int, reserve: int = RESERVE, escrow: bool = True, lie_eve
             assert rw is not None
             wk = rw
         out = Wr.play_wire_tick(books, params, reg, court, tick, wk, beacon, [N.Worker("dup")],
-                                SRC, reserve, port, i, FEE)
+                                sid, reserve, ports[sid], i, FEE)
         if crash:
             cp.wait()
             wk.close()
@@ -333,7 +370,7 @@ def run(label: str, n: int, reserve: int = RESERVE, escrow: bool = True, lie_eve
         o["final_wrong"].append(bool(out.root is not None and out.root != honest_root
                                      and s.paid and not s.slashed))
         o["w"].append(books.worth("w") - before_w)
-        o["src"].append(books.worth(SRC) - before_s)
+        o["src"].append(sum(books.worth(x) for x in sids) - before_s)
         o["repairers"].append(books.balance.get(E.REPAIRERS, 0) - before_r)
         o["w_bond_after"].append(books.bond.get("w", 0))
         o["escrow_after"].append(books.balance.get(Wr.ESCROW, 0))
@@ -351,9 +388,10 @@ def run(label: str, n: int, reserve: int = RESERVE, escrow: bool = True, lie_eve
         rw.bye()
     if wp is not None:
         wp.wait()
-    with Wr.connect(port, 20.0) as sock:
-        Wr.send_frame(sock, Wr.BYE)
-    sp.wait()
+    for sid, sp in zip(sids, sps, strict=True):
+        with Wr.connect(ports[sid], 20.0) as sock:
+            Wr.send_frame(sock, Wr.BYE)
+        sp.wait()
     tmp.cleanup()
     return o
 
@@ -405,6 +443,52 @@ def silent_and_withholder(n: int = 50) -> dict:
 def _job(args):
     name, kw = args
     return name, run(name, **kw)
+
+
+def rotation() -> None:
+    """E6: nine identities take turns; each lies whenever it serves."""
+    smoke = "--smoke" in sys.argv
+    n, block = (36, 12) if smoke else (16_000, BLOCK)
+    t0 = time.time()
+    p, q, k = P_CATCH, 1 - P_CATCH, WINDOW + 1
+    r = run("e6", n, lie_every=1, worker={"verify": False}, identities=k)
+    sl = [bool(x) for x in r["slashed"][:n]]
+    lo, hi = X.wilson(sum(sl), n)
+    counts = (all(r["accepted"][i] == sl[i] for i in range(n))
+              and all(r["repaid"][i] == (BOND if sl[i] else 0) for i in range(n))
+              and all(r["final_wrong"][i] == (not sl[i]) for i in range(n))
+              and all((r["fee"][i] == FEE) == (not sl[i]) for i in range(n)) and r["imbalances"] == 0)
+    accepts = [i for i, a in enumerate(r["accepted"]) if a]
+    fw = sum(a != b for a, b in zip(r["fate"], model_fates(r["held"], accepts, WINDOW, k)[:n], strict=True))
+    idw = sum(r["src"][i] != -RESERVE * r["accepted"][i]
+              + (FEE if i > WINDOW and r["fate"][i - WINDOW - 1] == "released" else 0) for i in range(n))
+    released = sum(f == "released" for f in r["fate"])
+    held = sum(f != "" for f in r["fate"])
+    rel = [float(FEE * (f == "released")) for f in r["fate"]]
+    x = [G * r["final_wrong"][i] - RESERVE * r["accepted"][i] + rel[i] for i in range(n)]
+    cr, cx = block_ci(rel, block), block_ci(x, block)
+    pred_r, pred_x = q * FEE, q * (G + FEE) - p * RESERVE
+    ok = (counts and lo <= p <= hi and fw == 0 and idw == 0 and released == held
+          and r["forfeited_total"] == 0 and cr[1] <= pred_r <= cr[2]
+          and cx[1] <= pred_x <= cx[2] and cx[1] > 0)
+    out = {"n": n, "identities": k, "slashed": sum(sl), "wilson": [lo, hi], "counts_ok": counts,
+           "fates_wrong": fw, "identity_wrong": idw, "held": held, "released": released,
+           "burned_fees": r["forfeited_total"], "fee_per_tick": [pred_r, *cr], "attacker": [pred_x, *cx],
+           "pass": ok, "runtime_s": round(time.time() - t0)}
+    print(f"## E6. Nine identities take turns, each lies whenever it serves ({n} ticks, escrow, window {WINDOW})\n")
+    print(f"- Slashed {sum(sl)} of {n}, Wilson [{lo:.3f}, {hi:.3f}] (p = {p:.4f}); claims, repayments, wrong "
+          f"regions and fees on the predicted ticks: {counts}.")
+    print(f"- Fees that entered escrow {held}; released {released}; burned {r['forfeited_total']}. Fates that "
+          f"differ from the model {fw}; ticks on which the sources' books differ {idw}.")
+    print(f"- Fee reaching the sources per tick: predicted {pred_r:.1f}, measured {cr[0]:+.1f} "
+          f"[{cr[1]:+.1f}, {cr[2]:+.1f}]. Attacker per tick: predicted {pred_x:+.1f}, measured {cx[0]:+.1f} "
+          f"[{cx[1]:+.1f}, {cx[2]:+.1f}]. {'pass' if ok else 'FAIL'}. Runtime {time.time() - t0:.0f} s.")
+    if "--write" in sys.argv and not smoke:
+        here = os.path.dirname(os.path.dirname(HERE))
+        with open(os.path.join(here, "runs", "2026-12-13_pos_escrow_rotation.json"), "w") as f:
+            json.dump(out, f, indent=1)
+    if not ok and not smoke:
+        sys.exit(1)
 
 
 def replicate() -> None:
@@ -471,6 +555,9 @@ def main() -> None:
         return
     if "--replicate" in sys.argv:
         replicate()
+        return
+    if "--rotation" in sys.argv:
+        rotation()
         return
     smoke = "--smoke" in sys.argv
     big, block = (12, 4) if smoke else (16_000, BLOCK)

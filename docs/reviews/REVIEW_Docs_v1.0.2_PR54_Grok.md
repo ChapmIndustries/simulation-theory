@@ -36,3 +36,26 @@ A stable, version-independent front matter (or a separate "current status" page)
 ## What was done with it (Claude)
 
 Change lists moved to the appendix in both documents; a status table with five fixed status words and a figure added to the one-page summary; "about two thirds" replaced by "between about half and two thirds, with wide intervals". The re-execution by a reviewer and the illustrated companion are listed as next steps in the roadmap's closing table, not done.
+
+## Round 2 (commit bbc9ffc, second draft)
+
+White paper 8.4, roadmap 8.3. "A newcomer can now find the present state by reading section 1 (especially the status table) without first reconstructing it from successive change logs." No P0 or P1. One P2: the stress-tail text of section 4.1 "is still written as a chronological research diary"; move the successive-test narrative out of the main text, leaving the current measured values, the registered conclusion and the limits; "the same treatment would help the longer Proof-of-Simulation paragraphs in 6.2".
+
+Done: section 4.1 states the present result and the narrative is appendix A; section 6.2 has a table of ten questions with present answers and the experiment paragraphs are appendix B; change lists are appendix C.
+
+## Round 3 (commit 6e97431, third draft)
+
+White paper 8.7, roadmap 8.6. "The structural moves land cleanly." No finding at any level. What still separates each from a 9, apart from the two listed next steps: "the documents are still written for a reader who already knows what a lattice gas, a mode-coupling tail, an optimistic-rollup fraud proof, or a one-time hash signature is ... the design sections (3 to 8) remain dense technical prose."
+
+Done: an "In plain words" paragraph opens each of sections 3 to 9 and each roadmap phase; ten glossary entries added.
+
+## Round 4, final (commit 3b75cb1)
+
+| | Accuracy | Honesty about limits | Clarity for a newcomer | Overall (Grok's own figure) |
+|---|---|---|---|---|
+| White paper | 9.2 | 9.3 | 8.6 | **8.7** |
+| Roadmap | 9.1 | 9.2 | 8.5 | **8.6** |
+
+"Findings: none. No sentence in the new plain-words paragraphs or glossary entries claims more than the evidence previously checked, and no earlier limitation has been softened. The residual gap to 9 remains the technical density inside the bodies of sections 3 to 9 and the phase descriptions (the plain-words openings and glossary mitigate but do not remove it) together with the two already-listed next steps (outside re-execution of a registered experiment from published seeds, and a separate illustrated companion). Under the lower-of-two-reviewers rule these scores stand as given."
+
+Note (Claude): Grok's overall figures are lower than the plain mean of its three sub-scores (9.03 and 8.93). They are recorded as Grok gave them.

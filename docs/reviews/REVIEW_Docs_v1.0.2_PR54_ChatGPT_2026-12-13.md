@@ -54,3 +54,26 @@ The exact O2 meaning preserved in every summary; every new number linked to its 
 ## Spot-check of the reviewer (Claude)
 
 Checked before adopting: the case counts of the validation file (ChatGPT said 19 honest cases; the file's "honest" group has 19 and 27 cases in all expect exit 0), the closed form 10.14% (in the pull request 44 note), the one-half discard rule and the shot assumption (in the Schwinger contract v0.2), the 6,144 honest-cache ticks, the q in the settlement note's profit formula. All true.
+
+## Round 2 (commit bbc9ffc, second draft)
+
+"I approve v1.0.2 of both documents from my review seat. My Round 1 withholding of approval is withdrawn." All twelve P1 findings closed; 22 of 23 findings closed, one P2 partial. No P0, no P1, five new or remaining P2, "which can be corrected without another mandatory review round from me, provided no substantive claims are changed". ChatGPT accepted the validation-case counts taken from the file as "more precise than my original recommendation".
+
+| | White paper R1 | R2 | Roadmap R1 | R2 |
+|---|---|---|---|---|
+| Numerical and technical accuracy | 9.2 | 9.5 | 9.3 | 9.6 |
+| Honesty about limitations | 9.0 | 9.6 | 9.1 | 9.6 |
+| Clarity for a newcomer | 8.5 | 8.9 | 8.6 | 9.1 |
+| **Overall (truncated, not rounded up)** | 8.9 | **9.3** | 9.0 | **9.4** |
+
+| Id | Finding | Done |
+|---|---|---|
+| P2-DOC-R2-01 | Open question 6 still said "half the cells among active ones" | Corrected |
+| P2-DOC-R2-02 | Roadmap science row kept the two-way dichotomy and "the lost third" | Replaced with ChatGPT's wording |
+| P2-DOC-R2-03 | The Kingston entry of the provenance table was not a pinned link | Pinned to the merge commit, raw counts linked too |
+| P2-DOC-R2-04 | "bounded memory" could be read as constant memory | "growth of stored state reduced from cubic to quadratic in elapsed ticks" |
+| P2-DOC-R2-05 | Tie the Schwinger error bound to the registered criteria | Replaced with ChatGPT's wording |
+
+Outstanding for 9.5 (ChatGPT): independent numerical reconstruction from the stored records, and a genuine newcomer test: give a person or fresh AI agent with no project history only the two documents and ask (1) what has actually been built, (2) which physical predictions succeeded and which failed, (3) whether distributed Proof of Simulation has been demonstrated on independent machines, (4) whether the project has demonstrated quantum advantage, (5) the next three unresolved research tasks; require correct answers without coaching.
+
+Limits it stated: a targeted documentary re-review; it did not render the figure, follow every provenance link, or rerun anything. ChatGPT did not see the third draft (history moved to appendices, plain-words leads); those edits move text and add explanations and change no claim.

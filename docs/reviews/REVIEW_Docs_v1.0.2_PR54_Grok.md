@@ -70,3 +70,18 @@ Note (Claude): Grok's overall figures are lower than the plain mean of its three
 No mismatch found between the new tables and the technical text they summarise. Still dense: white paper sections 3.1, 3.5 and the design bullets of 6.2; the detail inside the roadmap's Phase 3 and Phase 4 exit tests. (Summary saved by Claude; the full reply is in the chat.)
 
 Done in v1.0.4: those sections state their content in plain terms and the original text moved unchanged to white paper appendix C and the roadmap appendix.
+
+## Round 6, final for this run, on v1.0.4 (commit 3decf11, same chat, 4:36 PM ET)
+
+Saved by Claude from the chat; Grok cannot write to Drive.
+
+"(a) Plain-summary check (3.1, 3.5, 4.2, 4.3, 6.2 vs appendix C). No overclaims and no dropped limits. The plain versions are faithful compressions; each points to appendix C for the original technical wording, and every numerical or status claim in the plain text is present in the appendix (or in the previously checked main-text tables)." It then checked each of the five sections by name (the factor of up to 1.7 either way in 3.1; the box and cone table in 3.5; the one-dimension scope of the energy result, "is not a fallback" and "is not general relativity" in 4.2; the status labels, the charge-zero caveat and the thin margins in 4.3; the six steps and the "simulation only" label in 6.2).
+
+| | Accuracy | Honesty about limits | Clarity for a newcomer | Overall (Grok's own figure) |
+|---|---|---|---|---|
+| White paper | 9.3 | 9.4 | 8.9 | **9.0** |
+| Roadmap | 9.2 | 9.3 | 8.8 | **8.9** |
+
+"(c) The white paper reaches 9.0 overall. The roadmap remains at 8.9 because the detailed exit-test paragraphs that sit under the at-a-glance tables in Phases 1 and 3, while shorter, still contain residual technical density and historical status language that a newcomer must filter even after the dated histories were moved to the appendix. That is the only structural item still holding the roadmap below 9."
+
+Not done in this run: the roadmap's Phase 1 and Phase 3 exit-test paragraphs. That is the next step for the roadmap row.

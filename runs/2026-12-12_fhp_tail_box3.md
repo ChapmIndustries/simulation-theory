@@ -30,7 +30,7 @@ The full registration is the docstring of the script. In short:
 - Seen before the registration: all of the first test, including its data on this window (0.79 ± 0.39); the
   scatter of the new amplitudes on the first test's data (for sizing); kernel timing. No registered seed was run.
 
-## Amendment 1 (about 19:45 ET, run in progress, no kernel loaded, no result computed)
+## Amendment 1 (about 19:30 ET, run in progress, no kernel loaded, no result computed)
 
 Grok reviewed the registration and asked for no change
 (`docs/reviews/REVIEW_TailBoxRetest_Grok_2026-12-12.md`). ChatGPT asked for five

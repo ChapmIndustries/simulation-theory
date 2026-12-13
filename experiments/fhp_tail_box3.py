@@ -80,7 +80,7 @@ the per-seed scatter of the new amplitudes (above) and the templates for L = 192
 per box size (400,000 ticks, seed 7, correlation output discarded unread). No run on any registered seed.
 Team decisions (Chris may override): the four bands, p >= 0.05, the split at lag 128, the seed counts.
 
-AMENDMENT 1 (committed while the run was computing, about 19:45 ET, before any registered kernel was loaded or any
+AMENDMENT 1 (committed while the run was computing, about 19:30 ET, before any registered kernel was loaded or any
 result computed; prompted by ChatGPT's review of the registration, findings P1-TAIL3-01..04 and P2-TAIL3-05,
 docs/reviews/REVIEW_TailResult_Retest_PR39_ChatGPT_2026-12-12.md). Seeds, window, estimators, PA, PB, C2, C3 and
 their numerical gates are unchanged. The line "Overall" above is still printed as registered; added:

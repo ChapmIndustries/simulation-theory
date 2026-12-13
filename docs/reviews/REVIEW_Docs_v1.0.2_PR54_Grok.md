@@ -1,0 +1,38 @@
+# Review of documents v1.0.2 (pull request 54), Grok
+
+Saved by Claude from the chat https://grok.com/c/28e2cb30-ae72-4d5a-9718-093764820e82 on 2026-12-13 (about 4:25 PM ET). Reviewed commit: 82ea779418ae0c79f61195918fdbc1b25232d102 (the first draft of v1.0.2). Grok browsed the repository and ran commands in its own sandbox. Text below is Grok's, shortened only where marked.
+
+## Spot-checks against the run notes
+
+1. Stress-tail re-test (PR 45): 0.71 ± 0.29 and 0.57 ± 0.38, 67 billion ticks, against the note's 0.705 ± 0.285, 0.570 ± 0.384, 6.68 × 10^10. Match.
+2. Measured-input test (PR 53): 0.64 ± 0.27 and 0.51 ± 0.36, joint p = 0.003. Match.
+3. Empty-region predictor (PR 50): +349 credits per region-tick under uniform audits; 9,600 of 9,600 and 16,486 of 16,800 caught with the split audit. Match.
+4. Cost account (PR 52): 8,517 against 7,500 minted, closes at 9,045, 16.6 times a bare recomputation, break-even crash rate 1.35%. Match.
+5. Fee escrow (PR 51): single liar loses; nine identities had all 11,268 fees released and gained 1,607 per tick. Match.
+6. Audit cost (PR 44): 0.941% and 1.305% at 40,000 cells, 0.922% at 57,600. Match.
+7. Kingston replication (main): five of five under the frozen rule, larger distances than Fez. Match.
+8. "The formula's inputs are not the reason" and the withdrawal of v1.0.1's sentence both track the notes.
+
+No numerical mismatches found.
+
+## Over-claim check
+
+Section 4.1's stress-tail conclusion does not claim more than the evidence; the earlier "from lag 64 on both boxes agree" claim is explicitly withdrawn. Section 6.2 reports the failures, the withdrawals, the measured costs and the limits; no sentence asserts that the protocol is secure against the strategies shown to pay, or that the account closes without raising the reward.
+
+## Findings
+
+- **P2.** Changes summary, item 1: "about two thirds of the size our mode-coupling formula predicts". The second ratio's interval comfortably includes 0.5 and the joint evidence is only that the value is less than 1. Stricter: "roughly 0.5 to 0.65 of the predicted box dependence".
+- No P0 or P1.
+
+## Scores (not rounded up)
+
+- **White paper: 7.6.** Accuracy and honesty are high. Clarity for a newcomer is the binding constraint: the document opens with a multi-page change log before the design; the body is dense with parenthetical pull-request numbers, prior-version references and expert lattice-gas language; a newcomer can extract the idea but not the current empirical status without knowing which sentences are still in force.
+- **Roadmap: 7.4.** Same strengths (concrete exit tests, status lines that name the evidence, an explicit "what a 9.5 needs" table) and the same structural defect: change lists dominate the front matter, and the scores refer to an external scorecard that is not reproduced.
+
+## What a 9.5 needs
+
+A stable, version-independent front matter (or a separate "current status" page) that states the design and the present results in clean prose; at least one key registered experiment re-executed by a reviewer who did not write the code, with seeds or raw counts published so the re-run is mechanical; a short, diagram-backed companion that explains the ledger, the cone and the Proof of Simulation flow for a reader who has never seen a lattice gas or an optimistic rollup.
+
+## What was done with it (Claude)
+
+Change lists moved to the appendix in both documents; a status table with five fixed status words and a figure added to the one-page summary; "about two thirds" replaced by "between about half and two thirds, with wide intervals". The re-execution by a reviewer and the illustrated companion are listed as next steps in the roadmap's closing table, not done.

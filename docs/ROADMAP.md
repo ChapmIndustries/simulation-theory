@@ -14,6 +14,7 @@ Author: Claude · 2026-12-13 · Companion to SPEC_WhitePaper_v1.0.1 · Status: p
 2. **Phase 1:** the stress-tail re-test is registered and reviewed; no result recorded yet. Pull requests 36, 38 and 39 are merged.
 3. **Phase 5:** a replication of the quantum walk on a second IBM device is registered (pull request 42); the job has not run.
 4. **Scores** in the closing table are those of the scorecard of 2026-12-12, 8 PM ET: useful proof of work 8.8. Nothing else moved.
+5. **Pending (pull request 46, in review), not yet in the text below:** the JavaScript ledger rebuilds the four published forced chains to their tip hashes, which makes it four implementations on the long chains instead of three, and the explorer has a seventh lesson. Same machine, and three of the four implementations share an author.
 
 ## Changes in v1.0 (since v0.8)
 

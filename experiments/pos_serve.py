@@ -449,8 +449,6 @@ def main() -> None:
     if "--write" in sys.argv:
         with open("runs/2026-12-12_pos_serve.json", "w") as fh:
             json.dump(out, fh, indent=1, default=float)
-        with open("runs/2026-12-12_pos_serve_results.md", "w") as fh:
-            fh.write("\n".join(md))
 
 
 def binom_two_sided(x: int, n: int, p: float) -> float:
@@ -594,8 +592,6 @@ def replicate() -> None:
     if "--write" in sys.argv:
         with open("runs/2026-12-12_pos_serve_replication.json", "w") as fh:
             json.dump(out, fh, indent=1, default=float)
-        with open("runs/2026-12-12_pos_serve_replication_results.md", "w") as fh:
-            fh.write("\n".join(md))
 
 
 if __name__ == "__main__":

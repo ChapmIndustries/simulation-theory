@@ -1,0 +1,121 @@
+{
+ "quick": false,
+ "R1_unregistered_key": {
+  "n": 1600,
+  "s": 272,
+  "refused": 1600,
+  "profit": [
+   -272
+  ],
+  "pass": true
+ },
+ "R1_reference": {
+  "n": 1600,
+  "s": 272,
+  "refused": 1600,
+  "claims": 1600,
+  "profit": [
+   11974
+  ],
+  "source": [
+   -26000
+  ],
+  "pass": true
+ },
+ "R2": [
+  {
+   "case": "a",
+   "bond": 0,
+   "canary_reward": 5000,
+   "n": 12800,
+   "s": 276,
+   "canaries": 867,
+   "count_probability": 0.015164156962416247,
+   "skipper_slashed": 867,
+   "reference_reported": 867,
+   "other_values": [],
+   "mean": -450.3834375,
+   "expected": -394.25,
+   "pass": false
+  },
+  {
+   "case": "b",
+   "bond": 20000,
+   "canary_reward": 5000,
+   "n": 12800,
+   "s": 276,
+   "canaries": 782,
+   "count_probability": 0.5228200887344634,
+   "skipper_slashed": 782,
+   "reference_reported": 782,
+   "other_values": [],
+   "mean": -1601.044375,
+   "expected": -1644.25,
+   "pass": true
+  },
+  {
+   "case": "c",
+   "bond": 0,
+   "canary_reward": 0,
+   "n": 12800,
+   "s": 276,
+   "canaries": 857,
+   "count_probability": 0.03907596279098564,
+   "skipper_slashed": 857,
+   "reference_reported": 857,
+   "other_values": [],
+   "mean": -107.2396875,
+   "expected": -81.75,
+   "pass": false
+  }
+ ],
+ "R3": [
+  {
+   "source_bond": 5921,
+   "n": 1600,
+   "s": 272,
+   "slashed": 490,
+   "final_wrong": 1110,
+   "claims": 490,
+   "attacker": [
+    5124.19375,
+    4764.492680934931,
+    5483.89481906507
+   ],
+   "pred_attacker": 5273.453125,
+   "worker": [
+    -1211.19375,
+    -1664.8359688152461,
+    -757.5515311847537
+   ],
+   "pred_worker": -1022.953125,
+   "pass": true
+  },
+  {
+   "source_bond": 94737,
+   "n": 1600,
+   "s": 272,
+   "slashed": 468,
+   "final_wrong": 1132,
+   "claims": 468,
+   "attacker": [
+    -20635.5725,
+    -22970.955566933397,
+    -18300.1894330666
+   ],
+   "pred_attacker": -21093.796875,
+   "worker": [
+    3183.0,
+    3049.2144380534064,
+    3316.7855619465936
+   ],
+   "pred_worker": 3156.75,
+   "pass": true
+  }
+ ],
+ "books": {
+  "ticks": 83200,
+  "imbalances": 0
+ },
+ "all_pass": false
+}

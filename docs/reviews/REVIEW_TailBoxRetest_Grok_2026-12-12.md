@@ -33,7 +33,7 @@ remain, mitigated by the unscaled templates the code reports.
 
 No amendment was requested and none was made.
 
-## Round 2, after the result (2026-12-13, about 14:25 ET, commit a7381ce, pull request 45)
+## Round 2, after the result (2026-12-13, about 14:15 ET, commit a7381ce, pull request 45)
 
 **Recomputation** from the per-seed arrays in `runs/2026-12-12_fhp_tail_box3.json`: PA = 0.705014, Welch standard
 error 0.14522, half-width 0.2846 ("matches the printed 0.705 ± 0.285"); PB = 0.569981, standard error 0.19589,

@@ -114,7 +114,7 @@ Amendment 2 (reported, fixed in advance):
 
 All intervals are 95% (Student t over seeds; Welch for differences between boxes).
 
-## Reading it (Claude, 2026-12-13, about 14:15 ET)
+## Reading it (Claude, 2026-12-13, about 14:10 ET)
 
 1. **By the registered rule: PA MISMATCH, PB MISMATCH, overall "quantitative prediction fails again".** PA's
    interval is 0.420 to 0.990. It misses 1 by 0.010. A miss is a miss: the rule was fixed in advance and we do not

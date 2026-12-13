@@ -472,6 +472,17 @@ def test_explorer_long_run_reference_is_what_the_page_embeds_and_both_ledgers_re
     assert c and [int(x) for x in c.groups()] == [ch["w"], ch["h"], ch["k"], ch["threshold"].bit_length() - 1]
     assert ch["threshold"] == 1 << 24 and (ch["a"], ch["d"]) == (1, 4)
     assert ref["page"]["blocks"] == 20000 and ref["page"]["hash200"] == ref["quick"]["hash200"]
+    # The density in every derived number is that of the fluid rows. The header's total mass also counts particles
+    # inside the wall rows for one tick (the first version used it and was 2.8% high; found by review).
+    cells = (ch["h"] - 2) * ch["w"]
+    for sd in ref["seeds"]:
+        fluid = sum(sd["row_mass"]) / (cells * sd["counted"])
+        assert sd["density"] == pytest.approx(fluid, rel=1e-12)
+        assert 0.96 < fluid / (sd["total_mass"] / cells) < 0.985
+        f = 2 * sd["firings_after_warm"] / (cells * sd["counted"])
+        w = (ch["h"] - 2) * 3**0.5 / 2
+        assert sd["centre_predicted"] == pytest.approx(f * w * w / (8 * ref["nu_used"] * fluid), rel=1e-12)
+    assert "tip.mass / cells, F" not in html and "R.total_mass / cells" not in html
 
     p = subprocess.run([NODE, str(ROOT / "viewer" / "make_channel_reference.js"), "--quick"],
                        capture_output=True, text=True, timeout=600, check=True)

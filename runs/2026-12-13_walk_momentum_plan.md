@@ -1,11 +1,15 @@
-# Phase-sensitive witness for the quantum walk: plan and dry run (draft, no hardware)
+# Phase-sensitive witness for the quantum walk: plan, dry runs and frozen registration (no hardware yet)
 
 Date: 2026-12-13. Script: `experiments/walk_momentum_plan.py`. Code: `src/simtheory/quantum/momentum_circuit.py`,
 `src/simtheory/quantum/momentum_record.py`. Tests: `tests/test_momentum_record.py`, `tests/test_momentum_circuit.py`.
-Status: **draft pre-registration `hwalk-momentum-L-draft2`** (hash `a699628eee45492e09a5463d924e5f34800713f5ef59c7fb17f0b29a48906300`).
-Draft 1 (hash `ddb97870...148c`, commit bc03569) had the contrast test only; Grok's review asked for a distance condition in the rule, and draft 2 adds it.
-No hardware time has been spent and none may be until an outside review is answered and a frozen version
-replaces the draft. The frozen walk test (PREREG v2) and its replication (pull request 42) are not touched.
+Hardware runner: `experiments/walk_momentum_run.py`.
+
+Status: **registration `hwalk-momentum-L-v1` frozen 2026-12-13** (hash
+`c9c512f5fbb1538740472488f5e9b0557a720852bfe54c9cee1441de3747103a`), before any hardware time. No job has been
+submitted. History: draft 1 (hash `ddb97870...148c`, commit bc03569) had the contrast test only; Grok's review
+asked for a distance condition in the rule; draft 2 (hash `a699628e...6300`, commit 4949e24) added it; Grok's
+second look found nothing open and the frozen version carries draft 2's numbers unchanged. The frozen walk
+test in the position basis (PREREG v2) and its replication (pull request 42) are not touched.
 
 ## Why
 
@@ -31,7 +35,7 @@ momentum k and coin c.
   For any state with no coherence between positions, whatever its coin does, the expected C is exactly 0
   (proved in the module text; tested exactly; and an ideal circuit that erases the phases on purpose gives
   |C| < 1e-16 at every tick, table 1 of the script).
-- **Rule (draft 2)**: 8192 shots per circuit, t = 2, 3, 4, 5, 6. A circuit passes if both hold over 1000
+- **Rule (frozen)**: 8192 shots per circuit, t = 2, 3, 4, 5, 6. A circuit passes if both hold over 1000
   deterministic resamples: (contrast) the smallest C is above 1/2; (closeness) the largest total-variation
   distance to the prediction is below half the distance between the prediction and the rival. The run passes
   if t = 2, 3 and 4 pass. Ticks 5 and 6 are measured and published with the same tests but do not enter the
@@ -43,6 +47,9 @@ momentum k and coin c.
 
 ## Dry run on IBM calibration snapshots (Aer noise models, not hardware)
 
+Numbers below are from the frozen registration; they are identical to draft 2's (same seed, same rule).
+
+
 | tick | two-qubit gates (Fez / Torino) | contrast, Fez (lower bound) | contrast, Torino (lower bound) | distance to prediction, Fez (upper bound) | same, Torino | distance limit | in verdict |
 |---|---|---|---|---|---|---|---|
 | 2 | 14 / 14 | 0.917 (0.880) | 0.885 (0.851) | 0.022 (0.041) | 0.032 (0.050) | 0.125 | yes |
@@ -51,7 +58,7 @@ momentum k and coin c.
 | 5 | 79 / 86 | 0.735 (0.675) | 0.625 (0.564) | 0.057 (0.073) | 0.078 (0.097) | 0.104 | no |
 | 6 | 105 / 116 | 0.663 (0.621) | 0.567 (0.518) | 0.111 (0.126) | 0.143 (0.159) | 0.164 | no |
 
-Both snapshots pass the draft rule at every tick, both tests, and every tick shows coherence (lower bound above 0). Records:
+Both snapshots pass the rule at every tick, both tests, and every tick shows coherence (lower bound above 0). Records:
 `runs/quantum/2026-12-13_walk_momentum_fake_fez.jsonl`, `..._fake_torino.jsonl`; both re-verify with the
 pure-Python checker in the test suite. The Fourier transform adds 2 to 8 two-qubit gates to the walk circuit.
 
@@ -85,13 +92,23 @@ states, not a guarantee for every state.
   On the Torino snapshot it leaves little room at t = 5 and 6 (0.097 against 0.104, 0.159 against 0.164);
   those ticks are outside the verdict.
 - The threshold 1/2, the closeness limit and the choice of verdict ticks were set after seeing these dry runs. That is allowed
-  for a draft and is exactly why it must be frozen and committed before any hardware time.
+  before freezing and is exactly why the registration was frozen and committed before any hardware time.
 - Registers above 3 qubits (t ≥ 8) need roots of unity beyond the eighth; the checker refuses them.
+
+- Registers above 3 qubits are refused by design, so this registration cannot be extended past t = 7 without
+  new exact arithmetic.
+
+## Review
+
+Grok, two rounds, ran the code at both commits (`docs/reviews/REVIEW_MomentumWitness_PR48_Grok.md`): claim and
+exact arithmetic re-derived, no P0 or P1, pull request 8.5 then 9.2 of 10, "nothing open that blocks freezing".
+Quantum dimension stays 9.0 until a hardware result exists.
 
 ## Next
 
-1. Grok reviewed draft 1 (pull request 8.5 of 10, claim and arithmetic re-derived, no serious finding; asked for
-   the distance condition, now in draft 2). Second look at draft 2, then ChatGPT as contract owner if available.
-2. Freeze: new id, drop the draft status, commit before any job; add the `ibm` path to the runner.
-3. One hardware job, 15 circuits of 8192 shots (about half a minute of processor time), only with Chris's yes.
-   It could share a session with the replication of pull request 42.
+1. One hardware job: `python experiments/walk_momentum_run.py --backend ibm` with `QISKIT_IBM_TOKEN` set.
+   15 circuits of 8192 shots, about half a minute of processor time, least busy Heron r2 or newer device,
+   first completed job is the result whatever it shows. Only with Chris's yes. It can share a sitting with
+   the replication of pull request 42.
+2. Grok's condition for 9.5 on the quantum dimension: the frozen rule passes on hardware at t = 2, 3, 4.
+3. ChatGPT, as owner of the walk contract, has not reviewed this; ask when its queue is free.

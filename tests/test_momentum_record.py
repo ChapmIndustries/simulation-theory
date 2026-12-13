@@ -93,7 +93,7 @@ def test_no_contrast_is_defined_at_one_tick():
 
 
 def test_evaluate_passes_the_walk_fails_the_rival_and_is_deterministic():
-    pre = dict(MR.PREREG_DRAFT, bootstrap=40, shots=1024)
+    pre = dict(MR.PREREG, status="DRAFT (test copy)", bootstrap=40, shots=1024)
     q = MR.momentum_target(4)
     good = MR.evaluate(_counts_from(q, 1024), 4, pre)
     assert good["pass"] and good["coherent"] and good["pass_contrast"] and good["pass_closeness"]
@@ -104,7 +104,7 @@ def test_evaluate_passes_the_walk_fails_the_rival_and_is_deterministic():
 
 def test_closeness_catches_a_state_that_fools_the_contrast():
     # Half walk, half one single outcome (k = 1, coin L) at t = 3: contrast 3/2, but 3/8 away from q.
-    pre = dict(MR.PREREG_DRAFT, bootstrap=40, shots=1024)
+    pre = dict(MR.PREREG, status="DRAFT (test copy)", bootstrap=40, shots=1024)
     q = MR.momentum_target(3)
     spoof = {o: p.scale(Fraction(1, 2)) + (Q2(Fraction(1, 2)) if o == (1, 0) else MR.ZERO) for o, p in q.items()}
     w, off = MR.weights(3)
@@ -121,7 +121,7 @@ def test_kc_counts_reverses_register_bits():
 
 
 def _records(n_ticks=None):
-    pre = dict(MR.PREREG_DRAFT, bootstrap=20, shots=4096)
+    pre = dict(MR.PREREG, status="DRAFT (test copy)", bootstrap=20, shots=4096)
     recs, parent = [], None
     for t in pre["ticks"]:
         m = MR.register_bits(t)
@@ -153,19 +153,40 @@ def test_records_verify_and_tampering_is_caught():
     problems = MR.verify(bad, pre)
     assert any("does not follow" in p for p in problems) and any("parent link" in p for p in problems)
     assert any("pre-registered" in p for p in MR.verify(recs[:-1], pre))
-    assert MR.verify(recs, MR.PREREG_DRAFT) != []          # a different pre-registration is not accepted
+    assert MR.verify(recs, MR.PREREG) != []                # a different pre-registration is not accepted
+
+
+def _as_hardware(recs, backend, prereg=None):
+    parent = None
+    for r in recs:
+        r["backend"] = backend
+        if prereg is not None:
+            r["prereg"] = prereg
+            r["prereg_hash"] = R.blake(R.canonical(prereg))
+        r["parent"] = parent
+        r["record_hash"] = R.record_hash(r)
+        parent = r["record_hash"]
+    return recs
 
 
 def test_hardware_data_is_refused_under_a_draft():
     recs, pre = _records()
-    for r in recs:
-        r["backend"] = {"name": "ibm_x", "kind": "hardware"}
-    parent = None
-    for r in recs:
-        r["parent"] = parent
-        r["record_hash"] = R.record_hash(r)
-        parent = r["record_hash"]
+    _as_hardware(recs, {"name": "ibm_x", "kind": "hardware", "job": "j1", "calibration_blake2b": "00"})
     assert any("draft" in p for p in MR.verify(recs, pre))
+
+
+def test_hardware_records_need_device_and_job():
+    recs, pre = _records()
+    frozen = dict(pre, status="frozen (test copy)")
+    _as_hardware(recs, {"name": "ibm_x", "kind": "hardware", "job": "", "calibration_blake2b": "00"}, frozen)
+    assert any("job id" in p for p in MR.verify(recs, frozen, recompute=False))
+    _as_hardware(recs, {"name": "ibm_x", "kind": "hardware", "job": "j1", "calibration_blake2b": "00"}, frozen)
+    assert MR.verify(recs, frozen, recompute=False) == []
+
+
+def test_the_registration_is_frozen():
+    assert MR.PREREG["id"] == "hwalk-momentum-L-v1" and "DRAFT" not in MR.PREREG["status"]
+    assert R.blake(R.canonical(MR.PREREG)) == "c9c512f5fbb1538740472488f5e9b0557a720852bfe54c9cee1441de3747103a"
 
 
 @pytest.mark.parametrize("name", ["fake_fez", "fake_torino"])

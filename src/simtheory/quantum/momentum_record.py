@@ -36,9 +36,12 @@ Exactness: with N = 8 the prediction contains sqrt 2. Every number here is a + b
 exact fractions (class Q2), comparisons are decided exactly, and the bootstrap draws from the same
 counter-based SplitMix64 stream as the other records. No qiskit, no numpy, no floating point.
 
-STATUS: DRAFT. PREREG_DRAFT is a proposal built from snapshot dry runs
-(runs/2026-12-13_walk_momentum_plan.md). No hardware time may be spent on it until an outside review
-has been answered and a frozen version replaces it; verify() rejects hardware data under a draft.
+STATUS: FROZEN. PREREG below (id hwalk-momentum-L-v1) was frozen on 2026-12-13, before any hardware
+time, after two drafts built from snapshot dry runs and an outside review (Grok, pull request 48;
+runs/2026-12-13_walk_momentum_plan.md). The threshold, the closeness limit and the verdict ticks were
+chosen on those dry runs; nothing in it may change once a job has been submitted. verify() still
+rejects hardware data under any registration whose status says DRAFT, and requires a device name and a
+job id on hardware records.
 """
 
 from __future__ import annotations
@@ -51,12 +54,12 @@ from typing import Any
 from simtheory.contracts import quantum_walk as qw
 from simtheory.quantum import record as R
 
-SCHEMA = "simtheory.walk_momentum_record/0-draft"
+SCHEMA = "simtheory.walk_momentum_record/1"
 CONTRACT = "CONTRACT_QuantumWalk_v0.1"
 
-PREREG_DRAFT: dict[str, Any] = {
-    "id": "hwalk-momentum-L-draft2",
-    "status": "DRAFT, not frozen: hardware submission is refused until a frozen version replaces this",
+PREREG: dict[str, Any] = {
+    "id": "hwalk-momentum-L-v1",
+    "status": "frozen 2026-12-13, before any hardware time",
     "encoding": "steps-grow, then Fourier transform of the register without swaps",
     "start": "L",
     "ticks": [2, 3, 4, 5, 6],
@@ -286,7 +289,7 @@ def evaluate(counts: dict[tuple[int, int], int], ticks: int, prereg: dict[str, A
 def build(ticks: int, raw_counts: dict[str, int], backend: dict[str, Any], circuit: dict[str, Any],
           readout: dict[str, Any], parent: str | None, prereg: dict[str, Any] | None = None,
           software: dict[str, str] | None = None) -> dict[str, Any]:
-    prereg = PREREG_DRAFT if prereg is None else prereg
+    prereg = PREREG if prereg is None else prereg
     rec: dict[str, Any] = {
         "schema": SCHEMA,
         "contract": CONTRACT,
@@ -322,7 +325,7 @@ def verify(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None, 
     complete, consistent and unaltered since hashing. It cannot prove that a device produced the counts.
     A run with kind "hardware" is always rejected while the pre-registration is a draft.
     """
-    prereg = PREREG_DRAFT if prereg is None else prereg
+    prereg = PREREG if prereg is None else prereg
     problems: list[str] = []
     parent = None
     first = records[0] if records else {}
@@ -342,6 +345,11 @@ def verify(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None, 
             problems.append(f"{tag}: backend, job or software differs within the run")
         if "DRAFT" in str(prereg.get("status", "")) and r.get("backend", {}).get("kind") == "hardware":
             problems.append(f"{tag}: hardware data recorded under a draft pre-registration")
+        raw_bk = r.get("backend")
+        bk: dict[str, Any] = raw_bk if isinstance(raw_bk, dict) else {}
+        if bk.get("kind") == "hardware" and not all(
+                isinstance(bk.get(f), str) and bk.get(f) for f in ("name", "job", "calibration_blake2b")):
+            problems.append(f"{tag}: hardware record without device name, job id or calibration hash")
         t = r.get("ticks")
         if not isinstance(t, int) or t not in prereg["ticks"]:
             problems.append(f"{tag}: tick is not registered")

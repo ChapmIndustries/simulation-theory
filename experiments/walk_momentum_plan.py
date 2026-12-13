@@ -13,10 +13,10 @@ What this script does, in order:
   2. Dry runs on IBM calibration snapshots (Aer noise models; no account, no hardware): the draft
      pre-registration through the full record pipeline, written as chained records and re-verified with
      the pure-Python checker.
-  3. False-pass rates of the draft test at its boundary C = 1/2 and of the coherence flag at C = 0
+  3. False-pass rates of the two tests at their boundaries C = 1/2 and of the coherence flag at C = 0
      (NumPy multinomial stands in for the record's SplitMix64 stream: same statistic, different numbers).
 
-Real devices are refused: the pre-registration is a draft until an outside review is answered.
+Real devices are refused here; the hardware run is experiments/walk_momentum_run.py.
 
 Usage: python experiments/walk_momentum_plan.py [--quick] [--backends fake_fez,fake_torino] [--outdir runs/quantum]
        --quick: 1024 shots, 100 resamples, one backend, 50 coverage trials, nothing written to runs/.
@@ -96,10 +96,17 @@ def exact_tables(ticks: list[int]) -> None:
         print(f"  coin {'LR'[c]}: " + "  ".join(f"k={k}: {R.frac(q3[(k, c)].a)}" for k in range(4)))
 
 
-def dry_run(name: str, prereg: dict, outdir: str | None) -> bool:
+def dry_run(name: str, prereg: dict, outdir: str | None, out: str | None = None, hardware: bool = False) -> bool:
+    """Run every registered circuit plus readout calibration on one backend and write verified records.
+
+    hardware=False (the plan): calibration snapshots only. hardware=True is used by
+    experiments/walk_momentum_run.py alone, under the frozen registration.
+    """
     backend, kind = whr.get_backend(name)
-    if kind != "fake-snapshot":
-        sys.exit("draft pre-registration: only calibration snapshots are allowed")
+    if kind != "fake-snapshot" and not hardware:
+        sys.exit("the plan runs on calibration snapshots only; hardware goes through walk_momentum_run.py")
+    if kind == "hardware" and (prereg != MR.PREREG or "DRAFT" in prereg["status"]):
+        sys.exit("hardware runs need the frozen pre-registration, unchanged")
     circuits, meta = [], []
     for t in prereg["ticks"]:
         logical = mc.momentum_circuit(t, start=prereg["start"], measure=True)
@@ -123,11 +130,13 @@ def dry_run(name: str, prereg: dict, outdir: str | None) -> bool:
     counts, job = whr.sample(backend, kind, circuits, prereg["shots"])
     n = len(meta)
     calib = whr.calibration_blob(backend)
+    if kind == "hardware" and calib == b"{}":
+        sys.exit("the backend returned no calibration data; the run cannot be recorded (fail closed)")
     bk = {"name": backend.name, "kind": kind, "job": job, "calibration_blake2b": R.blake(calib),
           "retrieved_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     software = whr.software_info()
     records, parent = [], None
-    print(f"\n-- {backend.name}: {prereg['shots']} shots, draft '{prereg['id']}' --")
+    print(f"\n-- {backend.name} ({kind}): {prereg['shots']} shots, registration '{prereg['id']}' --")
     print("tick  2q gates  depth  contrast  lower bound  TV(hw, q)  upper bound  limit   coherent  contrast  closeness  in verdict")
     for i, (t, m) in enumerate(zip(prereg["ticks"], meta)):
         ro = {"physical_qubits": m["physical_qubits"], "all0": dict(sorted(counts[n + 2 * i].items())),
@@ -144,17 +153,20 @@ def dry_run(name: str, prereg: dict, outdir: str | None) -> bool:
               f"{'yes' if t in prereg['verdict_ticks'] else 'no'}")
     problems = MR.verify(records, prereg, calibration=calib)
     verdict = "INVALID" if problems else ("PASS" if MR.run_verdict(records) else "FAIL")
-    print(f"run verdict (dry run, draft rule): {verdict}; verify: {'OK' if not problems else problems}")
+    print(f"run verdict ({'HARDWARE' if kind == 'hardware' else 'dry run'}): {verdict}; "
+          f"verify: {'OK' if not problems else problems}")
+    if out:
+        outdir = os.path.dirname(out) or "."
     if outdir:
         os.makedirs(outdir, exist_ok=True)
-        out = os.path.join(outdir, f"{DATE}_walk_momentum_{backend.name}.jsonl")
+        out = out or os.path.join(outdir, f"{DATE}_walk_momentum_{backend.name}.jsonl")
         R.dump(records, out)
         archived = False
         for fname in sorted(os.listdir(outdir)):
             if fname.endswith(".calibration.json.gz"):
                 with gzip.open(os.path.join(outdir, fname)) as gz:
                     archived = archived or R.blake(gz.read()) == bk["calibration_blake2b"]
-        if not archived:
+        if not archived or kind == "hardware":
             with gzip.GzipFile(R.calibration_path(out), "wb", mtime=0) as gz:
                 gz.write(calib)
         print(f"calibration snapshot: {'identical archived copy found' if archived else 'written beside the records'}")
@@ -218,12 +230,12 @@ def main() -> None:
     ap.add_argument("--trials", type=int, default=2000)
     args = ap.parse_args()
     t0 = time.time()
-    prereg = dict(MR.PREREG_DRAFT)
+    prereg = dict(MR.PREREG)
     backends = args.backends.split(",")
     if args.quick:
         prereg.update(shots=1024, bootstrap=100, id=prereg["id"] + "-quick")
         backends, args.outdir, args.trials = backends[:1], None, 50
-    print(f"pre-registration draft {prereg['id']}, hash {R.blake(R.canonical(prereg))}")
+    print(f"pre-registration {prereg['id']}, hash {R.blake(R.canonical(prereg))}")
     exact_tables(prereg["ticks"] + [7])
     print("\n== 2. Dry runs on calibration snapshots ==")
     verdicts = [dry_run(b, prereg, args.outdir) for b in backends]

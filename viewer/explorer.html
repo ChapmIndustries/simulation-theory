@@ -102,6 +102,11 @@ const L = window.STLedger;
 const $ = (id) => document.getElementById(id);
 const short = (b) => L.hex(b).slice(0, 16) + "...";
 const CHANNEL = { w: 48, h: 26, k: 0, threshold: 1 << 24 }; // force along e1, firing chance 2^24 / 2^32 = 1/256
+const WARM = 300; // blocks left out of the long-run flow average while the flow builds up
+const NU_CHANNEL = 0.6801; // viscosity measured in the project's registered 32-row channel runs (runs/2026-12-12_fhp_poiseuille.md)
+// The pre-computed long run of the driven channel: "page" and "spread" of runs/2026-12-13_explorer_channel_reference.json
+// (written by viewer/make_channel_reference.js; tests/test_js_viewer.py checks this line against that file).
+const CHANNEL_REF = {"seed_text":"hello universe","blocks":20000,"warm":500,"counted":19500,"hash200":"7378daf865187e20a7ad19652878f45802e04360ced30f1459cb1c47eee0a64e","tip_hash":"305abe786655040a66729b251b55b562c59f8a5e0c7d352747c38877d4adbde9","total_mass":1708,"firings":13892,"firings_after_warm":13512,"force_impulse":[27784,0],"wall_impulse":[27680,-10],"row_mass":[1348087,1349528,1347454,1348471,1353559,1353021,1348939,1352259,1348108,1346586,1354538,1353259,1352146,1350656,1349513,1351944,1349349,1351829,1346608,1350570,1347051,1351960,1350168,1351534],"row_px2":[56511,72960,102426,120021,137367,166255,172463,203077,189152,194496,199146,204087,213152,209226,187689,195988,176445,179953,157608,151474,120429,99040,77644,61172],"spread":{"centre_over_predicted":{"mean":1.1920212847260885,"sd":0.02112612912533998,"n":4},"nu_curvature":{"mean":0.7101724827844176,"sd":0.014639567563885781,"n":4},"slip_rows":{"mean":0.8862959266396061,"sd":0.042309604380193044,"n":4}}};
 const S = { forced: null, chain: null, view: 0, playing: false, pick: null, coneT: 4, tamper: null, lesson: 0, a: 1, d: 4, obstacles: [], golden: false, history: [] };
 
 // ------------------------------------------------------------------ worlds
@@ -133,6 +138,7 @@ function restart() {
     : L.startChain(seed, p.w, p.h, p.a, p.d, p.obstacles);
   S.a = p.a; S.d = p.d; S.obstacles = p.obstacles; S.golden = p.golden;
   S.view = 0; S.pick = null; S.tamper = null; S.verdicts = [null]; S.localRun = null; S.post = null;
+  S.prof = S.forced ? { mom: new Float64Array(p.h), mass: new Float64Array(p.h), n: 0 } : null; S.running = false;
   S.coneT = Math.min(S.coneT, Math.max(1, Math.floor(Math.min(p.w, p.h) / 2) - 1));
   layout(); render();
 }
@@ -145,6 +151,13 @@ function tick(quiet) {
   c.worlds.push(next); c.blocks.push(b); S.verdicts.push("ok");
   if (c.worlds.length > 400) c.worlds[c.worlds.length - 401] = null; // keep memory bounded
   S.view = c.blocks.length - 1; S.tamper = null; S.post = null;
+  if (S.prof && b.height > WARM) { // running sums for the flow profile, so a long run averages over all of it
+    const w = next.width;
+    for (let r = 1; r < next.height - 1; r++) for (let q = 0; q < w; q++) {
+      const x = next.cells[r * w + q]; S.prof.mom[r] += L.P1[x] + L.P2[x] / 2; S.prof.mass[r] += L.MASS[x];
+    }
+    S.prof.n++;
+  }
   if (!quiet) render();
   return true;
 }
@@ -354,14 +367,20 @@ const LESSONS = [
     if (!S.forced) return `<p>So far nothing pushes the gas. A second contract can: a <b>body force</b>, like gravity along a pipe. It is part of the chain, not of the program that runs it: its direction and strength are committed in the genesis block, and every push is recomputed by the validator.</p>
       <div class="row"><button id="loadChannel" class="primary">Load the driven channel</button></div>`;
     const c = S.chain, tip = c.blocks[c.blocks.length - 1], pr = profile();
+    const R = CHANNEL_REF, mine = c.blocks[200], sameSeed = !!mine && L.hex(L.blockHash(mine)) === R.hash200;
     return `<p>This world is a channel: the grey rows are walls, and a <b>body force</b> pushes the gas to the right. The force is a contract like the collision rule. Each tick, after streaming, a fluid cell holding a particle that moves left and a free slot to the right turns that particle around with chance 1/${2 ** 32 / c.threshold}, decided by a hash of the seed, the tick and the cell's coordinates. The particle count is unchanged; momentum rises by exactly 2.</p>
     <p>The header counts every push: <b>${tip.forceFirings}</b> so far, adding (${tip.forceImpulse[0]}, ${tip.forceImpulse[1]}) of momentum. The walls take momentum out: (${tip.impulse[0]}, ${tip.impulse[1]}) so far. The books balance to the unit at every block (panel on the left).</p>
-    <div class="row"><button id="run200">Run 200 blocks</button><span class="muted">${S.running ? "running..." : ""}</span></div>
+    <div class="row"><button data-run="200">Run 200 blocks</button><button data-run="2000">Run 2,000 blocks (a minute or two)</button>${S.running ? `<button data-run="stop">Stop</button><span class="muted">running, block ${tip.height}...</span>` : ""}</div>
     ${pr.svg}
     <p class="muted">${pr.note}</p>
+    <div class="row"><button data-toggle="why">${S.why ? "Hide" : "Why a parabola?"}</button><button data-toggle="showRef">${S.showRef ? "Hide the long run" : `Show a pre-computed ${R.blocks.toLocaleString("en-US")}-block run`}</button></div>
+    ${S.why ? `<p><b>Why a parabola.</b> Picture the gas as ${pr.rows.length} layers sliding over each other. The force gives every layer the same push each tick. A layer cannot keep that momentum for ever: particles crossing between rows carry momentum with them, so a fast layer speeds up its slower neighbours (that exchange is <b>viscosity</b>), and in the end the walls absorb it, because a particle that hits a wall is sent straight back.</p>
+    <p>Once the flow is steady, each layer hands on everything it receives plus its own push. So the flow of momentum toward the walls is zero on the centre line and grows in step with the distance from it. Viscosity moves momentum in proportion to how quickly the speed changes from one layer to the next, so the <i>slope</i> of the speed must also grow in step with distance from the centre. A curve whose slope is a straight line is a parabola: fastest in the middle, zero at the walls.</p>
+    <p class="muted">In symbols: viscosity x density x (curvature of speed) = minus the push per cell, which gives speed = F y (W - y) / (2 ν ρ) at height y in a channel of width W, and F W² / (8 ν ρ) at the centre. Every number on the right can be read off without looking at the flow: F and ρ from this chain's header (${pr.F.toFixed(5)} momentum per cell per tick; ${pr.rho.toFixed(3)} particles per cell), W = ${pr.rows.length} rows x 0.866 (the walls act about half a row beyond the last fluid row), and ν = ${NU_CHANNEL} measured by the project in a separate, larger channel. That is the dashed line: a prediction with <b>no number fitted to this flow</b> (centre ${pr.centrePred.toFixed(3)}). The solid line only assumes the shape. Does the prediction hold? A few hundred blocks are too noisy to tell; the pre-computed long run answers it, and the answer is "not quite".</p>` : ""}
+    ${S.showRef ? refPanel(sameSeed, !!mine) : ""}
     <p><b>Cheat with the force.</b> Each button forges the next block's header and hands it to the validator:</p>
     <div class="row"><button data-fcheat="hide">Hide the force</button><button data-fcheat="extra">Claim one extra push</button><button data-fcheat="harder">Push harder than committed</button></div>
-    <p class="muted">A producer cannot push in secret, invent a push, or change the strength: the validator recomputes every draw from public inputs. This is one short run in a narrow channel, so the profile is noisy. The project's measurement used a 128 x 32 channel, four seeds and 5,136 blocks each (<code>runs/2026-12-12_forced_channel_chain.md</code>); this page's ledger code rebuilds those four chains to the published hashes (<code>viewer/check_forced_chains.js</code>).</p>`;
+    <p class="muted">A producer cannot push in secret, invent a push, or change the strength: the validator recomputes every draw from public inputs. A short run in a channel this narrow gives a noisy profile; the long run above shows what it settles into. The project's measurement used a 128 x 32 channel, four seeds and 5,136 blocks each (<code>runs/2026-12-12_forced_channel_chain.md</code>); this page's ledger code rebuilds those four chains to the published hashes (<code>viewer/check_forced_chains.js</code>).</p>`;
   }],
   ["8. What this shows", () => `<p>You have explored a small, deterministic lattice universe whose evolution is kept and verified as a ledger: every particle is an integer token, every law is a local contract, every tick is a block anyone can replay, and any place can be computed from its light cone alone.</p>
     <p>That shows such an architecture can be built and checked exactly. It does <b>not</b> show that our universe works this way. The project's scientific questions are about the model itself: how lattice artifacts show up in measured physics (the gas's viscosity), what local rendering really costs, how cheaply a distributed physics computation can be verified, and where quantum hardware helps. See <code>docs/WHITEPAPER.md</code>.</p>`],
@@ -381,20 +400,6 @@ function renderLesson() {
   };
   const lc = $("loadChannel");
   if (lc) lc.onclick = () => { $("preset").value = "channel"; restart(); };
-  const r2 = $("run200");
-  if (r2) r2.onclick = () => {
-    if (S.running) return;
-    S.running = true; S.playing = false; $("play").textContent = "Play"; clearTimeout(timer);
-    const chain = S.chain; let left = 200;
-    const chunk = () => { // ten validated blocks per screen update, so the page stays responsive
-      for (let i = 0; i < 10 && left > 0 && S.chain === chain; i++, left--) if (!tick(true)) left = 0;
-      if (S.chain !== chain) { S.running = false; return; }
-      if (left <= 0) S.running = false;
-      render();
-      if (left > 0) setTimeout(chunk, 0);
-    };
-    chunk();
-  };
   const lrb = $("localRun");
   if (lrb) lrb.onclick = () => {
     const c = S.chain, t = S.view, T = S.coneT;
@@ -416,17 +421,70 @@ $("lesson").onclick = (e) => {
   const d = e.target.dataset;
   if (d.cheat) cheat(d.cheat);
   else if (d.fcheat) forceCheat(d.fcheat);
+  else if (d.run) runBlocks(d.run);
+  else if (d.toggle === "why" || d.toggle === "showRef") { S[d.toggle] = !S[d.toggle]; renderLesson(); }
   else if (d.lab) { S.lab = d.lab; renderLesson(); }
   else if (d.quiz !== undefined) { S.quiz = +d.quiz; renderLesson(); }
 };
 
-/** Flow speed along the channel, row by row, averaged over the last (up to 400) blocks still in memory.
+/** Run many validated blocks without freezing the page: ten per screen update. "stop" ends a run in progress. */
+function runBlocks(what) {
+  if (what === "stop") { S.running = false; renderLesson(); return; }
+  if (S.running || !S.forced) return;
+  S.running = true; S.playing = false; $("play").textContent = "Play"; clearTimeout(timer);
+  const chain = S.chain; let left = +what;
+  const chunk = () => {
+    if (S.chain !== chain) return; // a new genesis replaced the chain (restart cleared S.running)
+    for (let i = 0; i < 10 && left > 0 && S.running; i++, left--) if (!tick(true)) left = 0;
+    if (left <= 0) S.running = false;
+    render();
+    if (S.running) setTimeout(chunk, 0);
+  };
+  chunk();
+}
+/** Bars for the speed of each fluid row, the one-number parabola fitted to them (solid) and, when given, the
+ * parabola predicted with no fitted number (dashed). Both curves are A (i + 1/2)(n - 1/2 - i): zero half a row
+ * spacing beyond the first and last fluid rows, where a bounce-back wall acts. */
+function profileSVG(rows, Apred, label, free) {
+  const n = rows.length, shape = rows.map((_, i) => (i + 0.5) * (n - 0.5 - i));
+  const A = shape.reduce((s, x, i) => s + x * rows[i], 0) / shape.reduce((s, x) => s + x * x, 0);
+  const q = free ? quadFit(rows) : null; // solid line: free quadratic (three numbers) instead of the one-number parabola
+  const solid = q ? rows.map((_, i) => q[0] + q[1] * i + q[2] * i * i) : shape.map((x) => A * x);
+  const top = Math.max(0.02, ...rows.map(Math.abs), ...solid.map(Math.abs), ...shape.map((x) => Math.abs(Apred * x)));
+  // The zero line sits a fifth of the way in, so a row flowing backwards (to the left) shows as a bar to its left.
+  const H = 6, x0 = 80, wd = 200, X = (u) => x0 + wd * Math.max(-0.25, Math.min(1, u / top));
+  const curve = (a) => shape.map((x, i) => `${X(a * x).toFixed(1)},${i * H + H / 2}`).join(" ");
+  let g = "";
+  rows.forEach((u, i) => { const x = X(u); g += `<rect x="${Math.min(x0, x).toFixed(1)}" y="${i * H}" width="${Math.abs(x - x0).toFixed(1)}" height="${H - 1}" fill="${u < 0 ? "#c98a7f" : "#7fb3c8"}"/>`; });
+  g += `<polyline fill="none" stroke="#1d2327" stroke-width="1.2" points="${solid.map((u, i) => `${X(u).toFixed(1)},${i * H + H / 2}`).join(" ")}"/>`;
+  g += `<polyline fill="none" stroke="#b3261e" stroke-width="1.2" stroke-dasharray="4 3" points="${curve(Apred)}"/>`;
+  g += `<line x1="${x0}" y1="0" x2="${x0}" y2="${n * H}" stroke="#8a8a8a"/>`;
+  return { A, top, q, centreFit: A * (n / 2) ** 2,
+    svg: `<svg viewBox="0 0 300 ${n * H}" style="width:100%;max-width:340px;display:block" role="img" aria-label="${label}"><text x="0" y="9" font-size="8" fill="#5d666d">wall</text><text x="0" y="${n * H - 2}" font-size="8" fill="#5d666d">wall</text>${g}</svg>` };
+}
+/** Least-squares quadratic u = c0 + c1 i + c2 i^2 through the row speeds (same routine as make_channel_reference.js). */
+function quadFit(u) {
+  const n = u.length, m = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], v = [0, 0, 0];
+  for (let i = 0; i < n; i++) { const x = [1, i, i * i]; for (let a = 0; a < 3; a++) { v[a] += x[a] * u[i]; for (let b = 0; b < 3; b++) m[a][b] += x[a] * x[b]; } }
+  for (let a = 0; a < 3; a++) {
+    const d = m[a][a]; for (let b = 0; b < 3; b++) m[a][b] /= d; v[a] /= d;
+    for (let r = 0; r < 3; r++) if (r !== a) { const f = m[r][a]; for (let b = 0; b < 3; b++) m[r][b] -= f * m[a][b]; v[r] -= f * v[a]; }
+  }
+  return v;
+}
+/** Amplitude of the predicted parabola, F (sqrt(3)/2)^2 / (2 nu rho): the row spacing is sqrt(3)/2 cell widths. */
+function predictedA(F, rho) { return F * 0.75 / (2 * NU_CHANNEL * rho); }
+// The lesson is redrawn every ten blocks during a run, which can swallow a click (press and release land on
+// different copies of the button). Stop therefore acts on the press itself.
+$("lesson").addEventListener("pointerdown", (e) => { if (e.target.dataset && e.target.dataset.run === "stop") runBlocks("stop"); });
+/** Flow speed along the channel, row by row. Up to block 2 x WARM: averaged over the last (up to 400) blocks in
+ * memory. After that: over every block since block WARM, so a longer run gives a smoother profile.
  * Cartesian x-momentum of a cell is p1 + p2 / 2, because the e2 axis leans 60 degrees from e1. */
 function profile() {
-  const c = S.chain, n = c.worlds.length, from = Math.max(0, n - 400);
-  const mom = new Float64Array(G.h), mass = new Float64Array(G.h);
-  let used = 0;
-  for (let t = from; t < n; t++) {
+  const c = S.chain, n = c.worlds.length, tip = c.blocks[n - 1];
+  let mom = new Float64Array(G.h), mass = new Float64Array(G.h), used = 0, since = null;
+  if (S.prof && S.prof.n >= WARM) { mom = S.prof.mom; mass = S.prof.mass; used = S.prof.n; since = WARM; }
+  else for (let t = Math.max(0, n - 400); t < n; t++) {
     const w = c.worlds[t]; if (!w) continue;
     used++;
     for (let r = 0; r < G.h; r++) for (let q = 0; q < G.w; q++) {
@@ -436,20 +494,29 @@ function profile() {
   }
   const rows = [];
   for (let r = 1; r < G.h - 1; r++) rows.push(mass[r] ? mom[r] / mass[r] : 0);
-  // Guide curve: u = A (r - 1/2)(h - 3/2 - r), zero half a cell inside each wall row; A by least squares (one free number).
-  const shape = rows.map((_, i) => (i + 0.5) * (rows.length - 0.5 - i));
-  const A = shape.reduce((s, x, i) => s + x * rows[i], 0) / shape.reduce((s, x) => s + x * x, 0);
-  const top = Math.max(0.02, ...rows.map(Math.abs), ...shape.map((x) => Math.abs(A * x)));
-  // The zero line sits a fifth of the way in, so a row flowing backwards (to the left) shows as a bar to its left.
-  const H = 6, x0 = 80, wd = 200, X = (u) => x0 + wd * Math.max(-0.25, Math.min(1, u / top));
-  let g = "";
-  rows.forEach((u, i) => { const x = X(u); g += `<rect x="${Math.min(x0, x).toFixed(1)}" y="${i * H}" width="${Math.abs(x - x0).toFixed(1)}" height="${H - 1}" fill="${u < 0 ? "#c98a7f" : "#7fb3c8"}"/>`; });
-  g += `<polyline fill="none" stroke="#1d2327" stroke-width="1.2" points="${shape.map((x, i) => `${X(A * x).toFixed(1)},${i * H + H / 2}`).join(" ")}"/>`;
-  g += `<line x1="${x0}" y1="0" x2="${x0}" y2="${rows.length * H}" stroke="#8a8a8a"/>`;
+  // The push per cell per tick and the density, from the header alone: each firing adds 2 units of momentum.
+  const cells = rows.length * G.w, rho = tip.mass / cells, F = tip.height ? 2 * tip.forceFirings / (cells * tip.height) : 0;
+  const Apred = predictedA(F, rho), p = profileSVG(rows, Apred, "Flow speed in each row of the channel");
   const centre = (rows[(rows.length >> 1) - 1] + rows[rows.length >> 1]) / 2;
-  return { rows, A, used,
-    svg: `<svg viewBox="0 0 300 ${rows.length * H}" style="width:100%;max-width:340px;display:block" role="img" aria-label="Flow speed in each row of the channel"><text x="0" y="9" font-size="8" fill="#5d666d">wall</text><text x="0" y="${rows.length * H - 2}" font-size="8" fill="#5d666d">wall</text>${g}</svg>`,
-    note: `Bars: average speed to the right in each of the ${rows.length} fluid rows over the last ${used} block${used === 1 ? "" : "s"} (centre ${centre.toFixed(3)} cells per tick; full bar width ${top.toFixed(3)}; a row moving left is drawn in red to the left of the zero line). Line: a parabola fitted with one free number, the shape viscous flow between walls should settle into. Expect it to take a few hundred blocks to build up, and to stay noisy in a box this small.` };
+  return { rows, A: p.A, used, F, rho, centrePred: Apred * (rows.length / 2) ** 2, svg: p.svg,
+    note: `Bars: average speed to the right in each of the ${rows.length} fluid rows over ${since === null ? `the last ${used} block${used === 1 ? "" : "s"}` : `all ${used} blocks since block ${since}`} (centre ${centre.toFixed(3)} cells per tick; full bar width ${p.top.toFixed(3)}; a row moving left is drawn in red to the left of the zero line). Solid line: a parabola fitted with one free number (centre ${p.centreFit.toFixed(3)}). Dashed line: the parabola predicted from the push and the viscosity, with nothing fitted (centre ${(Apred * (rows.length / 2) ** 2).toFixed(3)}). The flow takes a few hundred blocks to build up and stays noisy in a box this small; run longer and the bars settle into a smooth curve. Whether it is the dashed one is what the long run below answers.` };
+}
+/** The pre-computed long run of this same world (viewer/make_channel_reference.js), drawn the same way. */
+function refPanel(sameSeed, has200) {
+  const R = CHANNEL_REF, rows = R.row_px2.map((p, i) => p / 2 / R.row_mass[i]);
+  const cells = rows.length * CHANNEL.w, rho = R.total_mass / cells, F = 2 * R.firings_after_warm / (cells * R.counted);
+  const Apred = predictedA(F, rho), p = profileSVG(rows, Apred, "Flow speed in each row, pre-computed long run", true);
+  const [c0, c1, c2] = p.q, n = rows.length, pred = Apred * (n / 2) ** 2, centre = c0 - c1 * c1 / (4 * c2);
+  const nuCurv = F * 0.75 / (2 * rho * -c2), disc = Math.sqrt(c1 * c1 - 4 * c2 * c0);
+  const slip = ((-1 - (-c1 + disc) / (2 * c2)) + ((-c1 - disc) / (2 * c2) - n)) / 2, pct = 100 * (centre / pred - 1), sp = R.spread;
+  const link = sameSeed ? `<span class="ok">Block 200 of your chain has the same hash as block 200 of that run (${R.hash200.slice(0, 16)}...), so that run is the continuation of the chain on this page.</span>`
+    : has200 ? `Your chain has a different seed, so it is a different universe from that run (the block 200 hashes differ); the physics is the same.`
+    : `Run this page to block 200 with the seed "${R.seed_text}" and it will check that its block hash equals that run's block 200 (${R.hash200.slice(0, 16)}...).`;
+  return `<p><b>The same channel, ${R.blocks.toLocaleString("en-US")} blocks.</b> This run was computed ahead of time with the same ledger code this page runs (seed "${R.seed_text}"; bars average blocks ${R.warm + 1} to ${R.blocks}). ${link}</p>
+    ${p.svg}
+    <p>Now the bars do trace a parabola (solid line: a curve fitted freely to them). But the dashed prediction is too slow: the measured centre speed is ${centre.toFixed(4)}, the predicted one ${pred.toFixed(4)}, so the flow is <b>${Math.abs(pct).toFixed(0)}% ${pct < 0 ? "slower" : "faster"}</b> than predicted (over ${sp.centre_over_predicted.n} seeds the ratio is ${sp.centre_over_predicted.mean.toFixed(2)} ± ${sp.centre_over_predicted.sd.toFixed(2)}).</p>
+    <p><b>What went wrong with the prediction?</b> Not the viscosity: the <i>bend</i> of the measured curve gives ν = ${nuCurv.toFixed(2)} (${sp.nu_curvature.mean.toFixed(2)} ± ${sp.nu_curvature.sd.toFixed(2)} over the seeds), only about ${(100 * (sp.nu_curvature.mean / NU_CHANNEL - 1)).toFixed(0)}% above the ${NU_CHANNEL} used, which would make the flow slower, not faster. It is the walls. The prediction assumed the gas is at rest right at the wall, half a row beyond the last fluid row. Look at the bars next to the walls: that gas is still moving. Extend the solid curve and it reaches zero about ${slip.toFixed(1)} rows <i>behind</i> each wall row (${sp.slip_rows.mean.toFixed(2)} ± ${sp.slip_rows.sd.toFixed(2)} over the seeds). The gas <b>slips</b> along the wall, so the channel acts wider than it is, and a wider channel flows faster.</p>
+    <p class="muted">Slip is a real effect of a gas made of particles: a particle travels a few cells between collisions, and that distance is not small next to a channel ${n} rows wide. The textbook rule of no slip is the limit of a wide channel. The project's registered channel runs show the same trend (zero-speed plane about 1.2 rows behind the wall row in a channel 16 rows wide, 0.5 at 32 and 0.25 at 64, at a gentler push and fitted without the two rows nearest each wall: <code>runs/2026-12-12_fhp_poiseuille.md</code>). The seed-to-seed spreads here are from four runs, the free fit uses all ${n} rows, and none of this was registered in advance: it is an illustration of the method, not a new result. Script and numbers: <code>viewer/make_channel_reference.js</code>, <code>runs/2026-12-13_explorer_channel_reference.md</code>.</p>`;
 }
 /** Forgeries of the force bookkeeping: the cells are honest, the header lies. */
 function forceCheat(kind) {

@@ -451,3 +451,37 @@ console.log(JSON.stringify({missing:used.filter(n=>!(n in L)),fired:b.forceFirin
     assert out["fired"] > 0 and out["honest"] == "valid" and out["book"] is True
     assert out["hide"] == out["extra"] == "force firing count does not match the recomputation"
     assert out["harder"] == "force parameters differ from the genesis commitment"
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_explorer_long_run_reference_is_what_the_page_embeds_and_both_ledgers_rebuild_its_start():
+    """Lesson 7 shows a pre-computed 20,000-block run of the page's own channel. The constant in the page must equal
+    the stored record; the script's 600-block record must come out the same from the JavaScript ledger now and from
+    the Python ledger (block hashes at 200 and 600, firings, impulses, per-row integer sums). The full 20,000 blocks
+    were re-derived with Python once (experiments/explorer_channel_reference.py, about a minute; see the run note)."""
+    import importlib.util
+    import re
+
+    ref = json.loads((ROOT / "runs" / "2026-12-13_explorer_channel_reference.json").read_text())
+    html = (ROOT / "viewer" / "explorer.html").read_text()
+    m = re.search(r"^const CHANNEL_REF = (\{.*\});$", html, re.M)
+    assert m, "the page's embedded reference moved; update this test"
+    assert json.loads(m.group(1)) == {**ref["page"], "spread": ref["spread"]}
+    c = re.search(r"const CHANNEL = \{ w: (\d+), h: (\d+), k: (\d+), threshold: 1 << (\d+) \}", html)
+    ch = ref["channel"]
+    assert c and [int(x) for x in c.groups()] == [ch["w"], ch["h"], ch["k"], ch["threshold"].bit_length() - 1]
+    assert ch["threshold"] == 1 << 24 and (ch["a"], ch["d"]) == (1, 4)
+    assert ref["page"]["blocks"] == 20000 and ref["page"]["hash200"] == ref["quick"]["hash200"]
+
+    p = subprocess.run([NODE, str(ROOT / "viewer" / "make_channel_reference.js"), "--quick"],
+                       capture_output=True, text=True, timeout=600, check=True)
+    assert json.loads(p.stdout)["quick"] == ref["quick"]
+
+    spec = importlib.util.spec_from_file_location("ecr", ROOT / "experiments" / "explorer_channel_reference.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    q = ref["quick"]
+    got = mod.record(ch, q["seed_text"], q["blocks"], q["warm"])
+    assert {k: q[k] for k in mod.FIELDS} == got
+    assert q["firings"] > 300 and sum(q["row_px2"]) > 0  # the force acts and the gas moves right

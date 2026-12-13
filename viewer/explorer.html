@@ -151,6 +151,7 @@ function tick(quiet) {
   c.worlds.push(next); c.blocks.push(b); S.verdicts.push("ok");
   if (c.worlds.length > 400) c.worlds[c.worlds.length - 401] = null; // keep memory bounded
   S.view = c.blocks.length - 1; S.tamper = null; S.post = null;
+  if (S.prof && b.height === WARM) S.prof.f0 = b.forceFirings; // pushes before the averaging window opens
   if (S.prof && b.height > WARM) { // running sums for the flow profile, so a long run averages over all of it
     const w = next.width;
     for (let r = 1; r < next.height - 1; r++) for (let q = 0; q < w; q++) {
@@ -369,15 +370,14 @@ const LESSONS = [
     const c = S.chain, tip = c.blocks[c.blocks.length - 1], pr = profile();
     const R = CHANNEL_REF, mine = c.blocks[200], sameSeed = !!mine && L.hex(L.blockHash(mine)) === R.hash200;
     return `<p>This world is a channel: the grey rows are walls, and a <b>body force</b> pushes the gas to the right. The force is a contract like the collision rule. Each tick, after streaming, a fluid cell holding a particle that moves left and a free slot to the right turns that particle around with chance 1/${2 ** 32 / c.threshold}, decided by a hash of the seed, the tick and the cell's coordinates. The particle count is unchanged; momentum rises by exactly 2.</p>
-    <p>The header counts every push: <b>${tip.forceFirings}</b> so far, adding (${tip.forceImpulse[0]}, ${tip.forceImpulse[1]}) of momentum. The walls take momentum out: (${tip.impulse[0]}, ${tip.impulse[1]}) so far. The books balance to the unit at every block (panel on the left).</p>
-    <div class="row"><button data-run="200">Run 200 blocks</button><button data-run="2000">Run 2,000 blocks (a minute or two)</button>${S.running ? `<button data-run="stop">Stop</button><span class="muted">running, block ${tip.height}...</span>` : ""}</div>
-    ${pr.svg}
-    <p class="muted">${pr.note}</p>
+    <div class="row"><button data-run="200">Run 200 blocks</button><button data-run="2000">Run 2,000 blocks (a minute or two)</button>${S.running ? `<button data-run="stop">Stop</button>` : ""}</div>
+    <div id="l7live">${l7live(pr)}</div>
     <div class="row"><button data-toggle="why">${S.why ? "Hide" : "Why a parabola?"}</button><button data-toggle="showRef">${S.showRef ? "Hide the long run" : `Show a pre-computed ${R.blocks.toLocaleString("en-US")}-block run`}</button></div>
-    ${S.why ? `<p><b>Why a parabola.</b> Picture the gas as ${pr.rows.length} layers sliding over each other. The force gives every layer the same push each tick. A layer cannot keep that momentum for ever: particles crossing between rows carry momentum with them, so a fast layer speeds up its slower neighbours (that exchange is <b>viscosity</b>), and in the end the walls absorb it, because a particle that hits a wall is sent straight back.</p>
-    <p>Once the flow is steady, each layer hands on everything it receives plus its own push. So the flow of momentum toward the walls is zero on the centre line and grows in step with the distance from it. Viscosity moves momentum in proportion to how quickly the speed changes from one layer to the next, so the <i>slope</i> of the speed must also grow in step with distance from the centre. A curve whose slope is a straight line is a parabola: fastest in the middle, zero at the walls.</p>
-    <p class="muted">In symbols: viscosity x density x (curvature of speed) = minus the push per cell, which gives speed = F y (W - y) / (2 ν ρ) at height y in a channel of width W, and F W² / (8 ν ρ) at the centre. Every number on the right can be had without looking at how fast the gas flows: F from the pushes counted in this chain's header (${pr.F.toFixed(5)} momentum per cell per tick), ρ by counting the particles in the fluid rows (${pr.rho.toFixed(3)} per cell), W = ${pr.rows.length} rows x 0.866 (the walls act about half a row beyond the last fluid row), and ν = ${NU_CHANNEL} measured by the project in a separate, larger channel. That is the dashed line: a prediction with <b>no number fitted to this flow</b> (centre ${pr.centrePred.toFixed(3)}). The solid line only assumes the shape. Does the prediction hold? A few hundred blocks are too noisy to tell; the pre-computed long run answers it, and the answer is "not quite".</p>
-    <p><b>Work it out yourself.</b> Put F = ${pr.F.toFixed(5)}, W = ${(pr.rows.length * Math.sqrt(3) / 2).toFixed(2)}, ν = ${NU_CHANNEL} and ρ = ${pr.rho.toFixed(3)} into F W² / (8 ν ρ). Centre speed: <input id="guess" type="number" step="0.001" min="0" style="width:7em" value="${S.guess === undefined ? "" : S.guess}" aria-label="Your centre speed"> ${guessVerdict(pr)}</p>` : ""}
+    ${S.why ? `<p><b>Why a parabola.</b> Picture the gas as ${pr.rows.length} layers sliding over each other. The force gives every layer the same push on average (tick by tick the pushes are random). A layer cannot keep that momentum for ever: particles crossing between rows carry momentum with them, so a fast layer speeds up its slower neighbours (that exchange is <b>viscosity</b>), and in the end the walls absorb it, because a particle that hits a wall is sent straight back. We also <b>assume</b> what textbooks assume: the gas right at a wall is at rest ("no slip"). Keep that assumption in mind; the long run tests it.</p>
+    <p>Once the flow is steady, each layer hands on everything it receives plus its own push. So the flow of momentum toward the walls is zero on the centre line and grows in step with the distance from it. Viscosity moves momentum in proportion to how quickly the speed changes from one layer to the next, so the <i>slope</i> of the speed must also grow in step with distance from the centre. A curve whose slope is a straight line is a parabola: fastest in the middle, zero at the walls. (This treats the gas as a smooth fluid. It follows from that picture, not exactly from the ledger's rules, which is why it is worth testing.)</p>
+    <p class="muted">In symbols: viscosity x density x (curvature of speed) = minus the push per cell, which gives speed = F y (W - y) / (2 ν ρ) at height y in a channel of width W, and, putting y = W / 2, F W² / (8 ν ρ) at the centre. Every number on the right can be had without looking at how fast the gas flows: F from the pushes counted in this chain's headers over the same blocks as the bars (${pr.F.toFixed(5)} momentum per cell per tick), ρ by counting the particles in the fluid rows (${pr.rho.toFixed(3)} per cell), W = ${pr.rows.length} rows x 0.866 (the walls act about half a row beyond the last fluid row), and ν = ${NU_CHANNEL} measured by the project in a separate, larger channel. That is the dashed line: a prediction with <b>no number fitted to this flow</b> (centre ${pr.centrePred.toFixed(3)}). The solid line only assumes the shape. Does the prediction hold? A few hundred blocks are too noisy to tell; the pre-computed long run answers it, and the answer is "not quite".</p>
+    ${pr.F > 0 && tip.height >= 100 ? "" : `<p class="muted"><b>Work it out yourself</b> opens once the chain has 100 blocks: at the start the force has hardly fired, so there is no push to put into the formula. Press "Run 200 blocks".</p>`}
+    <p${pr.F > 0 && tip.height >= 100 ? "" : " hidden"}><b>Work it out yourself.</b> Put F = ${pr.F.toFixed(5)}, W = ${(pr.rows.length * Math.sqrt(3) / 2).toFixed(2)}, ν = ${NU_CHANNEL} and ρ = ${pr.rho.toFixed(3)} into F W² / (8 ν ρ). Centre speed: <input id="guess" type="text" inputmode="decimal" style="width:7em" value="${S.guess === undefined ? "" : S.guess}" aria-label="Your centre speed"> ${guessVerdict(pr)}</p>` : ""}
     ${S.showRef ? refPanel(sameSeed, !!mine) : ""}
     <p><b>Cheat with the force.</b> Each button forges the next block's header and hands it to the validator:</p>
     <div class="row"><button data-fcheat="hide">Hide the force</button><button data-fcheat="extra">Claim one extra push</button><button data-fcheat="harder">Push harder than committed</button></div>
@@ -387,8 +387,14 @@ const LESSONS = [
     <p>That shows such an architecture can be built and checked exactly. It does <b>not</b> show that our universe works this way. The project's scientific questions are about the model itself: how lattice artifacts show up in measured physics (the gas's viscosity), what local rendering really costs, how cheaply a distributed physics computation can be verified, and where quantum hardware helps. See <code>docs/WHITEPAPER.md</code>.</p>`],
 ];
 function renderLesson() {
+  if (S.liveOnly && S.lesson === 6 && S.forced && $("l7live")) { $("l7live").innerHTML = l7live(profile()); return; }
   $("tabs").innerHTML = LESSONS.map(([t], i) => `<button data-l="${i}" class="${i === S.lesson ? "on" : ""}">${t}</button>`).join("");
+  // The lesson is rebuilt on every redraw (every ten blocks during a run), so a half-typed answer and the caret
+  // are carried over by hand.
+  const old = $("guess"), typing = old && document.activeElement === old ? [old.value, old.selectionStart] : null;
   $("lesson").innerHTML = LESSONS[S.lesson][1]();
+  const box = $("guess");
+  if (box && typing) { box.value = typing[0]; box.focus(); try { box.setSelectionRange(typing[1], typing[1]); } catch (e) { /* number inputs have no caret API */ } }
   const ct = $("coneT");
   if (ct) ct.oninput = () => { S.coneT = +ct.value; S.localRun = null; render(); };
   const gs = $("guess");
@@ -430,17 +436,27 @@ $("lesson").onclick = (e) => {
   else if (d.quiz !== undefined) { S.quiz = +d.quiz; renderLesson(); }
 };
 
+/** The part of lesson 7 that changes with every block: the header's counts, the bars and their caption. During a
+ * run only this part is redrawn, so the buttons, the exercise box and the open panels keep still under the reader. */
+function l7live(pr) {
+  const tip = S.chain.blocks[S.chain.blocks.length - 1];
+  return `<p>The header counts every push: <b>${tip.forceFirings}</b> so far, adding (${tip.forceImpulse[0]}, ${tip.forceImpulse[1]}) of momentum. The walls take momentum out: (${tip.impulse[0]}, ${tip.impulse[1]}) so far. The books balance to the unit at every block (panel on the left).${S.running ? ` <span class="muted">Running, block ${tip.height}...</span>` : ""}</p>
+    ${pr.svg}
+    <p class="muted">${pr.note}</p>`;
+}
 /** Run many validated blocks without freezing the page: ten per screen update. "stop" ends a run in progress. */
 function runBlocks(what) {
   if (what === "stop") { S.running = false; renderLesson(); return; }
   if (S.running || !S.forced) return;
   S.running = true; S.playing = false; $("play").textContent = "Play"; clearTimeout(timer);
-  const chain = S.chain; let left = +what;
+  const chain = S.chain; let left = +what, started = false;
   const chunk = () => {
     if (S.chain !== chain) return; // a new genesis replaced the chain (restart cleared S.running)
     for (let i = 0; i < 10 && left > 0 && S.running; i++, left--) if (!tick(true)) left = 0;
     if (left <= 0) S.running = false;
+    S.liveOnly = S.running && started; started = true; // first and last redraw are full (Stop button appears, then goes)
     render();
+    S.liveOnly = false;
     if (S.running) setTimeout(chunk, 0);
   };
   chunk();
@@ -479,6 +495,7 @@ function quadFit(u) {
 function guessVerdict(pr) {
   if (S.guess === undefined || S.guess === "") return `<span class="muted">(type your answer and press Enter)</span>`;
   const g = Number(S.guess), want = pr.centrePred;
+  if (!(want > 0)) return `<span class="muted">(no push yet; run some blocks first)</span>`;
   if (!(g > 0)) return `<span class="bad">That is not a positive number.</span>`;
   if (Math.abs(g / want - 1) <= 0.03) return `<span class="ok">Right: ${want.toFixed(4)}. That is where the dashed line peaks. It moves a little as the chain grows, because F and ρ are counted afresh.</span>`;
   const quarter = Math.abs(g / (4 * want) - 1) <= 0.03 ? " Did you use 2 in place of 8? That is the formula's front factor at height y, not at the centre." : "";
@@ -495,8 +512,12 @@ $("lesson").addEventListener("pointerdown", (e) => { if (e.target.dataset && e.t
 function profile() {
   const c = S.chain, n = c.worlds.length, tip = c.blocks[n - 1];
   let mom = new Float64Array(G.h), mass = new Float64Array(G.h), used = 0, since = null;
-  if (S.prof && S.prof.n >= WARM) { mom = S.prof.mom; mass = S.prof.mass; used = S.prof.n; since = WARM; }
-  else for (let t = Math.max(0, n - 400); t < n; t++) {
+  // Pushes and ticks of the same window the bars average over, so F, density and speed describe the same blocks.
+  let pushes = 0, ticks = 0;
+  if (S.prof && S.prof.n >= WARM) { mom = S.prof.mom; mass = S.prof.mass; used = S.prof.n; since = WARM; pushes = tip.forceFirings - S.prof.f0; ticks = S.prof.n; }
+  else { let first = n - 1; for (let t = Math.max(0, n - 400); t < n; t++) if (c.worlds[t]) { first = t; break; }
+    pushes = tip.forceFirings - c.blocks[first].forceFirings; ticks = n - 1 - first; }
+  if (since === null) for (let t = Math.max(0, n - 400); t < n; t++) {
     const w = c.worlds[t]; if (!w) continue;
     used++;
     for (let r = 0; r < G.h; r++) for (let q = 0; q < G.w; q++) {
@@ -510,7 +531,7 @@ function profile() {
   // rows from the same blocks the bars use. Not header mass / fluid cells: the header's total also counts the few
   // particles that are inside a wall row for one tick while they bounce.
   let fluid = 0; for (let r = 1; r < G.h - 1; r++) fluid += mass[r];
-  const cells = rows.length * G.w, rho = fluid / (cells * Math.max(1, used)), F = tip.height ? 2 * tip.forceFirings / (cells * tip.height) : 0;
+  const cells = rows.length * G.w, rho = fluid / (cells * Math.max(1, used)), F = ticks ? 2 * pushes / (cells * ticks) : 0;
   const Apred = predictedA(F, rho), p = profileSVG(rows, Apred, "Flow speed in each row of the channel");
   const centre = (rows[(rows.length >> 1) - 1] + rows[rows.length >> 1]) / 2;
   return { rows, A: p.A, used, F, rho, centrePred: Apred * (rows.length / 2) ** 2, svg: p.svg,
@@ -524,14 +545,15 @@ function refPanel(sameSeed, has200) {
   const [c0, c1, c2] = p.q, n = rows.length, pred = Apred * (n / 2) ** 2, centre = c0 - c1 * c1 / (4 * c2);
   const nuCurv = F * 0.75 / (2 * rho * -c2), disc = Math.sqrt(c1 * c1 - 4 * c2 * c0);
   const slip = ((-1 - (-c1 + disc) / (2 * c2)) + ((-c1 - disc) / (2 * c2) - n)) / 2, pct = 100 * (centre / pred - 1), sp = R.spread;
-  const link = sameSeed ? `<span class="ok">Block 200 of your chain has the same hash as block 200 of that run (${R.hash200.slice(0, 16)}...), so that run is the continuation of the chain on this page.</span>`
+  const link = sameSeed ? `<span class="ok">Block 200 of your chain has the same hash as block 200 of that run (${R.hash200.slice(0, 16)}...), so that run starts with the same 200 blocks as the chain on this page.</span> (That check covers the shared start. The other 19,800 blocks and the stored profile were checked separately: the project's Python ledger rebuilt the whole run to the same hashes and row sums.)`
     : has200 ? `Your chain has a different seed, so it is a different universe from that run (the block 200 hashes differ); the physics is the same.`
     : `Run this page to block 200 with the seed "${R.seed_text}" and it will check that its block hash equals that run's block 200 (${R.hash200.slice(0, 16)}...).`;
   return `<p><b>The same channel, ${R.blocks.toLocaleString("en-US")} blocks.</b> This run was computed ahead of time with the same ledger code this page runs (seed "${R.seed_text}"; bars average blocks ${R.warm + 1} to ${R.blocks}). ${link}</p>
     ${p.svg}
-    <p>Now the bars do trace a parabola (solid line: a curve fitted freely to them). But the dashed prediction is too slow: the measured centre speed is ${centre.toFixed(4)}, the predicted one ${pred.toFixed(4)}, so the flow is <b>${Math.abs(pct).toFixed(0)}% ${pct < 0 ? "slower" : "faster"}</b> than predicted (over ${sp.centre_over_predicted.n} seeds the ratio is ${sp.centre_over_predicted.mean.toFixed(2)} ± ${sp.centre_over_predicted.sd.toFixed(2)}).</p>
-    <p><b>What went wrong with the prediction?</b> Not the viscosity: the <i>bend</i> of the measured curve gives ν = ${nuCurv.toFixed(2)} (${sp.nu_curvature.mean.toFixed(2)} ± ${sp.nu_curvature.sd.toFixed(2)} over the seeds), ${(100 * (sp.nu_curvature.mean / NU_CHANNEL - 1)).toFixed(0)}% above the ${NU_CHANNEL} used, and a higher viscosity would make the flow slower, not faster. (That ${(100 * (sp.nu_curvature.mean / NU_CHANNEL - 1)).toFixed(0)}% is not explained here. The project's registered runs found 0.68 to 0.72 depending on the channel's width, at a gentler push than this one.) It is the walls. The prediction assumed the gas is at rest right at the wall, half a row beyond the last fluid row. Look at the bars next to the walls: that gas is still moving. Extend the solid curve and it reaches zero about ${slip.toFixed(1)} rows <i>behind</i> each wall row (${sp.slip_rows.mean.toFixed(2)} ± ${sp.slip_rows.sd.toFixed(2)} over the seeds). The gas <b>slips</b> along the wall, so the channel acts wider than it is, and a wider channel flows faster.</p>
-    <p class="muted">Slip is a real effect of a gas made of particles: a particle travels a few cells between collisions, and that distance is not small next to a channel ${n} rows wide. The textbook rule of no slip is the limit of a wide channel. The project's registered channel runs show the same trend (zero-speed plane about 1.2 rows behind the wall row in a channel 16 rows wide, 0.5 at 32 and 0.25 at 64, at a gentler push and fitted without the two rows nearest each wall: <code>runs/2026-12-12_fhp_poiseuille.md</code>). The seed-to-seed spreads here are from four runs, the free fit uses all ${n} rows, and none of this was registered in advance: it is an illustration of the method, not a new result. Script and numbers: <code>viewer/make_channel_reference.js</code>, <code>runs/2026-12-13_explorer_channel_reference.md</code>.</p>`;
+    <p>Now the bars do trace a parabola (solid line: a curve fitted freely to them, so it is allowed to learn from the data; the dashed line is not). But the dashed prediction is too slow: the peak of the fitted curve is ${centre.toFixed(4)}, the predicted peak ${pred.toFixed(4)}, so the flow is <b>${Math.abs(pct).toFixed(0)}% ${pct < 0 ? "slower" : "faster"}</b> than predicted. Over ${sp.centre_over_predicted.n} seeds the ratio is ${sp.centre_over_predicted.mean.toFixed(2)} ± ${sp.centre_over_predicted.sd.toFixed(2)}; every ± here is the sample standard deviation across those ${sp.centre_over_predicted.n} seeds, not a confidence interval.</p>
+    <p><b>What went wrong with the prediction?</b> Probably not the viscosity: the <i>bend</i> of the measured curve gives ν = ${nuCurv.toFixed(3)} (${sp.nu_curvature.mean.toFixed(3)} ± ${sp.nu_curvature.sd.toFixed(3)}), ${(100 * (sp.nu_curvature.mean / NU_CHANNEL - 1)).toFixed(0)}% above the ${NU_CHANNEL} used, and a higher viscosity would make the flow slower, not faster. (That ${(100 * (sp.nu_curvature.mean / NU_CHANNEL - 1)).toFixed(0)}% is not explained here. The project's registered runs found 0.68 to 0.72 depending on the channel's width, at a gentler push than this one.)</p>
+    <p>The data point at the no-slip assumption. Look at the bars next to the walls: that gas is still moving. Extend the solid curve past the last fluid row and it reaches zero about ${slip.toFixed(1)} rows <i>behind</i> each wall row (${sp.slip_rows.mean.toFixed(2)} ± ${sp.slip_rows.sd.toFixed(2)}), in a region where there is no gas at all: it is a virtual wall position, a way of saying how much the gas <b>slips</b>. Read this way, the channel acts wider than it is, and a wider channel flows faster. A caution: the bend, the peak and that virtual wall position all come from the same fitted curve, so the fact that they add up to the ${Math.abs(pct).toFixed(0)}% is arithmetic, not independent proof. Slip is the reading that fits the data; a real test needs a prediction of the wall position made beforehand, from a different run.</p>
+    <p class="muted">Slip is a real effect of a gas made of particles: a particle travels a few cells between collisions, and that distance is not small next to a channel ${n} rows wide. The textbook rule of no slip is the limit of a wide channel: the shift of the virtual wall stays a fraction of a row to a row while the channel grows, so it matters less and less. The project's registered channel runs show the same trend (zero-speed plane about 1.2 rows behind the wall row in a channel 16 rows wide, 0.5 at 32 and 0.25 at 64, at a gentler push and fitted without the two rows nearest each wall: <code>runs/2026-12-12_fhp_poiseuille.md</code>). The seed-to-seed spreads here are from four runs, the free fit uses all ${n} rows, and none of this was registered in advance: it is an illustration of the method, not a new result. Script and numbers: <code>viewer/make_channel_reference.js</code>, <code>runs/2026-12-13_explorer_channel_reference.md</code>.</p>`;
 }
 /** Forgeries of the force bookkeeping: the cells are honest, the header lies. */
 function forceCheat(kind) {

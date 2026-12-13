@@ -56,13 +56,17 @@ depend on the density), and so are all hashes and integer sums. Grok's review wa
 
 ## Reading
 
-- The textbook prediction is **16% too slow**. The lesson says so; it does not hide the miss.
+- The measured peak speed is **16% above** the textbook prediction (the prediction is about 14% below the measured
+  peak). The lesson says so; it does not hide the miss.
 - The curvature of the measured profile gives nu = 0.730 ± 0.015, 7% above the 0.6801 used. On its own that would
   make the flow slower than predicted, so the viscosity is not the cause of the miss. (The 7% itself is not
   explained here; the registered runs found 0.68 to 0.72 depending on width, at a gentler push.)
 - The speed does not reach zero at the nominal wall position. The fitted curve reaches zero 0.89 ± 0.04 rows behind
   each wall row, against the assumed half row in front of it. Effective width 26.8 rows instead of 24:
-  (26.8 / 24)^2 x (0.6801 / 0.730) = 1.16, which accounts for the whole difference.
+  (26.8 / 24)^2 x (0.6801 / 0.730) = 1.16, which reproduces the whole difference. That agreement is algebra,
+  not independent confirmation: width, curvature and peak all come from the same quadratic fit (ChatGPT's review,
+  P1-EDU-01). Wall slip is an effective-boundary reading consistent with the data, not a demonstrated cause; a test
+  would need the wall position predicted beforehand from a different run.
 - This agrees in direction and rough size with the registered channel runs, which found the zero-speed plane 1.03,
   0.43 and 0.21 lattice units behind the wall rows at 16, 32 and 64 rows (lattice units; one row is 0.866).
 
@@ -75,3 +79,14 @@ depend on the density), and so are all hashes and integer sums. Grok's review wa
 - Centre speed 0.077 is about 11% of the sound speed, higher than the registered runs (0.05).
 - Equal hashes between JavaScript and Python are reproducibility of the ledger, not evidence about physics.
 - It is an illustration of the method for a learner (predict, measure, find the cause of the miss), not a new result.
+
+## After ChatGPT's review (2026-12-13, about 6:25 PM ET)
+
+`docs/reviews/REVIEW_ExplorerLesson7_PR55_ChatGPT_2026-12-13.md`: lesson 8.925, educational value 9.1, 2 P1, 7 P2,
+5 P3. Done in the page and this note: slip worded as a reading consistent with the data, not a proven cause (P1-01);
+the exercise stays closed until the chain has 100 blocks, and a half-typed answer survives a redraw (P1-02); forcing
+"on average", no slip introduced as an assumption, F counted over the same blocks as the bars, the percentage base,
+± named as a sample standard deviation, the block 200 check described as a shared start, the wide-channel limit
+explained (P2-01 to 07); three decimals for the viscosity, "put y = W / 2", fitted peak and predicted peak named
+apart (P3-01, 02, 05). Not done: numbered speed axis and legend (P3-03), updating the lesson in place instead of
+rebuilding it (P3-04), and the width laboratory ChatGPT asks for before a 9.5.

@@ -37,7 +37,7 @@ def env(world):
 
 
 def change(r: S.Response, **kw) -> S.Response:
-    d = {f: getattr(r, f) for f in ("source", "tick", "region", "parent_root", "cells", "values",
+    d = {f: getattr(r, f) for f in ("source", "worker", "tick", "region", "parent_root", "cells", "values",
                                     "proof", "sig")}
     d.update(kw)
     return S.Response(**d)
@@ -134,7 +134,7 @@ def test_honest_source_cannot_be_framed(env):
     proof[0] = bytes(32)
     forged = [change(r, values=tuple(vals)), change(r, proof=tuple(proof)), change(r1, region=0),
               change(r, source="other"), change(r, tick=r.tick + 1), change(r, parent_root=bytes(32)),
-              change(r, cells=r.cells[::-1]), change(r, sig=None),
+              change(r, cells=r.cells[::-1]), change(r, sig=None), change(r, worker="thief"),
               change(r, cells=r.cells[:-1], values=r.values[:-1])]
     for f in forged:
         assert S.judge(reg, job, f) == "unsigned"
@@ -148,8 +148,13 @@ def test_claim_moves_the_cost_to_the_liar_and_keeps_the_books(env):
     for who in ("src", "w"):
         books.mint(who, 10_000)
     books.post_bond("src", 800)
-    lie = S.SignedStore("src", N.LyingStore(parent, need[0]), key).serve(job, need)
-    truth = S.SignedStore("src", store, key).serve(job, need)
+    lie = S.SignedStore("src", N.LyingStore(parent, need[0]), key).serve(job, need, "w")
+    truth = S.SignedStore("src", store, key).serve(job, need, "w")
+    books.mint("thief", 0)
+    stolen = S.settle_claim(books, params, reg, job, "thief", lie, 0)     # evidence seen by a third party
+    assert not stolen.accepted and stolen.verdict == "not-the-addressee" and books.bond["src"] == 800
+    relabelled = change(lie, worker="thief")
+    assert not S.settle_claim(books, params, reg, job, "thief", relabelled, 0).accepted
     assert not S.settle_claim(books, params, reg, job, "w", truth, 500).accepted
     assert not S.settle_claim(books, params, reg, job, "w", None, 500).accepted
     assert books.bond["src"] == 800
@@ -235,3 +240,12 @@ def test_two_messages_under_one_key_are_equivocation(env):
     sc = change(b, sig=key.sign(change(b, sig=S.Signature(3, (), (), ())).message(), 3))
     assert S.equivocated(reg, sa, sb)
     assert not S.equivocated(reg, sa, sa) and not S.equivocated(reg, sa, sc)
+    params = E.Params(reward=100, dup_reward=0, bond=0)
+    books = E.Books()
+    books.mint("src", 1000)
+    books.post_bond("src", 800)
+    assert not S.settle_equivocation(books, params, reg, "anyone", sa, sc).accepted
+    cl = S.settle_equivocation(books, params, reg, "anyone", sa, sb)
+    assert cl.accepted and (cl.bounty, cl.burned) == (400, 400) and books.bond["src"] == 0
+    assert not S.settle_equivocation(books, params, reg, "anyone", sa, sb).accepted
+    books.check()

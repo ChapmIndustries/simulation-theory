@@ -138,6 +138,7 @@ def verify_signature(root: bytes, n_keys: int, msg: bytes, sig: Signature,
 class Response:
     """One batch of parent openings for one job, signed by the source that served it."""
     source: str
+    worker: str                # whom it was served to; only that worker can claim on it
     tick: int
     region: int
     parent_root: bytes
@@ -152,7 +153,8 @@ class Response:
                         for (q, r), v in zip(self.cells, self.values, strict=True))
         content = L.H(b"st-serve-body", L.u64(len(self.cells)) + body + b"".join(self.proof))
         idx = self.sig.index if self.sig is not None else 0
-        return L.H(b"st-serve-msg", L.H(b"st-serve-id", self.source.encode()) + L.u64(self.tick)
+        return L.H(b"st-serve-msg", L.H(b"st-serve-id", self.source.encode())
+                   + L.H(b"st-serve-id", self.worker.encode()) + L.u64(self.tick)
                    + L.u32(self.region) + self.parent_root + L.u64(idx) + content)
 
 
@@ -162,7 +164,7 @@ class SignedStore:
     def __init__(self, sid: str, base: N.Store, key: SourceKey):
         self.sid, self.base, self.key = sid, base, key
 
-    def unsigned(self, job: N.Job, need: list[Cell]) -> Response:
+    def unsigned(self, job: N.Job, need: list[Cell], worker: str = "") -> Response:
         index_of = N.row_major_index(job.width)
         vals = []
         for c in need:
@@ -171,17 +173,18 @@ class SignedStore:
                 raise N.HaloError(c)
             vals.append(op[0])
         proof = A.multiproof(self.base.tree, [index_of(c) for c in need])
-        return Response(self.sid, job.tick, job.region, job.parent_root, tuple(need), tuple(vals),
-                        tuple(proof), None)
+        return Response(self.sid, worker, job.tick, job.region, job.parent_root, tuple(need),
+                        tuple(vals), tuple(proof), None)
 
-    def serve(self, job: N.Job, need: list[Cell]) -> Response:
-        r = self.unsigned(job, need)
+    def serve(self, job: N.Job, need: list[Cell], worker: str = "") -> Response:
+        r = self.unsigned(job, need, worker)
         sig = self.key.sign(_with_index(r, self.key.next).message())
         return _with_sig(r, sig)
 
 
 def _with_sig(r: Response, sig: Signature | None) -> Response:
-    return Response(r.source, r.tick, r.region, r.parent_root, r.cells, r.values, r.proof, sig)
+    return Response(r.source, r.worker, r.tick, r.region, r.parent_root, r.cells, r.values, r.proof,
+                    sig)
 
 
 def _with_index(r: Response, index: int) -> Response:
@@ -192,8 +195,8 @@ def _with_index(r: Response, index: int) -> Response:
 class UnsignedStore(SignedStore):
     """Serves without a signature (an attacker with no bond, or a source hiding its identity)."""
 
-    def serve(self, job, need):
-        return self.unsigned(job, need)
+    def serve(self, job, need, worker=""):
+        return self.unsigned(job, need, worker)
 
 
 class CanarySigner(SignedStore):
@@ -204,8 +207,8 @@ class CanarySigner(SignedStore):
         super().__init__(sid, base, key)
         self.salt = salt
 
-    def serve(self, job, need):
-        r = super().serve(job, need)
+    def serve(self, job, need, worker=""):
+        r = super().serve(job, need, worker)
         assert r.sig is not None
         b = int.from_bytes(L.H(b"x-serve-canary", self.salt + L.u64(r.sig.index))[:8], "little") % BITS
         reveal = list(r.sig.reveal)
@@ -224,9 +227,12 @@ class Registry:
 
 
 def signature_ok(reg: Registry, job: N.Job, need: list[Cell], r: Response,
-                 cost: P.Cost | None = None) -> bool:
-    """The worker's check: a registered source signed exactly this response to exactly this job."""
+                 cost: P.Cost | None = None, worker: str | None = None) -> bool:
+    """The worker's check: a registered source signed exactly this response to exactly this job
+    (and, if ``worker`` is given, addressed it to that worker)."""
     if not isinstance(r, Response) or r.sig is None or r.source not in reg.keys:
+        return False
+    if not isinstance(r.worker, str) or (worker is not None and r.worker != worker):
         return False
     if (r.tick, r.region, r.parent_root) != (job.tick, job.region, job.parent_root):
         return False
@@ -268,6 +274,8 @@ def judge(reg: Registry, job: N.Job, r: Response, cost: P.Cost | None = None) ->
 
 def equivocated(reg: Registry, a: Response, b: Response) -> bool:
     """Two different messages validly signed with the same one-time key of the same source."""
+    if not isinstance(a, Response) or not isinstance(b, Response):
+        return False
     if a.sig is None or b.sig is None or a.source != b.source or a.source not in reg.keys:
         return False
     if a.sig.index != b.sig.index or a.message() == b.message():
@@ -302,9 +310,9 @@ class SignedWorker(A.EfficientWorker):
         self.receipt, self.flag = None, ""
         if not need:
             return {}
-        r = store.serve(job, need)
+        r = store.serve(job, need, self.wid)
         self.receipt = r
-        if self.check_sig and not signature_ok(self.reg, job, need, r, cost):
+        if self.check_sig and not signature_ok(self.reg, job, need, r, cost, self.wid):
             self.flag = "bad-signature"
             raise BadSignature(need[0])
         if list(r.cells) != list(need) or len(r.values) != len(need):
@@ -357,7 +365,9 @@ def settle_claim(books: E.Books, params: E.Params, reg: Registry, job: N.Job, cl
                  r: Response | None, slashed: int, cost: P.Cost | None = None) -> Claim:
     """File ``r`` as evidence against the source that signed it.
 
-    Accepted only if ``judge`` says ``"lie"`` and the source still has a bond. Then the whole
+    Accepted only if ``judge`` says ``"lie"``, the response is addressed to ``claimant`` (so a
+    third party that sees the evidence cannot collect on it; Grok, review of PR 40) and the
+    source still has a bond. Then the whole
     bond of the source is taken: a claimant that was slashed ``slashed`` credits for this job is
     repaid up to that amount; a claimant that was not slashed (it refused the lie) receives the
     usual bounty share; the rest is burned. One bond pays one claim, so a source may be assigned
@@ -370,6 +380,9 @@ def settle_claim(books: E.Books, params: E.Params, reg: Registry, job: N.Job, cl
     bond = books.bond.get(r.source, 0) if isinstance(r, Response) else 0
     if out.verdict != "lie" or bond <= 0:
         return out
+    if r.worker != claimant:
+        out.verdict = "not-the-addressee"
+        return out
     out.accepted = True
     if slashed > 0:
         out.repaid = min(bond, slashed)
@@ -378,6 +391,24 @@ def settle_claim(books: E.Books, params: E.Params, reg: Registry, job: N.Job, cl
     out.burned = bond - out.repaid - out.bounty
     books.bond[r.source] = 0
     books.balance[claimant] = books.balance.get(claimant, 0) + out.repaid + out.bounty
+    books.burned += out.burned
+    books.check()
+    return out
+
+
+def settle_equivocation(books: E.Books, params: E.Params, reg: Registry, reporter: str,
+                        a: Response, b: Response) -> Claim:
+    """Two different messages under one one-time key: the source's bond is taken, the reporter
+    receives the bounty share, the rest is burned. Anyone may report it."""
+    out = Claim(verdict="equivocation" if equivocated(reg, a, b) else "no-equivocation")
+    bond = books.bond.get(a.source, 0) if isinstance(a, Response) else 0
+    if out.verdict != "equivocation" or bond <= 0:
+        return out
+    out.accepted = True
+    out.bounty = bond * params.bounty_ppm // E.PPM
+    out.burned = bond - out.bounty
+    books.bond[a.source] = 0
+    books.balance[reporter] = books.balance.get(reporter, 0) + out.bounty
     books.burned += out.burned
     books.check()
     return out

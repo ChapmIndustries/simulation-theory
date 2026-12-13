@@ -311,7 +311,7 @@ def main() -> None:
     need1 = N.halo(job1.cells, job1.width, job1.height)
 
     def re(x: S.Response, **kw) -> S.Response:
-        d = {f: getattr(x, f) for f in ("source", "tick", "region", "parent_root", "cells", "values",
+        d = {f: getattr(x, f) for f in ("source", "worker", "tick", "region", "parent_root", "cells", "values",
                                         "proof", "sig")}
         d.update(kw)
         return S.Response(**d)
@@ -323,8 +323,8 @@ def main() -> None:
     verdicts: dict[str, set[str]] = {k: set() for k in kinds}
     for i in range(n4):
         u = int.from_bytes(L.H(b"x-serve-forge", L.u64(i)), "little")
-        x = honest_src.serve(job, need0)
-        y = honest_src.serve(job1, need1)
+        x = honest_src.serve(job, need0, "claimant")
+        y = honest_src.serve(job1, need1, "claimant")
         assert x.sig is not None
         j = u % len(x.values)
         vals = list(x.values)

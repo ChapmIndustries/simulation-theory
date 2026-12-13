@@ -836,3 +836,50 @@ def play_wire_tick(books: E.Books, params: E.Params, reg: S.Registry, court: S.C
         tick.audit_cost.add(cost)
     books.check()
     return out
+
+
+# -- a claim window on the tick clock -----------------------------------------------------------------
+
+class WindowedCourt(S.Court):
+    """A court whose assignments stay open for ``window`` ticks after their own.
+
+    A claim on the job of tick t is accepted through tick t + window and refused from
+    t + window + 1 on, whether or not anybody has called ``close_expired`` in between. While an
+    assignment is open its reserve cannot be withdrawn; everything else can."""
+
+    def __init__(self, books: E.Books, params: E.Params, reg: S.Registry, window: int):
+        super().__init__(books, params, reg)
+        if window < 0:
+            raise S.CourtError("window must not be negative")
+        self.window = window
+        self.now = 0
+
+    def close_expired(self, now: int) -> int:
+        """Advance the court's clock to tick ``now`` (it never runs backwards) and release every
+        assignment whose window has passed. Returns how many were released."""
+        self.now = max(self.now, now)
+        n = 0
+        for a in self.assignments.values():
+            if a.open and a.tick + self.window < self.now:
+                a.open = False
+                self.reserved[a.source] -= a.reserve
+                n += 1
+        return n
+
+    def claim_at(self, now: int, job: N.Job, claimant: str, raw: bytes | None,
+                 cost: P.Cost | None = None) -> S.Claim:
+        """A claim arriving as bytes at tick ``now``."""
+        self.close_expired(now)
+        return file_claim(self, job, claimant, raw, cost)
+
+    def withdraw(self, source: str, amount: int) -> int:
+        """Move up to ``amount`` of the source's bond back to its balance. Only credits not
+        reserved for an open assignment can leave. Returns what was moved."""
+        if amount < 0:
+            raise S.CourtError("cannot withdraw a negative amount")
+        x = max(0, min(amount, self.free(source)))
+        if x:
+            self.books.bond[source] -= x
+            self.books.balance[source] = self.books.balance.get(source, 0) + x
+            self.books.check()
+        return x

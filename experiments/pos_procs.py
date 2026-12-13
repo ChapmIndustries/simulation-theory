@@ -147,6 +147,30 @@ class Meter:
         L.H = counting
 
 
+def chain_layers(ticks: int):
+    """(parent world, parent block hash, tick) for ``ticks`` consecutive ticks of the bench chain."""
+    chain = L.Chain.start(X.SEED, X.W, X.H, 1, 4)
+    for _ in range(ticks):
+        chain.advance()
+        yield chain.world, chain.blocks[-1].hash(), chain.blocks[-1].height
+
+
+class ChainStore:
+    """A source for consecutive ticks: answers each job from that tick's parent layer, with one
+    falsified halo cell on the ticks in ``lie_ticks``."""
+
+    def __init__(self, key: S.SourceKey, ticks: int, lie_ticks: set[int]):
+        self.by_tick = {}
+        cells = P.regions(X.W, X.H, X.TILE)[0]
+        bad = N.halo(cells, X.W, X.H)[0]
+        for parent, _, t in chain_layers(ticks):
+            base = N.LyingStore(parent, bad) if t in lie_ticks else N.Store(parent)
+            self.by_tick[t] = S.SignedStore(SRC, base, key)
+
+    def serve(self, job, need, worker=""):
+        return self.by_tick[job.tick].serve(job, need, worker)
+
+
 # -- roles run in their own process -------------------------------------------------------------------
 
 def role_source(a: dict) -> None:
@@ -156,9 +180,12 @@ def role_source(a: dict) -> None:
     key = S.SourceKey(L.H(b"x-wire-key", a["label"].encode()), a["height"])
     keygen = meter.n - setup
     base = N.LyingStore(b.parent, tuple(a["lie"])) if a.get("lie") else b.store
-    after_stores = meter.n
     cls = S.UnsignedStore if a.get("unsigned") else S.SignedStore
     store = cls(SRC, base, key)
+    if a.get("chain"):
+        # consecutive real ticks: one store per parent layer, a lying one on the listed ticks
+        store = ChainStore(key, a["chain"], set(a.get("lie_ticks", [])))
+    after_stores = meter.n
     kind, ppm, label = a.get("fault"), a.get("ppm", 0), a["label"]
 
     def behaviour(serial: int, attempt: int) -> str:

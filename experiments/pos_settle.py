@@ -118,13 +118,53 @@ S8  A FUNDED REGIME, WITH THE PRICE STATED. One change to the reward rule: AUDIT
     not separate runs: at fee 2,900 the source's net is negative, at fee 3,400 the worker's, at
     audit pay 1,000 the validators'.
 
+SECOND AMENDMENT, REGISTERED 2026-12-13 AFTER ROWS S1 TO S8 WERE RUN AND AFTER CHATGPT'S THIRD
+REVIEW (docs/reviews/REVIEW_AuthenticatedSettlement_PR52_ChatGPT_2026-12-13.md; the text above is
+unchanged). That review found that S6's break-even crash rate (23.6%) uses a worker margin of 987
+credits, while the full account of S7 leaves the worker about 60 (P1-SETTLE-03), and that no run
+shows the funded rule, honest crashes, undelivered claims and a deterring reserve together
+(P1-SETTLE-04). Known when this was written: every number of S1 to S8; the public crash
+schedules of four labels, counted without running anything (S9-honest-5000: 4 crashes in 1,200
+ticks, S9-honest-10000: 17, S9-honest-20000: 22, S9-honest-30000: 39; 20,000 was counted first
+and dropped because 10,000 already sits at the predicted threshold, see below); nothing else.
+No tick of S9 had been played under any label when this was committed. Code changed since S8,
+none of it in the settlement arithmetic of an honest tick: a ticket now covers the whole job
+and the source serves only the one request the job permits; the court records a no-show; the
+key state is locked to one signer; the secret behind the channel keys is drawn at random for
+each run instead of being a constant in this file.
+
+S9  THE FUNDED RULE UNDER CRASHES AND AN ATTACK. Rule as in S8 (reward 6000, fee 3200, audit pay
+    1500, no-show fee 3200, bond 20,000) with one change: the source's reserve per job is 50,000,
+    which is 1.2 times the deterring reserve at claim delivery q = 3/4 (41,684).
+    (a) Honest side, three rows of 1,200 ticks. The worker process dies after it has received
+    and stored the source's answer and before it commits, on the ticks of the public schedule
+    (k = 4, 17 and 39 ticks). Net per assigned tick = what the books paid a role less every
+    cost of S7's table, over all 1,200 ticks; a crashed tick is charged the traffic of a
+    completed one (an upper bound: the dead process cannot be asked). Arithmetic from S8's
+    measured costs: a good tick leaves the worker 59.9 and the source 208.5; a crashed tick
+    costs the worker 3200 + 927 and the source 2,991 (it served and is not paid). Predicted:
+      k = 4:  worker +46 (+34 to +58),  source +198 (+186 to +210), validators +130 to +315
+      k = 17: worker  +1 (-11 to +13),  source +163 (+151 to +175), validators +164 to +346
+      k = 39: worker -76 (-88 to -64),  source +105 (+93 to +117),  validators +220 to +399
+    So the worker's sign is registered as positive at 4 crashes, negative at 39, and NOT
+    predicted at 17, which is the threshold: the full-account break-even crash rate is
+    59.9 / (59.9 + 4127) = 1.43% for the worker (S6's 23.6% does not survive the full account)
+    and 208.5 / 3200 = 6.5% for the source. Every crashed tick: no-show, 3200 to the auditors,
+    recorded by the court, no fee paid, nothing minted.
+    (b) Attack side, one row of 4,800 ticks under the label S9-attack: S5's lying source and
+    signature-only worker, claims delivered on scheduled ticks (q = 3/4), reserve 50,000.
+    Predicted attacker profit per tick (1 - p)(G + f) - p q B = 9,281 - 11,133 = -1,852; the
+    registered statements: the mean is negative, its whole 95% interval is below zero, and it
+    lies within 3 standard errors of the value the row computes from its own tick-by-tick p.
+
 Limits: one machine, loopback; the pairwise keys are handed out by this file instead of being
 agreed between registered identities; the adjudicator is trusted and in memory; prices are
-assumed; S6 kills the worker at two fixed points, not at random instants.
+assumed; S6 and S9 kill the worker at fixed points, not at random instants.
 
-Run: PYTHONPATH=src python experiments/pos_settle.py [--only S1,S2,...,S8] [--quick] [--dry]
+Run: PYTHONPATH=src python experiments/pos_settle.py [--only S1,S2,...,S9] [--quick] [--dry]
 """
 
+import atexit
 import json
 import math
 import os
@@ -148,7 +188,27 @@ from simtheory import pos_wire as Wr
 
 R, BOND, SRC, FEE, G = X.REWARD, X.BOND, PP.SRC, PP.FEE, PP.G_ATTACK
 BYTE_PPM, CARRY_PPM, WINDOW, PPM = PP.BYTE_PPM, PP.CARRY_PPM, PP.WINDOW, PP.PPM
-DIRECTORY = b"x-settle-directory-2026-12-13"   # stands in for key agreement; see pos_settle "Limits"
+def _directory() -> bytes:
+    """The secret the pairwise channel keys are derived from; it stands in for key agreement (see
+    pos_settle "Limits"). Up to row S8 it was a constant in this public file, so the keyless
+    attacker was an assumption (ChatGPT, P2-SETTLE-02). Now the first process of a run draws 32
+    random bytes into a file only this user can read, and the processes it starts read the same
+    file; the file is removed when the run ends."""
+    path = os.environ.get("ST_SETTLE_SECRET")
+    if path is None:
+        fd, path = tempfile.mkstemp(prefix="st-settle-secret-")      # created with mode 0600
+        os.write(fd, os.urandom(32))
+        os.close(fd)
+        os.environ["ST_SETTLE_SECRET"] = path
+        atexit.register(lambda: os.path.exists(path) and os.remove(path))
+    with open(path, "rb") as f:
+        secret = f.read()
+    if len(secret) != 32:
+        raise RuntimeError("bad channel secret")
+    return secret
+
+
+DIRECTORY = _directory()
 NOSHOW = FEE                                  # a missing commitment costs what the tick's serving fee would have been
 HERE = os.path.abspath(__file__)
 AUDIT_PAY = 1500                              # row S8: minted to the auditors per audited commitment
@@ -600,27 +660,47 @@ def row_crash(world: World, c_ppm: int, when: str, noshow: int | None, n: int, l
                 mean=round(mean, 1), mismatch=mismatch, spawns=run.spawns)
 
 
-def row_account(world: World, n: int, label: str = "S7", audit_pay: int = 0) -> dict:
+def row_account(world: World, n: int, label: str = "S7", audit_pay: int = 0, reserve: int = 31_264,
+                crash_ppm: int = 0) -> dict:
     """Everything an honest job uses, in credits at the prices of PR 41 (one hash = one cell update =
     one credit; one byte sent or received = 1/128 credit; one credit reserved for one tick = 10 ppm),
     plus two prices new here: one byte written durably = 1/128 credit, one byte authenticated =
-    1/128 credit at each end."""
+    1/128 credit at each end.
+
+    With ``crash_ppm`` (row S9) the worker process dies before committing on the scheduled ticks.
+    A dead process cannot report its traffic, so the counters are read before each such tick and
+    a crashed tick is charged the average traffic of a completed one (an upper bound: it did
+    talk to the source in full, and to the adjudicator less)."""
     height = PP.height_for(n)
-    run = Run(world, label, height, 31_264)
-    run.fund((WINDOW + 1) * 31_264)
+    crash = dict(timeout=5.0, retries=1, worker=dict(crash_ppm=crash_ppm, crash_when="before-commit"))
+    run = Run(world, label, height, reserve, **(crash if crash_ppm else {}))
+    run.fund((WINDOW + 1) * reserve)
     start = {who: run.books.worth(who) for who in ("w", SRC, "dup")}
     work, audit, dup, fees, paid = [], [], 0, 0, 0
+    seen = [0, 0, 0, 0, 0]                        # the counters of worker processes that have died since
+    crashes = noshow_fees = recorded = 0
     for i in range(n):
         d0 = run.books.expense.get("dup", 0)
         w0 = run.books.expense.get("w", 0)
+        dies = bool(crash_ppm) and sched(label, i, crash_ppm, "crash")
+        if dies and run.rw is not None and run.wp is not None and run.wp.poll() is None:
+            seen = [a + b for a, b in zip(seen, run.rw.stats(), strict=True)]
         o, _, _, tick = run.play(i, audit_pay=audit_pay)
+        if dies:
+            assert run.wp is not None
+            run.wp.wait()
+            crashes += 1
+            noshow_fees += o.settlement.slashed if o.settlement.reason == "no-show" else 0
+            recorded += (T0 + i, 0, "w") in run.court.noshows
         work.append(run.books.expense.get("w", 0) - w0)
         dup += run.books.expense.get("dup", 0) - d0
         audit.append(E.work_cost(tick.audit_cost))
         fees += o.fee
         paid += bool(o.settlement.paid)
     assert run.rw is not None
-    to_src, from_src, cpu, to_adj, from_adj = run.rw.stats()
+    if run.wp is not None and run.wp.poll() is None:
+        seen = [a + b for a, b in zip(seen, run.rw.stats(), strict=True)]
+    to_src, from_src, cpu, to_adj, from_adj = (x * n / (n - crashes) for x in seen)
     src = run.source_stats()
     journal = sum(os.path.getsize(os.path.join(run.worker_args["journal"], f))
                   for f in os.listdir(run.worker_args["journal"]))
@@ -637,7 +717,7 @@ def row_account(world: World, n: int, label: str = "S7", audit_pay: int = 0) -> 
     carry = CARRY_PPM / PPM
     source = dict(signing_and_serving=per(src["hashes"]), key_generation=per(src["keygen_hashes"]) * n / (1 << height),
                   bandwidth=per(src["sent"] + src["received"]) * byte, tags=per(src["sent"] + src["received"]) * byte,
-                  durable_bytes=per(answers) * byte, collateral=31_264 * (WINDOW + 1) * carry)
+                  durable_bytes=per(answers) * byte, collateral=reserve * (WINDOW + 1) * carry)
     worker = dict(work=per(sum(work)), bandwidth=per(to_src + from_src + to_adj + from_adj) * byte,
                   tags=per(to_src + from_src + to_adj + from_adj) * byte, journal=per(journal) * byte,
                   collateral=BOND * carry)
@@ -652,7 +732,13 @@ def row_account(world: World, n: int, label: str = "S7", audit_pay: int = 0) -> 
     net = dict(source=books[SRC] - tot["source"],
                worker=books["w"] - (tot["worker"] - worker["work"]),
                validators=books[E.AUDITORS] + books["dup"] - (tot["validators"] - validators["duplicate_work"]))
-    return dict(n=n, paid=paid, audit_pay=audit_pay, minted_per_region=round(minted, 1),
+    unbooked = tot["worker"] - worker["work"] * n / max(1, paid)       # per tick, crashed or not
+    good = (R - FEE - max(work)) - unbooked if work else 0.0          # what a completed tick leaves the worker
+    extra = dict(reserve=reserve, crashes=crashes, noshow_fees=noshow_fees, noshows_recorded=recorded,
+                 worker_good_tick=round(good, 1), worker_unbooked_per_tick=round(unbooked, 1),
+                 worker_break_even_crash_rate=round(good / (good + NOSHOW + unbooked), 4),
+                 key_generation_whole_tree_per_tick=round(per(src["keygen_hashes"]), 1)) if crash_ppm else {}
+    return dict(n=n, paid=paid, audit_pay=audit_pay, minted_per_region=round(minted, 1), **extra,
                 net={k: round(v, 1) for k, v in net.items()}, fees=fees, work_per_tick=sorted(set(work)), audit_values=len(set(audit)),
                 source={k: round(v, 2) for k, v in source.items()}, worker={k: round(v, 2) for k, v in worker.items()},
                 validators={k: round(v, 2) for k, v in validators.items()},
@@ -662,6 +748,22 @@ def row_account(world: World, n: int, label: str = "S7", audit_pay: int = 0) -> 
                                                 to_adjudicator=per(to_adj), from_adjudicator=per(from_adj),
                                                 journal=per(journal), source_disk=per(answers)),
                 source_cpu_ms=round(src["cpu_us"] / 1e3 / n, 2), worker_cpu_ms=round(cpu / 1e3 / n, 2))
+
+
+S9_RESERVE = 50_000                           # 1.2 times the deterring reserve at q = 3/4
+S9_CRASH = (5_000, 10_000, 30_000)            # ppm; 4, 17 and 39 scheduled crashes in 1,200 ticks
+
+
+def row_funded(world: World, n: int, n_attack: int, pre: str = "") -> dict:
+    """Row S9: the funded rule of S8 with honest crashes, and the attack it must deter."""
+    rows = []
+    for c_ppm in S9_CRASH:
+        rows.append(row_account(world, n, f"{pre}S9-honest-{c_ppm}", AUDIT_PAY, S9_RESERVE, c_ppm))
+        print(json.dumps(rows[-1])[:1500], flush=True)
+    attack = row_reliability(world, 750_000, S9_RESERVE, n_attack, pre + "S9-attack")
+    star = SS.deterring_bond(Fraction(19, 64), Fraction(3, 4), G, FEE)
+    attack["b_star"], attack["reserve_over_b_star"] = round(float(star), 1), round(S9_RESERVE / float(star), 3)
+    return dict(honest=rows, attack=attack)
 
 
 S6_ROWS = ((20_000, "before-commit", None, 400), (100_000, "before-commit", None, 400),
@@ -731,7 +833,8 @@ def main() -> None:
     todo = {"S1": s1, "S2": lambda: row_keys(world, 200 // (5 if quick else 1), 1000 // k, label=pre + "S2"),
             "S4": lambda: row_recovery(world, 40 if quick else 150, label=pre + "S4"),
             "S5": s5, "S6": s6, "S7": lambda: row_account(world, 400 // k, pre + "S7"),
-            "S8": lambda: row_account(world, 400 // k, pre + "S8", AUDIT_PAY)}
+            "S8": lambda: row_account(world, 400 // k, pre + "S8", AUDIT_PAY),
+            "S9": lambda: row_funded(world, 1200 // k, 4800 // k, pre)}
     for name, fn in todo.items():
         if only and name not in only:
             continue

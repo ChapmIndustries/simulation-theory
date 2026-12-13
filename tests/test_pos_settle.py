@@ -5,6 +5,8 @@ as separate processes."""
 import dataclasses
 import random
 import socket
+import subprocess
+import sys
 import threading
 from fractions import Fraction
 
@@ -293,6 +295,46 @@ def test_a_source_signs_only_for_a_ticketed_job_and_only_once(rig):
     assert S.judge(rig.reg, job, Wr.decode_response(answers.pop())) == "honest"
 
 
+def test_a_ticket_covers_the_whole_job_and_the_one_request_it_permits(rig):
+    """ChatGPT P1-SETTLE-01: a genuine ticket with altered job fields, or with another cell subset."""
+    job = rig.tick(rig.t).job(0)
+    need = N.halo(job.cells, W, H)
+    adj_src = SS.pair_key(DIR, SS.ADJ, "src")
+    good = SS.ticket(adj_src, job, "w", "src", 1000)
+    altered = [dataclasses.replace(job, seed=job.seed + b"x"), dataclasses.replace(job, cells=job.cells[:-1]),
+               dataclasses.replace(job, cells=job.cells[1:] + job.cells[:1]),
+               dataclasses.replace(job, width=job.width + 1, n_parent=(job.width + 1) * job.height),
+               dataclasses.replace(job, n_parent=job.n_parent + 1)]
+    for j in altered:
+        assert SS.job_digest(j) != SS.job_digest(job)
+        for n in (need, N.halo(j.cells, j.width, j.height)):
+            try:
+                assert ask(rig, j, n, good) is None
+            except Wr.WireError:
+                pass
+    subsets = [need[:-1], need[1:], need[:1], list(reversed(need)), need[1:] + need[:1]]
+    for n in subsets:                                  # the right job, another request
+        assert ask(rig, job, n, good) is None
+    assert rig.source.state.next == 0 and rig.source.signed == 0
+    first = ask(rig, job, need, good)[1]
+    for n in subsets:                                  # and not the kept answer either
+        assert ask(rig, job, n, good) is None
+    assert ask(rig, job, need, good)[1] == first and rig.source.state.next == 1
+    assert list(Wr.decode_response(first).cells) == need
+
+
+def test_an_order_under_a_used_serial_gets_the_old_commitment_only_if_it_is_the_same_order(rig):
+    o = rig.play(rig.t, 5)
+    assert o.settlement.paid
+    root, n_keys = rig.reg.keys["src"]
+    rig.rw.prepare("src", root, n_keys, 1000, rig.sport, 5)
+    assert rig.rw.compute(rig.tick(rig.t).job(0), rig.store).root == o.root          # the same order again
+    rig.rw.prepare("src", root, n_keys, 1000, rig.sport, 5)
+    assert rig.rw.compute(rig.tick(rig.t + 1).job(0), rig.store).root is None        # another order, same serial
+    rig.rw.prepare("src", root, n_keys, 999, rig.sport, 5)
+    assert rig.rw.compute(rig.tick(rig.t).job(0), rig.store).root is None            # another reserve
+
+
 def test_a_source_refuses_a_senseless_job_even_with_a_ticket(rig):
     job = rig.tick(rig.t).job(0)
     need = N.halo(job.cells, W, H)
@@ -317,6 +359,7 @@ def test_a_restarted_source_never_signs_twice_with_one_key(world, tmp_path):  # 
         if i % 4 == 3:                                 # "restart": a new object from the same seed and directory
             fresh_key = S.SourceKey(b"settle-test-key", 6)
             assert fresh_key.used == set()             # memory forgot everything
+            r.source.close()                           # the old process is gone, and its lock with it
             r.source = SS.DurableSource(S.SignedStore("src", r.store, fresh_key), r.src_dir)
         job = r.tick(1000 + i // 2).job(0)            # every job is asked for twice
         raw = r.source.serve(job, N.halo(job.cells, W, H), "w")
@@ -333,11 +376,15 @@ def test_key_state_wastes_a_key_rather_than_reuse_one_and_refuses_a_damaged_file
     d = str(tmp_path / "k")
     st = SS.KeyState(d, 4)
     assert [st.take(), st.take()] == [0, 1]
-    assert SS.KeyState(d, 4).take() == 2              # a restart continues after the last index handed out
+    st.close()
+    st1 = SS.KeyState(d, 4)
+    assert st1.take() == 2                            # a restart continues after the last index handed out
+    st1.close()
     st2 = SS.KeyState(d, 4)
     assert st2.take() == 3
     with pytest.raises(ValueError):
         st2.take()
+    st2.close()
     with open(st2.path, "r+b") as f:
         f.write(b"\x00")
     with pytest.raises(S.CourtError):
@@ -357,7 +404,25 @@ def test_key_state_hands_out_each_index_once_to_concurrent_threads(tmp_path):
         t.start()
     for t in ts:
         t.join()
+    st.close()
     assert sorted(got) == list(range(400)) and SS.KeyState(str(tmp_path / "k"), 400).next == 400
+
+
+def test_a_second_signer_on_the_same_key_state_is_refused(tmp_path):
+    d = str(tmp_path / "k")
+    st = SS.KeyState(d, 8)
+    assert st.take() == 0
+    with pytest.raises(S.CourtError):
+        SS.KeyState(d, 8)                              # the same process
+    code = ("import sys; from simtheory import pos_settle as SS, pos_serve as S\n"
+            "try:\n    SS.KeyState(sys.argv[1], 8)\nexcept S.CourtError:\n    sys.exit(7)\n")
+    assert subprocess.run([sys.executable, "-c", code, d]).returncode == 7     # another process
+    assert st.take() == 1                              # the owner is not disturbed
+    st.close()
+    with pytest.raises(S.CourtError):
+        st.take()                                      # a closed state signs nothing
+    assert subprocess.run([sys.executable, "-c", code, d]).returncode == 0     # free again
+    assert SS.KeyState(d, 8).take() == 2
 
 
 def test_audit_pay_is_minted_for_every_audited_commitment(rig):
@@ -521,6 +586,42 @@ def test_a_missing_commitment_costs_the_no_show_fee_and_a_wrong_root_the_bond(wo
     r2.rw.bye()
 
 
+def test_a_no_show_is_recorded_by_the_court_and_a_later_proof_of_a_lie_is_paid_once(world, tmp_path):  # noqa: F811
+    """ChatGPT P1-SETTLE-02: the worker holds the source's signed lie, dies before committing,
+    pays the no-show fee, comes back and files its receipt."""
+    state = {"die": True}
+
+    def after_journal(order):
+        if state["die"]:
+            raise Wr.WireError("the worker dies here, receipt on disk, nothing committed")
+
+    r = Rig(world, tmp_path, lie=True, window=5, source_bond=5000, after_journal=after_journal)
+    job = r.tick(r.t).job(0)
+    w0, b0, s0, a0 = r.books.balance["w"], r.books.bond["w"], r.books.bond["src"], r.books.balance.get(E.AUDITORS, 0)
+    o = r.play(r.t, 0, reserve=1000, noshow=250)
+    assert (o.settlement.reason, o.settlement.slashed) == ("no-show", 250) and not o.claim.verdict
+    k = (job.tick, job.region, "w")
+    assert r.court.noshows == {k: 250} and r.court.losses[k] == 250 and k not in r.court.caught
+    assert r.court.assignments[(job.tick, job.region)].open           # the claim window is still running
+    state["die"] = False
+    held = r.rw.pending()
+    assert len(held) == 1
+    assert SS.recover_claims(r.court, r.rw, {0: job}) == {"lie": 1}
+    # the fee stands; the claim is paid as any report of a lie: bounty, once, nothing repaid
+    assert r.books.balance["w"] - w0 == 500 and b0 - r.books.bond["w"] == 250
+    assert s0 - r.books.bond["src"] == 1000 and r.books.balance[E.AUDITORS] - a0 == 250
+    assert Wr.file_claim(r.court, job, "w", held[0][1]).verdict == "no-open-assignment"
+    assert r.rw.pending() == []
+    r.books.check()
+    # the same lie reported at once earns the same bounty and costs no fee
+    r2 = Rig(world, tmp_path / "b", lie=True, window=5, source_bond=5000)
+    w0 = r2.books.balance["w"]
+    o2 = r2.play(r2.t, 0, reserve=1000, noshow=250)
+    assert o2.claim.accepted and o2.claim.bounty == 500 and o2.settlement.slashed == 0
+    r.rw.bye()
+    r2.rw.bye()
+
+
 def test_closed_forms():
     p = Fraction(19, 64)
     assert SS.deterring_bond(p, Fraction(1), 10_000, 3200) == Fraction(45 * 13_200, 19)
@@ -528,3 +629,6 @@ def test_closed_forms():
     assert float(SS.crash_break_even(713, 20_000)) == pytest.approx(0.0344, abs=1e-4)
     assert SS.crash_break_even(713, 250) > Fraction(7, 10)
     assert P.Cost().hashes == 0
+    for bad_p, bad_q in ((Fraction(0), Fraction(1)), (p, Fraction(0)), (Fraction(3, 2), Fraction(1))):
+        with pytest.raises(ValueError):
+            SS.deterring_bond(bad_p, bad_q, 10_000, 3200)

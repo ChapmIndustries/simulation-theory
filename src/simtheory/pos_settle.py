@@ -53,6 +53,12 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from fractions import Fraction
+from typing import IO
+
+try:
+    import fcntl
+except ImportError:                                # pragma: no cover  (Windows)
+    fcntl = None  # type: ignore[assignment]
 
 from simtheory import ledger as L
 from simtheory import pos as P
@@ -166,16 +172,25 @@ def _hello(sock: socket.socket, traffic: Wr.Traffic | None, deadline: float | No
 
 # -- serving tickets ----------------------------------------------------------------------------------
 
+def job_digest(job: N.Job) -> bytes:
+    """One hash over the whole job in its canonical bytes: box, parent root and size, seed, tick,
+    region and its cell list."""
+    return L.H(b"st-settle-job", Wr.encode_job(job))
+
+
 def ticket(key: bytes, job: N.Job, worker: str, source: str, reserve: int) -> bytes:
     """The adjudicator's authorisation for ``source`` to serve this job to ``worker``, under the
-    key the adjudicator shares with the source."""
-    return _mac(key, b"ticket", _u(job.tick, 8), _u(job.region, 4), job.parent_root,
-                _text(worker), _text(source), _u(reserve, 8))
+    key the adjudicator shares with the source. It covers every field of the job (ChatGPT,
+    P1-SETTLE-01: it used to cover tick, region and parent root only), and so, through
+    ``check_job``, the one request the job permits."""
+    return _mac(key, b"ticket", job_digest(job), _text(worker), _text(source), _u(reserve, 8))
 
 
 def check_job(job: N.Job, need: list[Cell]) -> None:
-    """What canonical bytes do not say (P2-WIRE-05): a sane box, distinct cells inside it, and a
-    request for parent cells of this region only."""
+    """What canonical bytes do not say (P2-WIRE-05): a sane box, distinct cells inside it, and the
+    one request this job permits: the parent cells its region depends on, all of them, in the
+    canonical order. A ticket for the job is therefore a ticket for exactly this request, and an
+    answer kept for the job cannot be the answer to some other request."""
     if not (4 <= job.width <= L.MAX_SIDE and 4 <= job.height <= L.MAX_SIDE):
         raise Wr.WireError("box size")
     if job.n_parent != job.width * job.height or not job.cells or len(job.cells) > job.n_parent:
@@ -184,8 +199,8 @@ def check_job(job: N.Job, need: list[Cell]) -> None:
         raise Wr.WireError("repeated or missing cells")
     if any(not (0 <= q < job.width and 0 <= r < job.height) for q, r in job.cells):
         raise Wr.WireError("cell outside the box")
-    if not set(need) <= set(N.halo(job.cells, job.width, job.height)):
-        raise Wr.WireError("request outside the region's halo")
+    if need != N.halo(job.cells, job.width, job.height):
+        raise Wr.WireError("not the request this job permits")
 
 
 # -- a source whose keys and answers survive a restart ------------------------------------------------
@@ -216,23 +231,60 @@ def _read_checked(path: str) -> bytes | None:
     return data[:-32]
 
 
+def _lock_file(f: IO[bytes]) -> bool:
+    """Take an exclusive lock on an open file without waiting. It belongs to the open file, so a
+    second open of the same path is refused, in this process or in another."""
+    try:
+        if fcntl is not None:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        else:                                      # pragma: no cover  (Windows)
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)  # type: ignore[attr-defined]
+    except OSError:
+        return False
+    return True
+
+
 class KeyState:
     """The next unused one-time key index, on disk. ``take`` records index + 1 durably before it
     returns index, so a crash can waste a key and can never hand one out twice. One object per
     directory; ``take`` is serialised by a lock, so threads sharing the object are safe (Grok,
-    review of PR 52). Two processes on one directory are not supported."""
+    review of PR 52). The object owns the directory: it holds an exclusive lock on a file there
+    until ``close`` or the end of the process, and a second signer on the same directory, in this
+    process or another, is refused (ChatGPT, P2-SETTLE-01)."""
 
     def __init__(self, directory: str, n_keys: int):
         self._lock = threading.Lock()
         os.makedirs(directory, exist_ok=True)
+        self._owner: IO[bytes] | None = open(os.path.join(directory, "owner"), "a+b")
+        if not _lock_file(self._owner):
+            self._owner.close()
+            self._owner = None
+            raise S.CourtError("another signer owns this key state")
         self.path, self.n = os.path.join(directory, "next-key"), n_keys
         raw = _read_checked(self.path)
         if raw is None and os.path.exists(self.path):
+            self.close()
             raise S.CourtError("key state is damaged: refusing to sign")
         self.next = int.from_bytes(raw, "little") if raw else 0
 
+    def close(self) -> None:
+        """Give the directory up (the lock goes with the file handle)."""
+        with self._lock:
+            if self._owner is not None:
+                self._owner.close()
+                self._owner = None
+
+    def __del__(self) -> None:
+        owner = getattr(self, "_owner", None)
+        if owner is not None:
+            owner.close()
+
     def take(self) -> int:
         with self._lock:
+            if self._owner is None:
+                raise S.CourtError("this key state was closed")
             if self.next >= self.n:
                 raise ValueError("no one-time key left")
             index = self.next
@@ -242,8 +294,9 @@ class KeyState:
 
 
 class DurableSource:
-    """Signs with indices from a ``KeyState`` and keeps every signed answer on disk under its
-    (tick, region, worker), so the same request always gets the same bytes."""
+    """Signs with indices from a ``KeyState`` and keeps every signed answer on disk under the
+    digest of its whole job and its worker, so the same request always gets the same bytes and
+    no other request can be given them."""
 
     def __init__(self, store: S.SignedStore, directory: str,
                  after_take: Callable[[int], None] | None = None):
@@ -252,10 +305,14 @@ class DurableSource:
         self.signed = self.repeated = 0
 
     def _path(self, job: N.Job, worker: str) -> str:
-        name = L.H(b"st-settle-ans", _u(job.tick, 8) + _u(job.region, 4) + job.parent_root + _text(worker))
+        name = L.H(b"st-settle-ans", job_digest(job) + _text(worker))
         return os.path.join(self.dir, name.hex()[:32] + ".answer")
 
+    def close(self) -> None:
+        self.state.close()
+
     def serve(self, job: N.Job, need: list[Cell], worker: str) -> bytes:
+        check_job(job, need)
         path = self._path(job, worker)
         raw = _read_checked(path)
         if raw is not None:
@@ -311,8 +368,7 @@ def serve_source_auth(lsock: socket.socket, sid: str, source: DurableSource,
                 want = ticket(adj_key, job, ch.peer, sid, reserve)
                 if wid != ch.peer or not hmac.compare_digest(want, payload[8:8 + TAG]):
                     raise Wr.WireError("no ticket for this job and worker")
-                check_job(job, need)
-                raw = source.serve(job, need, wid)
+                raw = source.serve(job, need, wid)       # checks the job and the request first
                 counts.served += 1
                 ch.send(Wr.RESPONSE, raw)
             except AuthError:
@@ -391,7 +447,7 @@ def serve_worker_auth(lsock: socket.socket, cfg: Wr.WorkerConfig, registry: S.Re
     inner: S.SignedWorker | None = None
     src: TicketedSource | None = None
     order: Wr.Order | None = None
-    commits: dict[int, bytes] = {}
+    commits: dict[int, tuple[bytes, bytes]] = {}      # serial -> (digest of the order, commitment)
     t_cpu = time.process_time()
     while True:
         conn, _ = lsock.accept()
@@ -414,8 +470,11 @@ def serve_worker_auth(lsock: socket.socket, cfg: Wr.WorkerConfig, registry: S.Re
                         if len(payload) < TAG:
                             raise Wr.WireError("no ticket")
                         o = Wr.Order.decode(payload[:-TAG])
+                        od = L.H(b"st-settle-order", payload[:-TAG])
                         if o.serial in commits:               # the same order again: same answer
-                            ch.send(Wr.COMMIT, commits[o.serial])
+                            if commits[o.serial][0] != od:    # (ChatGPT, P2-SETTLE-03)
+                                raise Wr.WireError("another order under a used serial")
+                            ch.send(Wr.COMMIT, commits[o.serial][1])
                             continue
                         if registry.keys.get(o.source) != (o.key_root, o.n_keys):
                             raise Wr.WireError("the order names a key the ledger does not hold")
@@ -429,8 +488,8 @@ def serve_worker_auth(lsock: socket.socket, cfg: Wr.WorkerConfig, registry: S.Re
                         src = TicketedSource(o, payload[-TAG:], cfg.wid, skey, journal,
                                              cfg.source_timeout, cfg.retries, traffic, cfg.after_journal)
                         c = inner.compute(o.job, src)  # type: ignore[arg-type]
-                        commits[o.serial] = Wr.encode_commitment(c, inner.flag or src.error)
-                        ch.send(Wr.COMMIT, commits[o.serial])
+                        commits[o.serial] = (od, Wr.encode_commitment(c, inner.flag or src.error))
+                        ch.send(Wr.COMMIT, commits[o.serial][1])
                     elif kind == Wr.OPEN:
                         if inner is None or inner.tree is None:
                             ch.send(Wr.WITHHELD)
@@ -623,6 +682,19 @@ class ClockCourt(Wr.WindowedCourt):
     def __init__(self, books: E.Books, params: E.Params, reg: S.Registry, window: int):
         super().__init__(books, params, reg, window)
         self._due: list[tuple[int, int, int]] = []
+        self.noshows: dict[tuple[int, int, str], int] = {}
+
+    def record_noshow(self, job: N.Job, worker: str, fee: int) -> None:
+        """The settlement's record that no commitment came from ``worker`` on this job and that it
+        paid ``fee`` for that (ChatGPT, P1-SETTLE-02: the fee used to be charged past the court).
+        The rule for a worker that later proves the source lied to it on this job: the fee
+        stands, because the missing commitment was the worker's own failure and not a loss the
+        lie caused, and the claim is paid once as any report of a lie is, with the bounty. The
+        worker is not marked caught: it committed nothing. So a worker that holds a lie earns
+        the fee less by staying silent than by reporting it, and nothing more by a claim after a
+        no-show than by a claim without one."""
+        self.noshows[(job.tick, job.region, worker)] = fee
+        self.record_loss(job, worker, fee, caught=False)
 
     def _expire(self, a: S.Assignment) -> None:
         a.open = False
@@ -714,6 +786,7 @@ def play_settle_tick(books: E.Books, params: E.Params, reg: S.Registry, court: C
         x = min(noshow, books.bond.get(worker.wid, 0))
         books.bond[worker.wid] -= x
         books.balance[E.AUDITORS] = books.balance.get(E.AUDITORS, 0) + x
+        court.record_noshow(job, worker.wid, x)
         books.check()
         s = E.Settlement(0, worker.wid, None, slashed=x, reason="no-show")
         return Wr.WireOutcome(s, S.Claim(), flag=worker.flag or "no-show")
@@ -762,7 +835,10 @@ def recover_claims(court: ClockCourt, worker: AuthWorker, jobs: dict[int, N.Job]
 def deterring_bond(p: Fraction, q: Fraction, gain: int, fee: int) -> Fraction:
     """Source reserve at which lying has zero expected profit, when a wrong root is caught with
     probability p and the caught worker's claim reaches the court in time with probability q:
-    (1 - p)(G + f) = p q B."""
+    (1 - p)(G + f) = p q B. No finite reserve deters when a wrong root is never caught or a claim
+    never arrives; those are refused."""
+    if not (0 < p <= 1 and 0 < q <= 1) or gain < 0 or fee < 0:
+        raise ValueError("need 0 < p <= 1, 0 < q <= 1 and gain, fee >= 0")
     return (1 - p) * (gain + fee) / (p * q)
 
 

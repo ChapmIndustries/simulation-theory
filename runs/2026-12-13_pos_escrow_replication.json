@@ -1,0 +1,61 @@
+{
+ "runs": [
+  {
+   "label": "e5r1",
+   "caught": 20,
+   "burned_per_caught": [
+    25600
+   ],
+   "fates_wrong": 0,
+   "identity_wrong": 0,
+   "honest_roots": 1500,
+   "exact_ok": true
+  },
+  {
+   "label": "e5r2",
+   "caught": 26,
+   "burned_per_caught": [
+    25600
+   ],
+   "fates_wrong": 0,
+   "identity_wrong": 0,
+   "honest_roots": 1500,
+   "exact_ok": true
+  },
+  {
+   "label": "e5r3",
+   "caught": 32,
+   "burned_per_caught": [
+    25600
+   ],
+   "fates_wrong": 0,
+   "identity_wrong": 0,
+   "honest_roots": 1500,
+   "exact_ok": true
+  },
+  {
+   "label": "e5r4",
+   "caught": 37,
+   "burned_per_caught": [
+    25600
+   ],
+   "fates_wrong": 0,
+   "identity_wrong": 0,
+   "honest_roots": 1500,
+   "exact_ok": true
+  }
+ ],
+ "caught": 115,
+ "lies": 400,
+ "wilson": [
+  0.2453321707244168,
+  0.3337107015304474
+ ],
+ "how": {
+  "spot": 25,
+  "duplicate": 90,
+  "other": 0
+ },
+ "pass": true,
+ "runtime_s": 66
+}

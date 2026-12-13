@@ -95,3 +95,6 @@ jobs:
       # Same code path as the hardware run, on a calibration snapshot; quick mode (1024 shots).
       - run: PYTHONPATH=src python experiments/walk_hardware_run.py --backend fake_fez --quick --out /tmp/q.jsonl
       - run: PYTHONPATH=src python experiments/quantum_bootstrap_coverage.py --quick
+      # Phase-sensitive witness: momentum circuit against the exact prediction, then the plan in quick mode.
+      - run: pip install pytest && python -m pytest -q tests/test_momentum_circuit.py tests/test_momentum_record.py
+      - run: PYTHONPATH=src python experiments/walk_momentum_plan.py --quick

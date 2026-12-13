@@ -1,0 +1,333 @@
+"""Phase-sensitive witness for the Hadamard walk: records of the momentum measurement and their checker.
+
+Why: the frozen hardware test (simtheory.quantum.record, PREREG v2) reads the walk in the position
+basis. A device that produced the right positions with every phase between them erased would score
+the same there. Here the register y is Fourier transformed before it is read
+(simtheory.quantum.momentum_circuit), and the counts are the joint distribution of momentum k and
+coin c. The exact prediction q(k, c) follows from the integer contract. The rival d(k, c) is the same
+final state with the phases between different y erased: it is flat in k, d(k, c) = P(c) / N.
+
+Statistic, per circuit: the interference contrast
+
+    C = <p_hw - d, q - d> / <q - d, q - d>        (sums over the 2N outcomes)
+
+C is 1 for the ideal walk. For ANY state whose y register carries no coherence between different y,
+whatever its coin does, the expected C is exactly 0 (such a state is flat in k for each coin value,
+and q - d sums to zero over k for each coin value). So a lower bound of C above 0 is a witness of
+coherence between positions, and C itself is the fraction of the predicted interference that survives.
+
+A circuit passes if the bootstrap lower bound of C is above `threshold`. The bound is the smallest
+value among `bootstrap` resamples (exceeded downward with probability 1/(B+1) if the bootstrap were
+exact; C is linear in the counts, so the percentile bootstrap is well behaved; measured rates are in
+the run note).
+
+Exactness: with N = 8 the prediction contains sqrt 2. Every number here is a + b*sqrt2 with a, b
+exact fractions (class Q2), comparisons are decided exactly, and the bootstrap draws from the same
+counter-based SplitMix64 stream as the other records. No qiskit, no numpy, no floating point.
+
+STATUS: DRAFT. PREREG_DRAFT is a proposal built from snapshot dry runs
+(runs/2026-12-13_walk_momentum_plan.md). No hardware time may be spent on it until an outside review
+has been answered and a frozen version replaces it; verify() rejects hardware data under a draft.
+"""
+
+from __future__ import annotations
+
+import bisect
+from dataclasses import dataclass
+from fractions import Fraction
+from typing import Any
+
+from simtheory.contracts import quantum_walk as qw
+from simtheory.quantum import record as R
+
+SCHEMA = "simtheory.walk_momentum_record/0-draft"
+CONTRACT = "CONTRACT_QuantumWalk_v0.1"
+
+PREREG_DRAFT: dict[str, Any] = {
+    "id": "hwalk-momentum-L-draft1",
+    "status": "DRAFT, not frozen: hardware submission is refused until a frozen version replaces this",
+    "encoding": "steps-grow, then Fourier transform of the register without swaps",
+    "start": "L",
+    "ticks": [2, 3, 4, 5, 6],
+    "verdict_ticks": [2, 3, 4],
+    "shots": 8192,
+    "threshold": "1/2",
+    "bootstrap": 1000,
+    "bound": "smallest of the resamples",
+    "seed": 20261214,
+    "family": ("the run passes only if every verdict tick passes, so a false run-level pass needs every one of "
+               "them to pass, including whichever is false; each bound is the smallest of 1000 resamples (expected "
+               "false-pass rate 1/1001 if the bootstrap were exact; measured rate in the run note); ticks 5 and 6 "
+               "are measured and published with the same test but do not enter the verdict: the snapshot dry runs "
+               "put the loss of half the contrast near there, and where it falls on the device is the result"),
+    "device": "IBM Heron r2 or newer",
+    "policy": ("one job holding all circuits on the least busy eligible device at submission; a failed or cancelled "
+               "job is logged and resubmitted unchanged; the first completed job is the result and is published "
+               "whatever it shows; no mitigation, raw counts only"),
+    "run_rule": "contrast lower bound above 1/2 at t = 2, 3 and 4",
+}
+
+
+# -- exact numbers a + b*sqrt2 ----------------------------------------------------------------
+@dataclass(frozen=True)
+class Q2:
+    """a + b*sqrt(2) with exact fractions; ordered exactly."""
+
+    a: Fraction = Fraction(0)
+    b: Fraction = Fraction(0)
+
+    def __add__(self, o: Q2) -> Q2:
+        return Q2(self.a + o.a, self.b + o.b)
+
+    def __sub__(self, o: Q2) -> Q2:
+        return Q2(self.a - o.a, self.b - o.b)
+
+    def __mul__(self, o: Q2) -> Q2:
+        return Q2(self.a * o.a + 2 * self.b * o.b, self.a * o.b + self.b * o.a)
+
+    def scale(self, f: Fraction | int) -> Q2:
+        return Q2(self.a * f, self.b * f)
+
+    def inverse(self) -> Q2:
+        n = self.a * self.a - 2 * self.b * self.b      # never 0 for a nonzero element: sqrt2 is irrational
+        if n == 0:
+            raise ZeroDivisionError("inverse of zero in Q(sqrt2)")
+        return Q2(self.a / n, -self.b / n)
+
+    def sign(self) -> int:
+        sa, sb = (self.a > 0) - (self.a < 0), (self.b > 0) - (self.b < 0)
+        if sa == sb or sb == 0:
+            return sa
+        if sa == 0:
+            return sb
+        return sa if self.a * self.a > 2 * self.b * self.b else sb     # opposite signs: larger square wins
+
+    def __lt__(self, o: Q2) -> bool:
+        return (self - o).sign() < 0
+
+    def __gt__(self, o: Q2) -> bool:
+        return (self - o).sign() > 0
+
+    def text(self) -> list[str]:
+        return [R.frac(self.a), R.frac(self.b)]
+
+    def __float__(self) -> float:
+        return float(self.a) + float(self.b) * 2 ** 0.5
+
+
+ZERO = Q2()
+
+
+def from_text(pair: list[str]) -> Q2:
+    return Q2(Fraction(pair[0]), Fraction(pair[1]))
+
+
+# -- exact targets --------------------------------------------------------------------------
+def register_bits(ticks: int) -> int:
+    return max(1, ticks.bit_length())
+
+
+def _times_root(z: list[int], e: int) -> list[int]:
+    """z * w^e in Z[w], w = exp(2 pi i / 8), w^4 = -1; z = z0 + z1 w + z2 w^2 + z3 w^3."""
+    out = [0, 0, 0, 0]
+    for i, v in enumerate(z):
+        j = (i + e) % 8
+        if j < 4:
+            out[j] += v
+        else:
+            out[j - 4] -= v
+    return out
+
+
+def _norm2(z: list[int]) -> Q2:
+    """|z|^2 for z in Z[w]: sum of squares + sqrt2 * (z0 z1 + z1 z2 + z2 z3 - z3 z0)."""
+    return Q2(Fraction(sum(v * v for v in z)), Fraction(z[0] * z[1] + z[1] * z[2] + z[2] * z[3] - z[3] * z[0]))
+
+
+def momentum_target(ticks: int, start: str = "L") -> dict[tuple[int, int], Q2]:
+    """Exact q(k, c): probability of momentum k (0..N-1) and coin c (0 = L, 1 = R) after `ticks`."""
+    left, right = ((1, 0), (0, 0)) if start == "L" else ((1, 0), (0, 1))
+    w = qw.run(ticks, left, right)
+    m = register_bits(ticks)
+    n = 2 ** m
+    step = 8 // n if n <= 8 else 0
+    if not step:
+        raise ValueError("registers above 3 qubits need roots of unity beyond the eighth")
+    out: dict[tuple[int, int], Q2] = {}
+    denom = n * (2 ** ticks) * w.n0
+    for c in (0, 1):
+        for k in range(n):
+            acc = [0, 0, 0, 0]
+            for x, amps in w.cells.items():
+                y = (x + ticks) // 2
+                re, im = amps[c]
+                term = _times_root([re, 0, im, 0], (step * k * y) % 8)
+                acc = [p + q for p, q in zip(acc, term)]
+            out[(k, c)] = _norm2(acc).scale(Fraction(1, denom))
+    return out
+
+
+def dephased_target(q: dict[tuple[int, int], Q2]) -> dict[tuple[int, int], Q2]:
+    """The rival: same coin weights, flat in k (no coherence between different y)."""
+    n = len(q) // 2
+    coin = {c: sum((q[(k, c)] for k in range(n)), ZERO) for c in (0, 1)}
+    return {(k, c): coin[c].scale(Fraction(1, n)) for (k, c) in q}
+
+
+def weights(ticks: int, start: str = "L") -> tuple[dict[tuple[int, int], Q2], Q2]:
+    """(w, offset) with C(counts) = sum_o counts_o * w_o / shots - offset."""
+    q = momentum_target(ticks, start)
+    d = dephased_target(q)
+    v = {o: q[o] - d[o] for o in q}
+    norm = sum((x * x for x in v.values()), ZERO)
+    if norm.sign() == 0:
+        raise ValueError(f"t = {ticks}: the prediction has no interference in k; no contrast is defined")
+    inv = norm.inverse()
+    return {o: x * inv for o, x in v.items()}, sum((d[o] * v[o] for o in q), ZERO) * inv
+
+
+def contrast(counts: dict[tuple[int, int], int], w: dict[tuple[int, int], Q2], offset: Q2) -> Q2:
+    n = sum(counts.values())
+    return sum((w[o].scale(c) for o, c in counts.items()), ZERO).scale(Fraction(1, n)) - offset
+
+
+# -- counts ---------------------------------------------------------------------------------
+def kc_counts(raw: dict[str, int], ticks: int) -> dict[tuple[int, int], int]:
+    """Bitstrings as qiskit prints them (highest clbit first; clbit 0 = coin) -> counts of (k, c).
+
+    The circuit leaves out the Fourier transform's final swaps, so k is the register read bit-reversed.
+    """
+    m = register_bits(ticks)
+    out: dict[tuple[int, int], int] = {}
+    for bits, n in raw.items():
+        z = int(bits.replace(" ", ""), 2)
+        k = int(format(z >> 1, f"0{m}b")[::-1], 2)
+        out[(k, z & 1)] = out.get((k, z & 1), 0) + n
+    return out
+
+
+def bootstrap_lower(counts: dict[tuple[int, int], int], w: dict[tuple[int, int], Q2], offset: Q2,
+                    n_boot: int, seed: int) -> Q2:
+    """Smallest contrast among n_boot multinomial resamples; stream as in record.bootstrap_upper."""
+    keys = sorted(counts)
+    cum, run = [], 0
+    for key in keys:
+        run += counts[key]
+        cum.append(run)
+    n = run
+    best: Q2 | None = None
+    for b in range(n_boot):
+        tally = [0] * len(keys)
+        base = b * n
+        for k in range(n):
+            tally[bisect.bisect_right(cum, (R.splitmix64(seed, base + k) * n) >> 64)] += 1
+        c = contrast({keys[i]: tally[i] for i in range(len(keys)) if tally[i]}, w, offset)
+        if best is None or c < best:
+            best = c
+    assert best is not None
+    return best
+
+
+def evaluate(counts: dict[tuple[int, int], int], ticks: int, prereg: dict[str, Any]) -> dict[str, Any]:
+    w, offset = weights(ticks, prereg["start"])
+    c = contrast(counts, w, offset)
+    low = bootstrap_lower(counts, w, offset, prereg["bootstrap"], prereg["seed"] + ticks)
+    threshold = Q2(Fraction(prereg["threshold"]))
+    return {
+        "contrast": c.text(),
+        "contrast_lower": low.text(),
+        "coherent": low > ZERO,
+        "pass": low > threshold,
+    }
+
+
+def build(ticks: int, raw_counts: dict[str, int], backend: dict[str, Any], circuit: dict[str, Any],
+          readout: dict[str, Any], parent: str | None, prereg: dict[str, Any] | None = None,
+          software: dict[str, str] | None = None) -> dict[str, Any]:
+    prereg = PREREG_DRAFT if prereg is None else prereg
+    rec: dict[str, Any] = {
+        "schema": SCHEMA,
+        "contract": CONTRACT,
+        "prereg": prereg,
+        "prereg_hash": R.blake(R.canonical(prereg)),
+        "ticks": ticks,
+        "shots": sum(raw_counts.values()),
+        "backend": backend,
+        "circuit": circuit,
+        "raw_counts": dict(sorted(raw_counts.items())),
+        "readout": readout,
+        "software": software or {},
+        "result": evaluate(kc_counts(raw_counts, ticks), ticks, prereg),
+        "parent": parent,
+    }
+    rec["record_hash"] = R.record_hash(rec)
+    return rec
+
+
+def run_verdict(records: list[dict[str, Any]]) -> bool:
+    """Every verdict tick is present and passes."""
+    if not records:
+        return False
+    passed = {r["ticks"]: r["result"]["pass"] for r in records}
+    return all(passed.get(t) is True for t in records[0]["prereg"]["verdict_ticks"])
+
+
+def verify(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None, recompute: bool = True,
+           calibration: bytes | None = None) -> list[str]:
+    """Re-check a run against a pre-registration. Returns a list of problems (empty = valid). Pure Python.
+
+    Proves that every verdict follows from the stored counts under `prereg`, and that the records are
+    complete, consistent and unaltered since hashing. It cannot prove that a device produced the counts.
+    A run with kind "hardware" is always rejected while the pre-registration is a draft.
+    """
+    prereg = PREREG_DRAFT if prereg is None else prereg
+    problems: list[str] = []
+    parent = None
+    first = records[0] if records else {}
+    for i, r in enumerate(records):
+        tag = f"record {i} (t={r.get('ticks')})"
+        if r.get("schema") != SCHEMA:
+            problems.append(f"{tag}: unknown schema")
+        if r.get("record_hash") != R.record_hash(r):
+            problems.append(f"{tag}: record hash mismatch")
+        if r.get("parent") != parent:
+            problems.append(f"{tag}: parent link broken")
+        if r.get("prereg_hash") != R.blake(R.canonical(r.get("prereg"))):
+            problems.append(f"{tag}: prereg hash mismatch")
+        if r.get("prereg") != prereg or r.get("contract") != CONTRACT:
+            problems.append(f"{tag}: not the expected pre-registration or contract")
+        if r.get("backend") != first.get("backend") or r.get("software") != first.get("software"):
+            problems.append(f"{tag}: backend, job or software differs within the run")
+        if "DRAFT" in str(prereg.get("status", "")) and r.get("backend", {}).get("kind") == "hardware":
+            problems.append(f"{tag}: hardware data recorded under a draft pre-registration")
+        t = r.get("ticks")
+        if not isinstance(t, int) or t not in prereg["ticks"]:
+            problems.append(f"{tag}: tick is not registered")
+            parent = r.get("record_hash")
+            continue
+        width = register_bits(t) + 1
+        if not R._bits_ok(r.get("raw_counts"), width):
+            problems.append(f"{tag}: raw counts are not {width}-bit strings with positive integer counts")
+        elif r.get("shots") != sum(r["raw_counts"].values()) or r.get("shots") != prereg["shots"]:
+            problems.append(f"{tag}: shot count wrong")
+        circ = r.get("circuit", {})
+        for kind in ("logical", "transpiled"):
+            text = circ.get(f"{kind}_qasm3")
+            if not isinstance(text, str) or R.blake(text.encode()) != circ.get(f"{kind}_qasm3_blake2b"):
+                problems.append(f"{tag}: {kind} circuit text missing or does not match its hash")
+        ro = r.get("readout", {})
+        nq = len(circ.get("physical_qubits", []))
+        if ro.get("physical_qubits") != circ.get("physical_qubits") or not (
+                R._bits_ok(ro.get("all0"), nq) and R._bits_ok(ro.get("all1"), nq)
+                and sum(ro["all0"].values()) == sum(ro["all1"].values()) == r.get("shots")):
+            problems.append(f"{tag}: readout calibration is not for this circuit's physical qubits")
+        if recompute and not any(p.startswith(tag) for p in problems):
+            if evaluate(kc_counts(r["raw_counts"], t), t, prereg) != r.get("result"):
+                problems.append(f"{tag}: result does not follow from the counts")
+        parent = r.get("record_hash")
+    if calibration is not None and R.blake(calibration) != first.get("backend", {}).get("calibration_blake2b"):
+        problems.append("calibration file does not match the hash in the records")
+    ticks = [r.get("ticks") for r in records]
+    if ticks != prereg["ticks"]:
+        problems.append(f"run holds ticks {ticks}, pre-registered {prereg['ticks']} in that order")
+    return problems

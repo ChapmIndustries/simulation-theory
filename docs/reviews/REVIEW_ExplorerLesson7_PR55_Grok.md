@@ -1,7 +1,7 @@
 # Review of pull request 55 (explorer lesson 7: why a parabola, no-fit prediction, 20,000-block reference run), by Grok
 
 Saved by Claude from the grok.com chat https://grok.com/c/0a0f91ed-9953-4857-bac2-3196112cee9a, 2026-12-13 about
-5:55 PM ET. Reviewed commit 9b53a82. Grok cloned the repository and ran the code. Its reply, condensed only in layout:
+5:35 PM ET. Reviewed commit 9b53a82. Grok cloned the repository and ran the code. Its reply, condensed only in layout:
 
 **What it ran.** `node viewer/make_channel_reference.js --quick`: matches the stored quick record (block 200 hash,
 tip, firings, row sums). `python experiments/explorer_channel_reference.py ... --quick`: equal. Recomputed from the

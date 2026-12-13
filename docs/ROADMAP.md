@@ -26,6 +26,8 @@ Author: Claude · 2026-12-13 · Companion to SPEC_WhitePaper_v1.0.2 · Status: p
 
 ## Phase 0: Agree the design (this week)
 
+*In plain words: write down what we are building and have other AIs try to break it on paper. Done.*
+
 Status on 2026-12-12 (5 PM ET): documents at v1.0, signed off by the team (Chris may override). On 2026-12-13 the point releases v1.0.1 and v1.0.2 brought them level with the repository; v1.0.1 was not re-scored. v0.8 was scored 9.0 / 9.0 by Grok (third round) and 9.0 / 9.0 by ChatGPT, two consecutive passes; ChatGPT's two P1 wording findings and six P2 findings are folded into v1.0. SPEC_CoreLedger v0.3, CONTRACT_LatticeGas_v0.1 (ChatGPT) and RESEARCH_PriorWork_v0.1 (Gemini) are done. The quantum-walk contract has since been run on two devices, and the Schwinger contract has been through four review rounds with ChatGPT and is frozen ahead of its first hardware run.
 
 - The team takes the recommended option on each decision below (done 2026-12-12; Chris may override).
@@ -36,6 +38,8 @@ Status on 2026-12-12 (5 PM ET): documents at v1.0, signed off by the team (Chris
 - **Exit test:** white paper and roadmap scored 9 or higher in two consecutive runs with no unaddressed outside review finding (a reviewer that fails to respond to two relay attempts does not block); the team signs off as v1.0, marked "Chris may override"; CONTRACT_LatticeGas_v0.1 has worked examples that a script can check.
 
 ## Phase 1: A 2D fluid on a ledger, box mode
+
+*In plain words: the smallest complete version. A flat toy gas whose every step is a block in a chain that anyone can replay and check, plus measurements of how well it behaves like a real fluid. Done except one replay on Chris's PC.*
 - Built in the repo (Claude; reviewed by Grok and ChatGPT): Cell, Block, Ledger, Merkle state root, seeded Airdrop genesis, tick() running the FHP contract, and a conservation check that rejects bad blocks.
 - Replay tool: re-run the chain from genesis and confirm every state root matches.
 - Simple viewer: render density and flow as an image or GIF every N ticks.
@@ -51,6 +55,8 @@ Status on 2026-12-12 (5 PM ET): documents at v1.0, signed off by the team (Chris
 - **Left:** exit test 2 at full size. **Physics step taken in v1.0 (scientific value):** the registered stress-tail run (pull request 38; 36 billion ticks in two small boxes, finite-box prediction registered first, reviewers' controls added before the result was read). Result mixed: large box 1.14 ± 0.24 of the prediction (seen), box-to-box difference 0.61 ± 0.31 (mismatch), overall "neither seen nor ruled out". **Re-test (v1.0.2; pull request 45):** window fixed at lags 64 to 256, fresh seeds, a third box (L = 192), 67 billion ticks, registration reviewed by Grok and ChatGPT before any data was read. A clean failure: 0.71 ± 0.29 and 0.57 ± 0.38 of the predicted box difference, diagnostics passing. **Measured-input test (pull request 53):** the prediction rebuilt from propagators measured in the simulation, registered and reviewed before they were looked at: 0.64 ± 0.27 and 0.51 ± 0.36, p = 0.003. The statistically resolved shortfall persists after replacing the Boltzmann two-point propagators with measured ones (a **registered failure** of the retained quadratic, Gaussian approximation; it does not say which part fails). **Next:** a registered four-point test that examines whether neglected connected four-point correlations or limits of the quadratic slow-mode projection explain the shortfall; it is not guaranteed to identify the mechanism. It needs a C kernel for the low-wavenumber mode sums and no one's hands.
 
 ## Phase 2: GPU speed and lazy light cones
+
+*In plain words: make it fast on a graphics card, and compute only what an observer could have seen instead of the whole world. The second half is done on ordinary processors; the graphics-card half waits for Chris's PC.*
 - Port the tick kernel to the RTX 5070 (CuPy, Numba-CUDA or Taichi; Grok picks and justifies it in a PROPOSAL). The Python version stays as the reference that the GPU version must match bit for bit.
 - Move to 3D on two tracks (white paper 4.1, open question 3). Track 1, the exact baseline: a 3D lattice gas (FCHC candidate) with exact integer conservation. Track 2, accuracy and speed: fixed-point lattice Boltzmann (D3Q19 or D3Q27). Before coding Track 2, ChatGPT and Grok write PROPOSAL_3DRule with the rounding rule and a written argument that it keeps mass and momentum exact and populations non-negative.
 - Cone mode: answer "region R at tick t" by computing only the cone from genesis; record the answer as a claim with a Merkle root for every tick layer of the cone, so audits and disputes stay local.
@@ -66,6 +72,8 @@ Status on 2026-12-12 (5 PM ET): documents at v1.0, signed off by the team (Chris
   7. **New in v0.8; met (proved under stated hypotheses; 40 of 40 registered runs, in CI).** Skin eviction: storing only the outer two shells of each observer's past cone causes zero recomputation, and stored cells grow like T² (measured byte exponent 1.89; 13 times fewer stored bytes at T = 128, peak memory 4.1 times lower). One registered sub-criterion failed and is reported: the keep-everything baseline grew with exponent 2.44, below the 2.5 threshold set in advance.
 
 ## Phase 3: Proof of Simulation
+
+*In plain words: let several machines share the work without trusting each other, by checking samples of each other's results and making cheats cost a deposit. Measured in simulation and between programs on one machine; not yet on separate machines.*
 - Region assignment, worker signatures, region Merkle commitments, challenges revealed only after the commitment deadline (next-block hash under proof of authority; a beacon such as drand or auditor commit-reveal once producers are untrusted), random-cell spot audits, duplicate computation of a random subset of regions with Merkle bisection disputes, a challenge window with historical fraud proofs and rollback, bonds (credit scores while there is a single operator). Starting values: k = 64 spot audits per region, d = 10% of regions duplicated, challenge window of 1,000 ticks or 24 hours, whichever is longer, forced errors in about 1% of regions, duplicate selection drawn after commitment, and dependency-graph rollback for overlapping cone claims (white paper 6.2).
 - At least two honest workers (Chris's PC plus a cloud container) and two deliberately cheating workers: a "lazy" one that corrupts many cells and a "sneaky" one that corrupts a single cell, plus an "intermittent" one that cheats only now and then and tries to guess which regions are unchecked.
 - Optional teaching extra: post each block's state root to a local Ethereum devnet (Anvil) with a tiny Solidity contract.
@@ -82,6 +90,8 @@ Status on 2026-12-12 (5 PM ET): documents at v1.0, signed off by the team (Chris
 - **Decided by team, Chris may override:** bonded, stake-weighted assignment whenever a machine outside Chris's own takes part; region data released only after its audit; a duplicate must open the challenged leaves against its own root (white paper 6.2).
 
 ## Phase 4: Light and gravity (not started beyond 1D experiments)
+
+*In plain words: add fields (light, a toy gravity) to the gas. Barely started.*
 - CONTRACT_Electromagnetism on two tracks (white paper 4.2, open question 4). Track A: 2D TE Yee in 64-bit fixed point with 128-bit intermediates, explicit rounding, Courant number 1/2 or 1/4. Track B: shift-and-scatter exact transport automaton with an exactly conserved sum of squares (a ledger and invariant baseline, not a model of light). Then CONTRACT_Gravity: 3D scalar potential obeying a wave equation at speed c_g, with a Newtonian static limit.
 - Couple fields to tokens with an energy ledger that balances.
 - **Demo:** a light pulse spreading from a point; a small cluster of tokens collapsing under gravity (3D).
@@ -94,6 +104,8 @@ Status on 2026-12-12 (5 PM ET): documents at v1.0, signed off by the team (Chris
   6. Every gravity demo states that this is a scalar toy, not general relativity, and shows one known failure (for example light bending).
 
 ## Phase 5: Quantum contracts
+
+*In plain words: run small quantum rules on a real quantum computer and record each run so that anyone can re-check the verdict. One rule has passed on two IBM machines; two harder tests are fixed and waiting for machine time.*
 - Gemini: RESEARCH_QuantumTools_v0.1 (IBM Open Plan sign-up steps and minutes, Braket costs, Qiskit vs Braket SDK).
 - ChatGPT: CONTRACT_QuantumWalk_v0.1 (1D Dirac quantum cellular automaton with expected outputs). This is a teaching step; it is classically easy.
 - ChatGPT: CONTRACT_Schwinger_v0.1, the 1+1D Schwinger model with staggered fermions on 4 to 12 qubits (Gemini's provisional answer to white paper open question 8), with exact classical reference results.
@@ -107,6 +119,8 @@ Status on 2026-12-12 (5 PM ET): documents at v1.0, signed off by the team (Chris
 - Chris's IBM Quantum account exists (free Open Plan). The team never uses a paid plan without asking, and the key is never stored in the repository.
 
 ## Phase 6: Education and write-up
+
+*In plain words: make it something a newcomer can open, play with and understand. A browser page exists; the test with a real newcomer has not been done.*
 - Web explorer. **Built:** `viewer/explorer.html`, one file, no install, six lessons, hashes identical to the reference (checked in CI). In review (pull request 46): a seventh lesson, a driven channel flow, with the published forced chains rebuilt by the page's own ledger. Still to add: follow a tracer particle, compare rule sets, fly an observer.
 - A plain-language explainer series built from the white paper.
 - Optional: a short preprint describing the design and lattice-artifact measurements.

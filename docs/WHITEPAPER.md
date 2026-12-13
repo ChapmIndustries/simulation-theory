@@ -58,6 +58,8 @@ What the ledger does **not** add: any extra physical accuracy. A plain simulatio
 
 ## 3. Space, time and accounts
 
+*In plain words: space is a grid, every grid cell is an account, and time moves in steps. We can either advance the whole grid one step at a time (box mode) or work backwards from one observer and compute only what that observer could have seen (cone mode). Nothing in this section needs physics beyond "signals travel at most one cell per step".*
+
 ### 3.1 The lattice
 - A grid of cells with integer coordinates. Spacing is one unit; one tick is one unit of time; the maximum signal speed is c = 1 cell per tick.
 - Prototypes use 2D first (easier to see and debug), then 3D.
@@ -95,6 +97,8 @@ A cone claim must commit to every intermediate layer of its cone, not just the f
 ---
 
 ## 4. Tokens: what matter is made of
+
+*In plain words: what sits in a cell is a small set of whole numbers, and each level of physics is a rule for moving those numbers between neighbouring cells. Level 1 is a toy gas whose particles hop and collide; averaged over many cells it flows like a real fluid, and we measure how closely (sound speed, stickiness, slow correlations) against textbook theory. Where our own predictions failed, the section says so. Level 2 (light and gravity) is barely started. Level 3 (quantum) uses a real quantum computer for small demonstrations. A reader who only wants the outcome can read the bold status words and skip the numbers.*
 
 Start with the simplest token physics that is known to produce real physics with **exact** conservation, then climb.
 
@@ -151,6 +155,8 @@ Quantum matter therefore needs a **quantum cellular automaton**: each cell holds
 
 ## 5. Determinism: the rule that makes everything else work
 
+*In plain words: two honest computers must get exactly the same answer, down to the last bit, or nobody can check anybody. So every rule uses whole numbers only, and randomness comes from a published seed. The proof that this works is that four separately written programs produce identical fingerprints for every block.*
+
 Consensus requires that every honest machine computes the **bit-identical** next state. Floating-point results can differ across GPUs, CPUs and compilers (operation order, fused multiply-add, different math libraries). So:
 
 - All on-ledger state is **integers or fixed-point integers**. Integer addition gives the same answer in any order, so parallel GPU sums stay deterministic, provided overflow is detected and the block rejected; wrap-around (modular) arithmetic is never accepted as conservation.
@@ -173,6 +179,8 @@ A run can be perfectly deterministic and conserve everything exactly while being
 ---
 
 ## 6. Useful proof of work: "Proof of Simulation"
+
+*In plain words: in Bitcoin, miners burn electricity on puzzles whose only use is to be hard. Here the miners' work is computing the next step of the simulation. The difficulty is checking them without redoing everything: a worker first publishes a fingerprint of its result, then a few cells are picked at random and recomputed, and some regions are redone by a second worker. A cheater is caught with a known probability, loses a deposit (a "bond"), and the region is redone. Section 6.2 ends with a table of what has been measured. All of it is so far simulation only: no network of real, independent machines exists yet.*
 
 ### 6.1 Why plain PoW does not transfer directly
 Bitcoin-style proof of work is a lottery: puzzles are hard to solve, trivial to check, and their difficulty can be tuned. Simulating the next tick is different: it is deterministic, so everyone gets the same answer and there is nothing to win by luck, and checking it naively costs as much as doing it. The Proof-of-Useful-Work literature (section 9) shows that naive "replace the hash puzzle with science" designs usually break one of the needed properties. So we separate two jobs that Bitcoin's PoW does at once:
@@ -223,6 +231,8 @@ Quantum outputs are random samples, which makes verification harder. Our plan:
 
 ## 7. Genesis: start mid-chaos and render lazily
 
+*In plain words: we do not start from a Big Bang, because a single point with everything in it cannot be stored or computed. We start from a random but reproducible state made from one seed, and we compute a region only when someone looks at it, the way a game draws only what is on screen.*
+
 ### 7.1 Why not a singularity?
 Putting every token in one cell at t = 0 is a natural reading of the Big Bang, but on a lattice it fails in practice: one cell cannot hold unlimited density, the expansion would just be a cube of tokens spreading at light speed, and real cosmology does not describe the singularity itself anyway. Real cosmological simulations start shortly after the Big Bang from a nearly uniform state with small random fluctuations, and let gravity grow structure. (We can still run a singularity start as a curiosity.)
 
@@ -245,6 +255,8 @@ Because of locality, the state of a region of radius R at tick t depends only on
 
 ## 8. Technology and what the hardware can actually do
 
+*In plain words: which tools we use, what one graphics card can be expected to do (estimates, not yet measured), and what the checking costs on top of the work itself (measured).*
+
 | Layer | Choice | Why |
 |---|---|---|
 | Reference ledger | Python, standard library, pytest (built). Independent C, JavaScript and Go ledgers must produce the same hashes (built) | Easy for every agent to read and review; independent builds test the spec, not just the code |
@@ -261,6 +273,8 @@ Because of locality, the state of a region of radius R at tick t depends only on
 ---
 
 ## 9. Honesty section
+
+*In plain words: what is borrowed, what may be new, what this project cannot show (it cannot show that we live in a simulation), where it could fail, and the four narrower questions it can answer, with the answers so far.*
 
 ### 9.1 What already exists (we stand on these)
 - **Space as computation:** Konrad Zuse, *Calculating Space* (1969); Fredkin's digital physics; Wolfram's cellular automata and the Wolfram Physics Project (2020); 't Hooft's cellular automaton interpretation of quantum mechanics (2016).
@@ -342,6 +356,16 @@ Each has a suggested owner and its current status. "Provisional" means a reviewe
 - **Light cone:** the set of places a signal could have reached by a given time.
 - **Lattice gas / lattice Boltzmann:** fluid simulations in which particles (or averaged particle counts) hop between grid cells.
 - **Fraud proof / bisection:** when two parties disagree on a long computation, they narrow the disagreement down step by step until one tiny step can be checked directly.
+- **Viscosity:** how strongly a fluid resists shearing, its "stickiness". In a lattice gas it comes out of the collision rules and can be predicted and measured.
+- **Mode coupling / long-time tail:** in a fluid, a disturbance does not die away at once; slow, large-scale motions keep a memory of it. Mode-coupling theory predicts the size of that memory. Our registered tests found less of it than the formula predicts.
+- **Propagator:** how one slow motion of the fluid fades with time. An ingredient of the mode-coupling formula, which we first took from theory and then measured.
+- **Registered (preregistered) test:** the prediction and the rule for judging it are committed to the repository before the data exist, so the result cannot be tuned afterwards. A registered failure is a prediction that lost such a test.
+- **Spot audit / duplicate:** two ways to check a worker: recompute a few of its cells picked at random, or have a second worker redo the whole region.
+- **Bond:** a deposit a worker or data source puts up and loses if caught cheating. Here always test tokens, never real money.
+- **Optimistic rollup:** a blockchain technique that accepts results first and allows a period in which anyone can prove them wrong; our challenge window is the same idea.
+- **One-time (hash) signature:** a signature built only from hashes, where each key may sign once. Simple and checkable by anyone, but large, which is why it dominates the measured costs.
+- **Region, tick, halo:** a block of cells given to one worker; one step of time; the one-cell border of neighbouring cells a worker needs as input.
+- **Total variation distance:** a number from 0 to 1 saying how different two lists of probabilities are; 0 means identical.
 - **Qubit / quantum cellular automaton:** a quantum bit; a lattice of qubits updated by local quantum gates.
 
 ## Sources

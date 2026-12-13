@@ -218,9 +218,12 @@ def _read_checked(path: str) -> bytes | None:
 
 class KeyState:
     """The next unused one-time key index, on disk. ``take`` records index + 1 durably before it
-    returns index, so a crash can waste a key and can never hand one out twice."""
+    returns index, so a crash can waste a key and can never hand one out twice. One object per
+    directory; ``take`` is serialised by a lock, so threads sharing the object are safe (Grok,
+    review of PR 52). Two processes on one directory are not supported."""
 
     def __init__(self, directory: str, n_keys: int):
+        self._lock = threading.Lock()
         os.makedirs(directory, exist_ok=True)
         self.path, self.n = os.path.join(directory, "next-key"), n_keys
         raw = _read_checked(self.path)
@@ -229,12 +232,13 @@ class KeyState:
         self.next = int.from_bytes(raw, "little") if raw else 0
 
     def take(self) -> int:
-        if self.next >= self.n:
-            raise ValueError("no one-time key left")
-        index = self.next
-        _write_durably(self.path, _u(index + 1, 8))
-        self.next = index + 1
-        return index
+        with self._lock:
+            if self.next >= self.n:
+                raise ValueError("no one-time key left")
+            index = self.next
+            _write_durably(self.path, _u(index + 1, 8))
+            self.next = index + 1
+            return index
 
 
 class DurableSource:
@@ -691,12 +695,15 @@ class _Committed(N.Worker):
 def play_settle_tick(books: E.Books, params: E.Params, reg: S.Registry, court: ClockCourt,
                      tick: N.Tick, worker: AuthWorker, beacon: bytes, duplicates: list[N.Worker],
                      source: str, reserve: int, port: int, serial: int, fee: int = 0,
-                     noshow: int | None = None, deliver: bool = True) -> Wr.WireOutcome:
+                     noshow: int | None = None, deliver: bool = True,
+                     audit_pay: int = 0) -> Wr.WireOutcome:
     """``pos_wire.play_wire_tick`` with three changes. The court's clock is advanced to this
     tick first. A worker from which no commitment arrives pays ``noshow`` credits (None: the
     old rule, its whole bond) and the region is left for reassignment. A claim that reaches the
     court is acknowledged, whatever the verdict, so the worker can retire its receipt.
-    ``deliver=False`` models a claim that does not arrive (the receipt stays with the worker)."""
+    ``deliver=False`` models a claim that does not arrive (the receipt stays with the worker).
+    ``audit_pay`` credits are minted to the auditors for every commitment they audit, whatever
+    the verdict, so that being paid does not depend on what they find."""
     job = tick.job(0)
     court.close_expired(job.tick)
     court.assign(job, worker.wid, source, reserve)
@@ -713,6 +720,8 @@ def play_settle_tick(books: E.Books, params: E.Params, reg: S.Registry, court: C
     s = E.play_tick(books, params, tick, {0: _Committed(worker, c)}, beacon,
                     {0: list(duplicates)} if duplicates else None)[0]
     caught = s.reason == "caught"
+    if audit_pay and s.verdict is not None:
+        books.mint(E.AUDITORS, audit_pay)
     court.record_loss(job, worker.wid, s.slashed, caught)
     out = Wr.WireOutcome(s, S.Claim(), flag=worker.flag, root=worker.root)
     if fee and s.paid >= params.reward and not s.slashed and books.balance.get(worker.wid, 0) >= fee:

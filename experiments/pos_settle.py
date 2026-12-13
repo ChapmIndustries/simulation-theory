@@ -98,11 +98,31 @@ S7  THE WHOLE ACCOUNT. 400 honest ticks, reserve 31,264 (the smallest that deter
     1500 minted for duplicates and nothing pays the audit itself. Reported: the smallest
     issuance that funds all three, and the ratio to a bare recomputation (512 credits).
 
+AMENDMENT, REGISTERED 2026-12-13 AFTER ROWS S1 TO S7 WERE RUN AND REVIEWED (their text above is
+unchanged). Grok's review of PR 52 rated condition 4 "partly met": S7 counts every cost but shows
+no parameters at which all three roles are paid. Known when this was written: S7's measured
+costs per region (source 2,989.8, worker 2,740.1, validators 2,787.4 of which duplicate work
+1,176.6), and a 20-tick smoke run of the new ``net`` arithmetic under another label.
+
+S8  A FUNDED REGIME, WITH THE PRICE STATED. One change to the reward rule: AUDIT_PAY = 1500
+    credits are minted to the auditors for every commitment they audit, whatever the verdict.
+    That raises what is minted per region from 7,500 to 9,000; nothing else is changed (reward
+    6000, fee 3200, duplicate reward 6000 on a quarter of the ticks, reserve 31,264, bond
+    20,000). 400 honest ticks under the label S8 (so other beacons and duplicate draws than S7).
+    Net per region = what the books paid a role less every cost of S7's table. Predicted:
+    source +180 to +240, worker +45 to +75, validators +120 to +305, all three positive;
+    minted per region 8,870 to 9,130; 400 honest roots paid.
+    The funded range is then: fee from the source's cost (about 2,990) to 6000 minus the
+    worker's cost (about 3,260), and audit pay at least the validators' cost less what
+    duplicates are minted (about 1,290). Its edges are arithmetic on this row's measured costs,
+    not separate runs: at fee 2,900 the source's net is negative, at fee 3,400 the worker's, at
+    audit pay 1,000 the validators'.
+
 Limits: one machine, loopback; the pairwise keys are handed out by this file instead of being
 agreed between registered identities; the adjudicator is trusted and in memory; prices are
 assumed; S6 kills the worker at two fixed points, not at random instants.
 
-Run: PYTHONPATH=src python experiments/pos_settle.py [--only S1,S2,...] [--quick] [--dry]
+Run: PYTHONPATH=src python experiments/pos_settle.py [--only S1,S2,...,S8] [--quick] [--dry]
 """
 
 import json
@@ -131,6 +151,7 @@ BYTE_PPM, CARRY_PPM, WINDOW, PPM = PP.BYTE_PPM, PP.CARRY_PPM, PP.WINDOW, PP.PPM
 DIRECTORY = b"x-settle-directory-2026-12-13"   # stands in for key agreement; see pos_settle "Limits"
 NOSHOW = FEE                                  # a missing commitment costs what the tick's serving fee would have been
 HERE = os.path.abspath(__file__)
+AUDIT_PAY = 1500                              # row S8: minted to the auditors per audited commitment
 T0 = 1000                                     # first job tick of every row
 MALLORY = "mallory"
 
@@ -292,7 +313,7 @@ class Run:
             self.books.post_bond(who, bond)
 
     def play(self, i: int, fee: int = FEE, noshow: int | None = NOSHOW, deliver: bool = True,
-             source_bond: int | None = None):
+             source_bond: int | None = None, audit_pay: int = 0):
         """Tick T0 + i. Returns (outcome, worker profit, source profit, tick)."""
         if self.wp is None or self.wp.poll() is not None:
             self.start_worker()
@@ -305,7 +326,7 @@ class Run:
         port = self.source_via if self.source_via else self.sport
         o = SS.play_settle_tick(self.books, self.params, self.reg, self.court, tick, self.rw,
                                 L.H(b"settle-beacon", self.label.encode() + L.u64(i)), [N.Worker("dup")],
-                                SRC, self.reserve, port, i, fee, noshow, deliver)
+                                SRC, self.reserve, port, i, fee, noshow, deliver, audit_pay)
         return o, self.books.worth("w") - before, self.books.worth(SRC) - sbefore, tick
 
     def source_stats(self) -> dict:
@@ -579,18 +600,20 @@ def row_crash(world: World, c_ppm: int, when: str, noshow: int | None, n: int, l
                 mean=round(mean, 1), mismatch=mismatch, spawns=run.spawns)
 
 
-def row_account(world: World, n: int, label: str = "S7") -> dict:
+def row_account(world: World, n: int, label: str = "S7", audit_pay: int = 0) -> dict:
     """Everything an honest job uses, in credits at the prices of PR 41 (one hash = one cell update =
     one credit; one byte sent or received = 1/128 credit; one credit reserved for one tick = 10 ppm),
     plus two prices new here: one byte written durably = 1/128 credit, one byte authenticated =
     1/128 credit at each end."""
     height = PP.height_for(n)
     run = Run(world, label, height, 31_264)
+    run.fund((WINDOW + 1) * 31_264)
+    start = {who: run.books.worth(who) for who in ("w", SRC, "dup")}
     work, audit, dup, fees, paid = [], [], 0, 0, 0
     for i in range(n):
         d0 = run.books.expense.get("dup", 0)
         w0 = run.books.expense.get("w", 0)
-        o, _, _, tick = run.play(i)
+        o, _, _, tick = run.play(i, audit_pay=audit_pay)
         work.append(run.books.expense.get("w", 0) - w0)
         dup += run.books.expense.get("dup", 0) - d0
         audit.append(E.work_cost(tick.audit_cost))
@@ -602,6 +625,9 @@ def row_account(world: World, n: int, label: str = "S7") -> dict:
     journal = sum(os.path.getsize(os.path.join(run.worker_args["journal"], f))
                   for f in os.listdir(run.worker_args["journal"]))
     answers = sum(os.path.getsize(os.path.join(run.src_args["dir"], f)) for f in os.listdir(run.src_args["dir"]))
+    books = {who: (run.books.worth(who) - start[who]) / n for who in start}   # rewards, fees, booked work
+    books[E.AUDITORS] = run.books.balance.get(E.AUDITORS, 0) / n
+    minted = (run.books.minted - 3 * X.FUNDS) / n
     run.close()
 
     def per(x: float) -> float:
@@ -621,7 +647,13 @@ def row_account(world: World, n: int, label: str = "S7") -> dict:
     tot = {k: sum(v.values()) for k, v in (("source", source), ("worker", worker), ("validators", validators))}
     total = sum(tot.values())
     bare = X.Bench().n * 2                       # a bare recomputation: one cell update and one tie hash per cell
-    return dict(n=n, paid=paid, fees=fees, work_per_tick=sorted(set(work)), audit_values=len(set(audit)),
+    # What each role keeps per region: what the books paid it (its booked work already taken off),
+    # less the costs the books do not hold (for the validators also the audit work itself).
+    net = dict(source=books[SRC] - tot["source"],
+               worker=books["w"] - (tot["worker"] - worker["work"]),
+               validators=books[E.AUDITORS] + books["dup"] - (tot["validators"] - validators["duplicate_work"]))
+    return dict(n=n, paid=paid, audit_pay=audit_pay, minted_per_region=round(minted, 1),
+                net={k: round(v, 1) for k, v in net.items()}, fees=fees, work_per_tick=sorted(set(work)), audit_values=len(set(audit)),
                 source={k: round(v, 2) for k, v in source.items()}, worker={k: round(v, 2) for k, v in worker.items()},
                 validators={k: round(v, 2) for k, v in validators.items()},
                 totals={k: round(v, 1) for k, v in tot.items()}, total=round(total, 1),
@@ -698,7 +730,8 @@ def main() -> None:
 
     todo = {"S1": s1, "S2": lambda: row_keys(world, 200 // (5 if quick else 1), 1000 // k, label=pre + "S2"),
             "S4": lambda: row_recovery(world, 40 if quick else 150, label=pre + "S4"),
-            "S5": s5, "S6": s6, "S7": lambda: row_account(world, 400 // k, pre + "S7")}
+            "S5": s5, "S6": s6, "S7": lambda: row_account(world, 400 // k, pre + "S7"),
+            "S8": lambda: row_account(world, 400 // k, pre + "S8", AUDIT_PAY)}
     for name, fn in todo.items():
         if only and name not in only:
             continue

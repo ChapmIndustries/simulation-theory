@@ -344,6 +344,29 @@ def test_key_state_wastes_a_key_rather_than_reuse_one_and_refuses_a_damaged_file
         SS.KeyState(d, 4)
 
 
+def test_key_state_hands_out_each_index_once_to_concurrent_threads(tmp_path):
+    st = SS.KeyState(str(tmp_path / "k"), 400)
+    got = []
+
+    def grab():
+        for _ in range(50):
+            got.append(st.take())
+
+    ts = [threading.Thread(target=grab) for _ in range(8)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert sorted(got) == list(range(400)) and SS.KeyState(str(tmp_path / "k"), 400).next == 400
+
+
+def test_audit_pay_is_minted_for_every_audited_commitment(rig):
+    before = rig.books.balance.get(E.AUDITORS, 0)
+    o = rig.play(rig.t, 0, audit_pay=1500)
+    assert o.settlement.paid and rig.books.balance[E.AUDITORS] - before == 1500
+    rig.books.check()
+
+
 # -- the court's clock --------------------------------------------------------------------------------
 
 def lie_for(rig, t, worker="w"):

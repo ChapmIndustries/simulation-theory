@@ -1,0 +1,196 @@
+{
+ "quick": false,
+ "reward": 6000,
+ "bond": 20000,
+ "k": 16,
+ "costs": {
+  "reference": 1807,
+  "signature_only": 1053,
+  "merkle_only": 1544,
+  "neither": 790
+ },
+ "V1": {
+  "n": 1600,
+  "p": 0.296875,
+  "slashed": 489,
+  "claims": 489,
+  "repaid": 9780000,
+  "final_wrong": 1111,
+  "worker": [
+   3104.25,
+   2968.770193950936,
+   3239.729806049064
+  ],
+  "source": [
+   -7946.25,
+   -8533.329159545943,
+   -7359.170840454057
+  ],
+  "pred_worker": 3165.75,
+  "pred_source": -7718.75,
+  "pass": true
+ },
+ "V2": [
+  {
+   "case": "unsigned",
+   "refused": 1600,
+   "slashed": 0,
+   "final_wrong": 0,
+   "profit": 0,
+   "pass": true
+  },
+  {
+   "case": "signed with an unregistered key",
+   "refused": 1600,
+   "slashed": 0,
+   "final_wrong": 0,
+   "profit": -272,
+   "pass": false
+  }
+ ],
+ "V3": {
+  "n": 1600,
+  "refused": 1600,
+  "claims": 1600,
+  "bounty_each": 13000,
+  "profit": 11974,
+  "work_before_refusing": 1026,
+  "source": -26000,
+  "final_wrong": 0,
+  "pass": false
+ },
+ "V4": {
+  "each": 200,
+  "accepted": {
+   "its true response": 0,
+   "a value changed after signing": 0,
+   "a proof hash changed": 0,
+   "the response to another region relabelled": 0,
+   "another registered source named": 0,
+   "another key index": 0
+  },
+  "verdicts": {
+   "its true response": [
+    "honest"
+   ],
+   "a value changed after signing": [
+    "unsigned"
+   ],
+   "a proof hash changed": [
+    "unsigned"
+   ],
+   "the response to another region relabelled": [
+    "unsigned"
+   ],
+   "another registered source named": [
+    "unsigned"
+   ],
+   "another key index": [
+    "unsigned"
+   ]
+  },
+  "pass": true
+ },
+ "V5": {
+  "jobs": 160,
+  "good": {
+   "reference": 160,
+   "signature only": 160
+  },
+  "mean_cost_reference": 1810.03125,
+  "pass": true
+ },
+ "V6": [
+  {
+   "case": "a",
+   "bond": 0,
+   "canary_reward": 5000,
+   "n": 3200,
+   "planted": 176,
+   "skipper_slashed": 176,
+   "reference_reported": 176,
+   "pred": -408.0625,
+   "mean": -315.93,
+   "lo": -400.66912845299674,
+   "hi": -231.19087154700327,
+   "pass": false
+  },
+  {
+   "case": "b",
+   "bond": 20000,
+   "canary_reward": 5000,
+   "n": 3200,
+   "planted": 176,
+   "skipper_slashed": 176,
+   "reference_reported": 176,
+   "pred": -1658.0625,
+   "mean": -1415.93,
+   "lo": -1658.6760806308762,
+   "hi": -1173.183919369124,
+   "pass": true
+  },
+  {
+   "case": "c",
+   "bond": 0,
+   "canary_reward": 0,
+   "n": 3200,
+   "planted": 176,
+   "skipper_slashed": 176,
+   "reference_reported": 176,
+   "pred": -95.5625,
+   "mean": -40.93,
+   "lo": -86.16739040852687,
+   "hi": 4.307390408526871,
+   "pass": false
+  }
+ ],
+ "V7": {
+  "G": 10000,
+  "b_star": 23684.21052631579,
+  "rows": [
+   {
+    "source_bond": 5921,
+    "n": 1600,
+    "slashed": 509,
+    "final_wrong": 1091,
+    "attacker": [
+     -1883.618125,
+     -2018.787462239516,
+     -1748.448787760484
+    ],
+    "pred_attacker": 5273.453125,
+    "worker": [
+     -1449.631875,
+     -1908.011392384266,
+     -991.2523576157341
+    ],
+    "pred_worker": -1013.953125,
+    "pass": false
+   },
+   {
+    "source_bond": 94737,
+    "n": 1600,
+    "slashed": 492,
+    "final_wrong": 1108,
+    "attacker": [
+     -29131.6275,
+     -31274.43874299204,
+     -26988.81625700796
+    ],
+    "pred_attacker": -21093.796875,
+    "worker": [
+     3093.0,
+     2957.288847462425,
+     3228.711152537575
+    ],
+    "pred_worker": 3165.75,
+    "pass": false
+   }
+  ]
+ },
+ "books": {
+  "ticks": 28800,
+  "imbalances": 0
+ },
+ "all_pass": false
+}

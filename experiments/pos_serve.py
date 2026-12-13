@@ -64,7 +64,41 @@ counts stated as exact or equal must be so; values stated as exact must be so in
 V1's catch rate is judged by its Wilson interval. Books must balance in every tick. A failed
 row is reported as failed.
 
-Usage: python experiments/pos_serve.py [--quick] [--write]
+Usage: python experiments/pos_serve.py [--quick] [--write]   (or --replicate [--write])
+
+REPLICATION, REGISTERED AFTER THE FIRST RUN AND BEFORE ITS OWN (2026-12-12, 7:18 PM ET).
+The first run (runs/2026-12-12_pos_serve.md) passed V1, V2(a), V4, V5 and V6(b) and failed six
+rows by the letter of the rule. They stand as failed. Two causes, both mine:
+
+* The registration treated the cost of a signature check as a constant, 266. It is
+  260 + log2(number of one-time keys) hashes, and the dry run used 64 keys while the rows used
+  4096 to 16384 (272 to 274). So V2(b) measured exactly -272 on every tick against "exactly
+  -263/-266", and V3 exactly +11,974 against "exactly +11,980". The same wrong constant sat in
+  the script's test for "paid in full" in V7, which therefore counted no gain for the attacker
+  at all; from the recorded counts the attacker made +4935 and -22,207 per tick against +5273
+  and -21,094 predicted. ``main`` is left as it ran, so that it reproduces the published table.
+* V6 judged a mean whose only randomness is the number of canaries (176 fell where 200 were
+  expected), the mistake PR 39's A1 already taught. Given 176 canaries the measured advantages
+  (-316, -1416, -41) equal the formula to the credit; (c)'s interval reached +4.
+
+Replication with fresh randomness (labels ``r...``, canary secrets ``pos-serve-replication-a``,
+``-b``, ``-c``, so the three cases of R2 no longer share one canary schedule); h is the
+height of the source's key tree in each row and s = 260 + h the cost of one signature check:
+
+R1  V2(b) again, 1600 ticks: refuses every tick, profit exactly -s on every tick. V3 again,
+    1600 ticks: refuses every tick, 1600 accepted claims, profit exactly 13,000 - s - 754 on
+    every tick, source exactly -26,000, 0 wrong regions final.
+R2  V6 again, 12,800 paired ticks per case, judged per tick and by count: on every tick without
+    a canary the skipper's advantage is exactly +s; on every canary tick it is exactly
+    2 s - (6000 + bond + canary reward); every canary slashes the skipper and is reported by the
+    reference worker; the number of canaries has two-sided binomial probability of at least 5%
+    under f = 1/16. The mean advantage is then negative in all three cases; expected values
+    s - (6000 + bond + canary reward - s) / 16.
+R3  V7 again, 1600 ticks per bond, the attacker's profit computed from the settlement itself
+    (G for each tick on which the wrong region is final, minus what the source lost): +5273 at
+    B_s = 5921, whole 95% interval positive; -21,094 at B_s = 94,737, whole interval negative;
+    wrong regions final + slashes = 1600; claims = slashes. Worker's profit
+    (1 - p) 6000 - (790 + s) - p max(0, 20000 - B_s) inside its interval.
 """
 
 from __future__ import annotations
@@ -419,5 +453,150 @@ def main() -> None:
             fh.write("\n".join(md))
 
 
+def binom_two_sided(x: int, n: int, p: float) -> float:
+    """Two-sided probability of a count at least as unlikely as ``x`` under Binomial(n, p)."""
+    logs = [math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
+            + k * math.log(p) + (n - k) * math.log(1 - p) for k in range(n + 1)]
+    return min(1.0, sum(math.exp(v) for v in logs if v <= logs[x] + 1e-12))
+
+
+class Run2(Run):
+    """As ``Run``; also keeps, per tick, whether a canary was planted and whether the wrong
+    region became final, and knows the height of its key tree."""
+
+    def __init__(self, b, label, trials, params, source_bond, make_source, make_worker,
+                 canaries=False, canary_ppm=0, serves_per_tick=1):
+        self.height = height_for(trials * serves_per_tick * 2)
+        super().__init__(b, label, trials, params, source_bond, make_source, make_worker,
+                         canaries, canary_ppm, serves_per_tick)
+
+
+def replicate() -> None:
+    global SECRET
+    SECRET = b"pos-serve-replication"
+    quick = "--quick" in sys.argv
+    scale = 8 if quick else 1
+    t0 = time.time()
+    b = X.Bench()
+    job = b.new_tick().job(0)
+    bad_cell = None
+    for c in b.halo:
+        w0 = A.Eclipsed(N.TrustingWorker("t"), N.LyingStore(b.parent, c))
+        w0.compute(job, b.store)
+        if b.bad(w0) == 1:
+            bad_cell = c
+            break
+    assert bad_cell is not None
+    lying = N.LyingStore(b.parent, bad_cell)
+    p = 1 - (1 - P.p_spot(b.n, 1, K)) * 0.75
+    pb = E.Params(reward=R, dup_reward=X.DUP_REWARD, bond=BOND)
+    bs = R + BOND
+    n = 1600 // scale
+    sig_only = lambda reg: S.SignedWorker("w", reg, True, False)   # noqa: E731
+    reference = lambda reg: S.SignedWorker("w", reg, True, True)   # noqa: E731
+    merkle_only = lambda reg: S.SignedWorker("w", reg, False, True)   # noqa: E731
+    signed_liar = lambda key: S.SignedStore(SRC, lying, key)       # noqa: E731
+    honest_signed = lambda key: S.SignedStore(SRC, b.store, key)   # noqa: E731
+    passes: list[bool] = []
+    out: dict = {"quick": quick}
+    md = ["", "## Replication (registered after the first run, before this one)", ""]
+
+    # R1
+    r = Run2(b, "r1b", n, pb, bs,
+             lambda key: S.SignedStore(SRC, lying, S.SourceKey(b"x-not-registered-2", height_for(2 * n))), sig_only)
+    s = 260 + r.height
+    ok = (r.refused == n and r.slashed == 0 and r.final_wrong == 0
+          and all(x == -s for x in r.profit) and all(x == 0 for x in r.src_profit))
+    passes.append(ok)
+    out["R1_unregistered_key"] = {"n": n, "s": s, "refused": r.refused, "profit": sorted(set(r.profit)),
+                                  "pass": ok}
+    md.append(f"- R1, a lie signed with an unregistered key, {n} ticks (s = {s}): refused {r.refused}, "
+              f"profit {min(r.profit):+d} to {max(r.profit):+d} against exactly {-s:+d}. {verdict(ok)}.")
+    r = Run2(b, "r1c", n, pb, bs, signed_liar, reference)
+    s = 260 + r.height
+    want = 13_000 - s - 754
+    ok = (r.refused == n and r.claims == n and r.final_wrong == 0 and r.slashed == 0
+          and all(x == want for x in r.profit) and all(x == -bs for x in r.src_profit))
+    passes.append(ok)
+    out["R1_reference"] = {"n": n, "s": s, "refused": r.refused, "claims": r.claims,
+                           "profit": sorted(set(r.profit)), "source": sorted(set(r.src_profit)), "pass": ok}
+    md.append(f"- R1, the reference worker under a signed lie, {n} ticks (s = {s}): refused {r.refused}, "
+              f"claims accepted {r.claims}, profit {min(r.profit):+d} to {max(r.profit):+d} against exactly "
+              f"{want:+d}, source {min(r.src_profit):+d} to {max(r.src_profit):+d}, wrong regions final "
+              f"{r.final_wrong}. {verdict(ok)}.")
+
+    # R2
+    n6 = 12_800 // scale
+    rows, res = [], []
+    for tag, bond, cr in [("a", 0, CR), ("b", BOND, CR), ("c", 0, 0)]:
+        SECRET = b"pos-serve-replication-" + tag.encode()   # each case its own canary schedule
+        pc = E.Params(reward=R, dup_reward=X.DUP_REWARD, bond=bond, canary_reward=cr, canary_ppm=F_PPM)
+        rh = Run2(b, "r2" + tag, n6, pc, bs, honest_signed, reference, True, F_PPM, 2)
+        rs = Run2(b, "r2" + tag, n6, pc, bs, honest_signed, merkle_only, True, F_PPM, 2)
+        s = 260 + rs.height
+        adv = [x - y for x, y in zip(rs.profit, rh.profit, strict=True)]
+        on_canary = 2 * s - (R + bond + cr)
+        other = sorted(set(adv) - {s, on_canary})
+        n_can = sum(a == on_canary for a in adv)
+        pr = binom_two_sided(rs.planted, n6, F_PPM / 1e6)
+        mean = sum(adv) / n6
+        expect = s - (R + bond + cr - s) / 16
+        ok = (not other and n_can == rs.planted == rh.planted and rs.skipped == rs.planted
+              and rh.reported == rh.planted and pr >= 0.05 and mean < 0)
+        passes.append(ok)
+        res.append({"case": tag, "bond": bond, "canary_reward": cr, "n": n6, "s": s,
+                    "canaries": rs.planted, "count_probability": pr, "skipper_slashed": rs.skipped,
+                    "reference_reported": rh.reported, "other_values": other, "mean": mean,
+                    "expected": expect, "pass": ok})
+        rows.append(f"| {bond} | {cr} | {rs.planted} ({pr:.2f}) | {rs.skipped}/{rs.planted} | "
+                    f"{rh.reported}/{rh.planted} | {s:+d} / {on_canary:+d} | {len(other)} | {expect:+.0f} | "
+                    f"{mean:+.1f} | {verdict(ok)} |")
+    out["R2"] = res
+    md += ["", f"R2, signature canaries, {n6} paired ticks per case:", "",
+           "| bond | canary reward | canaries (probability of the count) | skipper slashed | reference "
+           "reported | exact advantage without / with a canary | ticks with any other value | expected "
+           "mean | measured mean | |", "|---|---|---|---|---|---|---|---|---|---|", *rows, ""]
+
+    # R3
+    b_star = (1 - p) * G_ATTACK / p
+    rows, res = [], []
+    for mult, sign in [(0.25, +1), (4, -1)]:
+        b_s = round(b_star * mult)
+        r = Run2(b, f"r3-{mult}", n, pb, b_s, signed_liar, sig_only)
+        s = 260 + r.height
+        # a tick on which the worker was paid and not slashed is one where the wrong region is final
+        final = [x > 0 for x in r.profit]
+        att = [G_ATTACK * fw + sp for fw, sp in zip(final, r.src_profit, strict=True)]
+        m, lo, hi = ci(att)
+        wm, wlo, whi = ci(r.profit)
+        pred = (1 - p) * G_ATTACK - p * b_s
+        pred_w = (1 - p) * R - (790 + s) - p * max(0, BOND - b_s)
+        ok = (X.row_pass(pred, lo, hi, sign) and X.row_pass(pred_w, wlo, whi, 0)
+              and sum(final) == r.final_wrong and r.final_wrong + r.slashed == n
+              and r.claims == r.slashed)
+        passes.append(ok)
+        res.append({"source_bond": b_s, "n": n, "s": s, "slashed": r.slashed, "final_wrong": r.final_wrong,
+                    "claims": r.claims, "attacker": [m, lo, hi], "pred_attacker": pred,
+                    "worker": [wm, wlo, whi], "pred_worker": pred_w, "pass": ok})
+        rows.append(f"| {b_s} | {r.slashed}/{n} | {r.final_wrong}/{n} | {pred:+.0f} | "
+                    f"{m:+.0f} [{lo:+.0f}, {hi:+.0f}] | {pred_w:+.0f} | {wm:+.0f} [{wlo:+.0f}, {whi:+.0f}] | "
+                    f"{verdict(ok)} |")
+    out["R3"] = res
+    md += [f"R3, the deterring source bond (G = {G_ATTACK}, B* = {b_star:.0f}):", "",
+           "| source bond | worker slashed | wrong region final | predicted attacker profit | measured "
+           "[95%] | predicted worker profit | measured [95%] | |", "|---|---|---|---|---|---|---|---|",
+           *rows, "",
+           f"- Books out of balance in {b.imbalances} of {b.trials} ticks. All replication rows passed: "
+           f"**{all(passes) and b.imbalances == 0}**. Runtime {time.time() - t0:.0f} s.", ""]
+    out["books"] = {"ticks": b.trials, "imbalances": b.imbalances}
+    out["all_pass"] = all(passes) and b.imbalances == 0
+    print("\n".join(md))
+    if "--write" in sys.argv:
+        with open("runs/2026-12-12_pos_serve_replication.json", "w") as fh:
+            json.dump(out, fh, indent=1, default=float)
+        with open("runs/2026-12-12_pos_serve_replication_results.md", "w") as fh:
+            fh.write("\n".join(md))
+
+
 if __name__ == "__main__":
-    main()
+    replicate() if "--replicate" in sys.argv else main()

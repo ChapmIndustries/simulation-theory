@@ -37,3 +37,16 @@
 | 10: longer chain | A 48-block chain of ruleset 3 on an 8 × 8 box, damaged at blocks 39, 43, 46 and 48. |
 
 Result: 476 cases. The 64 added cases found no further fault in any of the three tools. Not done: the browser ledger still has no verify tool of this form.
+
+## Round 2 (same chat, 2026-12-13 about 3:05 PM ET), commit 618475269606dfd45abe4dfdf71f55742b052050
+
+What Grok ran (its own statement): C build through the checker, 476 of 476 pass; Go build, 476 of 476 pass; `experiments/tamper_vectors.py --check`, file matches; `python3 -m pytest -q tests/test_tamper_vectors.py`, 38 passed. It also read the spec changes, the Go README note, the 48-block chain and the 12 planted-fault tests.
+
+- **Remaining P0/P1/P2:** "None. The previous P2 in the checker is closed."
+- **Scores:** pull request 9.5 / 10; engineering quality 9.7 / 10 (was 9.4). "Every item from round 1 is addressed."
+- **Still missing for a 10:**
+  1. The browser ledger has no verify tool of this form.
+  2. Arithmetic overflow of the cumulative fields (obstacle impulse, force impulse, firings) is absent from the file.
+  3. The planted faults and the file were written by the same author; a 10 would want a fourth independent implementation, or planted-fault checks written by a different agent.
+
+Scorecard note (Claude): the scorecard takes the lower of two reviewers, and ChatGPT has not reviewed this pull request, so the engineering row is not moved by this review alone.

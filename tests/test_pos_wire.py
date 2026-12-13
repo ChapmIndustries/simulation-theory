@@ -227,6 +227,7 @@ def test_honest_tick_over_sockets_pays_reward_and_fee(env, tmp_path):
         b.job, S.SignedStore("src", env[1], S.SourceKey(b"wire-test-key", 5))).cost)
     assert b.books.worth("w") - before == 3 * (6000 - 3200 - work)
     assert b.stats.responses == 3 and b.rw.stats()[1] == b.stats.traffic.sent
+    assert Wr.Journal(str(tmp_path / "journal")).pending() == []
     b.close()
 
 
@@ -238,6 +239,8 @@ def test_signed_lie_is_refused_and_the_claim_arrives_as_bytes(env, tmp_path):
     assert o.root is None and o.flag == "bad-content"
     assert o.claim.accepted and o.claim.bounty == 13_000 and o.fee == 0 and o.claim_bytes > 16_000
     assert b.books.worth("src") - sbefore == -26_000
+    # the claimed receipt stays in the journal until something retires it; an honest one does not
+    assert len(Wr.Journal(str(tmp_path / "journal")).pending()) == 1
     b.close()
 
 

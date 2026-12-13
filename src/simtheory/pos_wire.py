@@ -48,6 +48,7 @@ MAGIC = b"STW1"
 MAX_FRAME = 1 << 20
 MAX_CELLS = 1 << 16
 MAX_TEXT = 255
+MAX_LATE = 64         # late answers a source keeps pending at once (Grok, review of PR 41)
 
 # frame kinds
 JOB, COMMIT, OPEN, OPENINGS, WITHHELD, TOP, HASHES, CHILDREN, LEAF, BYTE = range(1, 11)
@@ -566,8 +567,11 @@ def serve_worker(lsock: socket.socket, cfg: WorkerConfig, traffic: Traffic | Non
                         send_frame(conn, CLAIM, cfg.forge(order.serial, raw) if cfg.forge else raw)
                     else:
                         send_frame(conn, NONE)
-                    if journal is not None and order is not None:
-                        journal.done(order.serial)
+                        # Nothing to claim: the receipt is retired. A receipt that was sent as a
+                        # claim stays pending, since nothing here says the ledger received it;
+                        # filing it again is harmless (the court pays an assignment once).
+                        if journal is not None and order is not None:
+                            journal.done(order.serial)
                 elif kind == PENDING:
                     items = journal.pending() if journal is not None else []
                     send_frame(conn, RECEIPTS, _uint(len(items), 4) + b"".join(
@@ -637,6 +641,8 @@ def serve_source(lsock: socket.socket, store: S.SignedStore,
                     # Answer later without holding up the next request: the open connection is
                     # handed to a thread that sends the whole response after ``delay`` seconds.
                     stats.late += 1
+                    if threading.active_count() > MAX_LATE:
+                        continue                 # too many answers pending: drop this one
                     threading.Thread(target=_send_late, args=(conn.dup(), raw, delay),
                                      daemon=True).start()
                     continue

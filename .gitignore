@@ -8,3 +8,4 @@ runs/*.large.*
 .coverage
 runs/*.partial.jsonl
 runs/fhp_tail_box.raw/
+runs/fhp_tail_box3.raw/

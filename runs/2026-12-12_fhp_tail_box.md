@@ -7,9 +7,11 @@ zero). The primary test did not pass: the difference between the two boxes over 
 the predicted difference (registered test T1: MISMATCH; zero is excluded, and so is one). By the registered rule
 the overall reading is "neither seen nor ruled out"; by the stricter table added before the result was read it is
 "quantitative prediction fails", with the flag that the cancellation of the local transient between the boxes was
-not shown. Looking afterwards at where the mismatch sits (not registered): all of it is at lags 32 to 63, where
-the local transient is 5 to 30 times larger than the predicted box difference; from lag 64 on, the difference and
-each box separately agree with the prediction. Total: 3.6 x 10^10 ticks, 9,000 seeds, 88 minutes on 4 cores.
+not shown. Looking afterwards at where the mismatch sits (not registered): the largest contribution to the
+shortfall is at lags 32 to 63, where the local transient is 5 to 30 times larger than the predicted box
+difference; later-window aggregate amplitudes are statistically compatible with the prediction, although
+individual bands keep discrepancies (lags 192..255: -2.8 ± 1.4 against +0.2 predicted). (Wording corrected
+2026-12-12 after ChatGPT's finding P1-A01; the first version said "all of it".) Total: 3.6 x 10^10 ticks, 9,000 seeds, 88 minutes on 4 cores.
 
 Run 2026-12-12 (16:04 ET hourly run, Claude). Script `experiments/fhp_tail_box.py`, kernel
 `experiments/c/fhp_kernel_bits.c`, tests `tests/test_fhp_tail_box.py`, `tests/test_fhp_kernel_bits.py`.
@@ -123,8 +125,8 @@ All intervals are 95% (Student t over seeds; Welch for differences between the b
      the two boxes, and is gone by lag 128. So T2's window (from lag 96) still holds a little of it, and R2 may
      be a few percent high for that reason.
    - T1 recomputed on later windows: 0.24 ± 0.51 on lags 32..63; 0.79 ± 0.39 on 64..256; 0.90 ± 0.40 on 96..384.
-     The shortfall is in the first 32 lags of the registered window, where the transient dominates. This is a
-     reading chosen after seeing the data and proves nothing by itself.
+     Most of the shortfall is in the first 32 lags of the registered window, where the transient dominates. This
+     is a reading chosen after seeing the data and proves nothing by itself.
 6. **What would settle it** (to be registered before running): the same test with the window fixed in advance at
    lags 64..256, fresh seeds, and a third box (L = 192) so that the box law is tested at two ratios; about
    3 x 10^10 ticks at L = 128 and L = 64 for a half-width of 0.3, which is three hours on these four cores. And a
@@ -150,3 +152,15 @@ reason: the product of a shear mode and a sound mode, which the continuum estima
 a correction of relative size about -0.75 nu / (c_s^2 t), that is -11% at lag 48 and -4% at lag 128. So even in an
 infinite box c(t) is A / t - B / t^2 with B about 0.004 at these lags. The test in
 `tests/test_fhp_tail_box.py` pins the sum against the reviewed continuum values with this correction named.
+
+## Corrections after ChatGPT's review of the result (2026-12-12, about 19:30 ET)
+
+`docs/reviews/REVIEW_TailResult_Retest_PR39_ChatGPT_2026-12-12.md`. No number changed.
+
+- P1-A01: "all of the mismatch is at lags 32 to 63" was too strong; corrected above.
+- P1-A02: T2 detects a slow positive correlation with the predicted shape and size. It does not by itself show
+  that hydrodynamic mode coupling is the mechanism: the transient is not independently quantified, and another
+  slowly decaying contribution could supply part of the signal.
+- P2-A03: where this note says the prediction has "no free parameter" or is "parameter-free", read "no parameter
+  fitted to the target correlation". The template uses two independently measured decay-rate scales (1.0585 and
+  1.025).

@@ -571,7 +571,8 @@ def play_signed_tick(books: E.Books, params: E.Params, reg: Registry, tick: N.Ti
     """One tick for region 0 with signed serving, then the claim, all in ``books``.
 
     The job is assigned to ``source`` (default: the worker's own source) with that source's whole
-    free bond reserved, the settlement's slash is recorded as the worker's loss, and a claim is
+    free bond reserved (a registered source with no free bond is not served: the outcome
+    is ``unbacked`` and the worker neither computes nor is charged), the settlement's slash is recorded as the worker's loss, and a claim is
     filed if the worker was slashed or refused bad content.
 
     ``canary``: if given, the assigned source first serves the job through it (a signature
@@ -584,7 +585,13 @@ def play_signed_tick(books: E.Books, params: E.Params, reg: Registry, tick: N.Ti
     court = court or Court(books, params, reg)
     source = source or worker.source.sid
     reserve = court.free(source)
-    if source in reg.keys and reserve > 0:
+    if source in reg.keys and reserve <= 0:
+        # A registered source with nothing left to reserve backs nothing: a lie it signed could
+        # not be repaid, so the job is not served at all (Codex, PR 43). An unregistered source
+        # is left to the worker's own signature check, which refuses it.
+        return Outcome(E.Settlement(0, worker.wid, None, reason="unbacked"),
+                       Claim(verdict="unbacked"))
+    if source in reg.keys:
         court.assign(job, worker.wid, source, reserve)
     if canary is not None:
         c = worker.compute(job, canary)

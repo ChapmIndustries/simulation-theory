@@ -117,3 +117,57 @@ to complete the separate 9.5 roadmap."
   shows all three roles paid); the deterring reserve, crashes and undelivered claims together are row S9.
 - P2-01, 02, 03 and P3-01 fixed in the same commit. P2-04, P2-05, P2-06 (reported, not changed),
   P3-02, P3-03 remain open.
+
+---
+
+# Round 4 (same chat, asked 3:05 PM ET, commit `c7c5b0a`)
+
+Saved by Claude, condensed; scores, verdicts and the finding are complete. Static review with its
+own arithmetic; it did not run the tests or the experiment.
+
+| | Score |
+|---|---|
+| PR 52 | **9.3** (was 9.1) |
+| Useful proof of work (scorecard row) | **9.0** (was 8.9) |
+| Experimental integrity | 9.5 |
+| Economic measurement | 9.3 |
+| Economic robustness | 8.3 |
+
+"The 9.0 is earned, not rounded up. The four outstanding deliverables have been addressed
+sufficiently for the experimental standard established in my previous reviews."
+
+| Deliverable | Verdict | Reason (shortened) |
+|---|---|---|
+| Complete serving authorization | Met | `job_digest`, `ticket` and `check_job` bind the whole canonical job and its one permitted request. |
+| Correct no-show compensation | Met | `ClockCourt.record_noshow` records the penalty; the bounty rule is explicit and tested with a worker that dies holding a real fraud proof. |
+| Robust signing lifecycle | Met | Exclusive file ownership, thread lock, durable index, non-public channel secret, order-bound commitment cache. |
+| Funded integrated economics | Met, narrowly | S8 pays the validators. S9 shows a funded operating point with honest failures, a larger reserve and imperfect claim delivery. The range is narrow but not empty. |
+
+No P0. No new P1 that blocks 9.0. One finding kept:
+
+- **P2-R4-01** `experiments/pos_settle.py::row_account`: key generation is charged at 1,026 credits per
+  key used, which assumes the whole key tree is eventually used. Charged to the 1,200-tick run it is
+  1,751 per tick, and the extra 725 would erase the source's profit. Full use is a fair steady-state
+  assumption; early rotation, abandoned registrations and unused capacity need a sensitivity analysis
+  before the economics are called robust.
+
+Also kept as limits: sustained network interference, malformed serving responses, crashes after the
+commitment, the trusted in-memory adjudicator.
+
+Registration: intact. It compared `0c66893` with `c7c5b0a` (prediction text identical; one commit
+apart; one changed line in the experiment and the disclosed recovery changes). It recomputed the
+attack row from the raw counts, (3,426 x 13,200 - 1,053 x 50,000) / 4,800 = -1,547.25, and the
+expectation -1,851.56, and the worker's break-even 56.4 / (56.4 + 3,200 + 928.6) = 1.348%.
+
+On the thin margin: "This is a fragile economic regime. Approximately one failed job in 74 eliminates
+the worker's expected margin ... Post-commitment failures could make the threshold lower still." Its
+requirement was a non-empty funded range, which S9 shows; the narrow margin, assumed prices,
+aggregate validator accounting and the amortisation assumption are what hold the score at 9.0.
+It also notes that 3,426 of 4,800 attacked regions still finalised wrongly: the row shows
+deterrence, not prevention.
+
+Toward 9.5: lower verification overhead, a better honest-worker margin, several physical machines,
+a persistent adjudicator, strategic-worker experiments. "The 9.0 milestone is closed."
+
+Claude's spot-check: its three recomputations match the results file. P2-R4-01 is correct and was
+already disclosed in the run note; not changed in this PR.

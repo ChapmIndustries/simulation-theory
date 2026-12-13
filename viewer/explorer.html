@@ -41,7 +41,7 @@
 <header>
   <h1>Space-time ledger explorer</h1>
   <p>Every hexagon is an account. Every particle is a token it holds. Each block is one tick, produced by
-  one local law (the FHP-I lattice-gas contract) and re-checked by a validator in your browser before it is added.
+  local laws (the FHP-I lattice-gas contract and, in the driven channel, a body-force contract) and re-checked by a validator in your browser before it is added.
   The ledger here is the same one the project's Python reference runs: block hashes match bit for bit.</p>
 </header>
 <main>
@@ -66,6 +66,7 @@
         <label>World <select id="preset">
           <option value="gas">Gas, 40 x 40, density 1/4</option>
           <option value="wall">Gas with a wall, 40 x 40</option>
+          <option value="channel">Driven channel, 48 x 26 (walls and a force)</option>
           <option value="golden">Test box, 8 x 8 (Python golden vector)</option>
         </select></label>
         <label>Seed <input id="seed" type="text" value="hello universe"></label>
@@ -100,7 +101,8 @@
 const L = window.STLedger;
 const $ = (id) => document.getElementById(id);
 const short = (b) => L.hex(b).slice(0, 16) + "...";
-const S = { chain: null, view: 0, playing: false, pick: null, coneT: 4, tamper: null, lesson: 0, a: 1, d: 4, obstacles: [], golden: false, history: [] };
+const CHANNEL = { w: 48, h: 26, k: 0, threshold: 1 << 24 }; // force along e1, firing chance 2^24 / 2^32 = 1/256
+const S = { forced: null, chain: null, view: 0, playing: false, pick: null, coneT: 4, tamper: null, lesson: 0, a: 1, d: 4, obstacles: [], golden: false, history: [] };
 
 // ------------------------------------------------------------------ worlds
 function presetParams(name) {
@@ -109,29 +111,42 @@ function presetParams(name) {
     const obs = []; for (let r = 8; r < 32; r++) obs.push([20, r]);
     return { w: 40, h: 40, a: 1, d: 4, obstacles: obs, golden: false };
   }
+  if (name === "channel") { // rows 0 and h-1 are walls; the box still wraps left to right
+    const obs = []; for (const r of [0, CHANNEL.h - 1]) for (let q = 0; q < CHANNEL.w; q++) obs.push([q, r]);
+    return { w: CHANNEL.w, h: CHANNEL.h, a: 1, d: 4, obstacles: obs, golden: false, forced: { k: CHANNEL.k, threshold: CHANNEL.threshold } };
+  }
   return { w: 40, h: 40, a: 1, d: 4, obstacles: [], golden: false };
 }
+/** One honest tick of the chain's own ruleset: plain gas (ruleset 1) or gas plus the body force (ruleset 3). */
+function produce(c, t) {
+  if (!S.forced) { const s = L.step(c.worlds[t], c.seed, t); return { ...s, block: L.blockFor(s.next, c.blocks[t], s.impulse) }; }
+  const s = L.forcedStep(c.worlds[t], c.seed, t, c.k, c.threshold);
+  return { ...s, block: L.forcedBlockFor(s.next, c.blocks[t], s.impulse, s.fired, c.k, c.threshold) };
+}
+function check(c, t, block) { return (S.forced ? L.validateForced : L.validate)(c.worlds[t], c.blocks[t], block, c.seed); }
 function restart() {
   const p = presetParams($("preset").value);
   const seed = p.golden ? L.fromHex("00".repeat(31) + "2a") : L.blake2b256("st-explorer", L.ascii($("seed").value));
   $("seed").disabled = p.golden;
-  S.chain = L.startChain(seed, p.w, p.h, p.a, p.d, p.obstacles);
+  S.forced = p.forced || null;
+  S.chain = S.forced ? L.startForcedChain(seed, p.w, p.h, p.a, p.d, S.forced.k, S.forced.threshold, p.obstacles)
+    : L.startChain(seed, p.w, p.h, p.a, p.d, p.obstacles);
   S.a = p.a; S.d = p.d; S.obstacles = p.obstacles; S.golden = p.golden;
   S.view = 0; S.pick = null; S.tamper = null; S.verdicts = [null]; S.localRun = null; S.post = null;
   S.coneT = Math.min(S.coneT, Math.max(1, Math.floor(Math.min(p.w, p.h) / 2) - 1));
   layout(); render();
 }
-function tick() {
+function tick(quiet) {
   const c = S.chain, t = c.blocks.length - 1;
   // Produce a candidate block, have an independent validator re-run it, and append only if valid.
-  const { next, impulse } = L.step(c.worlds[t], c.seed, t);
-  const b = L.blockFor(next, c.blocks[t], impulse);
-  const v = L.validate(c.worlds[t], c.blocks[t], b, c.seed);
-  if (!v.ok) { S.playing = false; $("verdict").innerHTML = `<span class="bad">Producer bug: ${v.why}</span>`; return; }
+  const { next, block: b } = produce(c, t);
+  const v = check(c, t, b);
+  if (!v.ok) { S.playing = false; $("verdict").innerHTML = `<span class="bad">Producer bug: ${v.why}</span>`; return false; }
   c.worlds.push(next); c.blocks.push(b); S.verdicts.push("ok");
   if (c.worlds.length > 400) c.worlds[c.worlds.length - 401] = null; // keep memory bounded
   S.view = c.blocks.length - 1; S.tamper = null; S.post = null;
-  render();
+  if (!quiet) render();
+  return true;
 }
 
 // ------------------------------------------------------------------ drawing
@@ -215,11 +230,14 @@ function render() {
   $("block").innerHTML = [
     ["height (tick)", blk.height], ["parent hash", short(blk.parentHash)], ["state root", short(blk.stateRoot)],
     ["total mass", blk.mass], ["momentum (e1, e2)", `(${blk.momentum[0]}, ${blk.momentum[1]})`],
-    ["obstacle impulse", `(${blk.impulse[0]}, ${blk.impulse[1]})`], ["block hash", short(L.blockHash(blk))],
+    ["obstacle impulse", `(${blk.impulse[0]}, ${blk.impulse[1]})`],
+    ...(S.forced ? [["force direction, chance", `${blk.forceDir}${blk.forceDir === 0 ? " (to the right)" : ""}, ${blk.forceThreshold} / 2^32`],
+      ["force firings so far", blk.forceFirings], ["force impulse so far", `(${blk.forceImpulse[0]}, ${blk.forceImpulse[1]})`]] : []),
+    ["block hash", short(L.blockHash(blk))],
   ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
   let verdict;
   if (S.tamper) verdict = `<span class="bad">Rejected.</span> The validator re-ran the contract from block ${blk.height - 1} and found: ${S.tamper.why}.`;
-  else if (t === 0) verdict = `Genesis block. Its parent hash commits to the seed, box size, density and obstacles, so nobody can swap the seed later.`;
+  else if (t === 0) verdict = `Genesis block. Its parent hash commits to the seed, box size, density and obstacles${S.forced ? ", and to the force's direction and strength" : ""}, so nobody can swap ${S.forced ? "them" : "the seed"} later.`;
   else verdict = S.verdicts[t] === "ok" ? `<span class="ok">Valid.</span> The validator re-computed it from block ${t - 1}: same state root, same totals.` : `<span class="bad">${S.verdicts[t]}</span>`;
   if (S.golden && t === 10 && !S.tamper) {
     const match = L.hex(L.blockHash(b)) === "5e845bd04402612861f7367c10464ec995b97a86abb67dfefa46e9fd02ba0284";
@@ -230,21 +248,26 @@ function render() {
 }
 function renderSpark() {
   const all = S.chain.blocks, bs = all.length > 300 ? all.slice(-300) : all, n = bs.length;
-  const m0 = bs[0].mass, p0 = [bs[0].momentum[0] + bs[0].impulse[0], bs[0].momentum[1] + bs[0].impulse[1]];
+  // The conserved book: gas momentum + what obstacles absorbed - what the force added (the last term is 0 without a force).
+  const book = (b, i) => b.momentum[i] + b.impulse[i] - (S.forced ? b.forceImpulse[i] : 0);
+  const m0 = bs[0].mass, p0 = [book(bs[0], 0), book(bs[0], 1)];
   const pts = (f) => bs.map((b, i) => `${(n > 1 ? i / (n - 1) : 0) * 400},${f(b)}`).join(" ");
   const raw = bs.map((b) => b.momentum[0]);
   const lo = Math.min(...raw, p0[0]) - 1, hi = Math.max(...raw, p0[0]) + 1;
   const y = (x) => 50 - 44 * (x - lo) / (hi - lo);
   $("spark").innerHTML =
     `<polyline fill="none" stroke="#c9ccc6" stroke-width="1.5" points="${pts((b) => y(b.momentum[0]))}"/>` +
-    `<polyline fill="none" stroke="#1f6f8b" stroke-width="2" points="${pts((b) => y(b.momentum[0] + b.impulse[0]))}"/>`;
+    `<polyline fill="none" stroke="#1f6f8b" stroke-width="2" points="${pts((b) => y(book(b, 0)))}"/>`;
   const allMass = bs.every((b) => b.mass === m0);
-  const allMom = bs.every((b) => b.momentum[0] + b.impulse[0] === p0[0] && b.momentum[1] + b.impulse[1] === p0[1]);
-  $("sparknote").innerHTML = `Blue: gas momentum plus what the obstacles absorbed (e1 axis). Grey: gas momentum alone, which changes only when particles bounce off obstacles. ` +
+  const allMom = bs.every((b) => book(b, 0) === p0[0] && book(b, 1) === p0[1]);
+  $("sparknote").innerHTML = (S.forced
+    ? `Blue: gas momentum plus what the walls absorbed minus what the force added (e1 axis). Grey: gas momentum alone, which the force raises and the walls drain. `
+    : `Blue: gas momentum plus what the obstacles absorbed (e1 axis). Grey: gas momentum alone, which changes only when particles bounce off obstacles. `) +
     `Over ${all.length > 300 ? "the last 300" : n - 1} blocks: mass ${allMass ? `<span class="ok">exactly ${m0} every block</span>` : `<span class="bad">changed</span>`}; ` +
-    `momentum plus impulse ${allMom ? `<span class="ok">exactly (${p0[0]}, ${p0[1]}) every block</span>` : `<span class="bad">changed</span>`}. Integers, so "exactly" means exactly.`;
+    `${S.forced ? "momentum plus wall impulse minus force impulse" : "momentum plus impulse"} ${allMom ? `<span class="ok">exactly (${p0[0]}, ${p0[1]}) every block</span>` : `<span class="bad">changed</span>`}. Integers, so "exactly" means exactly.`;
 }
 function renderCell() {
+  if (S.tamper && !S.tamper.cell) { $("cell").innerHTML = `Forged block ${S.tamper.block.height}: every cell is the honest one. The lie is in the header's force fields, shown under "Latest block".`; return; }
   if (!S.pick) { $("cell").innerHTML = "Click any hexagon."; return; }
   const c = S.chain, t = S.view;
   const [q, r] = S.pick;
@@ -312,7 +335,7 @@ const LESSONS = [
     <p><b>Predict first.</b> A producer moves one particle one extra cell in its own direction. Which check catches it?</p>
     <div class="row" style="flex-direction:column;align-items:flex-start;gap:4px">${opts.map((o, i) => `<button data-quiz="${i}" style="text-align:left">${o}</button>`).join("")}</div>
     ${q === null ? "" : q === 3 ? `<p class="ok">Right. Now try it below.</p>` : `<p class="bad">Not quite: moving a particle keeps mass and momentum. Try it below and see.</p>`}
-    <div class="row"><button data-cheat="create">Create a particle</button><button data-cheat="turn">Turn a particle 60 degrees</button><button data-cheat="move">Move a particle one cell</button></div>
+    ${S.forced ? `<p class="muted">These three forgeries run on the plain gas worlds; choose "Gas" above. The driven channel has its own forgeries in lesson 7.</p>` : `<div class="row"><button data-cheat="create">Create a particle</button><button data-cheat="turn">Turn a particle 60 degrees</button><button data-cheat="move">Move a particle one cell</button></div>`}
     <p class="muted">Creating breaks mass; turning breaks momentum; moving breaks neither, and this validator catches it only by replaying the contract and comparing state roots. The lesson: conservation laws say which states are possible; the law of motion says which state must come next. (Other systems could check a transition with witnesses or succinct proofs instead of full replay; the project's Proof of Simulation uses spot-checked replay.)</p>`;
   }],
   ["6. Light cones", () => {
@@ -321,12 +344,26 @@ const LESSONS = [
     const lr = S.localRun;
     return `<p>A particle moves at most one cell per tick, so cell (q, r) at tick t + T depends only on cells within T hex steps of it at tick t: 3T² + 3T + 1 = <b>${shown}</b> of ${G.w * G.h} cells at the earliest tick, and (T + 1)³ = ${(T + 1) ** 3} cell-ticks over the whole cone. That is its past <b>light cone</b>.</p>
     <div class="row"><label>T = <input id="coneT" type="range" min="1" max="${Math.max(1, Math.floor(Math.min(G.w, G.h) / 2) - 1)}" value="${T}" style="vertical-align:middle"> ${T}</label>
-      <button id="localRun">Compute picked cell at tick ${S.view} + ${T} from its cone only</button></div>
+      ${S.forced ? "" : `<button id="localRun">Compute picked cell at tick ${S.view} + ${T} from its cone only</button>`}</div>
+    ${S.forced ? `<p class="muted">The force reads only the cell it acts on, so it does not widen the cone; this page's cone engine covers the plain gas, so choose a "Gas" world to run the comparison.</p>` : ""}
     ${lr ? `<p>${lr}</p>` : ""}
     <p>So to compute one place exactly, a simulator needs only its cone, not the rest of the universe; local rendering is exact, not an approximation. Cost still grows with the size and duration of what you look at. For a point observer (or a fixed-size viewport carried along) that moves at most one cell per tick, each earlier view's cone lies inside the last view's cone (triangle inequality), so the project's renderer reuses that work: a whole trip needs the same unique space-time cells as its final view, though bookkeeping overhead comes on top.</p>
     <p class="muted">The cone is hexagonal because the lattice is: this is a discrete causal bound, not relativity. The page still runs the whole box, because block headers commit to every cell. The cone-limited engines are <code>src/simtheory/lightcone.py</code> and <code>spacetime.py</code>.</p>`;
   }],
-  ["7. What this shows", () => `<p>You have explored a small, deterministic lattice universe whose evolution is kept and verified as a ledger: every particle is an integer token, every law is a local contract, every tick is a block anyone can replay, and any place can be computed from its light cone alone.</p>
+  ["7. Driven flow", () => {
+    if (!S.forced) return `<p>So far nothing pushes the gas. A second contract can: a <b>body force</b>, like gravity along a pipe. It is part of the chain, not of the program that runs it: its direction and strength are committed in the genesis block, and every push is recomputed by the validator.</p>
+      <div class="row"><button id="loadChannel" class="primary">Load the driven channel</button></div>`;
+    const c = S.chain, tip = c.blocks[c.blocks.length - 1], pr = profile();
+    return `<p>This world is a channel: the grey rows are walls, and a <b>body force</b> pushes the gas to the right. The force is a contract like the collision rule. Each tick, after streaming, a fluid cell holding a particle that moves left and a free slot to the right turns that particle around with chance 1/${2 ** 32 / c.threshold}, decided by a hash of the seed, the tick and the cell's coordinates. The particle count is unchanged; momentum rises by exactly 2.</p>
+    <p>The header counts every push: <b>${tip.forceFirings}</b> so far, adding (${tip.forceImpulse[0]}, ${tip.forceImpulse[1]}) of momentum. The walls take momentum out: (${tip.impulse[0]}, ${tip.impulse[1]}) so far. The books balance to the unit at every block (panel on the left).</p>
+    <div class="row"><button id="run200">Run 200 blocks</button><span class="muted">${S.running ? "running..." : ""}</span></div>
+    ${pr.svg}
+    <p class="muted">${pr.note}</p>
+    <p><b>Cheat with the force.</b> Each button forges the next block's header and hands it to the validator:</p>
+    <div class="row"><button data-fcheat="hide">Hide the force</button><button data-fcheat="extra">Claim one extra push</button><button data-fcheat="harder">Push harder than committed</button></div>
+    <p class="muted">A producer cannot push in secret, invent a push, or change the strength: the validator recomputes every draw from public inputs. This is one short run in a narrow channel, so the profile is noisy. The project's measurement used a 128 x 32 channel, four seeds and 5,136 blocks each (<code>runs/2026-12-12_forced_channel_chain.md</code>); this page's ledger code rebuilds those four chains to the published hashes (<code>viewer/check_forced_chains.js</code>).</p>`;
+  }],
+  ["8. What this shows", () => `<p>You have explored a small, deterministic lattice universe whose evolution is kept and verified as a ledger: every particle is an integer token, every law is a local contract, every tick is a block anyone can replay, and any place can be computed from its light cone alone.</p>
     <p>That shows such an architecture can be built and checked exactly. It does <b>not</b> show that our universe works this way. The project's scientific questions are about the model itself: how lattice artifacts show up in measured physics (the gas's viscosity), what local rendering really costs, how cheaply a distributed physics computation can be verified, and where quantum hardware helps. See <code>docs/WHITEPAPER.md</code>.</p>`],
 ];
 function renderLesson() {
@@ -341,6 +378,22 @@ function renderLesson() {
     const c = S.chain, t = c.blocks.length - 1; S.view = t; S.tamper = null;
     S.post = L.step(c.worlds[t], c.seed, t).post;
     render();
+  };
+  const lc = $("loadChannel");
+  if (lc) lc.onclick = () => { $("preset").value = "channel"; restart(); };
+  const r2 = $("run200");
+  if (r2) r2.onclick = () => {
+    if (S.running) return;
+    S.running = true; S.playing = false; $("play").textContent = "Play"; clearTimeout(timer);
+    const chain = S.chain; let left = 200;
+    const chunk = () => { // ten validated blocks per screen update, so the page stays responsive
+      for (let i = 0; i < 10 && left > 0 && S.chain === chain; i++, left--) if (!tick(true)) left = 0;
+      if (S.chain !== chain) { S.running = false; return; }
+      if (left <= 0) S.running = false;
+      render();
+      if (left > 0) setTimeout(chunk, 0);
+    };
+    chunk();
   };
   const lrb = $("localRun");
   if (lrb) lrb.onclick = () => {
@@ -362,12 +415,63 @@ $("tabs").onclick = (e) => { const l = e.target.dataset.l; if (l !== undefined) 
 $("lesson").onclick = (e) => {
   const d = e.target.dataset;
   if (d.cheat) cheat(d.cheat);
+  else if (d.fcheat) forceCheat(d.fcheat);
   else if (d.lab) { S.lab = d.lab; renderLesson(); }
   else if (d.quiz !== undefined) { S.quiz = +d.quiz; renderLesson(); }
 };
 
+/** Flow speed along the channel, row by row, averaged over the last (up to 400) blocks still in memory.
+ * Cartesian x-momentum of a cell is p1 + p2 / 2, because the e2 axis leans 60 degrees from e1. */
+function profile() {
+  const c = S.chain, n = c.worlds.length, from = Math.max(0, n - 400);
+  const mom = new Float64Array(G.h), mass = new Float64Array(G.h);
+  let used = 0;
+  for (let t = from; t < n; t++) {
+    const w = c.worlds[t]; if (!w) continue;
+    used++;
+    for (let r = 0; r < G.h; r++) for (let q = 0; q < G.w; q++) {
+      const b = w.cells[r * G.w + q]; if (b & L.OBSTACLE) continue;
+      mom[r] += L.P1[b] + L.P2[b] / 2; mass[r] += L.MASS[b];
+    }
+  }
+  const rows = [];
+  for (let r = 1; r < G.h - 1; r++) rows.push(mass[r] ? mom[r] / mass[r] : 0);
+  // Guide curve: u = A (r - 1/2)(h - 3/2 - r), zero half a cell inside each wall row; A by least squares (one free number).
+  const shape = rows.map((_, i) => (i + 0.5) * (rows.length - 0.5 - i));
+  const A = shape.reduce((s, x, i) => s + x * rows[i], 0) / shape.reduce((s, x) => s + x * x, 0);
+  const top = Math.max(0.02, ...rows.map(Math.abs), ...shape.map((x) => Math.abs(A * x)));
+  // The zero line sits a fifth of the way in, so a row flowing backwards (to the left) shows as a bar to its left.
+  const H = 6, x0 = 80, wd = 200, X = (u) => x0 + wd * Math.max(-0.25, Math.min(1, u / top));
+  let g = "";
+  rows.forEach((u, i) => { const x = X(u); g += `<rect x="${Math.min(x0, x).toFixed(1)}" y="${i * H}" width="${Math.abs(x - x0).toFixed(1)}" height="${H - 1}" fill="${u < 0 ? "#c98a7f" : "#7fb3c8"}"/>`; });
+  g += `<polyline fill="none" stroke="#1d2327" stroke-width="1.2" points="${shape.map((x, i) => `${X(A * x).toFixed(1)},${i * H + H / 2}`).join(" ")}"/>`;
+  g += `<line x1="${x0}" y1="0" x2="${x0}" y2="${rows.length * H}" stroke="#8a8a8a"/>`;
+  const centre = (rows[(rows.length >> 1) - 1] + rows[rows.length >> 1]) / 2;
+  return { rows, A, used,
+    svg: `<svg viewBox="0 0 300 ${rows.length * H}" style="width:100%;max-width:340px;display:block" role="img" aria-label="Flow speed in each row of the channel"><text x="0" y="9" font-size="8" fill="#5d666d">wall</text><text x="0" y="${rows.length * H - 2}" font-size="8" fill="#5d666d">wall</text>${g}</svg>`,
+    note: `Bars: average speed to the right in each of the ${rows.length} fluid rows over the last ${used} block${used === 1 ? "" : "s"} (centre ${centre.toFixed(3)} cells per tick; full bar width ${top.toFixed(3)}; a row moving left is drawn in red to the left of the zero line). Line: a parabola fitted with one free number, the shape viscous flow between walls should settle into. Expect it to take a few hundred blocks to build up, and to stay noisy in a box this small.` };
+}
+/** Forgeries of the force bookkeeping: the cells are honest, the header lies. */
+function forceCheat(kind) {
+  const c = S.chain;
+  if (!S.forced) return;
+  S.view = c.blocks.length - 1; S.post = null;
+  const t = c.blocks.length - 1;
+  const { next, block: honest } = produce(c, t);
+  let block;
+  if (kind === "hide") block = { ...honest, forceFirings: 0, forceImpulse: [0, 0] };
+  else if (kind === "extra") block = { ...honest, forceFirings: honest.forceFirings + 1, forceImpulse: [honest.forceImpulse[0] + 2, honest.forceImpulse[1]], momentum: [honest.momentum[0] + 2, honest.momentum[1]] };
+  else block = { ...honest, forceThreshold: honest.forceThreshold * 2 };
+  if (kind === "hide" && honest.forceFirings === 0) { $("verdict").textContent = "The force has not fired yet, so there is nothing to hide; step a few blocks and try again."; return; }
+  const v = check(c, t, block);
+  if (v.ok) { $("verdict").innerHTML = `<span class="bad">The validator accepted a forgery. Please report this.</span>`; return; }
+  S.tamper = { world: next, expected: next, block, why: v.why, cell: null };
+  render();
+}
+
 function cheat(kind) {
   const c = S.chain;
+  if (S.forced) return;
   if (S.view !== c.blocks.length - 1) S.view = c.blocks.length - 1;
   S.post = null;
   const t = c.blocks.length - 1, parent = c.blocks[t], pw = c.worlds[t];

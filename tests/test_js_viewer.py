@@ -368,3 +368,86 @@ console.log(JSON.stringify({
                           "dir256": "force fields out of range"}
     assert out["build"] == {"atEdge": "RangeError", "impulseEdge": "RangeError", "obstacleEdge": "RangeError", "fine": "ok"}
     assert out["plainForcedBlock"] == "ruleset mismatch"
+
+
+MANIFEST = ROOT / "runs" / "2026-12-12_forced_channel_chain.json"
+CHECK_FORCED = ROOT / "viewer" / "check_forced_chains.js"
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_js_ledger_rebuilds_the_start_of_a_published_forced_chain():
+    """viewer/check_forced_chains.js --quick: the first 300 blocks of the first published channel chain (128 x 34,
+    walls, force), built by the JavaScript ledger from the manifest's parameters, against the Python engines.
+    The full check (four chains, 5,136 blocks each, published tip hashes) runs in CI's javascript-implementation job."""
+    from simtheory import forced_ledger as F
+
+    p = subprocess.run([NODE, str(CHECK_FORCED), str(MANIFEST), "--quick"], capture_output=True, text=True, timeout=600)
+    out = json.loads(p.stdout)
+    assert p.returncode == 0 and out["failures"] == [] and out["mode"] == "quick"
+    r = json.loads(MANIFEST.read_text())["runs"][0]
+    walls = frozenset((q, row) for row in (0, r["H"] + 1) for q in range(r["W"]))
+    c = F.ForcedChain.start(bytes.fromhex(r["seed_hex"]), r["W"], r["H"] + 2, r["a"], r["d"], r["k"], r["threshold"], walls)
+    for _ in range(300):
+        c.advance_fast()
+    b = c.blocks[-1]
+    (got,) = out["chains"]
+    assert got["height"] == 300 and got["tip_hash"] == b.hash().hex()
+    assert got["blocks_validated"] == 300 // 16 + 1  # every 16th block and the last, honest accepted, forged rejected
+    assert got["genesis_params"] == c.blocks[0].parent_hash.hex() == r["genesis_params"]
+    assert (got["firings"], got["force_impulse"], got["obstacle_impulse"]) == (
+        b.force_firings, list(b.force_impulse), list(b.obstacle_impulse))
+    assert b.force_firings > 100  # the force really acts in these 300 blocks
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_js_forced_chain_check_refuses_an_edited_manifest(tmp_path):
+    """The four identities are pinned in the script: a manifest with a changed tip hash, a dropped run or a shorter
+    terminal height must fail before any chain is built, whatever it says about itself."""
+    pub = json.loads(MANIFEST.read_text())
+    edits = [json.loads(json.dumps(pub)) for _ in range(3)]
+    edits[0]["runs"][2]["tip_hash"] = "00" * 32
+    edits[1]["runs"].pop()
+    for r in edits[2]["runs"]:
+        r["terminal_height"], r["blocks"] = 3, 4
+    for n, e in enumerate(edits):
+        f = tmp_path / f"m{n}.json"
+        f.write_text(json.dumps(e))
+        p = subprocess.run([NODE, str(CHECK_FORCED), str(f)], capture_output=True, text=True, timeout=60)
+        out = json.loads(p.stdout)
+        assert p.returncode == 1 and out["chains"] == [], n
+        assert out["failures"] == ["the manifest does not hold exactly the four published chain identities"]
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_explorer_page_script_parses_and_uses_only_exported_ledger_functions(tmp_path):
+    """The page is not run in CI (no browser there), so at least: its script is valid JavaScript, every `L.name` it
+    uses is exported by stledger.js, and the driven-channel world it offers is a valid ruleset 3 chain whose three
+    header forgeries are rejected for the reasons lesson 7 gives."""
+    import re
+
+    html = (ROOT / "viewer" / "explorer.html").read_text()
+    script = html.split("<script>")[1].split("</script>")[0]
+    f = tmp_path / "page.js"
+    f.write_text(script)
+    subprocess.run([NODE, "--check", str(f)], check=True, capture_output=True, text=True, timeout=60)
+    used = sorted(set(re.findall(r"\bL\.([A-Za-z0-9_]+)", script)))
+    m = re.search(r"const CHANNEL = \{ w: (\d+), h: (\d+), k: (\d+), threshold: 1 << (\d+) \}", script)
+    assert m, "the page's channel parameters moved; update this test"
+    w, h, k, shift = map(int, m.groups())
+    js = r"""
+const L=require(process.argv[1]);const used=JSON.parse(process.argv[2]);const [w,h,k,thr]=JSON.parse(process.argv[3]);
+const s=L.blake2b256("st-explorer",L.ascii("hello universe"));
+const walls=[];for(const r of [0,h-1])for(let q=0;q<w;q++)walls.push([q,r]);
+const c=L.startForcedChain(s,w,h,1,4,k,thr,walls);for(let i=0;i<40;i++)L.advanceForced(c);
+const pw=c.worlds[39],par=c.blocks[39],b=c.blocks[40];const v=(x)=>L.validateForced(pw,par,x,s).why;
+console.log(JSON.stringify({missing:used.filter(n=>!(n in L)),fired:b.forceFirings,honest:v(b),
+ hide:v({...b,forceFirings:0,forceImpulse:[0,0]}),
+ extra:v({...b,forceFirings:b.forceFirings+1,forceImpulse:[b.forceImpulse[0]+2,b.forceImpulse[1]],momentum:[b.momentum[0]+2,b.momentum[1]]}),
+ harder:v({...b,forceThreshold:b.forceThreshold*2}),
+ book:c.blocks.every(x=>x.momentum[0]+x.impulse[0]-x.forceImpulse[0]===c.blocks[0].momentum[0]&&x.mass===c.blocks[0].mass)}));
+"""
+    out = _js(js, json.dumps(used), json.dumps([w, h, k, 1 << shift]))
+    assert out["missing"] == []
+    assert out["fired"] > 0 and out["honest"] == "valid" and out["book"] is True
+    assert out["hide"] == out["extra"] == "force firing count does not match the recomputation"
+    assert out["harder"] == "force parameters differ from the genesis commitment"

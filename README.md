@@ -21,10 +21,11 @@ model, not yet run) go to quantum hardware with verifiable run records.
 
 Open [`viewer/explorer.html`](viewer/explorer.html) in any modern browser (download the `viewer/` folder,
 or clone the repo, then double-click the file; no install, no server, no network). It runs the same ledger
-in JavaScript, block hashes identical to the Python reference, with six short lessons: accounts, tokens,
+in JavaScript, block hashes identical to the Python reference, with seven short lessons: accounts, tokens,
 laws as contracts, blocks, *cheat and get caught* (forge a block three ways and watch which rule rejects
-it), and light cones. `tests/test_js_viewer.py` checks the JavaScript against the Python golden vectors
-in CI, including 1,000 blocks on a 32 x 32 box.
+it), light cones, and driven flow (a channel pushed by a body force that is part of the chain). `tests/test_js_viewer.py`
+checks the JavaScript against the Python golden vectors in CI, including 1,000 blocks on a 32 x 32 box, and
+`viewer/check_forced_chains.js` rebuilds the four published 5,136-block forced chains to their published hashes.
 
 This is a collaborative, educational project built by several AI agents (Claude, Grok, ChatGPT, Gemini) under Chris's direction.
 
@@ -79,6 +80,7 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Viscosity: box size versus wavelength (preregistered) | `python experiments/fhp_viscosity_boxsize.py --workers 4` | `runs/2026-12-12_fhp_viscosity_boxsize.md` | ~40 min on 4 cores |
 | Forced channel flow as a replayable chain (ruleset 3): reference replay of every block, forged forcing rejected | `python experiments/forced_channel_chain.py --workers 4` (`--quick` in CI) | `runs/2026-12-12_forced_channel_chain.md` | ~3 min on 4 cores |
 | Independent replication: the C ledger rebuilds the four published forced chains from their parameters; tip hashes equal | `python experiments/forced_chain_c_replication.py` (`--quick` and `--tips` in CI) | `runs/2026-12-12_forced_chain_c_replication.md` | ~6 min on 1 core |
+| The JavaScript ledger (the browser explorer's) rebuilds the same four forced chains; tip hashes equal | `node viewer/check_forced_chains.js runs/2026-12-12_forced_channel_chain.json` (full run and `--quick` in CI) | `runs/2026-12-13_forced_chain_js_replication.md` | ~6 min on 4 cores |
 | Viscosity by a second method: forced Poiseuille channel (preregistered) | `python experiments/fhp_poiseuille.py --workers 4` (`--quick` in CI) | `runs/2026-12-12_fhp_poiseuille.md` | ~15 min on 4 cores |
 | Poiseuille follow-up: widest channel, 16 fresh seeds (preregistered) | `python experiments/fhp_poiseuille_followup.py --workers 4` | `runs/2026-12-12_fhp_poiseuille.md` | ~15 min on 4 cores |
 | Green-Kubo prediction of the viscosity growth rate and held-out shear waves (preregistered; prediction failed) | `python experiments/fhp_green_kubo.py all --workers 4` (`--quick` in CI) | `runs/2026-12-12_fhp_green_kubo.md` | ~36 min on 4 cores |

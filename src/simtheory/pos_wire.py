@@ -352,9 +352,14 @@ def send_frame(sock: socket.socket, kind: int, payload: bytes = b"",
         traffic.frames += 1
 
 
-def _recv_exact(sock: socket.socket, n: int) -> bytes:
+def _recv_exact(sock: socket.socket, n: int, deadline: float | None = None) -> bytes:
     buf = bytearray()
     while len(buf) < n:
+        if deadline is not None:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("deadline passed inside a frame")
+            sock.settimeout(left)
         chunk = sock.recv(n - len(buf))
         if not chunk:
             raise ConnectionError("connection closed inside a frame")
@@ -362,14 +367,17 @@ def _recv_exact(sock: socket.socket, n: int) -> bytes:
     return bytes(buf)
 
 
-def recv_frame(sock: socket.socket, traffic: Traffic | None = None) -> tuple[int, bytes]:
-    head = _recv_exact(sock, 9)
+def recv_frame(sock: socket.socket, traffic: Traffic | None = None,
+               deadline: float | None = None) -> tuple[int, bytes]:
+    """Receive one frame. ``deadline`` (a ``time.monotonic`` value) bounds the whole frame, so a
+    peer that sends a byte now and then cannot hold the reader past it (Codex, review of PR 41)."""
+    head = _recv_exact(sock, 9, deadline)
     if head[:4] != MAGIC:
         raise WireError("bad magic")
     size = int.from_bytes(head[5:9], "little")
     if size > MAX_FRAME:
         raise WireError("frame too large")
-    payload = _recv_exact(sock, size)
+    payload = _recv_exact(sock, size, deadline)
     if traffic is not None:
         traffic.received += 9 + size
         traffic.frames += 1
@@ -477,11 +485,12 @@ class RemoteSource:
         raw = None
         for attempt in range(self.retries + 1):
             self.attempts += 1
+            deadline = time.monotonic() + self.timeout    # for the whole attempt, not per read
             try:
                 with connect(self.order.port, self.timeout) as s:
                     send_frame(s, SERVE, encode_serve(self.order.serial, attempt, worker, job, need),
                                self.traffic)
-                    kind, payload = recv_frame(s, self.traffic)
+                    kind, payload = recv_frame(s, self.traffic, deadline)
                 if kind == RESPONSE:
                     raw = payload
                     break

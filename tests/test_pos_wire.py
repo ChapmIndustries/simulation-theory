@@ -396,3 +396,31 @@ def test_windowed_court_keeps_reserves_until_the_window_has_passed(env):
     assert not c.accepted and c.verdict == "no-open-assignment"
     assert court.withdraw("src", 10 ** 6) == 26_000 and books.bond["src"] == 0
     books.check()
+
+
+def test_a_source_that_trickles_bytes_cannot_hold_the_worker_past_its_deadline(env):
+    import time
+    _, _, _, key, _, job, need = env
+    lsock = Wr.listen()
+
+    def trickle():
+        conn, _ = lsock.accept()
+        with conn:
+            Wr.recv_frame(conn)
+            for b in Wr.MAGIC + bytes([Wr.RESPONSE]) + (1000).to_bytes(4, "little") + bytes(40):
+                try:
+                    conn.sendall(bytes([b]))
+                except OSError:
+                    return
+                time.sleep(0.05)                       # each gap is far below the worker's patience
+
+    th = threading.Thread(target=trickle, daemon=True)
+    th.start()
+    order = Wr.Order(job, "src", key.root, key.n, 100, lsock.getsockname()[1], 1)
+    src = Wr.RemoteSource(order, None, timeout=0.3, retries=0, traffic=Wr.Traffic())
+    t0 = time.monotonic()
+    with pytest.raises(Wr.Unavailable):
+        src.serve(job, need, "w")
+    assert time.monotonic() - t0 < 1.0 and src.error == "unavailable"
+    th.join(5)
+    lsock.close()

@@ -1,0 +1,184 @@
+{
+ "smoke": false,
+ "p": 0.296875,
+ "window": 8,
+ "fee": 3200,
+ "E1": {
+  "n": 200,
+  "honest_roots": 200,
+  "forfeited": 0,
+  "released": 200,
+  "worker_range": [
+   978,
+   1002
+  ],
+  "source_first": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   3200
+  ],
+  "pass": true
+ },
+ "E2": {
+  "n": 16000,
+  "slashed": 4694,
+  "wilson": [
+   0.2863701881490226,
+   0.3004790093586557
+  ],
+  "counts_ok": true,
+  "reserve": 26000,
+  "fates_wrong": 0,
+  "identity_wrong": 0,
+  "released": [
+   134.41348346854286,
+   142.0,
+   117.68812054711431,
+   166.3118794528857
+  ],
+  "attacker": [
+   -553.0865165314572,
+   -419.5,
+   -705.8331094782457,
+   -133.16689052175434
+  ],
+  "burned_fees": 33907200,
+  "pass": true
+ },
+ "E4": {
+  "n": 16000,
+  "slashed": 4764,
+  "wilson": [
+   0.29071377613434146,
+   0.30488332100263593
+  ],
+  "counts_ok": true,
+  "reserve": 21000,
+  "fates_wrong": 0,
+  "identity_wrong": 0,
+  "released": [
+   134.41348346854286,
+   133.8,
+   111.7301049092558,
+   155.86989509074422
+  ],
+  "attacker": [
+   931.2884834685428,
+   903.55,
+   677.0904113677022,
+   1130.0095886322977
+  ],
+  "burned_fees": 33814400,
+  "pass": true
+ },
+ "E3": {
+  "n": 16000,
+  "slashed": 4694,
+  "wilson": [
+   0.2863701881490226,
+   0.3004790093586557
+  ],
+  "counts_ok": true,
+  "reserve": 26000,
+  "slash_ticks_differ_from_E2": 0,
+  "attacker": [
+   1562.5,
+   1699.7,
+   1403.5491554631558,
+   1995.8508445368443
+  ],
+  "minus_E2": [
+   2115.586516531457,
+   2119.2,
+   2096.4948725982626,
+   2141.905127401737
+  ],
+  "pass": true
+ },
+ "E5": {
+  "lies": 100,
+  "caught": 43,
+  "wilson": [
+   0.3373313900052838,
+   0.5278478830413564
+  ],
+  "burned_per_caught": [
+   25600
+  ],
+  "fates_wrong": 0,
+  "identity_wrong": 0,
+  "honest_roots": 1500,
+  "source_total": 2734800,
+  "pass": false
+ },
+ "G1": {
+  "n": 100,
+  "missed": 100,
+  "worker": [
+   -6000
+  ],
+  "bond_after": [
+   14000
+  ],
+  "repairers": [
+   6000
+  ],
+  "burned": 0,
+  "pass": true
+ },
+ "G2": {
+  "n": 40,
+  "claims": 40,
+  "accepted": 40,
+  "worker_per_lie": [
+   7000
+  ],
+  "source": [
+   -26000
+  ],
+  "pass": true
+ },
+ "G3": {
+  "silent": [
+   [
+    "missed",
+    6000,
+    0,
+    6000
+   ]
+  ],
+  "withholder": [
+   [
+    "",
+    0,
+    6000,
+    0
+   ],
+   [
+    "caught",
+    20000,
+    0,
+    20000
+   ]
+  ],
+  "mute": [
+   [
+    "caught",
+    20000,
+    0,
+    20000
+   ]
+  ],
+  "withholder_slashed": 19,
+  "pass": true
+ },
+ "all_pass": false,
+ "runtime_s": 421
+}

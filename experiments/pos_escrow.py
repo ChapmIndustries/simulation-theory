@@ -111,7 +111,23 @@ ticks are not independent) with Student's t = 1.99; catch rates are judged by Wi
 With six interval statements at 95% each, one miss in a correct theory has a chance of about one
 in four; a failed row is reported as failed all the same.
 
-Usage: python experiments/pos_escrow.py [--write]     (--smoke: 12 ticks per row; --probe K)
+REPLICATION OF E5, REGISTERED AFTER THE FIRST RUN AND BEFORE IT IS RUN (2026-12-13). The first
+run passed E1 to E4 and G1 to G3 and failed E5 on one statement: 43 of 100 lies were caught,
+Wilson interval [0.337, 0.528], which does not contain p = 0.2969; every exact statement of E5
+held. Looked at afterwards (not registered): the row is deterministic and was re-run with the
+verdicts recorded: 10 caught by the spot audit and 33 by the duplicate, where 6.3 and 23.4 are
+expected; the worker's committed region has exactly one wrong cell on all 100 lie layers. E2,
+with the same lie on every tick, was caught 4694 times in 16,000 (0.2934). So either the count
+of 43 is a 1-in-300 accident of this row's beacons or one lie in sixteen is caught more often
+than a lie on every tick, for a reason not understood. The replication decides between them:
+E5R  E5 repeated four times with fresh beacons and keys (labels e5r1 to e5r4; 6400 ticks, 400
+     lies). Pooled, the lies are caught at rate p: the Wilson interval of the 400 contains
+     0.296875. Every exact statement of E5 holds in all four runs. If the interval lies above p,
+     the catch rate of an occasional lie is higher than modelled and E5's arithmetic (which uses
+     p) is withdrawn until that is understood.
+
+Usage: python experiments/pos_escrow.py [--write]     (--smoke: 12 ticks per row; --probe K;
+       --replicate: E5R only)
 """
 
 from __future__ import annotations
@@ -251,7 +267,7 @@ def run(label: str, n: int, reserve: int = RESERVE, escrow: bool = True, lie_eve
                "repaid": [], "bounty": [], "claim_forfeit": [], "held": [], "fee": [],
                "final_wrong": [], "honest_root": [], "w": [], "src": [], "escrow_after": [],
                "c_t": [], "repairers": [], "w_bond_after": [], "late_claims": [],
-               "imbalances": 0, "recovered": 0, "lie_found": 0}
+               "imbalances": 0, "recovered": 0, "how": []}
     due: dict[int, list] = {}
     first = None
     for i, (parent, ph, t) in enumerate(M.chain_layers(total)):
@@ -303,6 +319,9 @@ def run(label: str, n: int, reserve: int = RESERVE, escrow: bool = True, lie_eve
         except E.BooksError:
             o["imbalances"] += 1
         o["slashed"].append(s.slashed)
+        v = s.verdict
+        o["how"].append("" if v is None or not v.caught else
+                        "spot" if v.caught_by_spot else "duplicate" if v.caught_by_duplicate else "other")
         o["reason"].append(s.reason)
         o["accepted"].append(bool(out.claim.accepted) or acc_now)
         o["repaid"].append(out.claim.repaid)
@@ -388,6 +407,56 @@ def _job(args):
     return name, run(name, **kw)
 
 
+def replicate() -> None:
+    t0 = time.time()
+    so = {"verify": False}
+    labels = ["e5r1", "e5r2", "e5r3", "e5r4"]
+    n = 1600
+    with cf.ProcessPoolExecutor(2) as pool:
+        res = dict(pool.map(_job, [(x, dict(n=n, lie_every=16, lie_offset=15, worker=so)) for x in labels]))
+    lies = list(range(15, n, 16))
+    rows, exact_ok, caught_all, how_all = [], True, 0, {"spot": 0, "duplicate": 0, "other": 0}
+    for x in labels:
+        r = res[x]
+        caught = [i for i in lies if r["slashed"][i]]
+        accepts = [i for i, a in enumerate(r["accepted"]) if a]
+        fw = sum(a != b for a, b in zip(r["fate"], model_fates(r["held"], accepts, WINDOW)[:n], strict=True))
+        idw = sum(r["src"][i] != -RESERVE * r["accepted"][i]
+                  + (FEE if i > WINDOW and r["fate"][i - WINDOW - 1] == "released" else 0) for i in range(n))
+        burn = sorted({r["claim_forfeit"][i] for i in caught})
+        honest = sum(r["honest_root"][i] for i in range(n) if i % 16 != 15)
+        ok = (burn == [WINDOW * FEE] and all(r["accepted"][i] == (i in caught) for i in range(n))
+              and fw == 0 and idw == 0 and honest == n - len(lies)
+              and all(r["fate"][i] == "released" and r["final_wrong"][i] for i in lies if i not in caught)
+              and r["imbalances"] == 0)
+        exact_ok = exact_ok and ok
+        caught_all += len(caught)
+        for i in caught:
+            how_all[r["how"][i]] += 1
+        rows.append({"label": x, "caught": len(caught), "burned_per_caught": burn, "fates_wrong": fw,
+                     "identity_wrong": idw, "honest_roots": honest, "exact_ok": ok})
+    lo, hi = X.wilson(caught_all, 4 * len(lies))
+    ok = exact_ok and lo <= P_CATCH <= hi
+    out = {"runs": rows, "caught": caught_all, "lies": 4 * len(lies), "wilson": [lo, hi], "how": how_all,
+           "pass": ok, "runtime_s": round(time.time() - t0)}
+    print(f"## E5R. Replication of E5 with fresh beacons (4 x {n} ticks, {4 * len(lies)} lies)\n")
+    print("| run | lies caught | fees burned per accepted claim | fates / books that differ | honest roots |")
+    print("|---|---|---|---|---|")
+    for x in rows:
+        print(f"| {x['label']} | {x['caught']} of {len(lies)} | {x['burned_per_caught']} | "
+              f"{x['fates_wrong']} / {x['identity_wrong']} | {x['honest_roots']} of {n - len(lies)} |")
+    print(f"\n- Pooled: {caught_all} of {4 * len(lies)} caught, Wilson [{lo:.3f}, {hi:.3f}] "
+          f"(p = {P_CATCH:.4f}); by the spot audit {how_all['spot']}, by the duplicate {how_all['duplicate']}. "
+          f"Exact statements hold in all four: {exact_ok}. {'pass' if ok else 'FAIL'}. "
+          f"Runtime {time.time() - t0:.0f} s.")
+    if "--write" in sys.argv:
+        here = os.path.dirname(os.path.dirname(HERE))
+        with open(os.path.join(here, "runs", "2026-12-13_pos_escrow_replication.json"), "w") as f:
+            json.dump(out, f, indent=1)
+    if not ok:
+        sys.exit(1)
+
+
 def main() -> None:
     if "--role" in sys.argv:
         i = sys.argv.index("--role")
@@ -399,6 +468,9 @@ def main() -> None:
         t0 = time.time()
         none = sum(one_cell_lie(parent, t) is None for parent, _, t in M.chain_layers(k))
         print(f"layers {k}; without a one-cell lie {none}; {1e3 * (time.time() - t0) / k:.1f} ms per layer")
+        return
+    if "--replicate" in sys.argv:
+        replicate()
         return
     smoke = "--smoke" in sys.argv
     big, block = (12, 4) if smoke else (16_000, BLOCK)

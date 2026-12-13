@@ -16,10 +16,21 @@ whatever its coin does, the expected C is exactly 0 (such a state is flat in k f
 and q - d sums to zero over k for each coin value). So a lower bound of C above 0 is a witness of
 coherence between positions, and C itself is the fraction of the predicted interference that survives.
 
-A circuit passes if the bootstrap lower bound of C is above `threshold`. The bound is the smallest
-value among `bootstrap` resamples (exceeded downward with probability 1/(B+1) if the bootstrap were
-exact; C is linear in the counts, so the percentile bootstrap is well behaved; measured rates are in
-the run note).
+A circuit passes if both hold:
+
+  contrast.   The bootstrap lower bound of C is above `threshold`. The bound is the smallest value among
+              `bootstrap` resamples (exceeded downward with probability 1/(B+1) if the bootstrap were
+              exact; C is linear in the counts, so the percentile bootstrap is well behaved; measured
+              rates are in the run note).
+  closeness.  K = TV(p_hw, q) - TV(q, d) / 2 has a bootstrap upper bound (the largest of the same
+              resamples) below 0: over all outcomes, not only along q - d, the counts are within half
+              the distance that separates the prediction from the phase-erased rival (so, by the
+              triangle inequality, nearer to the prediction than to the rival). C alone is one
+              projection of the distribution; a state can score C above 1 and still be far from q
+              (half walk, half a single outcome: C = 1.5 at t = 3, total variation 3/8 from q; in the
+              tests). Grok's review of pull request 48 asked for this to be part of the rule.
+
+Because both must pass, the false-pass rate of a circuit is at most that of the contrast test alone.
 
 Exactness: with N = 8 the prediction contains sqrt 2. Every number here is a + b*sqrt2 with a, b
 exact fractions (class Q2), comparisons are decided exactly, and the bootstrap draws from the same
@@ -44,7 +55,7 @@ SCHEMA = "simtheory.walk_momentum_record/0-draft"
 CONTRACT = "CONTRACT_QuantumWalk_v0.1"
 
 PREREG_DRAFT: dict[str, Any] = {
-    "id": "hwalk-momentum-L-draft1",
+    "id": "hwalk-momentum-L-draft2",
     "status": "DRAFT, not frozen: hardware submission is refused until a frozen version replaces this",
     "encoding": "steps-grow, then Fourier transform of the register without swaps",
     "start": "L",
@@ -53,7 +64,8 @@ PREREG_DRAFT: dict[str, Any] = {
     "shots": 8192,
     "threshold": "1/2",
     "bootstrap": 1000,
-    "bound": "smallest of the resamples",
+    "bound": "contrast: smallest of the resamples; closeness: largest of the same resamples",
+    "closeness": "TV(p, q) < TV(q, phase-erased) / 2",
     "seed": 20261214,
     "family": ("the run passes only if every verdict tick passes, so a false run-level pass needs every one of "
                "them to pass, including whichever is false; each bound is the smallest of 1000 resamples (expected "
@@ -64,7 +76,7 @@ PREREG_DRAFT: dict[str, Any] = {
     "policy": ("one job holding all circuits on the least busy eligible device at submission; a failed or cancelled "
                "job is logged and resubmitted unchanged; the first completed job is the result and is published "
                "whatever it shows; no mitigation, raw counts only"),
-    "run_rule": "contrast lower bound above 1/2 at t = 2, 3 and 4",
+    "run_rule": "contrast lower bound above 1/2 and closeness upper bound below 0, at each of t = 2, 3 and 4",
 }
 
 
@@ -186,6 +198,20 @@ def weights(ticks: int, start: str = "L") -> tuple[dict[tuple[int, int], Q2], Q2
     return {o: x * inv for o, x in v.items()}, sum((d[o] * v[o] for o in q), ZERO) * inv
 
 
+def tv_q2(p: dict[tuple[int, int], Q2], q: dict[tuple[int, int], Q2]) -> Q2:
+    acc = ZERO
+    for o in q:
+        x = p.get(o, ZERO) - q[o]
+        acc = acc + x.scale(x.sign())
+    return acc.scale(Fraction(1, 2))
+
+
+def closeness(counts: dict[tuple[int, int], int], q: dict[tuple[int, int], Q2], half_gap: Q2) -> Q2:
+    """K = TV(p, q) - half_gap, exactly; negative when the counts are close to the prediction."""
+    n = sum(counts.values())
+    return tv_q2({o: Q2(Fraction(c, n)) for o, c in counts.items()}, q) - half_gap
+
+
 def contrast(counts: dict[tuple[int, int], int], w: dict[tuple[int, int], Q2], offset: Q2) -> Q2:
     n = sum(counts.values())
     return sum((w[o].scale(c) for o, c in counts.items()), ZERO).scale(Fraction(1, n)) - offset
@@ -206,38 +232,54 @@ def kc_counts(raw: dict[str, int], ticks: int) -> dict[tuple[int, int], int]:
     return out
 
 
-def bootstrap_lower(counts: dict[tuple[int, int], int], w: dict[tuple[int, int], Q2], offset: Q2,
-                    n_boot: int, seed: int) -> Q2:
-    """Smallest contrast among n_boot multinomial resamples; stream as in record.bootstrap_upper."""
+def bootstrap_bounds(counts: dict[tuple[int, int], int], w: dict[tuple[int, int], Q2], offset: Q2,
+                     q: dict[tuple[int, int], Q2], half_gap: Q2,
+                     n_boot: int, seed: int) -> tuple[Q2, Q2]:
+    """(smallest contrast, largest closeness) among n_boot multinomial resamples.
+
+    Stream as in record.bootstrap_upper: draw k of resample b is fixed by (seed, b, k) alone.
+    """
     keys = sorted(counts)
     cum, run = [], 0
     for key in keys:
         run += counts[key]
         cum.append(run)
     n = run
-    best: Q2 | None = None
+    low: Q2 | None = None
+    high: Q2 | None = None
     for b in range(n_boot):
         tally = [0] * len(keys)
         base = b * n
         for k in range(n):
             tally[bisect.bisect_right(cum, (R.splitmix64(seed, base + k) * n) >> 64)] += 1
-        c = contrast({keys[i]: tally[i] for i in range(len(keys)) if tally[i]}, w, offset)
-        if best is None or c < best:
-            best = c
-    assert best is not None
-    return best
+        boot = {keys[i]: tally[i] for i in range(len(keys)) if tally[i]}
+        c, g = contrast(boot, w, offset), closeness(boot, q, half_gap)
+        if low is None or c < low:
+            low = c
+        if high is None or g > high:
+            high = g
+    assert low is not None and high is not None
+    return low, high
 
 
 def evaluate(counts: dict[tuple[int, int], int], ticks: int, prereg: dict[str, Any]) -> dict[str, Any]:
     w, offset = weights(ticks, prereg["start"])
-    c = contrast(counts, w, offset)
-    low = bootstrap_lower(counts, w, offset, prereg["bootstrap"], prereg["seed"] + ticks)
-    threshold = Q2(Fraction(prereg["threshold"]))
+    q = momentum_target(ticks, prereg["start"])
+    d = dephased_target(q)
+    half_gap = tv_q2(d, q).scale(Fraction(1, 2))
+    low, high = bootstrap_bounds(counts, w, offset, q, half_gap, prereg["bootstrap"], prereg["seed"] + ticks)
+    pass_contrast = low > Q2(Fraction(prereg["threshold"]))
+    pass_close = high < ZERO
     return {
-        "contrast": c.text(),
+        "contrast": contrast(counts, w, offset).text(),
         "contrast_lower": low.text(),
+        "tv_prediction": tv_q2({o: Q2(Fraction(c, sum(counts.values()))) for o, c in counts.items()}, q).text(),
+        "tv_limit": half_gap.text(),
+        "closeness_upper": high.text(),
         "coherent": low > ZERO,
-        "pass": low > threshold,
+        "pass_contrast": pass_contrast,
+        "pass_closeness": pass_close,
+        "pass": pass_contrast and pass_close,
     }
 
 

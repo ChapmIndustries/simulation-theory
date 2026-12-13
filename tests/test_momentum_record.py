@@ -96,10 +96,23 @@ def test_evaluate_passes_the_walk_fails_the_rival_and_is_deterministic():
     pre = dict(MR.PREREG_DRAFT, bootstrap=40, shots=1024)
     q = MR.momentum_target(4)
     good = MR.evaluate(_counts_from(q, 1024), 4, pre)
-    assert good["pass"] and good["coherent"]
+    assert good["pass"] and good["coherent"] and good["pass_contrast"] and good["pass_closeness"]
     assert good == MR.evaluate(_counts_from(q, 1024), 4, pre)
     bad = MR.evaluate(_counts_from(MR.dephased_target(q), 1024), 4, pre)
     assert not bad["pass"] and not bad["coherent"]
+
+
+def test_closeness_catches_a_state_that_fools_the_contrast():
+    # Half walk, half one single outcome (k = 1, coin L) at t = 3: contrast 3/2, but 3/8 away from q.
+    pre = dict(MR.PREREG_DRAFT, bootstrap=40, shots=1024)
+    q = MR.momentum_target(3)
+    spoof = {o: p.scale(Fraction(1, 2)) + (Q2(Fraction(1, 2)) if o == (1, 0) else MR.ZERO) for o, p in q.items()}
+    w, off = MR.weights(3)
+    assert sum((spoof[o] * w[o] for o in spoof), MR.ZERO) - off == Q2(Fraction(3, 2))
+    assert MR.tv_q2(spoof, q) == Q2(Fraction(3, 8))
+    r = MR.evaluate(_counts_from(spoof, 1024), 3, pre)
+    assert r["pass_contrast"] and not r["pass_closeness"] and not r["pass"]
+    assert r["tv_limit"] == ["1/8", "0/1"]
 
 
 def test_kc_counts_reverses_register_bits():
@@ -108,18 +121,18 @@ def test_kc_counts_reverses_register_bits():
 
 
 def _records(n_ticks=None):
-    pre = dict(MR.PREREG_DRAFT, bootstrap=20, shots=256)
+    pre = dict(MR.PREREG_DRAFT, bootstrap=20, shots=4096)
     recs, parent = [], None
     for t in pre["ticks"]:
         m = MR.register_bits(t)
         q = MR.momentum_target(t)
         raw = {}
-        for (k, c), cnt in _counts_from(q, 256).items():
+        for (k, c), cnt in _counts_from(q, 4096).items():
             raw[format(int(format(k, f"0{m}b")[::-1], 2), f"0{m}b") + str(c)] = cnt
         phys = list(range(m + 1))
         circ = {"logical_qasm3": "a", "logical_qasm3_blake2b": R.blake(b"a"), "transpiled_qasm3": "b",
                 "transpiled_qasm3_blake2b": R.blake(b"b"), "physical_qubits": phys}
-        ro = {"physical_qubits": phys, "all0": {"0" * (m + 1): 256}, "all1": {"1" * (m + 1): 256}}
+        ro = {"physical_qubits": phys, "all0": {"0" * (m + 1): 4096}, "all1": {"1" * (m + 1): 4096}}
         rec = MR.build(t, raw, {"name": "test", "kind": "fake-snapshot"}, circ, ro, parent, pre)
         recs.append(rec)
         parent = rec["record_hash"]

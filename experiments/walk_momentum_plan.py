@@ -128,7 +128,7 @@ def dry_run(name: str, prereg: dict, outdir: str | None) -> bool:
     software = whr.software_info()
     records, parent = [], None
     print(f"\n-- {backend.name}: {prereg['shots']} shots, draft '{prereg['id']}' --")
-    print("tick  2q gates  depth  contrast  lower bound  TV(hw, q)  TV(hw, erased)  coherent  above 1/2  in verdict")
+    print("tick  2q gates  depth  contrast  lower bound  TV(hw, q)  upper bound  limit   coherent  contrast  closeness  in verdict")
     for i, (t, m) in enumerate(zip(prereg["ticks"], meta)):
         ro = {"physical_qubits": m["physical_qubits"], "all0": dict(sorted(counts[n + 2 * i].items())),
               "all1": dict(sorted(counts[n + 2 * i + 1].items()))}
@@ -136,13 +136,12 @@ def dry_run(name: str, prereg: dict, outdir: str | None) -> bool:
         records.append(rec)
         parent = rec["record_hash"]
         r = rec["result"]
-        keys, q, d, _, _ = vectors(t)
-        kc = MR.kc_counts(counts[i], t)
-        p = np.array([kc.get(o, 0) for o in keys]) / prereg["shots"]
+        lim = float(MR.from_text(r["tv_limit"]))
         print(f"{t:4d}  {m['two_qubit_gates']:8d}  {m['depth']:5d}  {float(MR.from_text(r['contrast'])):8.3f}  "
-              f"{float(MR.from_text(r['contrast_lower'])):11.3f}  {0.5 * np.abs(p - q).sum():9.3f}  "
-              f"{0.5 * np.abs(p - d).sum():14.3f}  {'yes' if r['coherent'] else 'NO':>8}  "
-              f"{'PASS' if r['pass'] else 'fail':>9}  {'yes' if t in prereg['verdict_ticks'] else 'no'}")
+              f"{float(MR.from_text(r['contrast_lower'])):11.3f}  {float(MR.from_text(r['tv_prediction'])):9.3f}  "
+              f"{float(MR.from_text(r['closeness_upper'])) + lim:11.3f}  {lim:.3f}  {'yes' if r['coherent'] else 'NO':>9}  "
+              f"{'PASS' if r['pass_contrast'] else 'fail':>8}  {'PASS' if r['pass_closeness'] else 'fail':>9}  "
+              f"{'yes' if t in prereg['verdict_ticks'] else 'no'}")
     problems = MR.verify(records, prereg, calibration=calib)
     verdict = "INVALID" if problems else ("PASS" if MR.run_verdict(records) else "FAIL")
     print(f"run verdict (dry run, draft rule): {verdict}; verify: {'OK' if not problems else problems}")
@@ -168,33 +167,47 @@ def coverage(prereg: dict, trials: int, seed: int = 11) -> None:
     """How often a state sitting exactly on a boundary is wrongly passed."""
     shots, boot = prereg["shots"], prereg["bootstrap"]
     rng = np.random.default_rng(seed)
-    print(f"\n== 3. False passes at the boundary ({trials} trials per row, {shots} shots, bound = smallest of "
-          f"{boot} resamples; nominal 1/{boot + 1} = {1 / (boot + 1):.4f}) ==")
-    print("tick  boundary   true state                               false passes")
-    bad = {"C = 1/2": 0, "C = 0": 0}
-    tot = {"C = 1/2": 0, "C = 0": 0}
+    print(f"\n== 3. False passes at the boundary ({trials} trials per row, {shots} shots, bounds = smallest and "
+          f"largest of {boot} resamples; nominal 1/{boot + 1} = {1 / (boot + 1):.4f} for one test alone) ==")
+    print("tick  boundary        true state                          contrast  closeness  both (the rule)")
+    pooled: dict[str, list[int]] = {}
     for t in prereg["ticks"]:
         keys, q, d, w, off = vectors(t)
+        gap = 0.25 * np.abs(q - d).sum()                    # the closeness limit, TV(q, d) / 2
         uni = np.full(len(keys), 1 / len(keys))
-        lam = 0.5 / (1 - ((uni * w).sum() - off))          # (1 - lam) q + lam u has C = 1/2
+        lam = 0.5 / (1 - ((uni * w).sum() - off))           # (1 - lam) q + lam u has C = 1/2
+        mu = gap / (0.5 * np.abs(q - uni).sum())            # (1 - mu) q + mu u has TV to q = limit
         skew = d * np.array([1.6 if c == 0 else 1.0 for _, c in keys])
         skew = skew / skew.sum()
-        cases = [("C = 1/2", "half walk, half phase-erased", 0.5, 0.5 * q + 0.5 * d),
+        cases = [("C = 1/2, TV at limit", "half walk, half phase-erased", 0.5, 0.5 * q + 0.5 * d),
                  ("C = 1/2", "walk mixed with uniform noise", 0.5, (1 - lam) * q + lam * uni),
+                 ("TV at limit", "walk mixed with uniform noise", None, (1 - mu) * q + mu * uni),
                  ("C = 0", "phase-erased walk", 0.0, d),
                  ("C = 0", "phase-erased, coin weights wrong", 0.0, skew)]
         for label, name, level, p in cases:
-            assert abs((p * w).sum() - off - level) < 1e-9, (t, name)
-            hits = 0
+            if level is not None:
+                assert abs((p * w).sum() - off - level) < 1e-9, (t, name)
+            if "TV" in label:
+                assert abs(0.5 * np.abs(p - q).sum() - gap) < 1e-9, (t, name)
+            hits = [0, 0, 0]
             for _ in range(trials):
                 c = rng.multinomial(shots, p)
-                low = ((rng.multinomial(shots, c / shots, size=boot) / shots) @ w - off).min()
-                hits += low > level
-            bad[label] += hits
-            tot[label] += trials
-            print(f"{t:4d}  {label:9s}  {name:38s}  {hits}/{trials}")
-    for label in bad:
-        print(f"pooled at {label}: {bad[label]}/{tot[label]} = {bad[label] / tot[label]:.5f}")
+                b = rng.multinomial(shots, c / shots, size=boot) / shots
+                ok_c = (b @ w - off).min() > (0.5 if level is None else level)
+                ok_k = (0.5 * np.abs(b - q).sum(-1)).max() < gap
+                hits[0] += ok_c
+                hits[1] += ok_k
+                hits[2] += ok_c and ok_k
+            tot = pooled.setdefault(label, [0, 0, 0, 0])
+            for i in range(3):
+                tot[i] += hits[i]
+            tot[3] += trials
+            print(f"{t:4d}  {label:20s}  {name:34s}  {hits[0]:5d}  {hits[1]:9d}  {hits[2]:6d}   of {trials}")
+    print("pooled (contrast alone, closeness alone, both):")
+    for label, tot in pooled.items():
+        print(f"  {label:20s}  {tot[0]}/{tot[3]}  {tot[1]}/{tot[3]}  {tot[2]}/{tot[3]}")
+    print("Rows 'C = 0': the contrast column counts the coherence flag (lower bound above 0); the last column "
+          "still counts the full rule.")
 
 
 def main() -> None:

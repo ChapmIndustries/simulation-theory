@@ -96,3 +96,5 @@ jobs:
       - run: PYTHONPATH=src python experiments/schwinger_wrong_models.py
       - run: PYTHONPATH=src python experiments/schwinger_run.py --backend fake_fez --quick
       - run: PYTHONPATH=src python experiments/schwinger_run.py --check runs/quantum/2026-12-13_schwinger_v1_fake_torino.jsonl
+      # The hardware audit and the retry rule (fake jobs, no network); skipped in the pytest jobs, which have no qiskit.
+      - run: pip install pytest && PYTHONPATH=src python -m pytest -q -rs tests/test_schwinger_run.py tests/test_schwinger_v1.py

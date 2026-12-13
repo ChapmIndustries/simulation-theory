@@ -28,24 +28,52 @@ def bits(counts, sites=4):
     return {format(z, f"0{sites}b"): c for z, c in counts.items()}
 
 
+QUBITS = [3, 4, 5, 6]
+
+
+def qasm(tag, qubits=QUBITS):
+    return f"OPENQASM 3.0;\n// {tag}\nbit[4] c;\n" + "".join(f"c[{i}] = measure ${q};\n" for i, q in enumerate(qubits))
+
+
+def blocks(prereg):
+    out = []
+    for t in prereg["ticks"]:
+        tq = qasm(f"science {t}")
+        ro = {"physical_qubits": QUBITS}
+        for fill in ("all0", "all1"):
+            ro[f"{fill}_qasm3"] = qasm(f"{fill} {t}")
+            ro[f"{fill}_qasm3_blake2b"] = R.blake(ro[f"{fill}_qasm3"].encode())
+        out.append((t, {"logical_qasm3": "l", "logical_qasm3_blake2b": R.blake(b"l"), "transpiled_qasm3": tq,
+                        "transpiled_qasm3_blake2b": R.blake(tq.encode()), "physical_qubits": QUBITS,
+                        "seed_transpiler": 11, "optimization_level": 3, "audit_max_abs_diff": "1/1000000000000"}, ro))
+    return out
+
+
+def seal(records, prereg):
+    """Recompute the manifest hash and the record chain (what an honest runner, or a forger, would do)."""
+    name = records[0]["backend"]["name"]
+    man = R.blake(R.canonical(V.manifest(prereg, name, V.manifest_entries(records))))
+    for r in records:
+        r["backend"]["manifest_blake2b"] = man
+    return rehash(records)
+
+
 def chain(prereg=SMALL, kind="fake-snapshot", dists=None):
     backend = {"name": "fake_x", "kind": kind, "job": "j1", "attempts": [{"job": "j1", "state": "DONE"}],
                "calibration_blake2b": R.blake(b"cal"), "retrieved_utc": "2026-12-13T00:00:00Z",
-               "pending_jobs": 0, "eligible": []}
-    software = {"python": "3", "qiskit": "2", "qiskit_aer": "0", "qiskit_ibm_runtime": "0", "repo_commit": "a" * 40}
+               "pending_jobs": 0, "eligible": [], "manifest_blake2b": "0" * 64}
+    software = {"python": "3", "qiskit": "2.6.3", "qiskit_aer": "0", "qiskit_ibm_runtime": "0.52.1",
+                "repo_commit": "a" * 40}
     records, parent = [], None
-    for t in prereg["ticks"]:
+    for t, circ, ro in blocks(prereg):
         q, _, _ = SR.targets(t, prereg)
         dist = q if dists is None else dists[t]
-        circ = {"logical_qasm3": "l", "logical_qasm3_blake2b": R.blake(b"l"), "transpiled_qasm3": "t",
-                "transpiled_qasm3_blake2b": R.blake(b"t"), "physical_qubits": [3, 4, 5, 6],
-                "seed_transpiler": 11, "optimization_level": 3, "audit_max_abs_diff": "1/1000000000000"}
-        ro = {"physical_qubits": [3, 4, 5, 6], "all0": {"0000": prereg["shots"]}, "all1": {"1111": prereg["shots"]}}
+        ro = dict(ro, all0={"0000": prereg["shots"]}, all1={"1111": prereg["shots"]})
         rec = V.build(t, bits(ideal_counts(dist, prereg["shots"])), copy.deepcopy(backend), circ, ro, parent, prereg,
                       dict(software))
         records.append(rec)
         parent = rec["record_hash"]
-    return records
+    return seal(records, prereg)
 
 
 def rehash(records):
@@ -164,11 +192,13 @@ def test_valid_chain_is_accepted_and_every_tampering_is_invalid():
     assert V.accept(records, SMALL)[0] == "PASS"                      # a snapshot run may omit the calibration
     assert V.accept(records, SMALL, calibration=b"other")[0] == "INVALID"
 
-    def broken(edit, n=1):
+    def broken(edit, n=1, reseal=True):
         recs = copy.deepcopy(records)
         edit(recs)
         verdict, problems = V.accept(rehash(recs), SMALL, calibration=b"cal")
         assert verdict == "INVALID" and len(problems) >= n, problems
+        if reseal:                                      # the forger also recomputes the manifest hash
+            assert V.accept(seal(recs, SMALL), SMALL, calibration=b"cal")[0] == "INVALID"
 
     broken(lambda r: r[1]["result"].update({"pass": True, "pass_agreement": True, "deviation": "0/1"}))
     broken(lambda r: r[0]["circuit"]["logical_gates"].pop())                      # substituted circuit
@@ -178,7 +208,23 @@ def test_valid_chain_is_accepted_and_every_tampering_is_invalid():
     broken(lambda r: r[0]["circuit"].pop("audit_max_abs_diff"))
     broken(lambda r: r[0]["circuit"].update(seed_transpiler=12))
     broken(lambda r: r[0]["circuit"].update(physical_qubits=[3, 3, 5, 6]))
+    broken(lambda r: r[0]["circuit"].update(physical_qubits=[6, 5, 4, 3]))        # not what the stored text measures
     broken(lambda r: r[0]["readout"].update(physical_qubits=[0, 1, 2, 3]))
+    other = qasm("all0 2", [0, 1, 2, 3])                                          # readout on other qubits, rehashed
+    broken(lambda r: r[0]["readout"].update(all0_qasm3=other, all0_qasm3_blake2b=R.blake(other.encode())))
+    broken(lambda r: r[0]["readout"].pop("all1_qasm3"))
+    swapped = qasm("another circuit")                                             # same qubits, different circuit:
+    broken(lambda r: r[0]["circuit"].update(transpiled_qasm3=swapped,             # caught by the manifest; a forger who also
+    # reseals the manifest is caught only by the hardware audit (tests/test_schwinger_run.py)
+    #
+                                            transpiled_qasm3_blake2b=R.blake(swapped.encode())), reseal=False)
+    broken(lambda r: [x["backend"].update(attempts=[{"job": "j0", "state": "TIMEOUT"}, {"job": "j1", "state": "DONE"}]) for x in r])
+    broken(lambda r: [x["backend"].update(attempts=[{"job": "j1", "state": "ERROR"}, {"job": "j1", "state": "DONE"}]) for x in r])
+    broken(lambda r: [x["backend"].update(pending_jobs=-1) for x in r])
+    broken(lambda r: [x["backend"].update(pending_jobs=True) for x in r])
+    broken(lambda r: [x["backend"].update(retrieved_utc="2026-12-13 00:00:00 UTC") for x in r])
+    broken(lambda r: [x["backend"].update(calibration_blake2b="ab" * 16) for x in r])
+    broken(lambda r: r[0]["circuit"].update(audit_max_abs_diff="-1/2"))
     broken(lambda r: r.reverse())
     broken(lambda r: r.append(copy.deepcopy(r[1])))                               # duplicate tick
     broken(lambda r: r.pop())                                                     # incomplete run
@@ -210,8 +256,8 @@ def test_hardware_records_need_a_frozen_registration_a_clean_commit_the_selectio
         for r in recs:
             r["backend"].update(eligible=[["ibm_a", 7], ["ibm_b", 3], ["ibm_c", 3]], name="ibm_b", pending_jobs=3)
             for key, val in over.items():
-                (r["software"] if key == "repo_commit" else r["backend"])[key] = val
-        return rehash(recs)
+                (r["software"] if key in ("repo_commit", "qiskit") else r["backend"])[key] = val
+        return seal(recs, froz)
 
     assert V.accept(hw(), froz, calibration=b"cal") == ("PASS", [])
     assert any("calibration file" in p for p in V.verify(hw(), froz))
@@ -219,6 +265,19 @@ def test_hardware_records_need_a_frozen_registration_a_clean_commit_the_selectio
     assert any("selection rule" in p for p in V.verify(hw(name="ibm_a", pending_jobs=7), froz, calibration=b"cal"))
     assert any("eligible" in p for p in V.verify(hw(eligible=[]), froz, calibration=b"cal"))
     assert any("source tree" in p for p in V.verify(hw(repo_commit="a" * 40 + "+dirty"), froz, calibration=b"cal"))
+    assert any("software versions" in p for p in V.verify(hw(qiskit="2.7.0"), froz, calibration=b"cal"))
+    retried = hw(attempts=[{"job": "j0", "state": "ERROR"}, {"job": "j9", "state": "DONE_PARTIAL"}, {"job": "j1", "state": "DONE"}])
+    assert V.accept(retried, froz, calibration=b"cal") == ("PASS", [])
+
+
+def test_measure_map_reads_only_a_complete_one_to_one_measurement():
+    assert V.measure_map(qasm("x"), 4) == QUBITS
+    assert V.measure_map(qasm("x", [9, 8, 7, 6]), 4) == [9, 8, 7, 6]
+    assert V.measure_map(qasm("x", [3, 3, 5, 6]), 4) is None                      # one qubit read twice
+    assert V.measure_map(qasm("x")[:-18], 4) is None                              # a bit missing
+    assert V.measure_map(qasm("x") + "c[0] = measure $9;\n", 4) is None           # a bit written twice
+    assert V.measure_map(qasm("x") + "measure $9;\n", 4) is None                  # a measurement it cannot read
+    assert V.measure_map(None, 4) is None
 
 
 def test_draft_run_verdict_no_longer_trusts_unverified_records():

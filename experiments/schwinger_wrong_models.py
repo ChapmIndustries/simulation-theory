@@ -1,19 +1,23 @@
-"""Would a clean device running the WRONG model pass the Schwinger pre-registration?
+"""Would a clean device running the WRONG model pass the Schwinger registration?
 
-A pass rule is only worth hardware time if nearby wrong models fail it. This script takes the registered
-rule of simtheory.quantum.schwinger_record (tests A and B at every registered tick) and feeds it the
-noiseless output of models that differ from the contract in one respect: a wrong coupling, a wrong sign,
-a wrong gate order, the continuous-time Hamiltonian instead of the automaton, and two pure-noise outputs.
+A pass rule is only worth hardware time if nearby wrong models fail it. This script takes the rule of
+simtheory.quantum.schwinger_v1 (tests A, B and C at the registered ticks) and feeds it the noiseless output
+of models that differ from the contract in one respect: a wrong coupling, a wrong sign, a wrong gate order,
+the continuous-time Hamiltonian instead of the automaton, pure noise, and readout decay on one qubit.
 
-For each wrong model it prints, per tick, the statistic a device would converge to with unlimited shots:
+For each case it prints the value every registered statistic converges to with unlimited shots:
 
   A   |density - exact density|                    passes in the limit if below the margin (1/20)
   B   S = TV(p, q) - ratio * TV(p, f)              passes in the limit if below 0
+  C   TV(p, q)                                     passes in the limit if below the ceiling (1/10)
 
-and whether the run rule (every registered test passes) would be met in that limit. Statistics that sit
-exactly on a pass boundary would be decided by shot noise; the script lists how far each model's worst
-test is from its boundary, in units of the one-sigma shot noise at the registered shot count, so a reader
-can see which rejections are robust and which are marginal.
+and, in the last column, an APPROXIMATE LOCAL SHOT-NOISE SEPARATION: for the test that rejects the case most
+strongly, how far the limiting value lies on the failing side of the pass threshold at the registered shot
+count, in units of a one-sigma shot noise from a first-order (delta-method) estimate. It is a sensitivity
+diagnostic only. Total variation and absolute values are not differentiable everywhere, the distance is to
+the finite-shot threshold and not to the null boundary, and the number must not be read as a Gaussian
+significance or turned into a p-value. The formal false-pass guarantee is the finite-sample inequality in
+schwinger_v1, nothing here.
 
 The wrong models are simulated with a small dense NumPy simulator written here, independent of the exact
 integer contract. As a check of that simulator, the unmodified model must reproduce the contract's exact
@@ -215,7 +219,7 @@ def main() -> None:
     tests = [("A", t) for t in ticks] + [("B", t) for t in field_ticks] + [("C", t) for t in ticks]
     out: list[dict[str, Any]] = []
     print("\nValue each registered statistic converges to. * = that test fails even with unlimited shots.")
-    print("model".ljust(46) + "".join(f"  {k}{t}    " for k, t in tests) + " failed   margin of rejection")
+    print("model".ljust(46) + "".join(f"  {k}{t}    " for k, t in tests) + " failed   approx. shot-noise separation")
     def score(fn: Any) -> tuple[dict[int, dict[str, float]], list[str], list[str], list[float]]:
         stats = {t: limit_stats(fn(t), t, prereg) for t in ticks}
         cells, fails, sig = [], [], []
@@ -261,10 +265,10 @@ def main() -> None:
         else:
             tail = "passes at the registered shots"
         print(name.ljust(46) + "".join(cells) + f" {verdict:>7s}   {tail}")
-    print("\nMargin of rejection: for the test that rejects the model most strongly, how far the value it converges "
-          "to lies on\nthe failing side of the pass threshold at the registered shot count, in units of its "
-          "one-sigma shot noise. Above about\n5 the model is reliably rejected by that one test; 'WEAK' means "
-          "shot noise could let every test pass.")
+    print("\nApproximate local shot-noise separation: for the test that rejects the case most strongly, how far the "
+          "value it converges\nto lies on the failing side of the pass threshold at the registered shot count, in "
+          "one-sigma units of a first-order\nestimate. A sensitivity diagnostic, not a significance level; "
+          "'borderline' (below 5) means shot noise decides.")
     passing = [e["model"] for e in out[1:] if e["strongest_failure_sigma"] <= 0]
     weak = [e["model"] for e in out[1:] if 0 < e["strongest_failure_sigma"] < 5]
     print(f"\nother models that pass the whole rule: {passing if passing else 'none'}")

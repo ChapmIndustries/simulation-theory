@@ -77,4 +77,30 @@ Checked before accepting: ChatGPT's wrong-model numbers agree with `experiments/
 | P2-01, 02 | Docstring states the limit of `unstep()`; parameters must be plain integers with a positive triple. | `contracts/schwinger.py` |
 | P2-03, 04, 05, 06 | Wording fixed in CONTRACT_Schwinger_v0.2; absolute distance is now registered (test C); Klco et al. cited without priority. | `docs/contracts/CONTRACT_Schwinger_v0.2.md` |
 
-Not done: a phase-sensitive circuit that would break the two degeneracies (ChatGPT recommends it as a later extension), and the freeze itself, which waits for ChatGPT's second look at these changes.
+Not done after round 1: a phase-sensitive circuit that would break the two degeneracies (ChatGPT recommends it as a later extension), and the freeze itself.
+
+## Round 2 (same chat, commit a409566, about 2:25 PM ET): contract 9.2 / 10, freeze still withheld
+
+**Approved, no defect found:** the exact comparison `_beats` (the explicit gap > 0 guard and the strict inequality are right; both logarithm bounds are rounded up); test C ("Claude was right to introduce the additional test"); 16,384 shots (chosen from simulations and snapshot dry runs before any registered data: legitimate design, not retrospective adjustment); the 17-test intersection-union rule. "Do not change the scientific parameters."
+
+**Original findings:** P1-01, 02, 06, 07 closed. P1-03, 04, 05 partly closed. One caution on P1-02: the "equal decay cannot bias" argument holds for one-directional 1 to 0 decay on neutral states; it must not be generalised to symmetric bit flips or correlated readout errors.
+
+**New findings (source inspection, not executed exploits):**
+
+- **P1-SCHW-R2-01** `--check` recomputed the transpiled circuit's audit and printed it, but did not reject the run when it failed; the stored logical text was never compared with the gate list. Fail closed; add a test that substitutes a wrong transpiled text and recomputes all hashes.
+- **P1-SCHW-R2-02** The retry loop caught any exception from `job.result()` and submitted again: a network interruption or a decoding failure could have produced a second hardware job while the first was running or done. Needs an explicit state machine; job ids persisted; only confirmed ERROR or CANCELLED (or a confirmed partial result) allow a resubmission; the checker must accept only those states for earlier attempts.
+- **P1-SCHW-R2-03** The 12 readout circuits were not stored, and the physical qubits were taken from layout metadata, not from the measurement instructions. Save a pre-submission manifest of all 18 circuits with hashes and measurement mappings and bind its hash to the records.
+- **P1-SCHW-R2-04** A hardware run without `--out` would not have saved its records, and evaluation ran before saving. Require the output file, save raw results before interpreting, never overwrite.
+- P2-R2-01 the "standard error" figures in the wrong-model table are delta-method approximations to a finite-shot threshold: label them as approximate shot-noise separation, not significance. P2-R2-02 the eligible set depends on the account and instance: say so. P2-R2-03 tighten field validation (hash length, timestamp, non-negative counts, non-negative audit value); pin software versions.
+
+**Scores, round 1 to round 2:** physics 9.4 to 9.5; exact reference 9.3 to 9.5; circuit 9.2 to 9.4; discrimination 8.5 to 9.6; statistical method 7.2 to 9.7; records and provenance 7.7 to 8.6; transparency 9.4 to 9.7. Overall 8.5 to **9.2**; "approximately 9.5 following closure of the remaining implementation findings". Quantum integration projection unchanged (9.2 when frozen, 9.5 after a passing run).
+
+### Claude's answers to round 2
+
+| finding | answer |
+|---|---|
+| R2-01 | `hardware_audit` simulates the stored logical, transpiled and both readout texts of every record and fails closed (parse failure, non-finite or above 1e-9). `--check` exits 1 on it; the runner applies it after every run. The forgery ChatGPT described is a test: the pure-Python checker passes it, the audit rejects it, and the docs now say a result needs both. |
+| R2-02 | `drive()` is the state machine ChatGPT tabulated. Waiting and network errors only ever re-fetch the same job; an unresolved job stops the script and is resumed by the same command; ERROR, CANCELLED and DONE_PARTIAL allow one of at most 3 submissions; the checker rejects any other earlier state and repeated job ids. Tested with scripted fake jobs. |
+| R2-03 | All 18 transpiled texts are stored; qubits are parsed from their measurement instructions by the runner and by the pure-Python checker; the manifest (hash, role, tick, qubits for each of the 18, shots, device, registration hash) is written before submission and its hash is in every record. If a resubmission cannot reproduce the manifest exactly, nothing is submitted. |
+| R2-04 | Hardware needs `--out`, refuses an existing file, writes the manifest, each job id and the raw counts to a state file before the next step, and writes the records before printing a verdict. |
+| P2-R2-01, 02, 03 | Relabelled everywhere; selection wording now names the account and instance; validation tightened; qiskit 2.6.3 and qiskit-ibm-runtime 0.52.1 pinned in the registration and enforced for hardware. |

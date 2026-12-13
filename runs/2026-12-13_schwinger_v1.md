@@ -18,12 +18,12 @@ Under the **draft** rule (tests A and B), at unlimited shots:
 
 - no field, half field, double field, either sign alone, no mass, double mass, wrong hopping: fail, as intended;
 - **a field at 3/4 strength passes all 11 tests.** The draft could not tell J from 0.75 J;
-- reversed bond order fails only just (S = +0.005 at tick 3, density error 0.058 at tick 7; 2.8 standard errors at 8,192 shots);
+- reversed bond order fails only just (S = +0.005 at tick 3, density error 0.058 at tick 7; within about 3 standard errors of passing at 8,192 shots);
 - reversing the signs of mass and field together, and moving the phase layer to the start of the tick, give exactly the contract's distributions. These are symmetries of Z-basis counts from this start state, not a weakness of the margins.
 
-Under **registration v1** (tests A, B and the new test C, distance to the contract below 1/10), the same table at the registered 16,384 shots, with the strength of the strongest rejecting test in standard errors of shot noise:
+Under **registration v1** (tests A, B and the new test C, distance to the contract below 1/10), the same table at the registered 16,384 shots, with an approximate shot-noise separation for the strongest rejecting test (a first-order sensitivity diagnostic, not a significance level; the formal guarantee is the finite-sample rule of section 2):
 
-| case | tests failed at unlimited shots | strongest rejection |
+| case | tests failed at unlimited shots | approximate separation |
 |---|---|---|
 | no field | 17 of 17 | 116 |
 | half field | 13 | 62 |
@@ -44,9 +44,9 @@ Under **registration v1** (tests A, B and the new test C, distance to the contra
 | contract with 15% readout decay on every qubit | 0 | passes: identical kept distribution |
 | contract with 30% readout decay on one qubit | 0 at unlimited shots | borderline at the registered shots (2.6 to 3.5): would probably fail |
 
-Two things worth keeping. Readout decay that is equal on all qubits cannot bias the postselected distribution at all, because every neutral outcome has exactly two 1s and survives with the same probability. Decay on one qubit only is state-dependent, which is the reviewer's worry; it does not rescue any of the four wrong fields tried.
+Two things worth keeping. Readout decay that is equal on all qubits cannot bias the postselected distribution at all, because every neutral outcome has exactly two 1s and survives with the same probability. (That is a statement about one-directional 1 to 0 decay acting on neutral states only; it does not carry over to symmetric bit flips or correlated readout errors.) Decay on one qubit only is state-dependent, which is the reviewer's worry; it does not rescue any of the four wrong fields tried.
 
-The continuous-time Hamiltonian is itself rejected (22 standard errors): a pass is agreement with the automaton, not with the continuum model.
+The continuous-time Hamiltonian is itself rejected (separation about 22): a pass is agreement with the automaton, not with the continuum model.
 
 ## 2. The rule, exact
 
@@ -86,9 +86,19 @@ Why 16,384 shots and not 8,192: the same exact bounds applied to yesterday's 8,1
 
 The raw (not postselected) distance to the contract is 0.08 to 0.28: without the charge check the output is far from the model. The claim is conditional and says so.
 
-## 4. What the checker now refuses
+## 4. What the checker and the runner now refuse
 
-`schwinger_v1.accept` returns INVALID for: a forged pass flag; a substituted circuit, including the registered circuit of another tick with its hash recomputed; a missing or failing audit; other compile settings; repeated or wrong physical qubits; readout circuits on other qubits; reordered, duplicated or missing ticks; a missing attempt log or job id; two completed attempts; a missing commit; a changed registration; and for hardware: a registration that is not frozen, a modified source tree, a missing calibration file, or a device that the selection rule would not have picked from the recorded list (tests in `tests/test_schwinger_v1.py`, 15 tests).
+Two levels. `schwinger_v1.accept` (pure Python) returns INVALID for: a forged pass flag; a substituted gate list, including the registered circuit of another tick with its hash recomputed; a missing, failing or negative audit value; other compile settings; repeated or wrong physical qubits, or qubits that are not the ones the stored circuit text measures; readout circuits that are missing, altered or on other qubits; any of the 18 circuits differing from the pre-submission manifest; reordered, duplicated or missing ticks; a missing attempt log or job id; an earlier attempt that did not end in ERROR, CANCELLED or DONE_PARTIAL; a repeated job id; a missing commit; a changed registration; and for hardware: a registration that is not frozen, a modified source tree, other software versions, a missing calibration file, or a device that the selection rule would not have picked from the recorded list.
+
+The **hardware audit** (`schwinger_run.py --check`, needs qiskit) simulates all four stored circuits of every record again and exits 1 on any difference above 1e-9, any text that does not parse, or any INVALID from `accept`. Tested with a forgery that keeps the registered gate list, swaps in another tick's transpiled circuit and recomputes every hash and the manifest: the pure-Python checker passes it, the audit rejects it. That gap is why a result counts only if both pass.
+
+The **retry rule** is a small state machine, tested with scripted fake jobs (`tests/test_schwinger_run.py`): network errors and queueing never cause a second submission; a job that cannot be resolved stops the script with the job id on disk, and the same command resumes it; ERROR, CANCELLED and a partial result allow a resubmission, three submissions at most; a finished run is never repeated; hardware is refused under a candidate registration, without an output file, or over an existing one.
+
+Tests: `tests/test_schwinger_v1.py` (16) and `tests/test_schwinger_run.py` (8).
+
+## 5. Second review round (ChatGPT, 2026-12-13, about 2:25 PM ET)
+
+Contract 9.2 / 10 (was 8.5). Rule, test C, 16,384 shots and the 17-test run rule approved with no mathematical defect found; P1-01, 02, 06, 07 closed. Freeze still withheld on four findings in the run script (failed re-audit did not invalidate; a retrieval error could trigger a resubmission; the 12 readout circuits were not bound; hardware output was optional). All four are answered in this section's commit; the closing review is pending.
 
 ## Limits
 

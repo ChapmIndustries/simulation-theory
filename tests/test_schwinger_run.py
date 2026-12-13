@@ -1,0 +1,175 @@
+"""The Schwinger runner: the hardware audit fails closed and the retry rule never resubmits on a doubt.
+
+Needs qiskit (skipped otherwise; CI runs it in the quantum job). No network, no account: jobs are fakes.
+"""
+
+import copy
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("qiskit")
+pytest.importorskip("qiskit_aer")
+pytest.importorskip("qiskit_ibm_runtime")
+
+from simtheory.quantum import record as R  # noqa: E402
+from simtheory.quantum import schwinger_v1 as V  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "experiments"))
+spec = importlib.util.spec_from_file_location("schwinger_run", ROOT / "experiments" / "schwinger_run.py")
+run = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(run)
+
+TORINO = ROOT / "runs" / "quantum" / "2026-12-13_schwinger_v1_fake_torino.jsonl"
+
+
+def reseal(records, prereg):
+    man = R.blake(R.canonical(V.manifest(prereg, records[0]["backend"]["name"], V.manifest_entries(records))))
+    parent = None
+    for r in records:
+        r["backend"]["manifest_blake2b"] = man
+        r["parent"] = parent
+        r["record_hash"] = R.record_hash(r)
+        parent = r["record_hash"]
+    return records
+
+
+def test_committed_records_pass_the_hardware_audit():
+    records = R.load(str(TORINO))
+    assert run.hardware_audit(records, records[0]["prereg"]) == []
+    assert run.check(str(TORINO)) == "PASS"
+
+
+def test_substituted_circuit_with_every_hash_recomputed_fails_the_hardware_audit():
+    """ChatGPT P1-SCHW-R2-01: the registered gate list is kept, the transpiled text is another tick's."""
+    records = R.load(str(TORINO))
+    prereg = records[0]["prereg"]
+    forged = copy.deepcopy(records)
+    for key in ("transpiled_qasm3", "transpiled_qasm3_blake2b", "physical_qubits"):
+        forged[0]["circuit"][key] = records[1]["circuit"][key]
+    forged[0]["readout"] = copy.deepcopy(records[1]["readout"])
+    reseal(forged, prereg)
+    assert V.verify(forged, prereg) == []                 # the pure-Python checker cannot see it, and says so
+    problems = run.hardware_audit(forged, prereg)
+    assert len(problems) == 1 and "tick 2: transpiled circuit differs" in problems[0]
+    assert run.finish(forged, prereg, None, "test") == "INVALID"
+
+
+def test_unparseable_or_wrong_stored_text_fails_closed():
+    records = R.load(str(TORINO))
+    prereg = records[0]["prereg"]
+    for field, block in (("logical_qasm3", "circuit"), ("all1_qasm3", "readout")):
+        bad = copy.deepcopy(records)
+        bad[2][block][field] = "OPENQASM 3.0;\nthis is not a circuit;\n"
+        assert any("could not be audited" in p for p in run.hardware_audit(bad, prereg))
+    bad = copy.deepcopy(records)
+    bad[3]["readout"]["all1_qasm3"] = bad[3]["readout"]["all0_qasm3"]     # an all-1 circuit that prepares all 0
+    assert any("all-1 readout circuit differs" in p for p in run.hardware_audit(bad, prereg))
+    del bad[0]["readout"]["all0_qasm3"]
+    assert any("record incomplete" in p for p in run.hardware_audit(bad, prereg))
+
+
+# -- the retry rule ----------------------------------------------------------------------------------
+class Pub:
+    def join_data(self):
+        return self
+
+    def get_counts(self):
+        return {"0101": 1}
+
+
+class Job:
+    def __init__(self, jid, script, n=18):
+        self.jid, self.script, self.n = jid, list(script), n
+
+    def job_id(self):
+        return self.jid
+
+    def status(self):
+        step = self.script.pop(0) if len(self.script) > 1 else self.script[0]
+        if step == "NET":
+            raise ConnectionError("network down")
+        return step
+
+    def result(self):
+        return [Pub()] * self.n
+
+
+class Provider:
+    def __init__(self, scripts, sizes=None):
+        self.jobs = {f"job{i}": Job(f"job{i}", sc, (sizes or {}).get(i, 18)) for i, sc in enumerate(scripts)}
+        self.submitted = 0
+
+    def submit(self):
+        self.submitted += 1
+        return self.jobs[f"job{self.submitted - 1}"]
+
+    def fetch(self, jid):
+        return self.jobs[jid]
+
+
+def drive(provider, state=None):
+    state = {"attempts": [], "raw": None} if state is None else state
+    saves = []
+    counts = run.drive(state, lambda st: saves.append(copy.deepcopy(st)), provider.submit, provider.fetch, 18,
+                       sleep=lambda s: None, log=lambda m: None)
+    return counts, state, saves
+
+
+def test_network_errors_and_waiting_never_cause_a_second_submission():
+    provider = Provider([["QUEUED", "NET", "RUNNING", "NET", "NET", "RUNNING", "DONE"]])
+    counts, state, saves = drive(provider)
+    assert provider.submitted == 1 and len(counts) == 18
+    assert state["attempts"] == [{"job": "job0", "state": "DONE"}]
+    assert saves[0]["attempts"] == [{"job": "job0", "state": "SUBMITTED"}]       # id on disk before waiting
+    assert saves[-1]["raw"] == counts                                             # raw counts on disk at return
+
+
+def test_a_job_that_cannot_be_resolved_stops_without_submitting():
+    provider = Provider([["NET"]])
+    state = {"attempts": [], "raw": None}
+    with pytest.raises(SystemExit, match="could not be resolved"):
+        drive(provider, state)
+    assert provider.submitted == 1 and state["attempts"] == [{"job": "job0", "state": "SUBMITTED"}]
+    provider.jobs["job0"].script = ["RUNNING", "DONE"]                            # later: the same command resumes it
+    counts, state, _ = drive(provider, state)
+    assert provider.submitted == 1 and state["attempts"] == [{"job": "job0", "state": "DONE"}]
+
+
+def test_provider_error_cancel_and_partial_result_allow_a_resubmission_up_to_three():
+    provider = Provider([["RUNNING", "ERROR"], ["DONE"], ["QUEUED", "DONE"]], sizes={1: 7})
+    counts, state, _ = drive(provider)
+    assert provider.submitted == 3 and len(counts) == 18
+    assert [a["state"] for a in state["attempts"]] == ["ERROR", "DONE_PARTIAL", "DONE"]
+    assert len(state["partial"]["job1"]) == 7                                     # the partial result is kept
+    provider = Provider([["CANCELLED"], ["ERROR"], ["ERROR"], ["DONE"]])
+    with pytest.raises(SystemExit, match="3 submissions without a full result"):
+        drive(provider)
+    assert provider.submitted == 3
+
+
+def test_a_finished_run_or_an_unknown_state_is_never_followed_by_a_submission():
+    provider = Provider([["DONE"]])
+    with pytest.raises(SystemExit, match="never repeated"):
+        drive(provider, {"attempts": [{"job": "old", "state": "DONE"}], "raw": None})
+    with pytest.raises(SystemExit, match="does not allow a new submission"):
+        drive(provider, {"attempts": [{"job": "old", "state": "LOST"}], "raw": None})
+    assert provider.submitted == 0
+    odd = Provider([["PAUSED"]])                                                  # a state the rule does not name
+    with pytest.raises(SystemExit, match="could not be resolved"):
+        drive(odd)
+    assert odd.submitted == 1
+
+
+def test_hardware_is_refused_while_the_registration_is_a_candidate_and_without_an_output_file(tmp_path):
+    with pytest.raises(SystemExit, match="not frozen"):
+        run.run_hardware(dict(V.PREREG, status="CANDIDATE"), str(tmp_path / "x.jsonl"))
+    frozen = dict(V.PREREG, status="FROZEN test")
+    with pytest.raises(SystemExit, match="needs --out"):
+        run.run_hardware(frozen, None)
+    (tmp_path / "x.jsonl").write_text("done")
+    with pytest.raises(SystemExit, match="never overwritten"):
+        run.run_hardware(frozen, str(tmp_path / "x.jsonl"))

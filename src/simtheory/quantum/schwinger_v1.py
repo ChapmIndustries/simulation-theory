@@ -42,6 +42,7 @@ errors that conserve charge; those are what the registered margins are for.
 
 from __future__ import annotations
 
+import re
 from fractions import Fraction
 from typing import Any
 
@@ -83,24 +84,36 @@ PREREG: dict[str, Any] = {
               "electric field; NOT identification of the unitary: reversing the signs of mass and field together, "
               "or moving the phase layer to the start of the tick, gives the same Z-basis distributions"),
     "device": "IBM Heron revision 2 or newer, operational, not a simulator",
-    "selection": ("fewest pending jobs at submission among eligible devices; ties by device name in ascending "
-                  "order; if none is eligible nothing is submitted and the run is postponed"),
+    "selection": ("fewest pending jobs at submission among the eligible devices that the executing account and "
+                  "instance can reach; ties by device name in ascending order; if none is eligible nothing is "
+                  "submitted and the run is postponed"),
+    "software": {"qiskit": "2.6.3", "qiskit_ibm_runtime": "0.52.1"},
     "compile": {"optimization_level": 3, "seed_transpiler": 11, "layout": "chosen by the transpiler from the "
                 "device's reported calibration at submission; no manual choice",
                 "audit": "noiseless output of every transpiled circuit equals the contract within 1e-9 before submission"},
     "runtime": {"primitive": "SamplerV2", "dynamical_decoupling": False, "gate_twirling": False,
                 "measure_twirling": False, "mitigation": "none other than the registered charge postselection"},
     "manifest": ("one job: the 6 science circuits in tick order, then for each of them an all-0 and an all-1 "
-                 "readout circuit on the same physical qubits (18 circuits), every circuit with the registered shots"),
-    "retry": ("the script never cancels a job; a job that ends in error, is cancelled by the provider, or returns "
-              "fewer than 18 results is logged with its id and final state and resubmitted unchanged, at most "
-              "3 submissions in total; the first job that returns all 18 results is the result and is published "
-              "whatever it shows; every attempted job id is published"),
+                 "readout circuit on the same physical qubits (18 circuits), every circuit with the registered shots; "
+                 "the texts, hashes and measurement mappings of all 18 transpiled circuits are written to disk "
+                 "before submission and their hash is in every record"),
+    "retry": ("the script never cancels a job and waits for a queued or running job however long it takes; a "
+              "network or retrieval error is never a reason to submit again: the same job id is fetched again; a "
+              "new submission of the same 18 circuits is allowed only after the provider reports the earlier job "
+              "as ERROR or CANCELLED, or as DONE with fewer than 18 results (kept on disk as DONE_PARTIAL); at "
+              "most 3 submissions in total; job ids are written to disk as soon as they exist and a restarted "
+              "script resumes the open job; the first job that returns all 18 results is the result, is written "
+              "to disk before it is evaluated, and is published whatever it shows with every attempted job id; "
+              "a finished run is never overwritten or repeated"),
     "run_rule": "every registered test passes",
 }
 
 BACKEND_KEYS = {"name", "kind", "job", "attempts", "calibration_blake2b", "retrieved_utc", "pending_jobs",
-                "eligible"}
+                "eligible", "manifest_blake2b"}
+RETRY_STATES = ("ERROR", "CANCELLED", "DONE_PARTIAL")     # the only earlier-attempt states that allow a new submission
+MAX_SUBMISSIONS = 3
+_MEASURE = re.compile(r"^\s*\w+\[(\d+)\] = measure \$(\d+);\s*$")
+_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 SOFTWARE_KEYS = {"python", "qiskit", "qiskit_aer", "qiskit_ibm_runtime", "repo_commit"}
 AUDIT_LIMIT = Fraction(1, 10 ** 9)
 
@@ -129,6 +142,45 @@ def logical_gates(tick: int, prereg: dict[str, Any]) -> list[list[Any]]:
             gates += [["rz", [q], R.frac(2 * c)] for q, c in sorted(one.items())]
             gates += [["rzz", [q0, q1], R.frac(2 * c)] for (q0, q1), c in sorted(two.items())]
     return gates
+
+
+def measure_map(qasm_text: Any, sites: int) -> list[int] | None:
+    """Physical qubit read into each classical bit, parsed from a transpiled circuit's OpenQASM 3 text.
+
+    Returns None unless the text measures exactly `sites` distinct physical qubits into classical bits
+    0 .. sites - 1, once each. Pure Python, so the checker can tie the recorded qubits to the stored circuit.
+    """
+    if not isinstance(qasm_text, str):
+        return None
+    found: dict[int, int] = {}
+    for line in qasm_text.splitlines():
+        if "measure" not in line:
+            continue
+        m = _MEASURE.match(line)
+        if m is None or int(m.group(1)) in found:
+            return None
+        found[int(m.group(1))] = int(m.group(2))
+    if sorted(found) != list(range(sites)) or len(set(found.values())) != sites:
+        return None
+    return [found[i] for i in range(sites)]
+
+
+def manifest(prereg: dict[str, Any], device: str, entries: list[list[Any]]) -> dict[str, Any]:
+    """What is submitted, fixed before submission: the 18 circuits in order, as [role, tick, text hash, qubits]."""
+    return {"registration": R.blake(R.canonical(prereg)), "device": device, "shots": prereg["shots"],
+            "circuits": entries}
+
+
+def manifest_entries(records: list[dict[str, Any]]) -> list[list[Any]]:
+    """The manifest entries a set of records implies (science circuits in order, then the readout pairs)."""
+    sci, ro = [], []
+    for r in records:
+        c: dict[str, Any] = r["circuit"] if isinstance(r.get("circuit"), dict) else {}
+        o: dict[str, Any] = r["readout"] if isinstance(r.get("readout"), dict) else {}
+        sci.append(["science", r.get("ticks"), c.get("transpiled_qasm3_blake2b"), c.get("physical_qubits")])
+        for fill in ("all0", "all1"):
+            ro.append([fill, r.get("ticks"), o.get(f"{fill}_qasm3_blake2b"), o.get("physical_qubits")])
+    return sci + ro
 
 
 # -- the rule ----------------------------------------------------------------------------------------
@@ -201,8 +253,12 @@ def build(tick: int, raw_counts: dict[str, int], backend: dict[str, Any], circui
 
 
 # -- checking a run ----------------------------------------------------------------------------------
-def _hex(x: Any) -> bool:
-    return isinstance(x, str) and len(x) >= 32 and all(ch in "0123456789abcdef" for ch in x)
+def _hex(x: Any, length: int = 64) -> bool:
+    return isinstance(x, str) and len(x) == length and all(ch in "0123456789abcdef" for ch in x)
+
+
+def _count(x: Any) -> bool:
+    return type(x) is int and x >= 0
 
 
 def _backend_problems(b: Any, software: Any, prereg: dict[str, Any]) -> list[str]:
@@ -215,26 +271,35 @@ def _backend_problems(b: Any, software: Any, prereg: dict[str, Any]) -> list[str
         out.append("backend name missing")
     if not _hex(b["calibration_blake2b"]):
         out.append("calibration hash missing")
-    if not (isinstance(b["retrieved_utc"], str) and len(b["retrieved_utc"]) == 20 and b["retrieved_utc"].endswith("Z")):
+    if not (isinstance(b["retrieved_utc"], str) and _UTC.match(b["retrieved_utc"])):
         out.append("retrieval time missing")
+    if not _hex(b["manifest_blake2b"]):
+        out.append("manifest hash missing")
+    if not _count(b["pending_jobs"]):
+        out.append("pending-job count is not a non-negative integer")
     att = b["attempts"]
-    if not (isinstance(att, list) and 1 <= len(att) <= 3 and all(
+    if not (isinstance(att, list) and 1 <= len(att) <= MAX_SUBMISSIONS and all(
             isinstance(a, dict) and set(a) == {"job", "state"} and isinstance(a["job"], str) and a["job"]
             and isinstance(a["state"], str) and a["state"] for a in att)):
         out.append("attempt log is not 1 to 3 entries of job id and final state")
-    elif att[-1]["job"] != b["job"] or att[-1]["state"] != "DONE" or any(a["state"] == "DONE" for a in att[:-1]):
-        out.append("the recorded job is not the first completed attempt")
+    elif att[-1]["job"] != b["job"] or att[-1]["state"] != "DONE":
+        out.append("the recorded job is not the completed attempt")
+    elif any(a["state"] not in RETRY_STATES for a in att[:-1]) or len({a["job"] for a in att}) != len(att):
+        out.append("an earlier attempt did not end in a state that allows a new submission, or a job id repeats")
     if not isinstance(software, dict) or set(software) != SOFTWARE_KEYS or not all(
             isinstance(v, str) and v for v in software.values()):
         out.append("software block does not name python, qiskit, aer, runtime and the repository commit")
-    elif b["kind"] == "hardware" and (len(software["repo_commit"]) != 40 or not _hex(software["repo_commit"])):
-        out.append("hardware run from a modified or unknown source tree")
+    elif b["kind"] == "hardware":
+        if not _hex(software["repo_commit"], 40):
+            out.append("hardware run from a modified or unknown source tree")
+        if any(software[k] != v for k, v in prereg["software"].items()):
+            out.append("hardware run with software versions other than the registered ones")
     if b["kind"] == "hardware":
         if not frozen(prereg):
             out.append("hardware data recorded under a registration that is not frozen")
         el = b["eligible"]
         if not (isinstance(el, list) and el and all(
-                isinstance(e, list) and len(e) == 2 and isinstance(e[0], str) and isinstance(e[1], int) for e in el)):
+                isinstance(e, list) and len(e) == 2 and isinstance(e[0], str) and _count(e[1]) for e in el)):
             out.append("list of eligible devices with their pending jobs missing")
         elif min((e[1], e[0]) for e in el) != (b["pending_jobs"], b["name"]):
             out.append("the device is not the one the registered selection rule picks from the recorded list")
@@ -246,9 +311,14 @@ def verify(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None,
     """Re-check a run against the registration. Returns a list of problems (empty = valid). Pure Python.
 
     Proves that every verdict follows from the stored counts under `prereg`, that every record carries the
-    registered circuit for its tick, and that the records are complete, consistent and unaltered since
-    hashing. A hardware run is valid only with its calibration file. It cannot prove that a device produced
-    the counts: that rests on the published job ids, which the provider can confirm.
+    registered circuit for its tick, that the recorded qubits are the ones the stored circuit texts measure,
+    that the 18 circuits are the ones in the pre-submission manifest, and that the records are complete,
+    consistent and unaltered since hashing. A hardware run is valid only with its calibration file.
+
+    Two things it cannot do. It has no quantum software, so it does not check that the stored transpiled text
+    implements the registered gates: that is the hardware audit (experiments/schwinger_run.py --check), which
+    simulates every stored circuit and fails closed. And nothing here proves that a device produced the
+    counts: that rests on the published job ids, which the provider can confirm.
     """
     prereg = PREREG if prereg is None else prereg
     sites = prereg["sites"]
@@ -293,16 +363,22 @@ def verify(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None,
                 or circ.get("optimization_level") != comp["optimization_level"]:
             problems.append(f"{tag}: compiled with settings other than the registered ones")
         try:
-            audit_ok = Fraction(str(circ.get("audit_max_abs_diff"))) <= AUDIT_LIMIT
+            audit_ok = 0 <= Fraction(str(circ.get("audit_max_abs_diff"))) <= AUDIT_LIMIT
         except (TypeError, ValueError, ZeroDivisionError):
             audit_ok = False
         if not audit_ok:
             problems.append(f"{tag}: no passing audit of the transpiled circuit against the contract")
         phys = circ.get("physical_qubits")
-        if not (isinstance(phys, list) and len(phys) == sites and len(set(phys)) == sites
-                and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in phys)):
+        if not (isinstance(phys, list) and len(phys) == sites and len(set(phys)) == sites and all(_count(x) for x in phys)):
             problems.append(f"{tag}: physical qubits are not {sites} distinct qubit numbers")
+        elif measure_map(circ.get("transpiled_qasm3"), sites) != phys:
+            problems.append(f"{tag}: recorded physical qubits are not the ones the stored transpiled circuit measures")
         ro: dict[str, Any] = r["readout"] if isinstance(r.get("readout"), dict) else {}
+        for fill in ("all0", "all1"):
+            text = ro.get(f"{fill}_qasm3")
+            if not isinstance(text, str) or R.blake(text.encode()) != ro.get(f"{fill}_qasm3_blake2b") \
+                    or measure_map(text, sites) != phys:
+                problems.append(f"{tag}: {fill} readout circuit missing, altered or measuring other qubits")
         if ro.get("physical_qubits") != phys or not (
                 R._bits_ok(ro.get("all0"), sites) and R._bits_ok(ro.get("all1"), sites)
                 and sum(ro["all0"].values()) == sum(ro["all1"].values()) == prereg["shots"]):
@@ -312,6 +388,9 @@ def verify(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None,
                 problems.append(f"{tag}: result does not follow from the counts")
         parent = r.get("record_hash")
     cal_hash = first["backend"].get("calibration_blake2b") if isinstance(first.get("backend"), dict) else None
+    if isinstance(first.get("backend"), dict) and first["backend"].get("manifest_blake2b") != R.blake(R.canonical(
+            manifest(prereg, str(first["backend"].get("name")), manifest_entries(records)))):
+        problems.append("the records do not match the manifest written before submission")
     if calibration is None:
         if hardware:
             problems.append("a hardware run verifies only together with its calibration file")

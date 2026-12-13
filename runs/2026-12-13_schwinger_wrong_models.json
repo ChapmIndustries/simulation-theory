@@ -2425,13 +2425,13 @@
   "id": "schwinger-n4-v1",
   "ln_a": "4606/1000",
   "ln_b": "8733/1000",
-  "manifest": "one job: the 6 science circuits in tick order, then for each of them an all-0 and an all-1 readout circuit on the same physical qubits (18 circuits), every circuit with the registered shots",
+  "manifest": "one job: the 6 science circuits in tick order, then for each of them an all-0 and an all-1 readout circuit on the same physical qubits (18 circuits), every circuit with the registered shots; the texts, hashes and measurement mappings of all 18 transpiled circuits are written to disk before submission and their hash is in every record",
   "margin": "1/20",
   "mass": 1,
   "max_discard": "1/2",
   "outcomes": 6,
   "ratio": "1/2",
-  "retry": "the script never cancels a job; a job that ends in error, is cancelled by the provider, or returns fewer than 18 results is logged with its id and final state and resubmitted unchanged, at most 3 submissions in total; the first job that returns all 18 results is the result and is published whatever it shows; every attempted job id is published",
+  "retry": "the script never cancels a job and waits for a queued or running job however long it takes; a network or retrieval error is never a reason to submit again: the same job id is fetched again; a new submission of the same 18 circuits is allowed only after the provider reports the earlier job as ERROR or CANCELLED, or as DONE with fewer than 18 results (kept on disk as DONE_PARTIAL); at most 3 submissions in total; job ids are written to disk as soon as they exist and a restarted script resumes the open job; the first job that returns all 18 results is the result, is written to disk before it is evaluated, and is published whatever it shows with every attempted job id; a finished run is never overwritten or repeated",
   "rule": "finite-sample",
   "run_rule": "every registered test passes",
   "runtime": {
@@ -2441,9 +2441,13 @@
    "mitigation": "none other than the registered charge postselection",
    "primitive": "SamplerV2"
   },
-  "selection": "fewest pending jobs at submission among eligible devices; ties by device name in ascending order; if none is eligible nothing is submitted and the run is postponed",
+  "selection": "fewest pending jobs at submission among the eligible devices that the executing account and instance can reach; ties by device name in ascending order; if none is eligible nothing is submitted and the run is postponed",
   "shots": 16384,
   "sites": 4,
+  "software": {
+   "qiskit": "2.6.3",
+   "qiskit_ibm_runtime": "0.52.1"
+  },
   "status": "CANDIDATE: awaiting the contract owner's approval; hardware submission is refused until FROZEN",
   "ticks": [
    2,

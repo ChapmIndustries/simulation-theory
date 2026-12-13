@@ -187,6 +187,9 @@ def test_replication_check_accepts_only_the_registered_shape(fez):
     assert R.verify_replication(_relabel(good, name="ibm_fez"))
     assert R.verify_replication(_relabel(good, replication=dict(tag, hash="0" * 64)))
     assert R.verify_replication(_relabel(good, job=R.REPLICATION["first_run"]["job"]))
+    for field in ("name", "job"):                # an unnamed device or job proves nothing (Codex review of PR #42)
+        for blank in (None, ""):
+            assert any("missing" in p for p in R.verify_replication(_relabel(good, **{field: blank})))
 
 
 def test_device_rule_skips_excluded_devices(capsys):

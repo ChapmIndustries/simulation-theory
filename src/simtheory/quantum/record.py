@@ -312,6 +312,8 @@ def verify_replication(records: list[dict[str, Any]], calibration: bytes | None 
         tag = f"record {i} (t={r.get('ticks')})"
         if b.get("kind") != "hardware":
             problems.append(f"{tag}: a replication must be a hardware run")
+        if not all(isinstance(b.get(k), str) and b.get(k) for k in ("name", "job")):
+            problems.append(f"{tag}: device name or job id missing")
         if b.get("name") in REPLICATION["exclude_devices"]:
             problems.append(f"{tag}: device {b.get('name')} is excluded by the replication rule")
         if b.get("job") == REPLICATION["first_run"]["job"]:

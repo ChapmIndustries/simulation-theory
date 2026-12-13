@@ -144,7 +144,7 @@ def dry_run(name: str, prereg: dict, outdir: str | None) -> bool:
         th = float(R.tv(kept, sw.run(t, half, final_diagonal=False).distribution()))
         print(f"{t:4d}  {tq:.3f}  {th:.3f}  {'closer to the model' if tq < th else 'CLOSER TO HALF FIELD'}")
     problems = SR.verify(records, prereg, calibration=calib)
-    verdict = "INVALID" if problems else ("PASS" if SR.run_verdict(records) else "FAIL")
+    verdict = "INVALID" if problems else ("PASS" if SR.run_verdict(records, prereg) else "FAIL")
     print(f"run verdict (dry run, draft rule): {verdict}; verify: {'OK' if not problems else problems}")
     if outdir:
         os.makedirs(outdir, exist_ok=True)

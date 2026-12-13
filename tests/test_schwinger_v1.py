@@ -1,0 +1,242 @@
+"""Schwinger registration v1: exact finite-sample rule, circuit binding, strict records, one verdict."""
+
+import copy
+import gzip
+import math
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+
+from simtheory.contracts import schwinger as sw
+from simtheory.quantum import record as R
+from simtheory.quantum import schwinger_record as SR
+from simtheory.quantum import schwinger_v1 as V
+
+RUNS = Path(__file__).resolve().parents[1] / "runs" / "quantum"
+SMALL = dict(V.PREREG, shots=4096, ticks=[2, 3], field_ticks=[3], id="test")
+
+
+def ideal_counts(dist, shots):
+    counts = {z: int(p * shots) for z, p in dist.items() if int(p * shots)}
+    top = max(counts, key=counts.get)
+    counts[top] += shots - sum(counts.values())
+    return counts
+
+
+def bits(counts, sites=4):
+    return {format(z, f"0{sites}b"): c for z, c in counts.items()}
+
+
+def chain(prereg=SMALL, kind="fake-snapshot", dists=None):
+    backend = {"name": "fake_x", "kind": kind, "job": "j1", "attempts": [{"job": "j1", "state": "DONE"}],
+               "calibration_blake2b": R.blake(b"cal"), "retrieved_utc": "2026-12-13T00:00:00Z",
+               "pending_jobs": 0, "eligible": []}
+    software = {"python": "3", "qiskit": "2", "qiskit_aer": "0", "qiskit_ibm_runtime": "0", "repo_commit": "a" * 40}
+    records, parent = [], None
+    for t in prereg["ticks"]:
+        q, _, _ = SR.targets(t, prereg)
+        dist = q if dists is None else dists[t]
+        circ = {"logical_qasm3": "l", "logical_qasm3_blake2b": R.blake(b"l"), "transpiled_qasm3": "t",
+                "transpiled_qasm3_blake2b": R.blake(b"t"), "physical_qubits": [3, 4, 5, 6],
+                "seed_transpiler": 11, "optimization_level": 3, "audit_max_abs_diff": "1/1000000000000"}
+        ro = {"physical_qubits": [3, 4, 5, 6], "all0": {"0000": prereg["shots"]}, "all1": {"1111": prereg["shots"]}}
+        rec = V.build(t, bits(ideal_counts(dist, prereg["shots"])), copy.deepcopy(backend), circ, ro, parent, prereg,
+                      dict(software))
+        records.append(rec)
+        parent = rec["record_hash"]
+    return records
+
+
+def rehash(records):
+    parent = None
+    for r in records:
+        r["parent"] = parent
+        r["record_hash"] = R.record_hash(r)
+        parent = r["record_hash"]
+    return records
+
+
+def test_registered_constants_bound_the_logarithms_and_the_candidate_is_not_frozen():
+    assert Fraction(V.PREREG["ln_a"]) >= Fraction(math.log(1 / float(Fraction(V.PREREG["alpha"])))).limit_denominator(10 ** 12)
+    assert float(Fraction(V.PREREG["ln_a"])) >= math.log(100) and float(Fraction(V.PREREG["ln_b"])) >= math.log(6200)
+    assert float(Fraction(V.PREREG["ln_a"])) < math.log(100) + 1e-3 and float(Fraction(V.PREREG["ln_b"])) < math.log(6200) + 1e-3
+    assert V.PREREG["outcomes"] == math.comb(4, 2) and 2 ** V.PREREG["outcomes"] - 2 == 62
+    assert V.frozen(V.PREREG) == V.PREREG["status"].startswith("FROZEN")
+    assert V.frozen(dict(V.PREREG, status="FROZEN 2026")) and not V.frozen(dict(V.PREREG, status="CANDIDATE"))
+
+
+def test_rule_matches_the_float_formulas_away_from_the_boundary():
+    q, f, nu = SR.targets(3, SMALL)
+    for lam in (0, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5):
+        mix = {z: (1 - Fraction(lam).limit_denominator(100)) * q.get(z, 0) + Fraction(lam).limit_denominator(100) * f.get(z, 0)
+               for z in set(q) | set(f)}
+        counts = ideal_counts(mix, 4096)
+        res = V.evaluate(counts, 3, SMALL)
+        k = res["kept"]
+        dev, tv, s = (float(Fraction(res[x])) for x in ("deviation", "tv_kept_model", "stat"))
+        ra, rb = math.sqrt(math.log(100) / (2 * k)), math.sqrt(math.log(6200) / (2 * k))
+        for got, value, limit in ((res["pass_agreement"], dev + ra, 0.05), (res["pass_field"], s + 1.5 * rb, 0.0),
+                                  (res["pass_distance"], tv + rb, 0.1)):
+            if abs(value - limit) > 1e-3:
+                assert got is (value < limit)
+
+
+def test_ideal_counts_pass_and_wrong_models_fail():
+    q, f, _ = SR.targets(3, SMALL)
+    good = V.evaluate(ideal_counts(q, 4096), 3, SMALL)
+    assert good["pass"] is True and good["kept"] == 4096 and Fraction(good["discard"]) == 0
+    bad = V.evaluate(ideal_counts(f, 4096), 3, SMALL)
+    assert bad["pass"] is False and not bad["pass_agreement"] and not bad["pass_field"] and not bad["pass_distance"]
+    for wrong in (sw.Params(field=1), sw.Params(mass=2), sw.Params(hop=1), sw.Params(field=4)):
+        fails = 0
+        for t in V.PREREG["ticks"]:
+            dist = sw.run(t, wrong, final_diagonal=False).distribution()
+            fails += not V.evaluate(ideal_counts(dist, 16384), t, V.PREREG)["pass"]
+        assert fails >= 3
+
+
+def test_field_at_three_quarters_strength_is_rejected_by_the_distance_test_only():
+    """The reason test C exists: the draft's tests A and B pass this wrong model at every tick."""
+    np = pytest.importorskip("numpy")
+    import importlib.util
+    import sys
+    path = Path(__file__).resolve().parents[1] / "experiments" / "schwinger_wrong_models.py"
+    spec = importlib.util.spec_from_file_location("schwinger_wrong_models", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["schwinger_wrong_models"] = mod
+    spec.loader.exec_module(mod)
+    models = dict(mod.models(V.PREREG))
+    a_b_fail, c_fail, degenerate = 0, 0, 0.0
+    for t in V.PREREG["ticks"]:
+        p = models["field at 3/4 strength"](t)
+        counts = {z: int(round(float(x) * 10 ** 6)) for z, x in enumerate(p) if round(float(x) * 10 ** 6)}
+        res = V.evaluate(counts, t, dict(V.PREREG, shots=sum(counts.values())))
+        a_b_fail += (not res["pass_agreement"]) + (res["pass_field"] is False)
+        c_fail += not res["pass_distance"]
+        q, _, _ = SR.targets(t, V.PREREG)
+        for name in ("mass and field with the wrong sign", "phase before the hops"):
+            degenerate = max(degenerate, float(np.abs(models[name](t) - [float(q.get(z, 0)) for z in range(16)]).max()))
+    assert a_b_fail == 0 and c_fail >= 3
+    assert degenerate < 1e-12                       # known observational degeneracies: identical Z-basis output
+
+
+def test_uniform_readout_decay_cannot_bias_the_kept_distribution():
+    q, _, _ = SR.targets(5, V.PREREG)
+    ones = {bin(z).count("1") for z in q}
+    assert ones == {2}                                # every charge-0 outcome survives uniform decay equally
+
+
+def test_too_many_discards_or_none_kept_fails():
+    q, _, _ = SR.targets(2, SMALL)
+    counts = ideal_counts(q, 2000)
+    counts[0] = counts.get(0, 0) + 2096               # 0000 has charge != 0
+    res = V.evaluate(counts, 2, SMALL)
+    assert Fraction(res["discard"]) > Fraction(1, 2) and res["pass"] is False
+    none = V.evaluate({0: 4096}, 2, SMALL)
+    assert none["kept"] == 0 and none["pass"] is False and none["deviation"] is None
+
+
+def test_logical_gates_are_the_contract_circuit():
+    gates = V.logical_gates(3, V.PREREG)
+    assert gates[:2] == [["x", [0], "0"], ["x", [2], "0"]]
+    assert [g[0] for g in gates].count("hop") == 9 and [g[0] for g in gates].count("rzz") == 6
+    assert ["rz", [0], "5/1"] in gates and ["rzz", [0, 1], "4/1"] in gates     # 2c for c = 5/2 and c_01 = 2
+    assert V.logical_gates(3, V.PREREG) != V.logical_gates(3, dict(V.PREREG, field=1))
+
+
+def test_circuit_from_gates_reproduces_the_contract_distribution():
+    pytest.importorskip("qiskit")
+    from qiskit.quantum_info import Statevector
+
+    from simtheory.quantum import schwinger_circuit as sc
+    for t in (2, 5):
+        qc = sc.circuit_from_gates(V.logical_gates(t, V.PREREG), 4, (40, 9, 41))
+        qc.remove_final_measurements()
+        probs = Statevector.from_instruction(qc).probabilities()
+        q, _, _ = SR.targets(t, V.PREREG)
+        assert max(abs(probs[z] - float(q.get(z, 0))) for z in range(16)) < 1e-12
+
+
+def test_valid_chain_is_accepted_and_every_tampering_is_invalid():
+    records = chain()
+    assert V.accept(records, SMALL, calibration=b"cal") == ("PASS", [])
+    assert V.accept(records, SMALL)[0] == "PASS"                      # a snapshot run may omit the calibration
+    assert V.accept(records, SMALL, calibration=b"other")[0] == "INVALID"
+
+    def broken(edit, n=1):
+        recs = copy.deepcopy(records)
+        edit(recs)
+        verdict, problems = V.accept(rehash(recs), SMALL, calibration=b"cal")
+        assert verdict == "INVALID" and len(problems) >= n, problems
+
+    broken(lambda r: r[1]["result"].update({"pass": True, "pass_agreement": True, "deviation": "0/1"}))
+    broken(lambda r: r[0]["circuit"]["logical_gates"].pop())                      # substituted circuit
+    broken(lambda r: r[0]["circuit"].update(logical_gates=V.logical_gates(3, SMALL),
+                                            logical_gates_blake2b=R.blake(R.canonical(V.logical_gates(3, SMALL)))))
+    broken(lambda r: r[0]["circuit"].update(audit_max_abs_diff="1/1000"))
+    broken(lambda r: r[0]["circuit"].pop("audit_max_abs_diff"))
+    broken(lambda r: r[0]["circuit"].update(seed_transpiler=12))
+    broken(lambda r: r[0]["circuit"].update(physical_qubits=[3, 3, 5, 6]))
+    broken(lambda r: r[0]["readout"].update(physical_qubits=[0, 1, 2, 3]))
+    broken(lambda r: r.reverse())
+    broken(lambda r: r.append(copy.deepcopy(r[1])))                               # duplicate tick
+    broken(lambda r: r.pop())                                                     # incomplete run
+    broken(lambda r: [x["backend"].pop("attempts") for x in r])
+    broken(lambda r: [x["backend"].update(job="") for x in r])
+    broken(lambda r: [x["backend"].update(attempts=[{"job": "j0", "state": "DONE"}, {"job": "j1", "state": "DONE"}]) for x in r])
+    broken(lambda r: [x["software"].pop("repo_commit") for x in r])
+    broken(lambda r: r[1]["backend"].update(name="other"))
+    broken(lambda r: [x.update(prereg=dict(SMALL, margin="1/2"), prereg_hash=R.blake(R.canonical(dict(SMALL, margin="1/2")))) for x in r])
+    recs = copy.deepcopy(records)
+    recs[0]["raw_counts"]["0101"] += 1                                            # not rehashed
+    assert V.accept(recs, SMALL, calibration=b"cal")[0] == "INVALID"
+    assert V.accept([], SMALL)[0] == "INVALID"
+
+
+def test_failing_data_is_fail_not_invalid():
+    _, f3, _ = SR.targets(3, SMALL)
+    q2, _, _ = SR.targets(2, SMALL)
+    assert V.accept(chain(dists={2: q2, 3: f3}), SMALL, calibration=b"cal") == ("FAIL", [])
+
+
+def test_hardware_records_need_a_frozen_registration_a_clean_commit_the_selection_rule_and_the_calibration():
+    cand = chain(kind="hardware")
+    assert any("not frozen" in p for p in V.verify(cand, SMALL, calibration=b"cal"))
+    froz = dict(SMALL, status="FROZEN test")
+
+    def hw(**over):
+        recs = chain(froz, kind="hardware")
+        for r in recs:
+            r["backend"].update(eligible=[["ibm_a", 7], ["ibm_b", 3], ["ibm_c", 3]], name="ibm_b", pending_jobs=3)
+            for key, val in over.items():
+                (r["software"] if key == "repo_commit" else r["backend"])[key] = val
+        return rehash(recs)
+
+    assert V.accept(hw(), froz, calibration=b"cal") == ("PASS", [])
+    assert any("calibration file" in p for p in V.verify(hw(), froz))
+    assert any("selection rule" in p for p in V.verify(hw(name="ibm_c"), froz, calibration=b"cal"))      # tie by name
+    assert any("selection rule" in p for p in V.verify(hw(name="ibm_a", pending_jobs=7), froz, calibration=b"cal"))
+    assert any("eligible" in p for p in V.verify(hw(eligible=[]), froz, calibration=b"cal"))
+    assert any("source tree" in p for p in V.verify(hw(repo_commit="a" * 40 + "+dirty"), froz, calibration=b"cal"))
+
+
+def test_draft_run_verdict_no_longer_trusts_unverified_records():
+    assert SR.run_verdict([{"ticks": t, "prereg": SR.PREREG_DRAFT, "result": {"pass": True}}
+                           for t in SR.PREREG_DRAFT["ticks"]]) is False
+
+
+def test_params_reject_non_integers_and_bad_triples():
+    for bad in (dict(triple=(40, 9, -41)), dict(hop=True), dict(mass=1.0), dict(sites=4.0), dict(triple=(40.0, 9, 41))):
+        with pytest.raises((TypeError, ValueError)):
+            sw.Params(**bad)
+
+
+@pytest.mark.parametrize("name", ["fake_fez", "fake_torino"])
+def test_committed_v1_dry_runs_verify_and_pass(name):
+    path = RUNS / f"2026-12-13_schwinger_v1_{name}.jsonl"
+    records = R.load(str(path))
+    calib = gzip.open(R.calibration_path(str(path))).read()
+    assert all(r["backend"]["kind"] == "fake-snapshot" for r in records)
+    assert V.accept(records, records[0]["prereg"], calibration=calib) == ("PASS", [])
+    assert records[0]["prereg"] == {**V.PREREG, "status": records[0]["prereg"]["status"]}   # same rule; status may freeze

@@ -93,3 +93,6 @@ jobs:
       # Same code path as the hardware run, on a calibration snapshot; quick mode (1024 shots).
       - run: PYTHONPATH=src python experiments/walk_hardware_run.py --backend fake_fez --quick --out /tmp/q.jsonl
       - run: PYTHONPATH=src python experiments/quantum_bootstrap_coverage.py --quick
+      - run: PYTHONPATH=src python experiments/schwinger_wrong_models.py
+      - run: PYTHONPATH=src python experiments/schwinger_run.py --backend fake_fez --quick
+      - run: PYTHONPATH=src python experiments/schwinger_run.py --check runs/quantum/2026-12-13_schwinger_v1_fake_torino.jsonl

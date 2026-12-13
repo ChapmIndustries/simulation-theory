@@ -482,7 +482,7 @@ def test_explorer_long_run_reference_is_what_the_page_embeds_and_both_ledgers_re
         f = 2 * sd["firings_after_warm"] / (cells * sd["counted"])
         w = (ch["h"] - 2) * 3**0.5 / 2
         assert sd["centre_predicted"] == pytest.approx(f * w * w / (8 * ref["nu_used"] * fluid), rel=1e-12)
-    assert "tip.mass / cells, F" not in html and "R.total_mass / cells" not in html
+    assert "tip.mass / cells" not in html and "total_mass / cells" not in html
 
     p = subprocess.run([NODE, str(ROOT / "viewer" / "make_channel_reference.js"), "--quick"],
                        capture_output=True, text=True, timeout=600, check=True)

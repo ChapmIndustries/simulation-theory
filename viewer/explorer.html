@@ -510,7 +510,7 @@ function profile() {
   // rows from the same blocks the bars use. Not header mass / fluid cells: the header's total also counts the few
   // particles that are inside a wall row for one tick while they bounce.
   let fluid = 0; for (let r = 1; r < G.h - 1; r++) fluid += mass[r];
-  const cells = rows.length * G.w, rho = used ? fluid / (cells * used) : tip.mass / cells, F = tip.height ? 2 * tip.forceFirings / (cells * tip.height) : 0;
+  const cells = rows.length * G.w, rho = fluid / (cells * Math.max(1, used)), F = tip.height ? 2 * tip.forceFirings / (cells * tip.height) : 0;
   const Apred = predictedA(F, rho), p = profileSVG(rows, Apred, "Flow speed in each row of the channel");
   const centre = (rows[(rows.length >> 1) - 1] + rows[rows.length >> 1]) / 2;
   return { rows, A: p.A, used, F, rho, centrePred: Apred * (rows.length / 2) ** 2, svg: p.svg,

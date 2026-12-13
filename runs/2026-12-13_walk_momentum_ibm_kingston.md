@@ -32,7 +32,10 @@ What the run does show, each a statement about one test and not about the regist
 - **Coherence between positions is there at every tick.** The contrast lower bound is above 1/2 at all five ticks
   (and so above 0). A device that erased the phases between positions would give contrast 0. This is the question
   the position-basis runs could not answer, and the answer is yes on this device, up to 105 two-qubit gates.
-- **The output is not the predicted distribution to the registered accuracy at t = 2**, the shortest circuit.
+- **Closeness to the prediction was not established at the registered confidence at t = 2**, the shortest
+  circuit. The measured distance, 0.123, is just under the limit 0.125; the registered test asks for the largest
+  of 1000 resampled distances to be under the limit, and that is 0.139. So the run fails to certify closeness. It
+  is not evidence that the true distance is above the limit.
 
 ## Why this is a failure and not a near pass
 

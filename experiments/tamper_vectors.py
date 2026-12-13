@@ -333,9 +333,17 @@ def cases_for(base, cases):
         text(gen, producers={0}), "reject 0")
     pl = good.splitlines()
     head, hexpart = pl[mid].split(" producer=")
+    assert "a" in hexpart
     for slug, what, field in (
         ("upper-case", "in upper-case hex", " producer=" + hexpart.upper()),
+        ("mixed-case", "with one upper-case digit", " producer=" + hexpart.replace("a", "A", 1)),
         ("short", "62 digits long", " producer=" + hexpart[:-2]),
+        ("63-digits", "63 digits long", " producer=" + hexpart[:-1]),
+        ("65-digits", "65 digits long", " producer=" + hexpart + "0"),
+        ("then-junk", "followed by a letter g", " producer=" + hexpart + "g"),
+        ("no-equals", "without the equals sign", " producer" + hexpart),
+        ("space-after-equals", "with a space after the equals sign", " producer= " + hexpart),
+        ("space-inside", "with a space inside the digits", " producer=" + hexpart[:32] + " " + hexpart[32:]),
         ("twice", "given twice", f" producer={hexpart} producer={hexpart}"),
         ("wrong-key", "spelled Producer=", " Producer=" + hexpart),
         ("then-more", "followed by another field", f" producer={hexpart} 0"),
@@ -360,10 +368,17 @@ def cases_for(base, cases):
     malformed("tab", "a tab in place of a space", mid, lines[mid].replace(" ", "\t", 1))
     malformed("carriage-return", "every line ends with carriage return and newline", 0, stdin=honest.replace("\n", "\r\n"))
     malformed("one-carriage-return", "one line ends with a carriage return", mid, lines[mid] + "\r")
+    malformed("carriage-return-only", "lines end with a carriage return and no newline (old Mac text)", 0,
+              stdin=honest.replace("\n", "\r"))
+    malformed("byte-order-mark", "a UTF-8 byte-order mark before the chain", 0, raw=b"\xef\xbb\xbf" + honest.encode())
     malformed("blank-line", "an empty line inside the chain", mid, stdin=join(lines[:mid] + [""] + lines[mid:]))
     malformed("blank-line-at-end", "an empty line after the last block", last + 1, stdin=honest + "\n")
     malformed("upper-case-hash", "the block hash in upper-case hex", mid, sub(1, f[1].upper()))
     malformed("upper-case-root", "the state root in upper-case hex", mid, sub(2, f[2].upper()))
+    for i, name in ((1, "hash"), (2, "root")):
+        j = next(j for j, ch in enumerate(f[i]) if ch in "abcdef")
+        malformed(f"one-upper-case-digit-{name}", f"one digit of the {'block hash' if i == 1 else 'state root'} in upper case",
+                  mid, sub(i, f[i][:j] + f[i][j].upper() + f[i][j + 1:]))
     malformed("hash-0x", "the block hash with a 0x prefix", mid, sub(1, "0x" + f[1]))
     malformed("hash-63", "the block hash one digit short", mid, sub(1, f[1][:-1]))
     malformed("hash-65", "the block hash one digit long", mid, sub(1, f[1] + "0"))
@@ -376,6 +391,9 @@ def cases_for(base, cases):
     malformed("mass-leading-zero", "the mass with a leading zero", mid, sub(3, "0" + f[3]))
     malformed("mass-negative", "the mass with a minus sign", mid, sub(3, "-" + f[3]))
     malformed("mass-wraps", "the mass plus 2^64", mid, sub(3, str(int(f[3]) + (1 << 64))))
+    malformed("mass-2^64", "the mass given as 2^64, one above the largest value of its type", mid, sub(3, str(1 << 64)))
+    malformed("momentum-2^63", "a momentum component given as 2^63", mid, sub(4, str(1 << 63)))
+    malformed("momentum-below-range", "a momentum component given as -2^63 - 1", mid, sub(4, str(-(1 << 63) - 1)))
     malformed("momentum-plus", "a momentum component with a plus sign", mid, sub(4, "+" + f[4].lstrip("-")))
     malformed("momentum-wraps", "a momentum component plus 2^64", mid, sub(4, str(int(f[4]) + (1 << 64))))
     zero_at = next(((n, i) for n in range(last, -1, -1) for i in range(4, n_fields)
@@ -402,6 +420,47 @@ def cases_for(base, cases):
         lines[:mid] + [sub(3, wide)] + lines[mid + 1:]).encode("utf-8"))
     malformed("no-break-space", "a no-break space (UTF-8) in place of a space", mid, raw=join(
         lines[:mid] + [lines[mid].replace(" ", " ", 1)] + lines[mid + 1:]).encode("utf-8"))
+
+
+def long_cases(base, cases):
+    """A longer chain (48 blocks), damaged late: a validator that checks only the first blocks fails here."""
+    last = base.ticks
+    honest = text(base.blocks)
+    lines = honest.splitlines()
+
+    def add(group, slug, what, stdin, verdict):
+        cases.append({"id": f"{base.name}/{group}/{slug}", "group": group, "what": what, "args": base.args(),
+                      "stdin": stdin, "exit": 0 if verdict.startswith("ok") else 4, "stdout": verdict})
+
+    add("honest", "whole", f"the honest chain of {last} blocks after genesis", honest, f"ok {last}")
+    n = last - 5
+    rows = [ln.split(" ") for ln in lines]
+    rows[n][3] = bump(rows[n][3], False)
+    add("field", f"mass@{n}", f"mass of block {n} changed by one unit, hash not updated",
+        "".join(" ".join(r) + "\n" for r in rows), f"reject {n}")
+    n = last - 2
+    forged = list(base.blocks)
+    forged[n] = with_field(forged[n], 8)
+    add("rehashed", f"force-firings@{n}", f"force firings of block {n} raised by one, then this and every later block hash "
+        "recomputed", text(rechain(forged, n)), f"reject {n}")
+    n = last
+    forged = list(base.blocks)
+    forged[n] = with_field(forged[n], 2)
+    add("rehashed", f"state-root@{n}", f"state root of the last block ({n}) changed and its hash recomputed",
+        text(rechain(forged, n)), f"reject {n}")
+    n = last - 9
+    w = base.worlds[n].copy()
+    src = next(j for j, c in enumerate(w.cells) if not c & lg.OBSTACLE and c & 4)
+    dst = next(j for j, c in enumerate(w.cells) if not c & lg.OBSTACLE and not c & 4)
+    w.cells[src] &= ~4
+    w.cells[dst] |= 4
+    blocks = base.blocks[:n]
+    imp = tuple(x - y for x, y in zip(base.blocks[n].obstacle_impulse, base.blocks[n - 1].obstacle_impulse))
+    blocks.append(base.block(w, blocks[-1], imp, base.blocks[n].force_firings - base.blocks[n - 1].force_firings))
+    worlds = base.worlds[:n] + [w]
+    base.extend(blocks, worlds, last)
+    add("fork", f"particle-teleported@{n}", f"in block {n} one particle is in another cell with the same velocity; the "
+        "chain then continues by the correct rules with consistent hashes", text(blocks), f"reject {n}")
 
 
 def usage_cases(cases):
@@ -439,6 +498,14 @@ def usage_cases(cases):
     for slug, what, args in bad:
         cases.append({"id": f"usage/{slug}", "group": "usage", "what": what, "args": ["--verify"] + args,
                       "stdin": "", "exit": 2, "stdout": None})
+    for slug, what, args in (
+        ("forced-before-verify", "--forced before --verify (the order is fixed)",
+         ["--forced", "0", "1", "--verify", s, "8", "8", "1", "2"]),
+        ("verify-twice", "the --verify option twice", ["--verify", "--verify", s, "8", "8", "1", "2"]),
+        ("verify-last", "--verify after the parameters", [s, "8", "8", "1", "2", "--verify"]),
+    ):
+        cases.append({"id": f"usage/{slug}", "group": "usage", "what": what, "args": args, "stdin": "", "exit": 2,
+                      "stdout": None})
 
 
 def build():
@@ -454,6 +521,7 @@ def build():
         if base.force is not None:
             assert base.blocks[-1].force_firings > 0
         cases_for(base, cases)
+    long_cases(Base("r3-long", "r3-long", 8, 8, 1, 3, 48, [(3, 3), (3, 4), (6, 1)], (1, 3 << 30)), cases)
     usage_cases(cases)
     assert len({c["id"] for c in cases}) == len(cases)
     return {
@@ -461,7 +529,7 @@ def build():
         "spec": "docs/SPEC_CORE_LEDGER.md section 10, 'The verify tool' and 'The file of tampered chains'",
         "how_to_use": "For each case run your verify tool with the strings in args as its arguments and the bytes of "
                       "stdin (UTF-8) or stdin_hex (hex) on standard input. The exit status must equal exit. Unless stdout "
-                      "is null, the first two space-separated words of standard output must equal stdout.",
+                      "is null, the first line of standard output must be stdout, or stdout followed by a space and a note.",
         "counts": {g: sum(c["group"] == g for c in cases) for g in dict.fromkeys(c["group"] for c in cases)},
         "cases": cases,
     }

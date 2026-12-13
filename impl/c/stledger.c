@@ -594,7 +594,8 @@ int main(int argc, char **argv) {
     const char *prog = argv[0];
     while (argc >= 2 && argv[1][0] == '-' && argv[1][1] == '-') {
         int used = 1;
-        if (!strcmp(argv[1], "--verify") && !verify) verify = 1;
+        /* --verify comes before --forced (spec section 10; the other order is a usage error in every tool). */
+        if (!strcmp(argv[1], "--verify") && !verify && !forced) verify = 1;
         else if (!strcmp(argv[1], "--headers") && !g_dump_headers) g_dump_headers = 1;
         else if (!strcmp(argv[1], "--forced") && !forced) {
             if (argc < 4 || !parse_int(argv[2], &FK) || !parse_int(argv[3], &FT) || FK < 0 || FK > 5 || FT < 0 ||

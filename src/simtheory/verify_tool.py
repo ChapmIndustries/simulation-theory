@@ -45,20 +45,17 @@ def _arg(text: str, lo: int, hi: int, what: str) -> int:
 
 def parse_args(argv: list[str]) -> tuple[bytes, int, int, int, int, frozenset[tuple[int, int]], tuple[int, int] | None]:
     """(seed, W, Hgt, a, d, obstacles, (k, threshold) or None) from the arguments after the program name."""
-    args = list(argv)
-    verify = False
+    if not argv or argv[0] != "--verify":
+        raise Unusable("this tool only verifies: the first argument must be --verify")
+    args = list(argv[1:])
     force: tuple[int, int] | None = None
-    while args and args[0].startswith("--"):
-        if args[0] == "--verify" and not verify:
-            verify = True
-            args = args[1:]
-        elif args[0] == "--forced" and force is None and len(args) >= 3:
-            force = (_arg(args[1], 0, 5, "K"), _arg(args[2], 0, F.THRESHOLD_MAX, "THRESHOLD"))
-            args = args[3:]
-        else:
-            raise Unusable("unknown, repeated or incomplete option")
-    if not verify:
-        raise Unusable("this tool only verifies: the first option must be --verify")
+    if args and args[0] == "--forced":
+        if len(args) < 3:
+            raise Unusable("--forced needs K and THRESHOLD")
+        force = (_arg(args[1], 0, 5, "K"), _arg(args[2], 0, F.THRESHOLD_MAX, "THRESHOLD"))
+        args = args[3:]
+    if args and args[0].startswith("--"):
+        raise Unusable("unknown or repeated option, or options out of order (--verify, then --forced)")
     if len(args) not in (5, 6):
         raise Unusable("expected SEED_HEX W H A D [OBSTACLES]")
     if not _SEED.match(args[0]):

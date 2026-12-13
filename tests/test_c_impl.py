@@ -550,12 +550,16 @@ def test_every_encoded_header_byte_matches_python(binary, forced):
     assert len(got[0][1]) == 2 * (181 if forced else 148)
 
 
-def test_options_in_either_order(binary):
+def test_options_have_one_order(binary):
+    """--verify, then --forced. Until 2026-12-13 this tool took either order and the Go tool only this one;
+    the file of tampered chains fixes it (spec section 10), so the other order is a usage error."""
     k, thr, seed, w, h, a, d = FORCED_VERIFY
     rows = python_forced_rows(k, thr, seed, w, h, a, d, 3)
-    out = subprocess.run([str(binary), "--forced", str(k), str(thr), "--verify", seed.hex(), "7", "6", "1", "3"],
-                         input=_lines(rows), capture_output=True, text=True)
-    assert out.returncode == 0 and out.stdout.strip() == "ok 3"
+    for opts, want in ((["--verify", "--forced", str(k), str(thr)], (0, "ok 3")),
+                       (["--forced", str(k), str(thr), "--verify"], (2, ""))):
+        out = subprocess.run([str(binary), *opts, seed.hex(), "7", "6", "1", "3"],
+                             input=_lines(rows), capture_output=True, text=True)
+        assert (out.returncode, out.stdout.strip()) == want
 
 
 @pytest.mark.parametrize("corrupt", ["nul byte", "nul then junk", "over-long line", "binary"])

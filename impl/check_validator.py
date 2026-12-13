@@ -6,8 +6,8 @@
 
 Everything after the file name is the command of the tool under test; each case's arguments are added
 to it and the case's bytes are given on standard input. A case passes if the exit status is the one in
-the file and, unless the file says null, standard output starts with the two words in the file
-(SPEC_CORE_LEDGER section 10). Exit status 0 if every case passes, 1 otherwise. The loop is a dozen
+the file and, unless the file says null, the first line of standard output is the verdict in the
+file, alone or followed by a space and a note (SPEC_CORE_LEDGER section 10). Exit status 0 if every case passes, 1 otherwise. The loop is a dozen
 lines so that it can be rewritten in any language in a few minutes.
 """
 
@@ -23,9 +23,10 @@ def run_case(command, case, timeout=60):
         p = subprocess.run(list(command) + case["args"], input=data, capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return False, "no answer within the time limit"
-    words = " ".join(p.stdout.decode("utf-8", "replace").split(" ")[:2]).strip()
-    got = f"exit {p.returncode}" + (f", '{words}'" if words else "")
-    ok = p.returncode == case["exit"] and (case["stdout"] is None or words == case["stdout"])
+    line = p.stdout.decode("utf-8", "replace").split("\n")[0].rstrip("\r")
+    got = f"exit {p.returncode}" + (f", '{line[:40]}'" if line else "")
+    want = case["stdout"]
+    ok = p.returncode == case["exit"] and (want is None or line == want or line.startswith(want + " "))
     return ok, got
 
 

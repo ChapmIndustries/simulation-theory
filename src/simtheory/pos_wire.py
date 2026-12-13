@@ -46,6 +46,8 @@ from simtheory import pos_serve as S
 Cell = P.Cell
 MAGIC = b"STW1"
 MAX_FRAME = 1 << 20
+PAGE_BYTES = MAX_FRAME - 64      # receipts per RECEIPTS frame: as many as fit under this
+MAX_PAGES = 1 << 16
 MAX_CELLS = 1 << 16
 MAX_TEXT = 255
 MAX_LATE = 64         # late answers a source keeps pending at once (Grok, review of PR 41)
@@ -582,9 +584,23 @@ def serve_worker(lsock: socket.socket, cfg: WorkerConfig, traffic: Traffic | Non
                         if journal is not None and order is not None:
                             journal.done(order.serial)
                 elif kind == PENDING:
+                    # One page of receipts from position ``start`` on, as many as fit in a frame
+                    # (always at least one), then a byte saying whether more follow. Sending the
+                    # whole journal in one frame failed once it passed MAX_FRAME, which lost
+                    # every receipt (Codex, review of PR 51).
                     items = journal.pending() if journal is not None else []
-                    send_frame(conn, RECEIPTS, _uint(len(items), 4) + b"".join(
-                        _blob(o.encode()) + _blob(raw) for o, raw in items))
+                    start = _Reader(payload).u32() if payload else 0
+                    page: list[bytes] = []
+                    size = 0
+                    for o, raw in items[start:]:
+                        b = _blob(o.encode()) + _blob(raw)
+                        if page and size + len(b) > PAGE_BYTES:
+                            break
+                        page.append(b)
+                        size += len(b)
+                    more = start + len(page) < len(items)
+                    send_frame(conn, RECEIPTS, _uint(len(page), 4) + b"".join(page)
+                               + (b"\x01" if more else b"\x00"))
                 elif kind == STATS:
                     cpu = int((time.process_time() - t_cpu) * 1e6)
                     send_frame(conn, STATS, _uint(traffic.sent, 8) + _uint(traffic.received, 8)
@@ -697,7 +713,11 @@ class RemoteWorker(N.Worker):
             raise ConnectionError("worker is gone")
         try:
             send_frame(self.sock, kind, payload, self.traffic)
-            return recv_frame(self.sock, self.traffic)
+            # One deadline for the whole reply: a worker that sends a byte now and then cannot
+            # hold the adjudicator past its patience (Codex, review of PR 51).
+            out = recv_frame(self.sock, self.traffic, time.monotonic() + self.timeout)
+            self.sock.settimeout(self.timeout)
+            return out
         except (OSError, WireError):
             self.close()
             raise
@@ -768,19 +788,26 @@ class RemoteWorker(N.Worker):
         return payload if kind == CLAIM else None
 
     def pending(self) -> list[tuple[Order, bytes]]:
-        """Receipts a (restarted) worker still holds; malformed answers give an empty list."""
+        """Receipts a (restarted) worker still holds, fetched page by page; a malformed answer
+        ends the list at the last whole page."""
+        out: list[tuple[Order, bytes]] = []
         try:
-            kind, payload = self._call(PENDING)
-            if kind != RECEIPTS:
-                return []
-            r = _Reader(payload)
-            out = []
-            for _ in range(r.u32()):
-                out.append((Order.decode(r.blob()), r.blob()))
-            r.end()
-            return out
+            for _ in range(MAX_PAGES):
+                kind, payload = self._call(PENDING, _uint(len(out), 4))
+                if kind != RECEIPTS:
+                    break
+                r = _Reader(payload)
+                page = []
+                for _ in range(r.u32()):
+                    page.append((Order.decode(r.blob()), r.blob()))
+                more = r.flag()
+                r.end()
+                out += page
+                if not more or not page:
+                    break
         except (OSError, WireError):
-            return []
+            pass
+        return out
 
     def stats(self) -> tuple[int, int, int]:
         """(bytes the worker sent to the source, bytes it received from it, CPU microseconds)."""

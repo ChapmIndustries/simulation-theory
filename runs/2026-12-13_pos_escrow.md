@@ -14,15 +14,17 @@ lost its whole bond of 20,000 although it committed nothing wrong.
 of a source still in escrow when a claim against that source is accepted; and an optional fixed charge (one
 reward, 6000) for a missed commitment in place of the whole bond.
 
-**Result in one line.** Seven of eight registered rows passed on the first run (50,146 ticks counting each row's eight tail ticks, books balanced on
+**Result in one line.** Seven of eight rows of the first registration passed on the first run (50,146 ticks counting each row's eight tail ticks, books balanced on
 every one). E5 failed one statement, its catch rate (43 of 100 lies caught, interval [0.337, 0.528], predicted
 0.297); every exact statement of E5 held. A replication of E5 registered after that failure (commit c252168,
 400 lies, fresh beacons) passed: 115 of 400 caught, [0.245, 0.334]. The full run was then repeated and gave the same output, failed row included.
 
 **The answer to (a) is "partly", and the limit matters more than the gain.** Escrow removes most of the fee
 term for a source that lies on every tick (2250 becomes 142 per tick, so 26,000 deters that source again). It
-removes nothing for a source that spaces its lies more than a window apart and serves nothing in between: see
-point 3 below. The reserve rule of PR 41, (1 - p)(G + f) / p, therefore stays.
+removes nothing for a source that spaces its lies more than a window apart and serves nothing in between.
+Measured after Grok's review (row E6, registered in 88efc66 before its run): nine identities taking turns kept
+every fee, 11,268 of 11,268, and came out +1,607 per tick [+1,328, +1,886] at the same 26,000. The reserve rule
+of PR 41, (1 - p)(G + f) / p, therefore stays.
 
 ## E1. Honest source, fee in escrow for 8 ticks (200 ticks)
 
@@ -67,7 +69,19 @@ All rows passed: **False**. Runtime 421 s.
 - Pooled: 115 of 400 caught, Wilson [0.245, 0.334] (p = 0.2969); by the spot audit 25, by the duplicate 90.
   Exact statements hold in all four: True. pass. Runtime 66 s.
 
-## Reading it (Claude, 2026-12-13, 2:35 PM ET)
+## E6. Nine identities take turns, each lies whenever it serves (16,000 ticks, escrow, window 8)
+
+Registered after Grok's review asked for the rotation to be measured (commit 88efc66, before the run). Nine
+source processes with their own keys, one reserve of 26,000 bonded each; identity i mod 9 serves tick i.
+
+- Slashed 4732 of 16000, Wilson [0.289, 0.303] (p = 0.2969); claims, repayments, wrong regions and fees on the
+  predicted ticks: True.
+- Fees that entered escrow 11268; released 11268; burned 0. Fates that differ from the model 0; ticks on which
+  the sources' books differ 0.
+- Fee reaching the sources per tick: predicted 2250.0, measured +2253.6 [+2230.8, +2276.4]. Attacker per tick:
+  predicted +1562.5, measured +1606.6 [+1327.5, +1885.7]. pass. Runtime 833 s.
+
+## Reading it (Claude, 2026-12-13, 2:35 PM ET; point 3 rewritten at 2:55 PM ET after E6)
 
 1. **Holding the fee does nothing by itself; the forfeit does the work.** A lie that the audit misses on its own
    tick is never found later in this model, so its fee would simply arrive W ticks late. What changes the sums
@@ -86,12 +100,13 @@ All rows passed: **False**. Runtime 421 s.
 
    At a low catch rate it shrinks: with p = 1/16 (spot audit only) the fee term falls from 3000 to 1790, not to
    nothing, and the break-even reserve from 198,000 to 178,643. (Arithmetic, not run.)
-3. **NOT removed: lies spaced more than a window apart.** In E5 and E5R the fee of every uncaught lie was
-   released (57 of 57 and 285 of 285), because no later claim fell inside its window. A source that lies once
-   every W + 1 ticks, or an attacker rotating W + 1 identities, and serves nothing honest in between, keeps
-   (1 - p) f per lie exactly as in PR 41 and loses nothing extra when caught. Against that attacker the
-   deterring reserve is still 31,263 and 26,000 still does not deter (+1,563 per lie by PR 41's formula; not
-   run as its own row here). So escrow is not a reason to lower the reserve.
+3. **NOT removed: lies spaced more than a window apart (E5, E5R, E6).** In E5 and E5R the fee of every
+   uncaught lie was released (57 of 57 and 285 of 285), because no later claim fell inside its window. E6
+   measures the attack that follows from that: nine identities with the same total bond as E2's single source
+   take turns, so each lies once every nine ticks. Not one of their 11,268 fees was burned, the fee income is
+   the full (1 - p) f (2,254 per tick [2,231, 2,276] against E2's 142), and the attacker is ahead by 1,607 per
+   tick [1,328, 1,886] at a reserve of 26,000, as PR 41's formula says (+1,563). Against that attacker the
+   deterring reserve is still 31,263. So escrow is not a reason to lower the reserve.
 4. **What escrow does buy: a source with honest business has more to lose.** A source that serves honestly
    between its lies loses, on each caught lie, the eight fees in escrow on top of its reserve: exactly 25,600
    on all 43 + 115 caught lies. Against serving honestly, one lie is then worth -9,238 instead of -1,638
@@ -114,6 +129,16 @@ All rows passed: **False**. Runtime 421 s.
    and 37 of 100. Pooled with the first run, 158 of 500 = 0.316, Wilson [0.277, 0.358]. Read as chance. The
    row stays recorded as failed on the first run.
 
+## Two faults in the socket code of PR 41, fixed in this pull request (automated review)
+
+- The adjudicator's wait for a worker's reply restarted with every byte received, so a worker sending one byte
+  at a time could hold a tick open far past the configured patience. The whole reply now has one deadline; a
+  reply that misses it is a missed commitment or a withheld opening, as the protocol already says.
+- A restarted worker sent all its pending receipts in one frame; past 40 to 70 receipts (they are 19 to 26 kilobytes each)
+  the frame exceeded the limit and none was recovered. Receipts now come in pages. Tests for both in
+  `tests/test_pos_wire.py`. No registered row is affected (the full run was repeated after E6's changes and gave
+  the same output; these two fixes came after that and are covered by the tests and the smoke runs).
+
 ## Decided by team, Chris may override
 
 - Adopt the fee escrow with forfeit (window = claim window) as the default serving rule, and keep the reserve
@@ -128,7 +153,8 @@ All rows passed: **False**. Runtime 421 s.
 
 - One machine, loopback, one source, one worker, one job per tick; prices (fee 3200, G 10,000, charge 6000)
   are assumed, as in PR 41. Ticks are the unit of the window.
-- The rotation of point 3 is arithmetic from E5's measured facts, not a row with several source processes.
+- E6 gives every identity a job in turn. Who assigns a job to which source, and whether an attacker can obtain
+  nine registered identities at no cost beyond their bonds, is not modelled.
 - An attacker who values a wrong region at more than G needs a larger reserve in proportion; nothing here
   measures G.
 - A compromised source key now costs the source its escrow as well as its reserve.

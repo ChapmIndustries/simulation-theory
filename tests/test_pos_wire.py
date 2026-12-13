@@ -424,3 +424,58 @@ def test_a_source_that_trickles_bytes_cannot_hold_the_worker_past_its_deadline(e
     assert time.monotonic() - t0 < 1.0 and src.error == "unavailable"
     th.join(5)
     lsock.close()
+
+
+def test_a_worker_that_trickles_bytes_cannot_hold_the_adjudicator_past_its_patience(env):
+    import time
+    *_, job, _ = env
+    lsock = Wr.listen()
+
+    def trickle():
+        conn, _ = lsock.accept()
+        with conn:
+            Wr.recv_frame(conn)
+            for b in Wr.MAGIC + bytes([Wr.COMMIT]) + (1000).to_bytes(4, "little") + bytes(40):
+                try:
+                    conn.sendall(bytes([b]))
+                except OSError:
+                    return
+                time.sleep(0.05)                       # each gap is far below the timeout
+
+    th = threading.Thread(target=trickle, daemon=True)
+    th.start()
+    rw = Wr.RemoteWorker("w", lsock.getsockname()[1], 0.3)
+    rw.prepare("src", bytes(32), 2, 100, 1, 1)
+    t0 = time.monotonic()
+    c = rw.compute(job, None)
+    assert c.root is None and time.monotonic() - t0 < 1.0     # a missed commitment, in time
+    assert rw.sock is None
+    th.join(5)
+    lsock.close()
+
+
+def test_pending_receipts_come_in_pages_when_they_do_not_fit_one_frame(env, tmp_path, monkeypatch):
+    _, store, _, key, _, job, need = env
+    raw = Wr.encode_response(S.SignedStore("src", store, key).serve(job, need, "w"))
+    j = Wr.Journal(str(tmp_path / "journal"))
+    for s in range(1, 41):
+        j.put(Wr.Order(job, "src", key.root, key.n, 100, 1, s), raw)
+    monkeypatch.setattr(Wr, "PAGE_BYTES", 3 * len(raw))         # two receipts per page
+    lsock = Wr.listen()
+    th = threading.Thread(target=Wr.serve_worker, daemon=True,
+                          args=(lsock, Wr.WorkerConfig("w", journal=str(tmp_path / "journal"))))
+    th.start()
+    rw = Wr.RemoteWorker("w", lsock.getsockname()[1], 5.0)
+    frames = rw.traffic.frames
+    held = rw.pending()
+    assert [o.serial for o, _ in held] == list(range(1, 41)) and all(r == raw for _, r in held)
+    assert rw.traffic.frames - frames == 2 * 20                 # twenty pages, asked for one by one
+    monkeypatch.setattr(Wr, "PAGE_BYTES", 1)                    # even then: one receipt per page
+    assert len(rw.pending()) == 40
+    monkeypatch.setattr(Wr, "PAGE_BYTES", Wr.MAX_FRAME - 64)
+    for s in range(41, 41 + (Wr.MAX_FRAME // len(raw)) + 5):    # more than one frame can hold
+        j.put(Wr.Order(job, "src", key.root, key.n, 100, 1, s), raw)
+    assert len(rw.pending()) == 45 + Wr.MAX_FRAME // len(raw)
+    rw.bye()
+    th.join(5)
+    lsock.close()

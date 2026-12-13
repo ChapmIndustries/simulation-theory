@@ -1,7 +1,7 @@
 # Phase-sensitive witness on IBM Kingston: registered verdict FAIL (contrast passes at every tick, closeness fails at t = 2)
 
 Date: 2026-12-13. Registration `hwalk-momentum-L-v1`, hash
-`c9c512f5fbb1538740472488f5e9b0557a720852bfe54c9cee1441de3747103a`, frozen in commit 5626a11 (19:41 UTC) and merged
+`c9c512f5fbb1538740472488f5e9b0557a720852bfe54c9cee1441de3747103a`, frozen in commit 5626a11 (19:42 UTC) and merged
 to main as 86006e9 (22:14 UTC) before the job. Plan and dry runs: `runs/2026-12-13_walk_momentum_plan.md`.
 
 ## The run

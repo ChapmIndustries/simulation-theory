@@ -13,12 +13,15 @@
 Order of events on hardware, each written to disk before the next (the state file <out>.state.json):
   1. the 18 transpiled circuits are audited (noiseless output equal to the contract within 1e-9) and written
      with their hashes and measurement mappings: the manifest;
-  2. the job is submitted and its id written at once;
+  2. the intent to submit is written, the job is submitted, and its id is written at once. If the script dies
+     between those two, the outcome of the submission is unknown and nothing is submitted again until a person
+     has checked the provider's job list;
   3. the script waits for that job. A network or retrieval error is never a reason to submit again: the same
      job is fetched again. A new submission happens only after the provider reports ERROR or CANCELLED, or
      DONE with fewer than 18 results, and at most 3 times in total. The script never cancels a job;
   4. the raw counts are written, and only then evaluated; the records are written whatever the verdict.
-A restarted script resumes from the state file. A finished run is never overwritten.
+A restarted script resumes from the state file: an open job is waited for, a result already on disk is
+finished without submitting anything. A finished run is never overwritten.
 
 Usage: python experiments/schwinger_run.py --backend fake_fez|fake_torino|ibm [--out runs/quantum/x.jsonl] [--quick]
        python experiments/schwinger_run.py --check runs/quantum/x.jsonl
@@ -219,26 +222,48 @@ def job_state(job: Any) -> str:
     return str(getattr(s, "name", s)).upper()
 
 
-def drive(state: dict[str, Any], save: Any, submit: Any, fetch: Any, expected: int, sleep: Any = time.sleep,
-          log: Any = print) -> list[dict[str, int]]:
+def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any, expected: int,
+          sleep: Any = time.sleep, log: Any = print) -> list[dict[str, int]]:
     """The registered retry rule as a state machine over state["attempts"]. Returns the full counts.
 
-    submit() -> job; fetch(job_id) -> job. A job offers job_id(), status() and result() (a sequence whose items
-    give counts through .join_data().get_counts()). Every change of state["attempts"] is saved before anything
-    else happens. Exits, without submitting, when the next step is not allowed by the rule.
+    prepare_submission() does every check that can refuse (and may exit) and returns send(); send() -> job is
+    the one call that reaches the provider. fetch(job_id) -> job. A job offers job_id(), status() and result()
+    (a sequence whose items give counts through .join_data().get_counts()). Every change of state["attempts"]
+    is saved before anything else happens:
+
+      SUBMITTING    written BEFORE send(). If the script dies or send() raises, it is not known whether the
+                    provider took the job, so nothing is ever submitted again until a person has looked at the
+                    provider's job list and edited the state file (the exit message says how).
+      SUBMITTED     the job id is known; wait for that job, whatever the network does.
+      ERROR, CANCELLED, DONE_PARTIAL   provider-confirmed ends that allow a new submission (3 in total).
+      DONE          full result; raw counts saved with it. A restart returns the saved counts and submits nothing.
     """
     attempts: list[dict[str, str]] = state["attempts"]
     while True:
+        if any(a["state"] == "SUBMITTING" for a in attempts):
+            sys.exit("a submission was started and its outcome is unknown (state SUBMITTING). Nothing is submitted. "
+                     "Look at the provider's job list for this account: if a job was created at that time, put its "
+                     "id in the state file and set the state to SUBMITTED; if none was, delete that entry. Record "
+                     "which of the two you did in the run note.")
+        done = [a for a in attempts if a["state"] == "DONE"]
+        if done:
+            if done[-1] is not attempts[-1] or len(done) > 1:
+                sys.exit(f"attempt log is inconsistent, nothing is submitted: {attempts}")
+            raw = state.get("raw")
+            if isinstance(raw, list) and len(raw) == expected:
+                return raw                                # finish a run whose result is already on disk
+            done[-1]["state"] = "SUBMITTED"               # counts missing: retrieve the same job again
         open_ = [a for a in attempts if a["state"] == "SUBMITTED"]
-        if any(a["state"] == "DONE" for a in attempts):
-            sys.exit("this run already has a completed job: it is never repeated")
         if not open_:
             if any(a["state"] not in V.RETRY_STATES for a in attempts):
                 sys.exit(f"attempt log has a state that does not allow a new submission: {attempts}")
             if len(attempts) >= V.MAX_SUBMISSIONS:
                 sys.exit(f"{V.MAX_SUBMISSIONS} submissions without a full result; publish this log: {attempts}")
-            job = submit()
-            attempts.append({"job": str(job.job_id()), "state": "SUBMITTED"})
+            send = prepare_submission()                   # may refuse; the provider has not been called yet
+            attempts.append({"job": "", "state": "SUBMITTING"})
+            save(state)                                   # the intent is on disk before the provider is called
+            job = send()                                  # if this raises, SUBMITTING stays and the script stops
+            attempts[-1].update(job=str(job.job_id()), state="SUBMITTED")
             save(state)                                   # the job id is on disk before anything else
             log(f"submitted job {attempts[-1]['job']}; waiting (this script never cancels a job)")
             continue
@@ -315,7 +340,7 @@ def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
         save_state(state_path, state)                     # the manifest is on disk before any submission
         print(f"manifest of 18 circuits written to {state_path}; device {backend.name} chosen from {eligible}")
 
-    def submit() -> Any:
+    def prepare_submission() -> Any:
         from qiskit_ibm_runtime import SamplerV2
         circuits, _, man = prepare(backend, prereg)       # same seed and settings: must reproduce the manifest
         if R.blake(R.canonical(man)) != state["backend"]["manifest_blake2b"]:
@@ -325,9 +350,10 @@ def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
         sampler.options.dynamical_decoupling.enable = False
         sampler.options.twirling.enable_gates = False
         sampler.options.twirling.enable_measure = False
-        return sampler.run(circuits, shots=prereg["shots"])
+        return lambda: sampler.run(circuits, shots=prereg["shots"])
 
-    counts = drive(state, lambda st: save_state(state_path, st), submit, service.job, len(state["manifest"]["circuits"]))
+    counts = drive(state, lambda st: save_state(state_path, st), prepare_submission, service.job,
+                   len(state["manifest"]["circuits"]))
     bk = dict(state["backend"], job=state["attempts"][-1]["job"], attempts=state["attempts"],
               retrieved_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     records = records_from(state["blocks"], counts, bk, software, prereg)

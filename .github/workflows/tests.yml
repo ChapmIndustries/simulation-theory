@@ -89,7 +89,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install numpy qiskit qiskit-aer qiskit-ibm-runtime
+      - run: pip install numpy qiskit qiskit-aer qiskit-ibm-runtime qiskit-qasm3-import
       # Same code path as the hardware run, on a calibration snapshot; quick mode (1024 shots).
       - run: PYTHONPATH=src python experiments/walk_hardware_run.py --backend fake_fez --quick --out /tmp/q.jsonl
       - run: PYTHONPATH=src python experiments/quantum_bootstrap_coverage.py --quick

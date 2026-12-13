@@ -101,8 +101,11 @@ PREREG: dict[str, Any] = {
               "network or retrieval error is never a reason to submit again: the same job id is fetched again; a "
               "new submission of the same 18 circuits is allowed only after the provider reports the earlier job "
               "as ERROR or CANCELLED, or as DONE with fewer than 18 results (kept on disk as DONE_PARTIAL); at "
-              "most 3 submissions in total; job ids are written to disk as soon as they exist and a restarted "
-              "script resumes the open job; the first job that returns all 18 results is the result, is written "
+              "most 3 submissions in total; the intent to submit is written to disk before the provider is "
+              "called and the job id as soon as it exists; a submission whose outcome is unknown blocks every "
+              "later submission until a person has reconciled it against the provider's job list, and that "
+              "reconciliation is reported; a restarted script resumes the open job or finishes a result already "
+              "on disk; the first job that returns all 18 results is the result, is written "
               "to disk before it is evaluated, and is published whatever it shows with every attempted job id; "
               "a finished run is never overwritten or repeated"),
     "run_rule": "every registered test passes",

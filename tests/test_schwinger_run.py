@@ -103,9 +103,15 @@ class Provider:
         self.jobs = {f"job{i}": Job(f"job{i}", sc, (sizes or {}).get(i, 18)) for i, sc in enumerate(scripts)}
         self.submitted = 0
 
-    def submit(self):
-        self.submitted += 1
-        return self.jobs[f"job{self.submitted - 1}"]
+    lose_response = False                             # the provider takes the job but the reply never arrives
+
+    def prepare(self):
+        def send():
+            self.submitted += 1
+            if self.lose_response:
+                raise ConnectionError("response lost")
+            return self.jobs[f"job{self.submitted - 1}"]
+        return send
 
     def fetch(self, jid):
         return self.jobs[jid]
@@ -114,7 +120,7 @@ class Provider:
 def drive(provider, state=None):
     state = {"attempts": [], "raw": None} if state is None else state
     saves = []
-    counts = run.drive(state, lambda st: saves.append(copy.deepcopy(st)), provider.submit, provider.fetch, 18,
+    counts = run.drive(state, lambda st: saves.append(copy.deepcopy(st)), provider.prepare, provider.fetch, 18,
                        sleep=lambda s: None, log=lambda m: None)
     return counts, state, saves
 
@@ -124,7 +130,8 @@ def test_network_errors_and_waiting_never_cause_a_second_submission():
     counts, state, saves = drive(provider)
     assert provider.submitted == 1 and len(counts) == 18
     assert state["attempts"] == [{"job": "job0", "state": "DONE"}]
-    assert saves[0]["attempts"] == [{"job": "job0", "state": "SUBMITTED"}]       # id on disk before waiting
+    assert saves[0]["attempts"] == [{"job": "", "state": "SUBMITTING"}]          # intent on disk before the call
+    assert saves[1]["attempts"] == [{"job": "job0", "state": "SUBMITTED"}]       # id on disk before waiting
     assert saves[-1]["raw"] == counts                                             # raw counts on disk at return
 
 
@@ -151,10 +158,54 @@ def test_provider_error_cancel_and_partial_result_allow_a_resubmission_up_to_thr
     assert provider.submitted == 3
 
 
-def test_a_finished_run_or_an_unknown_state_is_never_followed_by_a_submission():
+def test_a_submission_whose_outcome_is_unknown_blocks_every_later_submission():
+    """ChatGPT P1-SCHW-R3-01: the provider accepts the job, the reply is lost before the id is known."""
+    provider = Provider([["DONE"], ["DONE"]])
+    provider.lose_response = True
+    state = {"attempts": [], "raw": None}
+    saves = []
+    with pytest.raises(ConnectionError):
+        run.drive(state, lambda st: saves.append(copy.deepcopy(st)), provider.prepare, provider.fetch, 18,
+                  sleep=lambda s: None, log=lambda m: None)
+    assert provider.submitted == 1 and saves[-1]["attempts"] == [{"job": "", "state": "SUBMITTING"}]
+    provider.lose_response = False
+    for _ in range(3):                                    # restarting never submits again
+        with pytest.raises(SystemExit, match="outcome is unknown"):
+            drive(provider, copy.deepcopy(saves[-1]))
+    assert provider.submitted == 1
+    found = copy.deepcopy(saves[-1])                      # a person found the job in the provider's list
+    found["attempts"][0].update(job="job0", state="SUBMITTED")
+    counts, found, _ = drive(provider, found)
+    assert provider.submitted == 1 and found["attempts"] == [{"job": "job0", "state": "DONE"}] and len(counts) == 18
+
+
+def test_a_refusal_before_the_provider_is_called_leaves_no_open_intent():
     provider = Provider([["DONE"]])
-    with pytest.raises(SystemExit, match="never repeated"):
-        drive(provider, {"attempts": [{"job": "old", "state": "DONE"}], "raw": None})
+    state = {"attempts": [], "raw": None}
+
+    def refuse():
+        sys.exit("manifest cannot be reproduced")
+    with pytest.raises(SystemExit, match="manifest"):
+        run.drive(state, lambda st: None, refuse, provider.fetch, 18, sleep=lambda s: None, log=lambda m: None)
+    assert state["attempts"] == [] and provider.submitted == 0
+
+
+def test_a_result_already_on_disk_is_finished_without_submitting():
+    """ChatGPT P2-SCHW-R3-01: crash after the raw counts were saved, before the records were written."""
+    provider = Provider([["DONE"]])
+    counts, state, saves = drive(provider)
+    again, state2, saves2 = drive(provider, copy.deepcopy(saves[-1]))
+    assert again == counts and provider.submitted == 1 and saves2 == []
+    lost = copy.deepcopy(saves[-1])                       # DONE recorded but the counts are missing: same job again
+    lost["raw"] = None
+    again, lost, _ = drive(provider, lost)
+    assert again == counts and provider.submitted == 1 and lost["attempts"] == [{"job": "job0", "state": "DONE"}]
+
+
+def test_an_inconsistent_log_or_an_unknown_state_is_never_followed_by_a_submission():
+    provider = Provider([["DONE"]])
+    with pytest.raises(SystemExit, match="inconsistent"):
+        drive(provider, {"attempts": [{"job": "a", "state": "DONE"}, {"job": "b", "state": "ERROR"}], "raw": None})
     with pytest.raises(SystemExit, match="does not allow a new submission"):
         drive(provider, {"attempts": [{"job": "old", "state": "LOST"}], "raw": None})
     assert provider.submitted == 0

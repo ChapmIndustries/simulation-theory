@@ -92,13 +92,17 @@ Two levels. `schwinger_v1.accept` (pure Python) returns INVALID for: a forged pa
 
 The **hardware audit** (`schwinger_run.py --check`, needs qiskit) simulates all four stored circuits of every record again and exits 1 on any difference above 1e-9, any text that does not parse, or any INVALID from `accept`. Tested with a forgery that keeps the registered gate list, swaps in another tick's transpiled circuit and recomputes every hash and the manifest: the pure-Python checker passes it, the audit rejects it. That gap is why a result counts only if both pass.
 
-The **retry rule** is a small state machine, tested with scripted fake jobs (`tests/test_schwinger_run.py`): network errors and queueing never cause a second submission; a job that cannot be resolved stops the script with the job id on disk, and the same command resumes it; ERROR, CANCELLED and a partial result allow a resubmission, three submissions at most; a finished run is never repeated; hardware is refused under a candidate registration, without an output file, or over an existing one.
+The **retry rule** is a small state machine, tested with scripted fake jobs (`tests/test_schwinger_run.py`): network errors and queueing never cause a second submission; a job that cannot be resolved stops the script with the job id on disk, and the same command resumes it; ERROR, CANCELLED and a partial result allow a resubmission, three submissions at most; a submission whose reply is lost is never followed by another one; a result already on disk is finished without submitting; hardware is refused under a candidate registration, without an output file, or over an existing one.
 
-Tests: `tests/test_schwinger_v1.py` (16) and `tests/test_schwinger_run.py` (8).
+Tests: `tests/test_schwinger_v1.py` (16) and `tests/test_schwinger_run.py` (11).
 
 ## 5. Second review round (ChatGPT, 2026-12-13, about 2:25 PM ET)
 
-Contract 9.2 / 10 (was 8.5). Rule, test C, 16,384 shots and the 17-test run rule approved with no mathematical defect found; P1-01, 02, 06, 07 closed. Freeze still withheld on four findings in the run script (failed re-audit did not invalidate; a retrieval error could trigger a resubmission; the 12 readout circuits were not bound; hardware output was optional). All four are answered in this section's commit; the closing review is pending.
+Contract 9.2 / 10 (was 8.5). Rule, test C, 16,384 shots and the 17-test run rule approved with no mathematical defect found; P1-01, 02, 06, 07 closed. Freeze still withheld on four findings in the run script (failed re-audit did not invalidate; a retrieval error could trigger a resubmission; the 12 readout circuits were not bound; hardware output was optional). All four were answered in commit 0df3e8e.
+
+## 6. Third review round (about 2:37 PM ET)
+
+Contract 9.5 / 10; "the scientific contract is fully approved"; R2-01 and R2-03 closed. One blocker left: the job id was saved only after the submission call returned, so a lost reply could lead to a second job. Now the intent is written before the provider is called, and an unresolved intent blocks every later submission until a person has checked the provider's job list. A result already on disk is finished on restart without submitting. Both are tested with fake jobs.
 
 ## Limits
 

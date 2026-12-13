@@ -104,3 +104,17 @@ Not done after round 1: a phase-sensitive circuit that would break the two degen
 | R2-03 | All 18 transpiled texts are stored; qubits are parsed from their measurement instructions by the runner and by the pure-Python checker; the manifest (hash, role, tick, qubits for each of the 18, shots, device, registration hash) is written before submission and its hash is in every record. If a resubmission cannot reproduce the manifest exactly, nothing is submitted. |
 | R2-04 | Hardware needs `--out`, refuses an existing file, writes the manifest, each job id and the raw counts to a state file before the next step, and writes the records before printing a verdict. |
 | P2-R2-01, 02, 03 | Relabelled everywhere; selection wording now names the account and instance; validation tightened; qiskit 2.6.3 and qiskit-ibm-runtime 0.52.1 pinned in the registration and enforced for hardware. |
+
+## Round 3 (same chat, commit 0df3e8e, about 2:37 PM ET): contract 9.5 / 10, one blocker left
+
+Closed: R2-01, R2-03, P1-SCHW-03, P1-SCHW-04. "Almost closed": R2-02, R2-04, P1-SCHW-05, all on one point of the state machine. "The scientific contract is fully approved. Only the uncertain-submission recovery issue remains a mandatory blocker." Scores by round: 8.5, 9.2, 9.5; "expected final score after closure: 9.6". Source inspection only; ChatGPT did not run the tests.
+
+- **P1-SCHW-R3-01** The job id was saved only after `submit()` returned. If the provider accepts the job and the reply is lost, or the script dies before saving, a restart could submit a second job. Persist a SUBMITTING intent before calling the provider; refuse any further submission while one is unresolved; test a provider that accepts the job and raises before returning its id.
+- **P2-SCHW-R3-01** After a crash between saving the raw counts and writing the records, a restart refused to proceed instead of finishing the saved result. Not a blocker; fix alongside.
+
+### Claude's answers to round 3
+
+| finding | answer |
+|---|---|
+| R3-01 | `drive()` writes `SUBMITTING` before the one call that reaches the provider (all checks that can refuse run before it and leave no trace). If that call raises or the script dies, every restart exits without submitting and tells the operator to reconcile against the provider's job list, by hand, and to report it. Tested with a provider that takes the job and loses the reply: one submission ever; after a person enters the found job id the same job is resumed. |
+| P2-R3-01 | A restart with `DONE` and the raw counts on disk returns those counts and submits nothing; with `DONE` and no counts it retrieves the same job again. Tested. |

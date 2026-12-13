@@ -111,9 +111,10 @@ ChatGPT, commit e3510b9: both remaining findings closed, no new blocker, contrac
 To run it (Chris's PC, where the IBM key is; about 80 seconds of QPU time; ask Chris first):
 
 ```
-git checkout <a clean commit containing 531df19>
+git checkout main   # after pull request 49 is merged; or the branch of pull request 49
 pip install -e ".[hardware-plan]"        # qiskit 2.6.3 and qiskit-ibm-runtime 0.52.1 are enforced
 set QISKIT_IBM_TOKEN=...                 # never written anywhere by the script
+python -c "from simtheory.quantum import schwinger_v1 as V, record as R; print(R.blake(R.canonical(V.PREREG)))"   # must print 12da7e5a...d2fb
 python experiments/schwinger_run.py --backend ibm --out runs/quantum/2026-12-XX_schwinger_v1_ibm.jsonl
 python experiments/schwinger_run.py --check runs/quantum/2026-12-XX_schwinger_v1_ibm.jsonl
 ```

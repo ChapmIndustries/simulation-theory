@@ -605,8 +605,6 @@ def main() -> None:
         here = os.path.dirname(os.path.dirname(HERE))
         with open(os.path.join(here, "runs", "2026-12-12_pos_procs.json"), "w") as f:
             json.dump(out, f, indent=1)
-        with open(os.path.join(here, "runs", "2026-12-12_pos_procs_tables.md"), "w") as f:
-            f.write("\n".join(md))
     if not all(ok_all):
         sys.exit(1)
 

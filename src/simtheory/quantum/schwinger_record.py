@@ -5,10 +5,11 @@ it is recomputed byte for byte on any machine, because the targets are exact fra
 integer contract (simtheory.contracts.schwinger) and the bootstrap draws from a counter-based
 SplitMix64 stream. No qiskit, no numpy.
 
-STATUS: DRAFT. PREREG_DRAFT below is a proposal built from snapshot dry runs
-(runs/2026-12-12_schwinger_plan.md). It is not frozen. No hardware time may be spent on it until an
-outside review has been answered and a frozen PREREG replaces it; experiments/schwinger_plan.py
-refuses real devices.
+STATUS: DRAFT, SUPERSEDED. PREREG_DRAFT below was a proposal built from snapshot dry runs
+(runs/2026-12-12_schwinger_plan.md). The contract owner's review (2026-12-13) withheld the freeze: the
+bootstrap bound described below is not a coverage guarantee, and five more findings. The rule for any
+hardware run is simtheory.quantum.schwinger_v1. This module stays so that the draft's dry-run records
+still verify, and because v1 reuses its exact targets. No hardware data is valid under it.
 
 Two tests per circuit, on the shots whose total charge is 0 (charge is conserved by every gate, so
 any other shot is a detected error; the discarded fraction is recorded, and a circuit that discards
@@ -183,9 +184,12 @@ def build(tick: int, raw_counts: dict[str, int], backend: dict[str, Any], circui
     return rec
 
 
-def run_verdict(records: list[dict[str, Any]]) -> bool:
-    """Every registered tick is present and passes."""
-    if not records:
+def run_verdict(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None) -> bool:
+    """Every registered tick is present and passes, and the records verify under `prereg` (the draft by default).
+
+    Never True for records that fail verify(): stored pass flags are not trusted (review finding P1-SCHW-07).
+    """
+    if not records or verify(records, prereg):
         return False
     passed = {r["ticks"]: r["result"]["pass"] for r in records}
     return all(passed.get(t) is True for t in records[0]["prereg"]["ticks"])

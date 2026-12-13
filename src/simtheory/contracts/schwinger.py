@@ -65,6 +65,11 @@ class Params:
 
     def __post_init__(self) -> None:
         a, b, c = self.triple
+        for v in (self.sites, a, b, c, self.hop, self.mass, self.field):
+            if type(v) is not int:
+                raise TypeError("sites, triple and angle multiples must be plain integers (no bool, no float)")
+        if c <= 0:
+            raise ValueError("triple must be a Pythagorean triple (a, b, c) with a, b, c > 0")
         if self.sites < 2 or self.sites % 2:
             raise ValueError("the staggered lattice needs an even number of sites, at least 2")
         if a <= 0 or b <= 0 or a * a + b * b != c * c:
@@ -189,7 +194,11 @@ class State:
         return self._reduced(self.t + 1, amps, den)
 
     def unstep(self) -> State:
-        """Exact inverse of step(): every gate is unitary with rational entries, so nothing is lost."""
+        """Exact inverse of step(): every gate is unitary with rational entries, so nothing is lost.
+
+        Inverts a FULL tick only. A state made with step(diagonal=False), the measurement-only last tick,
+        is not returned to its predecessor by this method (review finding P2-SCHW-01).
+        """
         if self.t == 0:
             raise ValueError("cannot reverse past the initial tick")
         amps, factor = self._diagonal(dict(self.amps), inverse=True)

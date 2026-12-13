@@ -732,7 +732,7 @@ def row_account(world: World, n: int, label: str = "S7", audit_pay: int = 0, res
     net = dict(source=books[SRC] - tot["source"],
                worker=books["w"] - (tot["worker"] - worker["work"]),
                validators=books[E.AUDITORS] + books["dup"] - (tot["validators"] - validators["duplicate_work"]))
-    unbooked = tot["worker"] - worker["work"] * n / max(1, paid)       # per tick, crashed or not
+    unbooked = tot["worker"] - worker["work"]                          # per tick, crashed or not
     good = (R - FEE - max(work)) - unbooked if work else 0.0          # what a completed tick leaves the worker
     extra = dict(reserve=reserve, crashes=crashes, noshow_fees=noshow_fees, noshows_recorded=recorded,
                  worker_good_tick=round(good, 1), worker_unbooked_per_tick=round(unbooked, 1),

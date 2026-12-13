@@ -558,6 +558,58 @@ def test_150_pending_claims_are_recovered_in_pages_and_paid_once(world, tmp_path
     r.rw.bye()
 
 
+def _fake_peer(me, peer, handler):
+    """A one-connection server named ``me`` that answers ``peer`` with ``handler(kind, payload)``."""
+    ls = Wr.listen()
+
+    def run():
+        conn, _ = ls.accept()
+        with conn:
+            try:
+                ch = SS.Channel.answer(conn, me, lambda who: SS.pair_key(DIR, me, who) if who == peer else None)
+                while True:
+                    ch.send(*handler(*ch.recv()))
+            except (OSError, Wr.WireError):
+                pass
+
+    threading.Thread(target=run, daemon=True).start()
+    return ls.getsockname()[1]
+
+
+def test_a_worker_that_repeats_a_recovery_page_does_not_hold_the_adjudicator(rig):
+    """Codex, review of PR 52: the same page with "more" set, for ever."""
+    job = rig.tick(rig.t).job(0)
+    root, n_keys = rig.reg.keys["src"]
+    blob = lambda serial: Wr._blob(Wr.Order(job, "src", root, n_keys, 1, 1, serial).encode()) + Wr._blob(b"x")  # noqa: E731
+    asked = []
+
+    def handler(kind, payload):
+        asked.append(payload)
+        return Wr.RECEIPTS, SS._u(2, 4) + blob(3) + blob(4) + b"\x01"
+
+    port = _fake_peer("w", SS.ADJ, handler)
+    got = rig.dial(port, retries=0).pending()
+    assert [o.serial for o, _ in got] == [3, 4] and len(asked) == 2      # the second copy is refused
+
+    port = _fake_peer("w", SS.ADJ, lambda k, p: (Wr.RECEIPTS, SS._u(2, 4) + blob(4) + blob(4) + b"\x01"))
+    assert rig.dial(port, retries=0).pending() == []                     # serials must rise inside a page too
+
+
+def test_an_answer_too_large_to_hand_on_as_a_receipt_is_refused_unstored(rig, tmp_path):
+    """Codex, review of PR 52: it fits a frame, its receipt would not."""
+    job = rig.tick(rig.t).job(0)
+    root, n_keys = rig.reg.keys["src"]
+    order_for = lambda port: Wr.Order(job, "src", root, n_keys, 1000, port, 0)  # noqa: E731
+    for size, error in ((Wr.MAX_FRAME - 1000, "malformed"),):
+        port = _fake_peer("src", "w", lambda k, p, size=size: (Wr.RESPONSE, bytes(size)))
+        journal = Wr.Journal(str(tmp_path / "j"))
+        src = SS.TicketedSource(order_for(port), bytes(32), "w", SS.pair_key(DIR, "w", "src"), journal,
+                                2.0, 0, Wr.Traffic())
+        with pytest.raises(S.BadSignature):
+            src.serve(job, N.halo(job.cells, W, H), "w")
+        assert src.error == error and journal.pending() == [] and getattr(src, "raw", None) is None
+
+
 def test_receipts_whose_window_has_closed_are_dropped(world, tmp_path):  # noqa: F811
     r = Rig(world, tmp_path, lie=True, window=3, source_bond=1000)
     for i in range(6):

@@ -71,6 +71,7 @@ Cell = P.Cell
 TAG = 32
 NONCE = 16
 PAGE_BYTES = 1 << 19                    # receipts per recovery page: at most this many bytes, at least one
+RECEIPT_ROOM = 4096                     # what a recovery page adds around one order and one answer, generously
 HELLO, AUTH, ACK, PRUNE = range(32, 36)  # frame kinds added to pos_wire's
 ADJ = "adjudicator"
 _u = Wr._uint
@@ -417,6 +418,11 @@ class TicketedSource(Wr.RemoteSource):
         if raw is None:
             self.error = "unavailable"
             raise Wr.Unavailable(need[0])
+        if len(raw) + len(o.encode()) + RECEIPT_ROOM > Wr.MAX_FRAME:
+            # An answer that fits a frame but could not be handed on as a receipt in one frame
+            # (Codex, review of PR 52) is refused like a malformed one: never used, never stored.
+            self.error = "malformed"
+            raise S.BadSignature(need[0])
         self.raw = raw
         if self.journal is not None:
             self.journal.put(o, raw)
@@ -643,10 +649,13 @@ class AuthWorker(Wr.RemoteWorker):
                 r.end()
             except (OSError, Wr.WireError):
                 return out
+            serials = [o.serial for o, _ in page]
+            if any(b <= a for a, b in zip([-1 if after is None else after] + serials, serials, strict=False)):
+                return out               # a page that does not move forward: stop, keep what came before
             out += page
             if not more or not page:
                 return out
-            after = page[-1][0].serial
+            after = serials[-1]
 
     def ack(self, serial: int) -> bool:
         try:

@@ -1,9 +1,9 @@
-# Authenticated settlement for Proof of Simulation: every registered row passed
+# Authenticated settlement for Proof of Simulation: every registered row passed (S1 to S9)
 
-Date: 2026-12-13. Code: `src/simtheory/pos_settle.py`, `experiments/pos_settle.py`, `tests/test_pos_settle.py` (51 tests).
+Date: 2026-12-13. Code: `src/simtheory/pos_settle.py`, `experiments/pos_settle.py`, `tests/test_pos_settle.py` (59 tests after the reviews; 51 at the first run).
 Raw results: `runs/2026-12-13_pos_settle.json`. Registration: commit `0332463`, pushed 2:25 PM ET, before the first
 registered run; the predictions for S1 to S7 are the docstring of the experiment file and were not edited afterwards
-(row S8 was added below them in `cf7cec7`, before it was run). One run, 8 minutes on one machine (4 cores, loopback), three operating-system processes.
+(row S8 was added below them in `cf7cec7` and row S9 in `0c66893`, each before it was run). One run, 8 minutes on one machine (4 cores, loopback), three operating-system processes.
 
 ## Why
 
@@ -71,6 +71,10 @@ rate of 987/20,987 = 4.7%; with the no-show fee it is 987/4,187 = 23.6%. Rows (a
 thresholds and came out exact. Row (e) is the part that is not fixed: a worker that dies after committing, while it is
 being audited, cannot open its commitment and loses the whole bond under either rule.
 
+Correction after ChatGPT's third review: 987 is the worker's margin in the books of this row, which hold its
+computation only. With its traffic, storage and collateral counted (S7) a good tick leaves it about 60, and the
+break-even crash rate under the no-show fee is not 23.6%. Row S9 measures it: 1.35%.
+
 ### S7: the whole account, per finalised region, in credits
 
 | | Source | Worker | Validators |
@@ -114,6 +118,61 @@ serving fee from 2,990 to 3,260, and audit pay of at least 1,338. Outside it som
 of its reward. The price of the regime is stated, not hidden: one fifth more issuance, or equally a lower reward for
 the same issuance if costs fall with region size.
 
+### S9 (second amendment): the funded rule under honest crashes and an attack
+
+Registered in commit `0c66893` (2:58 PM ET) after ChatGPT's third review
+(`docs/reviews/REVIEW_AuthenticatedSettlement_PR52_ChatGPT_2026-12-13.md`: PR 9.1, useful proof of work 8.9, four
+deliverables for 9.0). S8's rule, with the source's reserve raised to 50,000 per job, 1.2 times the deterring reserve
+when three claims in four arrive. Disclosed before the run: the crash schedules are public and were counted, and the
+rate 2% was replaced by 3% because 1% already sits on the predicted threshold. A smoke run of 60 + 240 ticks under
+other labels came after the registration and before the run; it showed a wrong report-only field (the worker's
+unbooked cost per tick), fixed before the run. No registered quantity was touched.
+
+Honest side, 1,200 ticks per row; the worker process dies after storing the source's answer and before committing.
+Net per assigned tick, every cost of S7's table counted, a crashed tick charged the traffic of a completed one:
+
+| Crashes in 1,200 | Worker keeps (registered) | Measured | Source keeps (registered) | Measured | Validators keep (registered) | Measured | |
+|---|---|---|---|---|---|---|---|
+| 4 (0.33%) | +34 to +58 | **+42.5** | +186 to +210 | +194.4 | +130 to +315 | +157.8 | pass |
+| 17 (1.42%) | −11 to +13, sign not predicted | **−2.9** | +151 to +175 | +159.7 | +164 to +346 | +185.3 | pass |
+| 39 (3.25%) | −88 to −64 | **−79.7** | +93 to +117 | +101.0 | +220 to +399 | +247.0 | pass |
+
+Every crashed tick was a no-show: 3,200 to the auditors, recorded by the court (4, 17 and 39 records), no fee to the
+source, nothing minted. The predictions were arithmetic on S8's costs, which were measured with a smaller key tree;
+here the worker's computation costs 1,815 instead of 1,813 and a good tick leaves it 56.4, not 59.9. With that the
+measured break-even crash rate of the worker is 56.4 / (56.4 + 3,200 + 928.6) = **1.35%** (predicted 1.43%; S6's
+23.6% was the same rule seen through books that held the computation only). The source breaks even near 6%.
+So the funded regime of S8 is real and narrow: it carries a worker that loses one job in 300 and not one that loses
+one in 70. Minted per assigned tick: 8,965, 8,829 and 8,696.
+
+Attack side, 4,800 ticks: S5's lying source and signature-only worker, claims delivered on 3,632 scheduled ticks.
+
+| | Registered | Measured | |
+|---|---|---|---|
+| Attacker profit per tick | negative, whole 95% interval below zero | −1,547 [−2,280, −815] | pass |
+| Distance from the row's own prediction (−1,852) | within 3 standard errors | 0.81 | pass |
+
+1,374 wrong roots caught, 1,053 claims accepted, 321 not delivered and refused later as registered, 3,426 wrong
+regions still final (the limit carried from PR 40: a deterring reserve makes lying unprofitable, it does not undo
+the wrong regions an irrational liar leaves).
+
+### Changes after the reviews (all in `0c66893` or the commit after it)
+
+- A ticket covers a digest of the whole job, and the source serves only the one request a job permits (its full
+  halo in canonical order); the kept answer is filed under the job digest. Found independently by ChatGPT
+  (P1-SETTLE-01) and by the Codex review, whose example is worse than a confused cache: a worker could alter the
+  box of its job and obtain an honestly signed answer that the court would judge a lie. Tests: five altered jobs and
+  five other requests under a genuine ticket, all refused, no key used.
+- The court records a no-show (`ClockCourt.record_noshow`). Rule: the fee stands; a later proof that the source lied
+  on that job is paid once, with the bounty, as any report of a lie. Test: lying source, worker dies after storing
+  the receipt, pays 250, returns, files, is paid 500 once; reporting at once earns the same and costs no fee.
+- One signer per key state: the directory is locked for the life of the object; a second signer, in the same or
+  another process, is refused (tested with a second process).
+- The worker's commitment cache is bound to the order, not to its serial alone. The secret behind the channel keys
+  is drawn at random for each run, no longer a constant in the experiment file.
+- Recovery (Codex P2): a page that does not move the cursor forward ends the recovery instead of looping; an answer
+  that fits a frame but whose receipt would not is refused like a malformed one and never stored.
+
 ## What this does not show
 
 - One machine over loopback. The pairwise keys are handed out by the experiment file; a deployment needs a key
@@ -125,7 +184,13 @@ the same issuance if costs fall with region size.
 - Signature canaries, planter-worker collusion and strategic workers (caching, prediction) are as in PR 40.
 - Prices are assumed. Region size, audit rate and network conditions were not varied.
 - S6 kills the worker at two fixed points in the protocol, not at random instants.
-- Grok's review (`docs/reviews/REVIEW_AuthenticatedSettlement_PR52_Grok.md`): the key state was not safe for threads sharing one object; it now takes a lock (a test hands out 400 indices to 8 threads). Two processes on one directory remain unsupported.
+- Grok's review (`docs/reviews/REVIEW_AuthenticatedSettlement_PR52_Grok.md`): the key state was not safe for threads sharing one object; it now takes a lock (a test hands out 400 indices to 8 threads), and since ChatGPT's third review a file lock refuses a second signer.
+- A source that answers with bytes nobody can judge (malformed, or too large) makes the worker miss its commitment
+  and pay the no-show fee: cheaper than the whole bond it cost before, and still a way for a source to hurt a
+  worker at no cost to itself.
+- Open from ChatGPT's third review: the worker's journal does not force its directory to disk; caches have no
+  retention rule; key generation is charged per key used (1,026), which assumes the whole tree is used (charged
+  per tick of a 1,200-tick run with a 2,048-key tree it is 1,751); authentication is priced from traffic bytes.
 - PR 51 adds a fixed charge for a missed commitment in `pos_econ.Params.miss_charge`; this PR does the same thing in `play_settle_tick(noshow=...)`. They agree in effect and should be made one when both have landed.
 - The no-show fee goes to the auditors, not to the source that served for nothing.
 - Correction to `runs/2026-12-12_pos_procs.md` (ChatGPT): withholding the fee until the window closes does not by
@@ -133,5 +198,6 @@ the same issuance if costs fall with region size.
 
 ## Next
 
-Second physical machine (Chris's PC plus this container); a persistent adjudicator; region-size sweep of the cost
+An honest worker's margin that survives a 1% crash rate (cheaper one-time signatures or larger regions are the two
+levers: the Lamport signature is most of the source's cost and of the bytes); second physical machine (Chris's PC plus this container); a persistent adjudicator; region-size sweep of the cost
 ratio (does the 20% extra issuance shrink with larger regions?); strategic workers.

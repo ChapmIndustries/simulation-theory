@@ -392,6 +392,7 @@ def test_js_ledger_rebuilds_the_start_of_a_published_forced_chain():
     b = c.blocks[-1]
     (got,) = out["chains"]
     assert got["height"] == 300 and got["tip_hash"] == b.hash().hex()
+    assert got["blocks_validated"] == 300 // 16 + 1  # every 16th block and the last, honest accepted, forged rejected
     assert got["genesis_params"] == c.blocks[0].parent_hash.hex() == r["genesis_params"]
     assert (got["firings"], got["force_impulse"], got["obstacle_impulse"]) == (
         b.force_firings, list(b.force_impulse), list(b.obstacle_impulse))

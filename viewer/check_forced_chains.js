@@ -6,7 +6,8 @@
  * tests/test_go_impl.py). This script does the same with viewer/stledger.js, the ledger the browser explorer runs:
  * it is handed only seed, box, density, walls, force direction and threshold, computes every block itself, and the
  * tip hash, cumulative firings, force impulse and obstacle impulse at the terminal height must equal the published
- * ones. The tip hash binds every earlier header back to the genesis commitment.
+ * ones. The tip hash binds every earlier header back to the genesis commitment. Every 16th block and the last one
+ * are also handed to the JavaScript validator (validateForced), honest and with one firing added.
  *
  * The four identities are pinned below as well, so an emptied or edited manifest cannot make this pass.
  * Equal tip hashes are cross-implementation reproducibility for these workloads, not new evidence about physics.
@@ -31,6 +32,8 @@ const PUBLISHED = {
 };
 const TERMINAL_HEIGHT = 5135;
 const QUICK_HEIGHT = 300;
+const VALIDATE_EVERY = 16;
+const CHILD_TIMEOUT_MS = 45 * 60 * 1000; // a hung child is killed and counted as a failure
 
 /** Build `ticks` blocks without keeping the worlds (startForcedChain keeps every world; 5,136 of them are not needed). */
 function build(r, ticks) {
@@ -40,12 +43,24 @@ function build(r, ticks) {
   const c = L.startForcedChain(seed, r.W, r.H + 2, r.a, r.d, r.k, r.threshold, walls);
   let world = c.worlds[0], block = c.blocks[0];
   const genesis = L.hex(block.parentHash);
+  // Every VALIDATE_EVERY-th block (and the last) also goes through the JavaScript validator, which recomputes the
+  // transition from the parent state: it must accept the block, and reject a copy that claims one more firing.
+  let validated = 0;
+  const problems = [];
   for (let t = 0; t < ticks; t++) {
     const s = L.forcedStep(world, seed, t, r.k, r.threshold);
-    block = L.forcedBlockFor(s.next, block, s.impulse, s.fired, r.k, r.threshold);
+    const next = L.forcedBlockFor(s.next, block, s.impulse, s.fired, r.k, r.threshold);
+    if ((t + 1) % VALIDATE_EVERY === 0 || t === ticks - 1) {
+      const v = L.validateForced(world, block, next, seed);
+      const f = L.validateForced(world, block, { ...next, forceFirings: next.forceFirings + 1 }, seed);
+      if (!v.ok) problems.push(`block ${t + 1}: validator rejected an honest block (${v.why})`);
+      if (f.ok || f.why !== "force firing count does not match the recomputation") problems.push(`block ${t + 1}: validator did not reject a forged firing count (${f.why})`);
+      validated++;
+    }
+    block = next;
     world = s.next;
   }
-  return { block, genesis };
+  return { block, genesis, validated, problems };
 }
 
 function main() {
@@ -67,7 +82,7 @@ function main() {
     const { spawn } = require("child_process");
     const kids = pub.runs.map((r, i) => new Promise((resolve) => {
       let out = "";
-      const k = spawn(process.execPath, [__filename, file, "--only", String(i)], { stdio: ["ignore", "pipe", "inherit"] });
+      const k = spawn(process.execPath, [__filename, file, "--only", String(i)], { stdio: ["ignore", "pipe", "inherit"], timeout: CHILD_TIMEOUT_MS });
       k.stdout.on("data", (d) => { out += d; });
       k.on("close", (code) => {
         let res = null;
@@ -86,9 +101,10 @@ function main() {
   } else {
     for (const r of quick ? pub.runs.slice(0, 1) : [pub.runs[only]]) {
       const t0 = Date.now();
-      const { block: b, genesis } = build(r, quick ? QUICK_HEIGHT : r.terminal_height);
+      const { block: b, genesis, validated, problems } = build(r, quick ? QUICK_HEIGHT : r.terminal_height);
+      failures.push(...problems.map((x) => `seed ${r.seed}: ${x}`));
       const row = { seed: r.seed, height: b.height, tip_hash: L.hex(L.blockHash(b)), genesis_params: genesis,
-        firings: b.forceFirings, force_impulse: b.forceImpulse, obstacle_impulse: b.impulse, seconds: (Date.now() - t0) / 1000 };
+        firings: b.forceFirings, force_impulse: b.forceImpulse, obstacle_impulse: b.impulse, blocks_validated: validated, seconds: (Date.now() - t0) / 1000 };
       rows.push(row);
       if (genesis !== r.genesis_params) failures.push(`seed ${r.seed}: genesis commitment differs`);
       if (quick) continue; // the caller compares the block-300 hash with the Python reference

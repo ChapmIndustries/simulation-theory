@@ -30,7 +30,8 @@ published a day earlier.
 | 64..64 | 5,136 | yes (b727760c...798d) | yes (4,932; (9864, 0); (9556, 18)) | 326 s |
 
 All four match at the first full run. Nothing in `stledger.js` was changed for this run. Node v22.23.5, one
-process per chain, 5.5 minutes of wall time on 4 cores (about 64 ms a block; C needs about 5 ms).
+process per chain, 5.5 minutes of wall time on 4 cores (about 64 ms a block; C needs about 5 ms); 6.2 minutes with
+the validator sample described below.
 
 ## What it shows, and what it does not
 
@@ -41,8 +42,10 @@ process per chain, 5.5 minutes of wall time on 4 cores (about 64 ms a block; C n
   universal equivalence and not new evidence about the physics.
 - The JavaScript ledger was written by Claude, as were the Python and C ledgers; only the Go ledger has a different
   author (Grok, from the specification). The run was made on one machine.
-- The JavaScript validator (`validateForced`) was not run over the long chains here; it is tested on short chains and
-  on forgeries in `tests/test_js_viewer.py`.
+- The JavaScript validator (`validateForced`) is run on a sample, not on every block: every 16th block and the last
+  (321 per chain, 1,284 in all) are recomputed from the parent state, accepted, and rejected when one firing is added.
+  This was added after Grok's review of the pull request and the four chains were built again: same tips. The other
+  forgeries are tested on short chains in `tests/test_js_viewer.py`.
 
 ## Also in this change: the explorer shows a forced chain
 
@@ -62,3 +65,10 @@ page's channel parameters give a valid chain whose three forgeries are rejected 
 node viewer/check_forced_chains.js runs/2026-12-12_forced_channel_chain.json          # ~6 min on 4 cores
 node viewer/check_forced_chains.js runs/2026-12-12_forced_channel_chain.json --quick  # 300 blocks, ~20 s
 ```
+
+## Review
+
+Grok, 2026-12-13 (`docs/reviews/REVIEW_ForcedChainsJS_PR46_Grok.md`): pull request 9.0, no P0 or P1. Two P2 findings,
+both fixed: the profile bars hid backward flow (now drawn in red, left of the zero line); a hung child process would
+wait for ever (now killed after 45 minutes and counted as a failure). Its condition for 9.5, a validator pass over a
+published chain in the same CI job, is met by sampling as described above.

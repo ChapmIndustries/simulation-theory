@@ -440,15 +440,16 @@ function profile() {
   const shape = rows.map((_, i) => (i + 0.5) * (rows.length - 0.5 - i));
   const A = shape.reduce((s, x, i) => s + x * rows[i], 0) / shape.reduce((s, x) => s + x * x, 0);
   const top = Math.max(0.02, ...rows.map(Math.abs), ...shape.map((x) => Math.abs(A * x)));
-  const H = 6, x0 = 30, wd = 250, X = (u) => x0 + wd * Math.max(0, u) / top;
+  // The zero line sits a fifth of the way in, so a row flowing backwards (to the left) shows as a bar to its left.
+  const H = 6, x0 = 80, wd = 200, X = (u) => x0 + wd * Math.max(-0.25, Math.min(1, u / top));
   let g = "";
-  rows.forEach((u, i) => { g += `<rect x="${x0}" y="${i * H}" width="${Math.max(0, X(u) - x0).toFixed(1)}" height="${H - 1}" fill="#7fb3c8"/>`; });
+  rows.forEach((u, i) => { const x = X(u); g += `<rect x="${Math.min(x0, x).toFixed(1)}" y="${i * H}" width="${Math.abs(x - x0).toFixed(1)}" height="${H - 1}" fill="${u < 0 ? "#c98a7f" : "#7fb3c8"}"/>`; });
   g += `<polyline fill="none" stroke="#1d2327" stroke-width="1.2" points="${shape.map((x, i) => `${X(A * x).toFixed(1)},${i * H + H / 2}`).join(" ")}"/>`;
   g += `<line x1="${x0}" y1="0" x2="${x0}" y2="${rows.length * H}" stroke="#8a8a8a"/>`;
   const centre = (rows[(rows.length >> 1) - 1] + rows[rows.length >> 1]) / 2;
   return { rows, A, used,
     svg: `<svg viewBox="0 0 300 ${rows.length * H}" style="width:100%;max-width:340px;display:block" role="img" aria-label="Flow speed in each row of the channel"><text x="0" y="9" font-size="8" fill="#5d666d">wall</text><text x="0" y="${rows.length * H - 2}" font-size="8" fill="#5d666d">wall</text>${g}</svg>`,
-    note: `Bars: average speed to the right in each of the ${rows.length} fluid rows over the last ${used} block${used === 1 ? "" : "s"} (centre ${centre.toFixed(3)} cells per tick; full bar width ${top.toFixed(3)}). Line: a parabola fitted with one free number, the shape viscous flow between walls should settle into. Expect it to take a few hundred blocks to build up, and to stay noisy in a box this small.` };
+    note: `Bars: average speed to the right in each of the ${rows.length} fluid rows over the last ${used} block${used === 1 ? "" : "s"} (centre ${centre.toFixed(3)} cells per tick; full bar width ${top.toFixed(3)}; a row moving left is drawn in red to the left of the zero line). Line: a parabola fitted with one free number, the shape viscous flow between walls should settle into. Expect it to take a few hundred blocks to build up, and to stay noisy in a box this small.` };
 }
 /** Forgeries of the force bookkeeping: the cells are honest, the header lies. */
 function forceCheat(kind) {

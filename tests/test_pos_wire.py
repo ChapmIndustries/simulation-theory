@@ -366,3 +366,33 @@ def test_three_processes_smoke_run():
     p8 = text[text.index("## P8."):text.index("## P9.")]
     assert p8.count("pass.") == 2 and "FAIL" not in p8
     assert "Books out of balance in 0 of" in text
+
+
+def test_windowed_court_keeps_reserves_until_the_window_has_passed(env):
+    parent, store, _, key, reg, job, need = env
+    books, params = E.Books(), E.Params(reward=6000, dup_reward=6000, bond=20_000)
+    books.mint("src", 10 ** 6)
+    books.post_bond("src", 60_000)
+    court = Wr.WindowedCourt(books, params, reg, window=2)
+    jobs = [N.Job(0, job.cells, W, H, job.parent_root, job.n_parent, SEED, job.tick + i) for i in range(4)]
+    court.close_expired(jobs[0].tick)
+    court.assign(jobs[0], "w", "src", 26_000)
+    court.assign(jobs[1], "w", "src", 26_000)
+    with pytest.raises(S.CourtError):
+        court.assign(jobs[2], "w", "src", 26_000)                # two reserves are inside their windows
+    assert court.withdraw("src", 10 ** 6) == 8_000 and books.bond["src"] == 52_000
+    assert court.withdraw("src", 1) == 0
+    with pytest.raises(S.CourtError):
+        court.withdraw("src", -1)
+    assert court.close_expired(jobs[0].tick + 2) == 0            # still open at t + window
+    lie = Wr.encode_response(S.SignedStore("src", lying_store(parent, job, store), key).serve(jobs[0], need, "w"))
+    court.record_loss(jobs[0], "w", 20_000)
+    c = court.claim_at(jobs[0].tick + 2, jobs[0], "w", lie)      # the last tick of the window
+    assert c.accepted and c.repaid == 20_000 and books.bond["src"] == 26_000
+    assert court.close_expired(jobs[1].tick + 3) == 1            # job 1's window has passed
+    assert court.close_expired(jobs[0].tick) == 0 and court.now == jobs[1].tick + 3   # no going back
+    late = Wr.encode_response(S.SignedStore("src", lying_store(parent, job, store), key).serve(jobs[1], need, "w"))
+    c = court.claim_at(jobs[1].tick + 3, jobs[1], "w", late)
+    assert not c.accepted and c.verdict == "no-open-assignment"
+    assert court.withdraw("src", 10 ** 6) == 26_000 and books.bond["src"] == 0
+    books.check()

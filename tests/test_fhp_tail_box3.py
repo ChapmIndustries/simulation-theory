@@ -54,6 +54,10 @@ def test_analysis_reads_a_true_box_law_as_clean_seen_and_a_missing_one_as_absent
     lines, res = t3.analyse(data, tm)
     assert res["G0"] and res["PA"]["verdict"] == "SEEN" and res["PA"]["clean"] and res["PB"]["verdict"] == "SEEN"
     assert res["overall"] == "box law seen at the predicted size (clean); confirmed at both ratios"
+    chi2, p, rho = res["B2"]
+    assert p >= 0.001 and 0 < rho < 1                                   # the shared small box correlates RA and RB
+    assert any(x.startswith("- B1 PA: detection YES") for x in lines)
+    assert abs(res["B3_PA"][0] - 1) < 4 * res["B3_PA"][1]
     same = {L: _fake(rng, tm["pred_64"], 3000, 1.0, local) for L in (64, 128, 192)}
     _, res = t3.analyse(same, tm)
     assert res["PA"]["verdict"] == "ABSENT" and res["overall"].startswith("box law ruled out")

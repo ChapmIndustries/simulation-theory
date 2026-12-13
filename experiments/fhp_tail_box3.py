@@ -102,6 +102,24 @@ their numerical gates are unchanged. The line "Overall" above is still printed a
      bit for bit; non-finite kernels and an ill-conditioned band covariance (condition number above 1e12) raise an
      error instead of producing a verdict.
 
+AMENDMENT 2 (committed about 19:55 ET, run still computing, no registered kernel loaded, no result computed;
+prompted by a second ChatGPT review, relayed by the 19:04 ET hourly run, of the first test's result with requests
+for this re-test: docs/reviews/REVIEW_PRs39-40_TailResult_ChatGPT_2026-12-12.md in pull request 40). Nothing above
+changes and no gate is added: Grok accepted the gates as registered, and the first ChatGPT review asked that no
+new margin be invented during the run. Added, all REPORTED AND FIXED IN ADVANCE, printed under "Amendment 2":
+  B1 separate verdicts for PA and for PB: detection (interval excludes 0), amplitude (interval contains 1),
+     control (C2 and C3 pass).
+  B2 joint test of the three-box pattern: chi-square with 2 degrees of freedom of (RA - 1, RB - 1) with their
+     covariance, which includes the covariance from the shared L = 64 seeds (per-seed covariance of the two L = 64
+     amplitudes / n). p >= 0.05 reads "three-box pattern consistent with the prediction". Also the correlation
+     coefficient of RA and RB.
+  B3 secondary window, lags 96..384 (the first test's T2 window), for PA and PB: R and interval, scaled and
+     unscaled templates. Not a gate and not part of any overall line.
+  B4 wording: "no parameter fitted to the tail data" replaces "no free parameter" (the templates use two measured
+     decay-rate scales; the unscaled templates are frozen alongside and reported). The sign change at lags 64..95
+     seen in the first test is directional only.
+  Named, not done here: comparing this kernel's tie bits with the ledger's generator for long-lag correlations.
+
 Usage: ST_FHP_NATIVE=1 python experiments/fhp_tail_box3.py [run|audit|analyse|all] [--workers N]
 """
 
@@ -254,6 +272,40 @@ def overall_amended(va: str, clean_a: bool, vb: str, diag_b: bool, g0: bool) -> 
     return f"{head}; {second}"
 
 
+W_SECOND = (96, 384)
+
+
+def amendment2_lines(c: dict[int, np.ndarray], tm: dict[str, np.ndarray], res: dict) -> list[str]:
+    """Amendment 2: separate verdicts, joint three-box test, secondary window. Reported, fixed in advance."""
+    lines = ["Amendment 2 (reported, fixed in advance):"]
+    for name in PAIRS:
+        r, h = res[name]["R"], res[name]["half"]
+        lines.append(f"- B1 {name}: detection {'YES' if abs(r) > h else 'NO'} (interval excludes 0); amplitude "
+                     f"{'CONSISTENT' if abs(r - 1) <= h else 'INCONSISTENT'} with 1; control "
+                     f"{'PASS' if res[name]['C2'][3] and res[name]['C3'][2] else 'FAIL'}")
+    ma, mb = tm["pred_128"] - tm["pred_64"], tm["pred_192"] - tm["pred_64"]
+    a128, b192 = amps(c[128], ma, W), amps(c[192], mb, W)
+    a64, b64 = amps(c[64], ma, W), amps(c[64], mb, W)
+    n64 = len(a64)
+    cov = np.array([[a128.var(ddof=1) / len(a128) + a64.var(ddof=1) / n64, np.cov(a64, b64)[0, 1] / n64],
+                    [np.cov(a64, b64)[0, 1] / n64, b192.var(ddof=1) / len(b192) + b64.var(ddof=1) / n64]])
+    d = np.array([a128.mean() - a64.mean() - 1, b192.mean() - b64.mean() - 1])
+    chi2 = float(d @ np.linalg.inv(cov) @ d)
+    p = math.exp(-chi2 / 2)
+    rho = float(cov[0, 1] / math.sqrt(cov[0, 0] * cov[1, 1]))
+    res["B2"] = [chi2, p, rho]
+    lines.append(f"- B2 joint test of (RA, RB) against (1, 1): chi-square = {chi2:.2f} (2 dof), p = {p:.3f}  ->  three-box "
+                 f"pattern {'consistent' if p >= 0.05 else 'NOT consistent'} with the prediction; correlation of RA and RB "
+                 f"{rho:+.2f}")
+    for name, (big, small) in PAIRS.items():
+        r, h = difference(c[big], c[small], tm[f"pred_{big}"] - tm[f"pred_{small}"], W_SECOND)
+        rb, hb = difference(c[big], c[small], tm[f"boltz_{big}"] - tm[f"boltz_{small}"], W_SECOND)
+        res[f"B3_{name}"] = [r, h, rb, hb]
+        lines.append(f"- B3 {name} on the secondary window {W_SECOND[0]}..{W_SECOND[1]}: R = {r:.3f} ± {h:.3f} "
+                     f"(unscaled templates {rb:.3f} ± {hb:.3f})")
+    return lines
+
+
 def analyse(data: dict[int, np.ndarray], tm: dict[str, np.ndarray]) -> tuple[list[str], dict]:
     """data[L]: (seeds, 2, lags). Everything registered, in the registered order."""
     if not all(np.isfinite(x).all() for x in data.values()):
@@ -320,6 +372,7 @@ def analyse(data: dict[int, np.ndarray], tm: dict[str, np.ndarray]) -> tuple[lis
             x = c[L][:, lo:hi + 1].mean(axis=1)
             cells.append(f"L = {L}: {x.mean() * 1e6:.2f} ± {_se(x) * 1e6:.2f} | {tm[f'pred_{L}'][lo:hi + 1].mean() * 1e6:.2f}")
         lines.append(f"  lags {lo}..{hi}: " + ";  ".join(cells))
+    lines += amendment2_lines(c, tm, res)
     res["lines"] = lines
     return lines, res
 

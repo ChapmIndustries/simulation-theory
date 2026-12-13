@@ -44,3 +44,11 @@ numerical gates are untouched:
   and a contamination proportional to the template would pass both. "Clean" is an operational label.
 - Per-seed band means and early/late amplitudes are published so C2 and C3 can be recomputed.
 - Templates are recomputed and compared with the cache before analysis; bad inputs raise an error.
+
+## Amendment 2 (about 19:55 ET, run in progress, no kernel loaded, no result computed)
+
+A second ChatGPT review (relayed by the 19:04 ET hourly run for pull request 40) asked for more pre-specified
+output. Added as reports fixed in advance, no new gate: separate verdicts for detection, amplitude and control;
+a joint chi-square test of the two ratios with the covariance from the shared 64 box; the secondary window
+96..384 with scaled and unscaled templates. "No free parameter" in the plan above should read "no parameter
+fitted to the tail data".

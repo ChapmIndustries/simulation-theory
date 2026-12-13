@@ -209,3 +209,12 @@ def test_device_rule_skips_excluded_devices(capsys):
     assert mod.pick_device(devs, ("ibm_fez",)).name == "ibm_marrakesh"
     with pytest.raises(SystemExit):
         mod.pick_device(devs[:1], ("ibm_fez",))
+
+
+def test_committed_replication_run_verifies_in_full():
+    k = R.load(str(RUNS / "2026-12-13_ibm_kingston.jsonl"))
+    with gzip.open(RUNS / "2026-12-13_ibm_kingston.calibration.json.gz") as f:
+        assert R.verify_replication(k, calibration=f.read()) == []
+    assert R.run_verdict(k) and all(r["result"]["pass"] for r in k)
+    assert k[0]["backend"]["name"] == "ibm_kingston" and k[0]["backend"]["kind"] == "hardware"
+    assert k[0]["software"]["repo_commit"].startswith("56141c9")   # run at the registration commit, clean tree

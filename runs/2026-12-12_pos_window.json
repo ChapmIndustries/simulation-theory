@@ -1,0 +1,329 @@
+{
+ "Q1a": {
+  "bond": 130000,
+  "unserved": [],
+  "honest_roots": 40,
+  "profit_range": [
+   980,
+   1004
+  ],
+  "profit_wrong": 0,
+  "h": 6,
+  "pass": true
+ },
+ "Q1b": {
+  "bond": 104000,
+  "unserved": [
+   4,
+   9,
+   14,
+   19,
+   24,
+   29,
+   34,
+   39
+  ],
+  "honest_roots": 32,
+  "profit_range": [
+   980,
+   1001
+  ],
+  "profit_wrong": 0,
+  "h": 6,
+  "pass": true
+ },
+ "Q2": {
+  "recovered": 21,
+  "slashed_on_lie": 21,
+  "claims": [
+   {
+    "d": 0,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 1,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 2,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 3,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 4,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 5,
+    "accepted": false,
+    "verdict": "no-open-assignment",
+    "repaid": 0,
+    "source": 0
+   },
+   {
+    "d": 6,
+    "accepted": false,
+    "verdict": "no-open-assignment",
+    "repaid": 0,
+    "source": 0
+   },
+   {
+    "d": 0,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 1,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 2,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 3,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 4,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 5,
+    "accepted": false,
+    "verdict": "no-open-assignment",
+    "repaid": 0,
+    "source": 0
+   },
+   {
+    "d": 6,
+    "accepted": false,
+    "verdict": "no-open-assignment",
+    "repaid": 0,
+    "source": 0
+   },
+   {
+    "d": 0,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 1,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 2,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 3,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 4,
+    "accepted": true,
+    "verdict": "lie",
+    "repaid": 20000,
+    "source": -26000
+   },
+   {
+    "d": 5,
+    "accepted": false,
+    "verdict": "no-open-assignment",
+    "repaid": 0,
+    "source": 0
+   },
+   {
+    "d": 6,
+    "accepted": false,
+    "verdict": "no-open-assignment",
+    "repaid": 0,
+    "source": 0
+   }
+  ],
+  "honest_roots": 147,
+  "profit_wrong": 0,
+  "profit_range": [
+   978,
+   1002
+  ],
+  "h": 8,
+  "pass": true
+ },
+ "Q3": {
+  "withdrawn": [
+   [
+    0,
+    174000,
+    26000,
+    26000
+   ],
+   [
+    8,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    16,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    24,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    32,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    40,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    48,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    56,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    64,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    72,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    80,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    88,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    96,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    104,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    112,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    120,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    128,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    136,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    144,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    152,
+    70000,
+    130000,
+    130000
+   ],
+   [
+    160,
+    70000,
+    130000,
+    130000
+   ]
+  ],
+  "pass": true
+ },
+ "all_pass": true,
+ "runtime_s": 12
+}

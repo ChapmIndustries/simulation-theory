@@ -1,0 +1,198 @@
+"""Phase-sensitive walk witness: exact momentum prediction, contrast, records. No qiskit, no numpy."""
+
+import cmath
+import copy
+import math
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+
+from simtheory.contracts import quantum_walk as qw
+from simtheory.quantum import momentum_record as MR
+from simtheory.quantum import record as R
+
+RUNS = Path(__file__).resolve().parents[1] / "runs" / "quantum"
+Q2 = MR.Q2
+
+
+def test_q2_arithmetic_and_exact_order():
+    x, y = Q2(Fraction(1), Fraction(-1, 2)), Q2(Fraction(3, 2), Fraction(2))
+    assert (x * y).text() == ["-1/2", "5/4"]
+    assert (x * x.inverse()) == Q2(Fraction(1))
+    # 1.41421356 < sqrt2 < 1.41421357, decided without floats
+    assert Q2(Fraction(141421356, 10 ** 8)) < Q2(Fraction(0), Fraction(1)) < Q2(Fraction(141421357, 10 ** 8))
+    assert Q2(Fraction(-3), Fraction(2)).sign() == -1 and Q2(Fraction(3), Fraction(-2)).sign() == 1
+    assert Q2().sign() == 0 and Q2(Fraction(0), Fraction(-1)).sign() == -1
+    assert math.isclose(float(x), 1 - math.sqrt(2) / 2)
+
+
+@pytest.mark.parametrize("t", range(1, 8))
+def test_target_is_a_distribution_and_matches_a_float_fourier_sum(t):
+    q = MR.momentum_target(t)
+    n = 2 ** MR.register_bits(t)
+    assert sum(q.values(), MR.ZERO) == Q2(Fraction(1))
+    w = qw.run(t)
+    for (k, c), p in q.items():
+        amp = sum(complex(*cell[c]) * cmath.exp(2j * math.pi * k * ((x + t) // 2) / n)
+                  for x, cell in w.cells.items()) / math.sqrt(n * 2 ** t)
+        assert math.isclose(float(p), abs(amp) ** 2, abs_tol=1e-12)
+        assert p.sign() >= 0
+
+
+@pytest.mark.parametrize("t", range(2, 8))
+def test_momentum_is_conserved_and_the_coin_turns_at_the_dispersion_rate(t):
+    # Each momentum is visited with probability 1/N at every tick (the walk is translation invariant);
+    # only the coin at that momentum changes, by the 2x2 matrix diag(1, e^{i kappa}) H per tick.
+    q = MR.momentum_target(t)
+    n = 2 ** MR.register_bits(t)
+    for k in range(n):
+        assert q[(k, 0)] + q[(k, 1)] == Q2(Fraction(1, n))
+        kappa = 2 * math.pi * k / n
+        coin = [1 + 0j, 0j]
+        for _ in range(t):
+            a, b = (coin[0] + coin[1]) / math.sqrt(2), (coin[0] - coin[1]) / math.sqrt(2)
+            coin = [a, b * cmath.exp(1j * kappa)]
+        assert math.isclose(float(q[(k, 1)]) * n, abs(coin[1]) ** 2, abs_tol=1e-12)
+
+
+def test_worked_example_t3():
+    q = MR.momentum_target(3)
+    f = lambda *v: [Q2(Fraction(x)) for x in v]  # noqa: E731
+    assert [q[(k, 0)] for k in range(4)] == f("1/8", "1/4", "1/8", "1/4")
+    assert [q[(k, 1)] for k in range(4)] == f("1/8", "0", "1/8", "0")
+    d = MR.dephased_target(q)
+    assert all(d[(k, c)] == d[(0, c)] for k in range(4) for c in (0, 1))
+    assert sum(d.values(), MR.ZERO) == Q2(Fraction(1))
+
+
+def _counts_from(p: dict, shots: int) -> dict:
+    out = {o: int(float(x) * shots) for o, x in p.items()}
+    top = max(out, key=lambda o: out[o])
+    out[top] += shots - sum(out.values())
+    return {o: c for o, c in out.items() if c}
+
+
+@pytest.mark.parametrize("t", [2, 3, 5])
+def test_contrast_is_one_for_the_walk_and_zero_without_coherence(t):
+    q = MR.momentum_target(t)
+    d = MR.dephased_target(q)
+    w, off = MR.weights(t)
+    exact = lambda p: sum((p[o] * w[o] for o in p), MR.ZERO) - off  # noqa: E731
+    assert exact(q) == Q2(Fraction(1))
+    assert exact(d) == MR.ZERO
+    # any coin weights, flat in k: still exactly 0
+    n = len(q) // 2
+    skew = {(k, c): Q2(Fraction(3 if c else 1, 4 * n)) for (k, c) in q}
+    assert exact(skew) == MR.ZERO
+
+
+def test_no_contrast_is_defined_at_one_tick():
+    with pytest.raises(ValueError):
+        MR.weights(1)
+
+
+def test_evaluate_passes_the_walk_fails_the_rival_and_is_deterministic():
+    pre = dict(MR.PREREG, status="DRAFT (test copy)", bootstrap=40, shots=1024)
+    q = MR.momentum_target(4)
+    good = MR.evaluate(_counts_from(q, 1024), 4, pre)
+    assert good["pass"] and good["coherent"] and good["pass_contrast"] and good["pass_closeness"]
+    assert good == MR.evaluate(_counts_from(q, 1024), 4, pre)
+    bad = MR.evaluate(_counts_from(MR.dephased_target(q), 1024), 4, pre)
+    assert not bad["pass"] and not bad["coherent"]
+
+
+def test_closeness_catches_a_state_that_fools_the_contrast():
+    # Half walk, half one single outcome (k = 1, coin L) at t = 3: contrast 3/2, but 3/8 away from q.
+    pre = dict(MR.PREREG, status="DRAFT (test copy)", bootstrap=40, shots=1024)
+    q = MR.momentum_target(3)
+    spoof = {o: p.scale(Fraction(1, 2)) + (Q2(Fraction(1, 2)) if o == (1, 0) else MR.ZERO) for o, p in q.items()}
+    w, off = MR.weights(3)
+    assert sum((spoof[o] * w[o] for o in spoof), MR.ZERO) - off == Q2(Fraction(3, 2))
+    assert MR.tv_q2(spoof, q) == Q2(Fraction(3, 8))
+    r = MR.evaluate(_counts_from(spoof, 1024), 3, pre)
+    assert r["pass_contrast"] and not r["pass_closeness"] and not r["pass"]
+    assert r["tv_limit"] == ["1/8", "0/1"]
+
+
+def test_kc_counts_reverses_register_bits():
+    # t = 4: 3 register bits + coin. "1100": register 110 -> k = 011 = 3, coin 0.
+    assert MR.kc_counts({"1100": 5, "0011": 2, "0 011": 1}, 4) == {(3, 0): 5, (4, 1): 3}
+
+
+def _records(n_ticks=None):
+    pre = dict(MR.PREREG, status="DRAFT (test copy)", bootstrap=20, shots=4096)
+    recs, parent = [], None
+    for t in pre["ticks"]:
+        m = MR.register_bits(t)
+        q = MR.momentum_target(t)
+        raw = {}
+        for (k, c), cnt in _counts_from(q, 4096).items():
+            raw[format(int(format(k, f"0{m}b")[::-1], 2), f"0{m}b") + str(c)] = cnt
+        phys = list(range(m + 1))
+        circ = {"logical_qasm3": "a", "logical_qasm3_blake2b": R.blake(b"a"), "transpiled_qasm3": "b",
+                "transpiled_qasm3_blake2b": R.blake(b"b"), "physical_qubits": phys}
+        ro = {"physical_qubits": phys, "all0": {"0" * (m + 1): 4096}, "all1": {"1" * (m + 1): 4096}}
+        rec = MR.build(t, raw, {"name": "test", "kind": "fake-snapshot"}, circ, ro, parent, pre)
+        recs.append(rec)
+        parent = rec["record_hash"]
+    return recs, pre
+
+
+def test_records_verify_and_tampering_is_caught():
+    recs, pre = _records()
+    assert MR.verify(recs, pre) == []
+    assert MR.run_verdict(recs)
+    bad = copy.deepcopy(recs)
+    key = next(iter(bad[1]["raw_counts"]))
+    bad[1]["raw_counts"][key] += 1
+    assert any("hash mismatch" in p for p in MR.verify(bad, pre))
+    bad = copy.deepcopy(recs)
+    bad[2]["result"]["pass"] = False
+    bad[2]["record_hash"] = R.record_hash(bad[2])
+    problems = MR.verify(bad, pre)
+    assert any("does not follow" in p for p in problems) and any("parent link" in p for p in problems)
+    assert any("pre-registered" in p for p in MR.verify(recs[:-1], pre))
+    assert MR.verify(recs, MR.PREREG) != []                # a different pre-registration is not accepted
+
+
+def _as_hardware(recs, backend, prereg=None):
+    parent = None
+    for r in recs:
+        r["backend"] = backend
+        if prereg is not None:
+            r["prereg"] = prereg
+            r["prereg_hash"] = R.blake(R.canonical(prereg))
+        r["parent"] = parent
+        r["record_hash"] = R.record_hash(r)
+        parent = r["record_hash"]
+    return recs
+
+
+def test_hardware_data_is_refused_under_a_draft():
+    recs, pre = _records()
+    _as_hardware(recs, {"name": "ibm_x", "kind": "hardware", "job": "j1", "calibration_blake2b": "00"})
+    assert any("draft" in p for p in MR.verify(recs, pre))
+
+
+def test_hardware_records_need_device_and_job():
+    recs, pre = _records()
+    frozen = dict(pre, status="frozen (test copy)")
+    _as_hardware(recs, {"name": "ibm_x", "kind": "hardware", "job": "", "calibration_blake2b": "00"}, frozen)
+    assert any("job id" in p for p in MR.verify(recs, frozen, recompute=False))
+    _as_hardware(recs, {"name": "ibm_x", "kind": "hardware", "job": "j1", "calibration_blake2b": "00"}, frozen)
+    assert MR.verify(recs, frozen, recompute=False) == []
+
+
+def test_the_registration_is_frozen():
+    assert MR.PREREG["id"] == "hwalk-momentum-L-v1" and "DRAFT" not in MR.PREREG["status"]
+    assert R.blake(R.canonical(MR.PREREG)) == "c9c512f5fbb1538740472488f5e9b0557a720852bfe54c9cee1441de3747103a"
+
+
+@pytest.mark.parametrize("name", ["fake_fez", "fake_torino"])
+def test_committed_dry_runs_verify_in_full(name):
+    path = RUNS / f"2026-12-13_walk_momentum_{name}.jsonl"
+    recs = R.load(str(path))
+    assert MR.verify(recs) == []
+    assert MR.run_verdict(recs)
+    assert all(r["result"]["coherent"] for r in recs)

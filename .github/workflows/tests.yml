@@ -30,6 +30,15 @@ jobs:
         run: PYTHONPATH=src python experiments/forced_chain_c_replication.py --quick
       - name: C ledger rebuilds all four published 5,136-block chains; tip hashes must equal the published identities
         run: PYTHONPATH=src python experiments/forced_chain_c_replication.py --tips
+  javascript-implementation:
+    # Third implementation (viewer/stledger.js, the ledger the browser explorer runs): all four published
+    # 5,136-block forced chains rebuilt from their parameters; tip hashes must equal the published identities.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --version
+      - name: JavaScript ledger rebuilds all four published forced chains (four processes, about 6 minutes)
+        run: node viewer/check_forced_chains.js runs/2026-12-12_forced_channel_chain.json
   go-implementation:
     # Fourth implementation, written by Grok from the specification alone (Go, own BLAKE2b).
     # Golden vectors, block-boundary vectors, a differential run against the Python reference, and

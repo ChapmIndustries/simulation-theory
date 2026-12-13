@@ -1,0 +1,73 @@
+{
+ "mode": "full",
+ "node": "v22.23.5",
+ "chains": [
+  {
+   "seed": "61616161",
+   "height": 5135,
+   "tip_hash": "a1bf0b9a272391dde8a9e5820dba1c1300c767129f0ef37f0628f1189aab00d5",
+   "genesis_params": "c3c6e398452c1ce97f1b459f2777ea6e82adab011f23f86e1813006791619a21",
+   "firings": 4942,
+   "force_impulse": [
+    9884,
+    0
+   ],
+   "obstacle_impulse": [
+    9768,
+    -22
+   ],
+   "seconds": 328.499
+  },
+  {
+   "seed": "62626262",
+   "height": 5135,
+   "tip_hash": "0aceed09d22baa1b491528b3c0b84f3da5a88cadc3613505616478f7d217ce68",
+   "genesis_params": "0c385943942d10869d66b5b632de1dacc0174a256fe5d7d2d3c7eda14b282534",
+   "firings": 4902,
+   "force_impulse": [
+    9804,
+    0
+   ],
+   "obstacle_impulse": [
+    9586,
+    24
+   ],
+   "seconds": 328.081
+  },
+  {
+   "seed": "63636363",
+   "height": 5135,
+   "tip_hash": "0b37979fbdb028fdef12732b225879de0761ad1cd04557719068fa773fd59aba",
+   "genesis_params": "91e0016d3cea7eec15803bf6a2270307d9f3052576250060c072538fbcfe1ad7",
+   "firings": 4845,
+   "force_impulse": [
+    9690,
+    0
+   ],
+   "obstacle_impulse": [
+    9332,
+    -66
+   ],
+   "seconds": 325.55
+  },
+  {
+   "seed": "64646464",
+   "height": 5135,
+   "tip_hash": "b727760c4839de4f0f1850ebf2bdc3c2716f340a6de9b57b319bf669f183798d",
+   "genesis_params": "0a9896415c6a7234fdf86ab29c6bf1e6ff544fcdbd15ca421686abb00bcda660",
+   "firings": 4932,
+   "force_impulse": [
+    9864,
+    0
+   ],
+   "obstacle_impulse": [
+    9556,
+    18
+   ],
+   "seconds": 326.132
+  }
+ ],
+ "failures": [],
+ "date": "2026-12-13",
+ "machine": "cloud container, Linux x86_64, 4 cores, four chains side by side"
+}

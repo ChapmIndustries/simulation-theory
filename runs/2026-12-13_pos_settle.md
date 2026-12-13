@@ -2,8 +2,8 @@
 
 Date: 2026-12-13. Code: `src/simtheory/pos_settle.py`, `experiments/pos_settle.py`, `tests/test_pos_settle.py` (51 tests).
 Raw results: `runs/2026-12-13_pos_settle.json`. Registration: commit `0332463`, pushed 2:25 PM ET, before the first
-registered run; the predictions are the docstring of the experiment file and were not edited afterwards.
-One run, 8 minutes on one machine (4 cores, loopback), three operating-system processes.
+registered run; the predictions for S1 to S7 are the docstring of the experiment file and were not edited afterwards
+(row S8 was added below them in `cf7cec7`, before it was run). One run, 8 minutes on one machine (4 cores, loopback), three operating-system processes.
 
 ## Why
 
@@ -91,6 +91,29 @@ rewards. A bare recomputation of the region is 512 credits, so a verified, accou
 physics at this region size (256 cells). Most of that is fixed cost per job (one-time signatures 2,233, Merkle work,
 35 kB of traffic), so it should fall with larger regions; that is not measured here.
 
+### S8 (amendment): a funded regime, with its price
+
+Registered in commit `cf7cec7` (2:49 PM ET) after S1 to S7 had been run and Grok had rated ChatGPT's fourth condition
+"partly met", because S7 shows a shortfall and no setting at which everybody is paid. One rule is added: 1,500
+credits are minted to the auditors for every commitment they audit, whatever the verdict. Nothing else changes.
+400 honest ticks under a new label (other beacons and duplicate draws than S7).
+
+| Per region | Registered | Measured | |
+|---|---|---|---|
+| Source keeps | +180 to +240 | +210.2 | pass |
+| Worker keeps | +45 to +75 | +59.9 | pass |
+| Validators keep | +120 to +305 | +162.1 | pass |
+| Minted | 8,870 to 9,130 | 9,045 | pass |
+| Honest roots paid | 400 | 400 | pass |
+
+So the account closes when 9,045 credits are minted per region instead of 7,500 (20% more), against 8,613 of
+measured cost in this row (104 duplicate draws; S7 had fewer and cost 8,517). The funded range, from this row's costs:
+serving fee from 2,990 to 3,260, and audit pay of at least 1,338. Outside it somebody works at a loss: at a fee of
+2,900 the source keeps −90, at 3,400 the worker keeps −140, at an audit pay of 1,000 the validators keep −338
+(arithmetic on this row's measurements, as registered, not separate runs). The margins are thin: the worker keeps 1%
+of its reward. The price of the regime is stated, not hidden: one fifth more issuance, or equally a lower reward for
+the same issuance if costs fall with region size.
+
 ## What this does not show
 
 - One machine over loopback. The pairwise keys are handed out by the experiment file; a deployment needs a key
@@ -102,6 +125,8 @@ physics at this region size (256 cells). Most of that is fixed cost per job (one
 - Signature canaries, planter-worker collusion and strategic workers (caching, prediction) are as in PR 40.
 - Prices are assumed. Region size, audit rate and network conditions were not varied.
 - S6 kills the worker at two fixed points in the protocol, not at random instants.
+- Grok's review (`docs/reviews/REVIEW_AuthenticatedSettlement_PR52_Grok.md`): the key state was not safe for threads sharing one object; it now takes a lock (a test hands out 400 indices to 8 threads). Two processes on one directory remain unsupported.
+- PR 51 adds a fixed charge for a missed commitment in `pos_econ.Params.miss_charge`; this PR does the same thing in `play_settle_tick(noshow=...)`. They agree in effect and should be made one when both have landed.
 - The no-show fee goes to the auditors, not to the source that served for nothing.
 - Correction to `runs/2026-12-12_pos_procs.md` (ChatGPT): withholding the fee until the window closes does not by
   itself remove the fee from the deterring bond, because a liar still collects it on a wrong region nobody caught.
@@ -109,4 +134,4 @@ physics at this region size (256 cells). Most of that is fixed cost per job (one
 ## Next
 
 Second physical machine (Chris's PC plus this container); a persistent adjudicator; region-size sweep of the cost
-ratio; an audit payment in the reward rule so the account closes; strategic workers.
+ratio (does the 20% extra issuance shrink with larger regions?); strategic workers.

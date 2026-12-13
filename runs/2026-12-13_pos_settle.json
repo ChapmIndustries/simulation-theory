@@ -87,7 +87,8 @@
   "S4": 4.2,
   "S5": 196.5,
   "S6": 57.6,
-  "S7": 7.7
+  "S7": 7.7,
+  "S8": 6.7
  },
  "S2": {
   "junk": 1000,
@@ -364,5 +365,62 @@
   },
   "source_cpu_ms": 5.01,
   "worker_cpu_ms": 6.02
+ },
+ "S8": {
+  "n": 400,
+  "paid": 400,
+  "audit_pay": 1500,
+  "minted_per_region": 9045.0,
+  "net": {
+   "source": 210.2,
+   "worker": 59.9,
+   "validators": 162.1
+  },
+  "fees": 1280000,
+  "work_per_tick": [
+   1813
+  ],
+  "audit_values": 156,
+  "source": {
+   "signing_and_serving": 1207.01,
+   "key_generation": 1026.0,
+   "bandwidth": 276.31,
+   "tags": 276.31,
+   "durable_bytes": 201.34,
+   "collateral": 2.81
+  },
+  "worker": {
+   "work": 1813.0,
+   "bandwidth": 346.08,
+   "tags": 346.08,
+   "journal": 234.7,
+   "collateral": 0.2
+  },
+  "validators": {
+   "audit": 1467.54,
+   "duplicate_work": 1275.65,
+   "bandwidth": 69.77,
+   "tags": 69.77,
+   "duplicate_collateral": 0.2
+  },
+  "totals": {
+   "source": 2989.8,
+   "worker": 2740.1,
+   "validators": 2882.9
+  },
+  "total": 8612.8,
+  "issued_per_region": 7500,
+  "primary_reward": 6000,
+  "bare_recompute": 512,
+  "bytes": {
+   "to_source": 9515.0,
+   "from_source": 25855.0,
+   "to_adjudicator": 4446.17,
+   "from_adjudicator": 4485.2975,
+   "journal": 30044.0,
+   "source_disk": 25773.1
+  },
+  "source_cpu_ms": 4.03,
+  "worker_cpu_ms": 5.07
  }
 }

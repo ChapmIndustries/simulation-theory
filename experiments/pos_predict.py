@@ -194,16 +194,16 @@ def replay_run(sp: Sparse, mode: str, bond: int, reps: int, honest: dict, label:
     caught = trials = final_wrong = 0
     exp_c = Fraction(0)
     var_c = Fraction(0)
-    audit_cost = audit_n = 0
+    audit_cost = 0.0   # stratified like the advantage: mean per region-tick, then over region-ticks
     for (t, ri), (m, _a, _ma) in sorted(sp.strata.items()):
         h_prof = R - honest["cost"][(t, ri)]
         profs = []
+        acost = 0
         for j in range(reps if m else 1):
             beacon = L.H(b"x-predict-beacon", label.encode() + L.u64(t) + L.u32(ri) + L.u64(j))
             prof, s, tick = play(sp, t, ri, mode, bond, PR.Replayer("cheat", sp.vac[ri]), beacon)
             profs.append(prof)
-            audit_cost += E.work_cost(tick.audit_cost)
-            audit_n += 1
+            acost += E.work_cost(tick.audit_cost)
             if m:
                 trials += 1
                 caught += s.reason == "caught"
@@ -211,6 +211,7 @@ def replay_run(sp: Sparse, mode: str, bond: int, reps: int, honest: dict, label:
             else:
                 assert prof == R and not s.slashed, "a right guess was not paid in full"
         mean = sum(profs) / len(profs)
+        audit_cost += acost / len(profs)
         adv_sum += mean - h_prof
         if m and len(profs) > 1:
             var_sum += sum((x - mean) ** 2 for x in profs) / (len(profs) - 1) / len(profs)
@@ -221,7 +222,7 @@ def replay_run(sp: Sparse, mode: str, bond: int, reps: int, honest: dict, label:
     return {"label": label, "mode": mode, "bond": bond, "adv": adv_sum / n, "lo": adv_sum / n - half,
             "hi": adv_sum / n + half, "trials": trials, "caught": caught, "final_wrong": final_wrong,
             "exp_caught": float(exp_c), "sd_caught": math.sqrt(var_c),
-            "audit_cost": audit_cost / audit_n}
+            "audit_cost": audit_cost / n}
 
 
 def dense_flip(mode: str, trials: int) -> dict:

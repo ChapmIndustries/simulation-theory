@@ -7,7 +7,7 @@ Asked for by ChatGPT's review of PRs 39 and 40: the economics should cover cache
 Predictions C1 to C7 and the pass rule were committed and pushed (b31bbdf, 2:13 PM ET) before the first run with
 audits. **All 11 registered rows passed on the first run** (7 advantage rows, 2 exactness rows for the honest
 cache, 2 dense-bench rows; 107,520 settled ticks for the replayer, 6,144 for the honest worker, 4,000 on the dense
-bench; books balanced in every one). The run is deterministic: the same command gives the same file.
+bench; books balanced in every one). The run is deterministic: repeated twice here and once by Grok, same numbers.
 
 ## The short version
 
@@ -83,9 +83,10 @@ Wilson interval 0.284 to 0.325) and 612 under S (0.2961, interval 0.286 to 0.327
    under U) are region-ticks with two particles close together, where up to 14 cells are active and 8 are opened.
 5. **Dense regions lose nothing measurable (C7).** When every cell is active the split audit is 8 + 8 uniform
    draws; the catch rate of a one-cell flip moves from 0.2969 to 0.2961.
-6. **Not registered, reported.** Audit cost per region-tick: 2,067 to 2,085 credits under U, 2,361 to 2,417 under
-   S (14 to 16% more). The auditor's read of the halo (808) is paid in full and this implementation then verifies
-   the opened cells' inputs a second time; sharing the two reads would remove most of the difference (not measured). With the serving fee
+6. **Not registered, reported.** Audit cost per region-tick (mean per region-tick, then over region-ticks):
+   2,049 to 2,077 credits under U; 2,118 (world 1) and 2,180 (world 4) under S, 3 to 6% more. The auditor's
+   read of an occupied region's halo is paid in full and this implementation then verifies the opened cells'
+   inputs a second time; sharing the two reads would remove most of the difference (not measured). With the serving fee
    measured in PR 41 (2,506 credits per served halo, paid by the honest worker and not by the replayer), g rises
    to 3,336: B* under U becomes 173,793 in world 1, and under S 47,376. So with a fee the replayer can still
    profit under S at the bench bond (+1,711 per region-tick, arithmetic), but every one of its misses is caught,
@@ -118,3 +119,16 @@ Wilson interval 0.284 to 0.325) and 612 under S (0.2961, interval 0.286 to 0.327
   caught the 314 misses of world 4; not tested.
 - Expected-value economics on one machine with honest duplicates and no collusion. Not an incentive-compatibility
   proof.
+
+## Outside review and what changed (about 2:35 PM ET)
+
+- **Grok** (cloned the repository, ran the tests and the full experiment, numbers equal to the JSON;
+  `docs/reviews/REVIEW_CachingPrediction_PR50_Grok.md`): no P0 or P1, all five claims hold, **this PR 9.0, useful
+  proof of work 9.4** (was 9.3). Its three P2s are the fee, the contract-specific active set and the 314 misses
+  of world 4, all in the limits above. For 9.5 it asks for the fee measured in the same books, a quiescent-state
+  interface for a second contract, a predictor that adapts its error rate to the bond, and a non-periodic path.
+- **Changed after the first run, registered numbers unaffected:** a store that fails the auditor's halo read can
+  no longer switch the active audits off (the region is held with a store fault; Grok had judged the earlier
+  silent fallback acceptable, we did not). The audit-cost line in finding 6 was first published as 14 to 16%,
+  averaged over audits; Codex pointed out that this over-weights the wrong region-ticks, and it is now averaged
+  per region-tick.

@@ -100,6 +100,7 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Proof of Simulation audit arithmetic | `python experiments/pos_audit.py` (`--quick` in CI) | `runs/2026-12-12_pos_audit.md` | ~40 s |
 | Proof of Simulation, independent workers | `python experiments/pos_net_pilot.py` | `runs/2026-12-12_pos_net.md` | ~1 min |
 | Proof of Simulation, adaptive cheating (registered) | `python experiments/pos_adaptive.py` | `runs/2026-12-12_pos_adaptive.md` | ~4 min |
+| Proof of Simulation, accountable serving: signed sources, fraud proofs, signature canaries (registered) | `python experiments/pos_serve.py` | `runs/2026-12-12_pos_serve.md` | ~5 min |
 | File of tampered chains every validator must reject (476 cases) | `python experiments/tamper_vectors.py --check`, then `python impl/check_validator.py tests/golden/tampered_chains_v0_1.json <your verify tool>` | `docs/SPEC_CORE_LEDGER.md` section 10 | ~1 s, ~20 s |
 | Rollback cost after a late-detected cheat | `python experiments/rollback_cost.py` | `runs/2026-12-12_rollback_cost.md` | ~2 min |
 | Quantum walk on noisy IBM device models | `python experiments/walk_hardware_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-12_walk_hardware_plan.md` | ~5 min |

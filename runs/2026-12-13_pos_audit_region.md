@@ -93,3 +93,27 @@ Limits: one machine, pure-Python reference code on both sides (a compiled worker
 ratio, not the hash counts); box mode only, no cone-mode claims; the auditor shares no tie bits between
 audited cells; duplicates are charged n tie hashes as in the pilot (a real duplicate reads the halo too,
 40,802); ruleset 1 only.
+
+## Follow-up, not registered: what the selection shuffle costs (2:35 PM ET, after Grok's review)
+
+Grok's review of pull request 44 asked for an explicit bound on the selection-shuffle cost.
+`python experiments/pos_audit_region.py --shuffle` times the selection step alone, per region, for the
+protocol's `pos.pick_cells` (builds a list of all n indices) and for `sparse_pick` in the experiment file
+(stores only the entries it swaps, at most 128). The picks are identical on 200 challenges at every size,
+and on the cases in `tests/test_pos_audit_region.py`.
+
+| cells n | picks equal | dense list, microseconds | sparse map, microseconds |
+|---|---|---|---|
+| 2,500 | yes | 66 | 50 |
+| 10,000 | yes | 139 | 51 |
+| 40,000 | yes | 420 | 49 |
+| 57,600 | yes | 863 | 51 |
+| 160,000 | yes | 2,707 | 49 |
+| 1,000,000 | yes | 17,701 | 50 |
+
+So the sparse selection is bounded at about 50 microseconds per region whatever the region size, where the
+dense one grows with n. Put into the table of section 2 by arithmetic (not re-measured end to end): at
+40,000 cells the dense selection is 4 x 0.42 = 1.7 of the auditor's 8.7 milliseconds, and the sparse one would
+bring the wall-clock ratio from about 1.2% to about 1.0%; at 160,000 cells from 0.59% to about 0.28%.
+The protocol module `simtheory/pos.py` is not changed here; swapping in the sparse selection there is a
+safe follow-up because the output is identical.

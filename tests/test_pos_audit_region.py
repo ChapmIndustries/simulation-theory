@@ -81,3 +81,10 @@ def test_verdicts_judge_only_exact_rows_off_the_registered_sizes(parent):
     world, ph, tick = parent
     rows = R.verdicts([R.measure_size(world, ph, tick, 12, repeats=1)], None, None)
     assert [name[:2] for name, _, _ in rows] == ["E1", "E2"] and all(ok for _, ok, _ in rows)
+
+
+@pytest.mark.parametrize("n, k", [(1, 64), (5, 64), (64, 64), (65, 64), (1000, 64), (40_000, 64), (40_000, 0)])
+def test_sparse_pick_equals_the_protocol_pick(n, k):
+    for b in range(20):
+        ch = R.beacon(9, n, b)
+        assert R.sparse_pick(ch, b % 4, n, k) == P.pick_cells(ch, b % 4, n, k)

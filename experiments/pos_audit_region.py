@@ -75,6 +75,13 @@ NOT TESTED HERE: cone-mode claims, real machines, an auditor that shares tie bit
 audited cells (none do here: 384 separate hashes), ruleset 2.
 
 Usage: python experiments/pos_audit_region.py [--quick] [--write]
+       python experiments/pos_audit_region.py --shuffle     (follow-up below, a few seconds)
+
+FOLLOW-UP, NOT REGISTERED (added after the run and after Grok's review of pull request 44, which
+asked for "an explicit bound on selection-shuffle cost"). ``sparse_pick`` returns exactly what
+``pos.pick_cells`` returns but stores only the entries it swaps (at most 2k), so its cost does
+not grow with the region. ``--shuffle`` checks equality and times both; the result is in the run
+note and is labelled exploratory.
 """
 
 from __future__ import annotations
@@ -111,7 +118,11 @@ def needs_bit(state: int) -> bool:
 
 
 class Counter:
-    """Counts real calls of the tie-bit hash and of the ledger hash while active."""
+    """Counts real calls of the tie-bit hash and of the ledger hash while active.
+
+    It swaps two module attributes for the duration of the block, so it is for single-threaded
+    experiments only (Grok, review of pull request 44, P2).
+    """
 
     def __init__(self) -> None:
         self.tie = self.h = 0
@@ -171,6 +182,38 @@ def needy_sources(parent: L.World, c: Cell) -> int:
 
 def beacon(*xs: int) -> bytes:
     return L.H(b"pos-region-bcn", b"".join(L.u64(x) for x in xs))
+
+
+def sparse_pick(ch: bytes, region: int, n: int, k: int) -> list[int]:
+    """Same output as ``pos.pick_cells`` without building the list of all n indices."""
+    moved: dict[int, int] = {}
+    k = min(k, n)
+    out = []
+    for j in range(k):
+        u = int.from_bytes(L.H(b"st-audit-pick", ch + L.u32(region) + L.u32(j))[:8], "little")
+        s = j + u % (n - j)
+        vj, vs = moved.get(j, j), moved.get(s, s)
+        moved[j], moved[s] = vs, vj
+        out.append(vs)
+    return out
+
+
+def shuffle_followup() -> None:
+    """Exploratory: the selection step alone, dense list against sparse map, by region size."""
+    print("| cells n | picks equal (200 challenges) | dense, microseconds | sparse, microseconds |")
+    print("|---|---|---|---|")
+    for n in (2_500, 10_000, 40_000, 57_600, 160_000, 1_000_000):
+        chs = [beacon(4, n, b) for b in range(200)]
+        same = all(sparse_pick(ch, 3, n, K) == P.pick_cells(ch, 3, n, K) for ch in chs)
+        t0 = time.perf_counter()
+        for ch in chs:
+            P.pick_cells(ch, 3, n, K)
+        dense = (time.perf_counter() - t0) / len(chs)
+        t0 = time.perf_counter()
+        for ch in chs:
+            sparse_pick(ch, 3, n, K)
+        sparse = (time.perf_counter() - t0) / len(chs)
+        print(f"| {n:,} | {'yes' if same else 'NO'} | {dense * 1e6:.0f} | {sparse * 1e6:.0f} |")
 
 
 def binom_two_sided(x: int, n: int, p: float) -> float:
@@ -416,4 +459,7 @@ def main(quick: bool, write: bool) -> None:
 
 
 if __name__ == "__main__":
+    if "--shuffle" in sys.argv:
+        shuffle_followup()
+        raise SystemExit(0)
     main("--quick" in sys.argv, "--write" in sys.argv)

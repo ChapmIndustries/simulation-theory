@@ -298,6 +298,21 @@ def test_fooled_worker_is_repaid_and_verifying_worker_is_paid_a_bounty(env):
     books.check()
 
 
+def test_a_caught_worker_with_no_bond_still_costs_the_liar_its_reserve_and_earns_no_bounty(env):
+    """Codex, PR 40: with bond 0 nothing is slashed, yet the signed lie must still be punished."""
+    parent, _, tick, key, reg, job, need = env
+    params = E.Params(reward=6000, dup_reward=6000, bond=0)
+    liar = S.SignedStore("src", N.LyingStore(parent, need[0]), key)
+    books = _books(params, 26_000)
+    w = S.Served(S.SignedWorker("w", reg, verify=False), liar)
+    before = books.balance["w"]
+    o = S.play_signed_tick(books, params, reg, tick, w, b"beacon", [N.Worker("dup")])
+    assert o.settlement.reason == "caught" and o.settlement.slashed == 0
+    assert o.claim.accepted and (o.claim.repaid, o.claim.bounty, o.claim.burned) == (0, 0, 26_000)
+    assert books.bond["src"] == 0 and books.balance["w"] == before
+    books.check()
+
+
 def test_verifying_worker_refuses_and_collects(env):
     parent, _, tick, key, reg, job, need = env
     params = E.Params(reward=6000, dup_reward=6000, bond=20_000)

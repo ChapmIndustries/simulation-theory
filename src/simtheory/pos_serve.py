@@ -441,6 +441,7 @@ class Court:
         self.assignments: dict[tuple[int, int], Assignment] = {}
         self.reserved: dict[str, int] = {}
         self.losses: dict[tuple[int, int, str], int] = {}
+        self.caught: set[tuple[int, int, str]] = set()
         self.consumed: set[tuple[str, int]] = set()
         self.banned: set[str] = set()
 
@@ -467,11 +468,16 @@ class Court:
             return 0
         return a.reserve
 
-    def record_loss(self, job: N.Job, worker: str, amount: int) -> None:
-        """Called by the tick's settlement, never by a claimant."""
+    def record_loss(self, job: N.Job, worker: str, amount: int, caught: bool | None = None) -> None:
+        """Called by the tick's settlement, never by a claimant. ``caught``: the worker committed
+        a wrong root on this job (default: it did iff it lost something). A caught worker is
+        repaid its loss and never paid a bounty, even when its bond, and so its loss, is zero
+        (Codex, review of PR 40)."""
+        k = (job.tick, job.region, worker)
         if amount > 0:
-            k = (job.tick, job.region, worker)
             self.losses[k] = self.losses.get(k, 0) + amount
+        if caught if caught is not None else amount > 0:
+            self.caught.add(k)
 
     def release(self, job: N.Job) -> None:
         """Close an assignment without a claim (after the claim window) and free its reserve."""
@@ -506,7 +512,7 @@ class Court:
         loss = self.losses.get((job.tick, job.region, claimant), 0)
         reserve = min(a.reserve, self.books.bond.get(a.source, 0))
         out.accepted = True
-        if loss > 0:
+        if (job.tick, job.region, claimant) in self.caught:
             out.repaid = min(reserve, loss)
         else:
             out.bounty = reserve * self.params.bounty_ppm // E.PPM
@@ -593,9 +599,10 @@ def play_signed_tick(books: E.Books, params: E.Params, reg: Registry, tick: N.Ti
             return Outcome(s, Claim(verdict="canary"), canary=True, skipped_check=True)
     s = E.play_tick(books, params, tick, {0: worker}, beacon,
                     {0: list(duplicates)} if duplicates else None)[0]
-    court.record_loss(job, worker.wid, s.slashed)
+    caught = s.reason == "caught"
+    court.record_loss(job, worker.wid, s.slashed, caught)
     claim = Claim()
-    if s.slashed or worker.flag == "bad-content":
+    if caught or worker.flag == "bad-content":
         cost = P.Cost()
         claim = court.claim(job, worker.wid, worker.receipt, cost)
         tick.audit_cost.add(cost)

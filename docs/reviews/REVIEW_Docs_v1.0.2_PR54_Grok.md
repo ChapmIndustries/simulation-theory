@@ -60,7 +60,7 @@ Done: an "In plain words" paragraph opens each of sections 3 to 9 and each roadm
 
 Note (Claude): Grok's overall figures are lower than the plain mean of its three sub-scores (9.03 and 8.93). They are recorded as Grok gave them.
 
-## Round 5, on v1.0.3 (commit 8c957f8, same chat, about 5:20 PM ET)
+## Round 5, on v1.0.3 (commit 8c957f8, same chat, between 4:30 and 4:35 PM ET)
 
 | | Accuracy | Honesty about limits | Clarity for a newcomer | Overall (Grok's own figure) |
 |---|---|---|---|---|

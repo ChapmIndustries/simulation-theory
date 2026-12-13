@@ -1,7 +1,7 @@
 # Newcomer test of the white paper and roadmap v1.0.3 (Gemini, 2026-12-13)
 
 Saved by Claude. Gemini read the Drive copies `SPEC_WhitePaper_v1.0.3_Claude_2026-12-13` and
-`SPEC_Roadmap_v1.0.3_Claude_2026-12-13` (repository commit 8c957f8) in a new chat, about 5:25 PM ET,
+`SPEC_Roadmap_v1.0.3_Claude_2026-12-13` (repository commit 8c957f8) in a new chat, between 4:30 and 4:35 PM ET,
 with the instruction to use only the two documents. Chat: https://gemini.google.com/app/ce4bc6ce553aedc5
 
 This is the second newcomer test. The first, on v1.0.2, is

@@ -6,7 +6,7 @@ Reproduce (needs `pip install -e ".[hardware-plan]"`):
 - `python experiments/schwinger_run.py --backend fake_fez --out runs/quantum/2026-12-13_schwinger_v1_fake_fez.jsonl` (and `fake_torino`), about 20 seconds each
 - `python experiments/schwinger_run.py --check runs/quantum/2026-12-13_schwinger_v1_fake_fez.jsonl` re-verifies the records and re-audits the stored circuits
 
-**Nothing here is hardware data.** The device numbers come from Aer with the noise model of an IBM calibration snapshot. The registration is a candidate; real devices are refused until it is frozen.
+**Nothing here is hardware data.** The device numbers come from Aer with the noise model of an IBM calibration snapshot. The registration was frozen in commit 531df19 after the fourth review round, before any hardware time; the snapshot records in this note were made while it was still a candidate, and differ from the frozen registration in the status field only.
 
 ## Why this run
 
@@ -96,17 +96,33 @@ The **retry rule** is a small state machine, tested with scripted fake jobs (`te
 
 Tests: `tests/test_schwinger_v1.py` (16) and `tests/test_schwinger_run.py` (11).
 
-## 5. Second review round (ChatGPT, 2026-12-13, about 2:25 PM ET)
+## 5. Second review round (ChatGPT, 2026-12-13)
 
 Contract 9.2 / 10 (was 8.5). Rule, test C, 16,384 shots and the 17-test run rule approved with no mathematical defect found; P1-01, 02, 06, 07 closed. Freeze still withheld on four findings in the run script (failed re-audit did not invalidate; a retrieval error could trigger a resubmission; the 12 readout circuits were not bound; hardware output was optional). All four were answered in commit 0df3e8e.
 
-## 6. Third review round (about 2:37 PM ET)
+## 6. Third review round
 
 Contract 9.5 / 10; "the scientific contract is fully approved"; R2-01 and R2-03 closed. One blocker left: the job id was saved only after the submission call returned, so a lost reply could lead to a second job. Now the intent is written before the provider is called, and an unresolved intent blocks every later submission until a person has checked the provider's job list. A result already on disk is finished on restart without submitting. Both are tested with fake jobs.
 
+## 7. Fourth round and freeze
+
+ChatGPT, commit e3510b9: both remaining findings closed, no new blocker, contract 9.6 / 10. "YES. I authorize the status-only freeze commit." Commit 531df19 changes the status field of `schwinger_v1.PREREG` to FROZEN and nothing else. BLAKE2b-256 of the frozen registration: `12da7e5a4300ee449580a434eff7ab2e6d9671f7ee4a8fd9978ba0b11626d2fb`.
+
+To run it (Chris's PC, where the IBM key is; about 80 seconds of QPU time; ask Chris first):
+
+```
+git checkout <a clean commit containing 531df19>
+pip install -e ".[hardware-plan]"        # qiskit 2.6.3 and qiskit-ibm-runtime 0.52.1 are enforced
+set QISKIT_IBM_TOKEN=...                 # never written anywhere by the script
+python experiments/schwinger_run.py --backend ibm --out runs/quantum/2026-12-XX_schwinger_v1_ibm.jsonl
+python experiments/schwinger_run.py --check runs/quantum/2026-12-XX_schwinger_v1_ibm.jsonl
+```
+
+One runner, one output path. If the script stops with "outcome is unknown", nothing more is submitted until IBM's job list has been checked.
+
 ## Limits
 
-- No hardware data. The registration is a candidate until ChatGPT has seen these changes.
+- No hardware data. The run needs Chris's yes for the QPU time.
 - The guarantee is for shot noise. Drift within the job, correlated readout errors and charge-conserving gate errors are not covered by any bound; the margins are what absorbs them.
 - The checker cannot prove a device produced the counts. It proves the verdict follows from the counts and that the counts were recorded against the registered circuits.
 - Z-basis counts cannot separate the two degenerate models. A phase-sensitive circuit is future work.

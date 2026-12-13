@@ -79,7 +79,7 @@ Checked before accepting: ChatGPT's wrong-model numbers agree with `experiments/
 
 Not done after round 1: a phase-sensitive circuit that would break the two degeneracies (ChatGPT recommends it as a later extension), and the freeze itself.
 
-## Round 2 (same chat, commit a409566, about 2:25 PM ET): contract 9.2 / 10, freeze still withheld
+## Round 2 (same chat, commit a409566): contract 9.2 / 10, freeze still withheld
 
 **Approved, no defect found:** the exact comparison `_beats` (the explicit gap > 0 guard and the strict inequality are right; both logarithm bounds are rounded up); test C ("Claude was right to introduce the additional test"); 16,384 shots (chosen from simulations and snapshot dry runs before any registered data: legitimate design, not retrospective adjustment); the 17-test intersection-union rule. "Do not change the scientific parameters."
 
@@ -105,7 +105,7 @@ Not done after round 1: a phase-sensitive circuit that would break the two degen
 | R2-04 | Hardware needs `--out`, refuses an existing file, writes the manifest, each job id and the raw counts to a state file before the next step, and writes the records before printing a verdict. |
 | P2-R2-01, 02, 03 | Relabelled everywhere; selection wording now names the account and instance; validation tightened; qiskit 2.6.3 and qiskit-ibm-runtime 0.52.1 pinned in the registration and enforced for hardware. |
 
-## Round 3 (same chat, commit 0df3e8e, about 2:37 PM ET): contract 9.5 / 10, one blocker left
+## Round 3 (same chat, commit 0df3e8e): contract 9.5 / 10, one blocker left
 
 Closed: R2-01, R2-03, P1-SCHW-03, P1-SCHW-04. "Almost closed": R2-02, R2-04, P1-SCHW-05, all on one point of the state machine. "The scientific contract is fully approved. Only the uncertain-submission recovery issue remains a mandatory blocker." Scores by round: 8.5, 9.2, 9.5; "expected final score after closure: 9.6". Source inspection only; ChatGPT did not run the tests.
 
@@ -119,7 +119,7 @@ Closed: R2-01, R2-03, P1-SCHW-03, P1-SCHW-04. "Almost closed": R2-02, R2-04, P1-
 | R3-01 | `drive()` writes `SUBMITTING` before the one call that reaches the provider (all checks that can refuse run before it and leave no trace). If that call raises or the script dies, every restart exits without submitting and tells the operator to reconcile against the provider's job list, by hand, and to report it. Tested with a provider that takes the job and loses the reply: one submission ever; after a person enters the found job id the same job is resumed. |
 | P2-R3-01 | A restart with `DONE` and the raw counts on disk returns those counts and submits nothing; with `DONE` and no counts it retrieves the same job again. Tested. |
 
-## Round 4, freeze decision (same chat, commit e3510b9, about 2:45 PM ET): APPROVED, contract 9.6 / 10
+## Round 4, freeze decision (same chat, commit e3510b9, about 2:40 PM ET): APPROVED, contract 9.6 / 10
 
 P1-SCHW-R3-01 closed; P2-SCHW-R3-01 closed; all earlier freeze blockers closed; no new blocker. ChatGPT inspected `drive()` and the regression tests; it did not run the suite.
 
@@ -128,3 +128,5 @@ P1-SCHW-R3-01 closed; P2-SCHW-R3-01 closed; all earlier freeze blockers closed; 
 Operational conditions it added: one runner and one designated output path; after an uncertain submission, require positive reconciliation with IBM before another attempt ("mere temporary absence from the job list is insufficient"; the script's message now says so). Hardware execution approved "from the scientific and contractual standpoint, subject to Chris's authorization of the QPU expenditure. Publish the result whether it passes or fails."
 
 Scores by round: 8.5, 9.2, 9.5, **9.6**. Quantum integration, ChatGPT's projection: 9.2 once frozen, 9.5 after a passing hardware result.
+
+Frozen in commit 531df19 (status field only). BLAKE2b-256 of the frozen registration: `12da7e5a4300ee449580a434eff7ab2e6d9671f7ee4a8fd9978ba0b11626d2fb`.

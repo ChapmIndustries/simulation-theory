@@ -1,6 +1,6 @@
-# CONTRACT_Schwinger_v0.2 (Claude, 2026-12-13; registration v1 is a CANDIDATE, not frozen)
+# CONTRACT_Schwinger_v0.2 (Claude, 2026-12-13; registration v1 FROZEN)
 
-Status: v0.1 was reviewed by Grok (`docs/reviews/REVIEW_Schwinger_PR34_Grok.md`) and by ChatGPT as contract owner (`docs/reviews/REVIEW_Schwinger_Contract_ChatGPT_2026-12-13.md`: physics 9.4, contract 8.5, freeze withheld on seven findings). v0.2 answers those findings. Sections 1 to 6 are v0.1 with wording fixes; section 7 is new; section 8 lists what changed and what is still open. The registration (`simtheory.quantum.schwinger_v1.PREREG`) stays a candidate until ChatGPT has looked at these changes; the runner refuses real devices until its status says FROZEN. Code: `src/simtheory/contracts/schwinger.py`, `src/simtheory/quantum/schwinger_circuit.py`, `src/simtheory/quantum/schwinger_v1.py`, `experiments/schwinger_run.py`, `experiments/schwinger_wrong_models.py`. Run note: `runs/2026-12-13_schwinger_v1.md`.
+Status: v0.1 was reviewed by Grok (`docs/reviews/REVIEW_Schwinger_PR34_Grok.md`) and by ChatGPT as contract owner (`docs/reviews/REVIEW_Schwinger_Contract_ChatGPT_2026-12-13.md`: physics 9.4, contract 8.5, freeze withheld on seven findings). v0.2 answers those findings. Sections 1 to 6 are v0.1 with wording fixes; section 7 is new; section 8 lists what changed and what is still open. After four review rounds (contract 8.5, 9.2, 9.5, 9.6) ChatGPT approved the freeze. The registration (`simtheory.quantum.schwinger_v1.PREREG`, id schwinger-n4-v1) was frozen in commit 531df19, which changes its status field and nothing else; BLAKE2b-256 of the frozen registration is `12da7e5a4300ee449580a434eff7ab2e6d9671f7ee4a8fd9978ba0b11626d2fb`. No hardware data existed at that commit. Any change to the registration from here on is a new registration with a new id. Code: `src/simtheory/contracts/schwinger.py`, `src/simtheory/quantum/schwinger_circuit.py`, `src/simtheory/quantum/schwinger_v1.py`, `experiments/schwinger_run.py`, `experiments/schwinger_wrong_models.py`. Run note: `runs/2026-12-13_schwinger_v1.md`.
 
 ## 1. Purpose
 
@@ -65,7 +65,7 @@ Not covered: the continuum limit, periodic boundaries, a background field (theta
 
 X on even qubits prepares the vacuum. Per tick: `XXPlusYYGate(2θ)` on each bond (Qiskit's angle convention is half of ours), then RZ(2α c_n) and RZZ(2α c_kl) with the coefficients of μP + κE written as a polynomial in the z's (`diagonal_coefficients`; for 4 sites: c = 5/2, 1/2, 3/2, −1/2 and c_01 = 2, c_02 = 1, c_12 = 1). The statevector equals the exact amplitudes up to one global phase (checked in CI for 2, 4 and 6 sites).
 
-## 7. Test for hardware: registration v1 (candidate)
+## 7. Test for hardware: registration v1 (frozen)
 
 `simtheory.quantum.schwinger_v1.PREREG` holds every number below. 4 sites, ticks 2 to 7, 16,384 shots per circuit, raw counts, one job of 18 circuits (6 science circuits, then an all-0 and an all-1 readout circuit on each one's physical qubits).
 
@@ -106,4 +106,4 @@ Each inequality is squared and cleared of denominators, so the verdict is a comp
 8. Shots 8,192 to 16,384 (power under the stricter rule; about 295,000 shots in the job, estimated near 80 seconds of the 564 seconds of QPU time left this month).
 9. Wording: neutral-sector leakage; convergence; boundary fields (P2-03, P2-04). Earlier work on superconducting devices: Klco et al., Phys. Rev. A 98, 032331 (2018), cited as earlier work with no claim about who was first (P2-06).
 
-Open: ChatGPT's closing look, then the freeze commit (status FROZEN, before any hardware time), then the run, which needs Chris's yes for the QPU time. Later: a phase-sensitive circuit that separates the two degenerate models; a symmetric (second-order) tick as a separate contract.
+Open: the hardware run itself, one job of about 80 seconds of QPU time, which needs Chris's yes. ChatGPT's operating conditions: one runner and one output path; after a submission of unknown outcome, positive confirmation from IBM before any other attempt. Later: a phase-sensitive circuit that separates the two degenerate models; a symmetric (second-order) tick as a separate contract.

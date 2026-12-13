@@ -64,6 +64,12 @@ rejection. Grok sent a replacement `parseLine` (with a new `isLowerHex`), which 
 change. One detail of the relay: the page text had collapsed the two-space string in its first
 check to one space, which would reject every line; it was restored to two spaces, the only reading
 that makes sense. The over-long line is handled by a small change by Claude, marked in the source.
+
+On 2026-12-13 the file of tampered chains (`tests/golden/tampered_chains_v0_1.json`, 412 cases with the
+verdict every validator must give) was run against this tool for the first time: 404 passed. The 8
+failures were chains with carriage returns at line ends, which Go's default line scanner drops and
+the C tool also accepted, so the C-against-Go comparison had not seen them. A ten-line split
+function by Claude, marked in the source, makes lines end at the newline byte only.
 All of these cases are now ordinary tests. Its conservation book uses wrapping 64-bit arithmetic;
 the 64-bit edge cases are tested only in C and Python.
 

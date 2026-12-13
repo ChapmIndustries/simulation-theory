@@ -387,7 +387,6 @@ static int read_line(char *buf, size_t cap) {
         if (ferror(stdin)) return -1;
         if (n == 0) return 0;
     }
-    if (n && buf[n - 1] == '\r') n--;
     buf[n] = '\0';
     return 1;
 }
@@ -423,6 +422,9 @@ static int emit_block(header_t *h, int verify) {
         char *sp = strrchr(claim, ' ');
         if (sp && !strncmp(sp + 1, "producer=", 9)) {
             static const uint8_t zero[32] = {0};
+            /* Lower-case hex only, like the hashes on the line (found by the file of tampered chains:
+             * parse_hex also takes upper case, which is right for a seed argument, not for chain text). */
+            for (const char *c = sp + 10; *c; c++) if (*c >= 'A' && *c <= 'F') bad = 1;
             if (!parse_hex(sp + 10, strlen(sp + 10), h->producer, 32)) bad = 1;
             else if (h->height == 0 && memcmp(h->producer, zero, 32)) bad = 1;
             *sp = '\0';

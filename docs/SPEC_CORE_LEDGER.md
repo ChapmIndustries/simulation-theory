@@ -115,6 +115,23 @@ An implementation conforms to ruleset 1 if, for the same inputs, it produces the
 - *Verdict.* Standard output starts with `ok N` (exit status 0), where N is the height of the last block, or `reject N` (exit status 4), where N is the zero-based position of the first line that is not the valid block of that height. A line that is not well formed (wrong number of fields, a blank line, a non-canonical number, a value outside its type) is rejected at its position like any other invalid block: a chain is data from an untrusted party. Empty input is `reject 0`. Text after the number on the verdict line is a note for people.
 - *Arguments.* Unusable arguments (item 6, and too few or too many) give exit status 2 and a message on standard error, in generate and verify modes alike. Exit status 2 is never used for bad chain text.
 - A prefix of a valid chain is valid.
+- *Made exact on 2026-12-13 by the file of tampered chains (below).* A line ends at one newline byte (0x0A); the newline after the last line may be absent. A carriage return is white space like any other, so a chain with "\r\n" line ends is rejected at line 0 (one chain has one text; on a system that translates line ends, translate before the tool). The producer's 64 hex digits are lower case, like the hashes. A line holding any byte other than the printable ASCII characters of its fields and single spaces is not well formed. The options come in the order `--verify`, then `--forced K THRESHOLD` if the chain is ruleset 3; other orders are outside conformance.
+
+**The file of tampered chains (added 2026-12-13).** `tests/golden/tampered_chains_v0_1.json` lets a new implementation of the verify tool be checked without any project code. It holds 412 cases on four small chains (two of ruleset 1, two of ruleset 3). Each case has `args` (the tool's arguments, as strings), `stdin` (the chain text; `stdin_hex` where the bytes are not valid text), `exit` (0, 4 or 2) and `stdout` (the first two words the tool must print, or null when `exit` is 2), with `id`, `group` and a sentence `what` for people. A tool conforms if every case gives that exit status and those two words. The groups:
+
+| Group | Cases | What is in it |
+|---|---|---|
+| honest | 18 | the chain, a prefix, genesis alone, no final newline, obstacles listed in another order |
+| field | 42 | each of the 8 or 11 fields of one line changed by one unit, hash left alone |
+| rehashed | 40 | each committed field changed and every later hash recomputed; changes that keep the conservation book balanced; one extra force firing with impulse and momentum to match |
+| fork | 31 | another history from one block on, continued by the correct rules with consistent hashes: a pair turned (what a wrong tie bit gives), a particle moved, created or destroyed, a tick skipped or repeated, the random bits of another tick, the force off or full for one tick |
+| structure | 28 | empty input, a block missing, repeated, swapped, the chain reversed |
+| parameters | 38 | an honest chain checked against another seed, box, density (including the same ratio in other numbers), obstacle set, force direction, threshold or ruleset |
+| producer | 40 | stated and bound (accepted), stated but not bound, bound but not stated, non-zero at genesis, badly written |
+| malformed | 148 | white space, carriage returns, blank lines, upper case, signs, leading zeros, values that wrap at 64 bits, long lines, zero bytes, non-ASCII digits and spaces |
+| usage | 27 | arguments that must give exit status 2 |
+
+The expected verdicts are written down by the generator (`experiments/tamper_vectors.py`) from how each case was made, not by running a validator; `impl/check_validator.py` (60 lines, standard library only) runs any tool against the file. A third verify tool on the Python reference (`python -m simtheory.verify_tool`) was written for this and shares no parsing code with the other two. First run: the Python tool passed 412 of 412; the C tool failed 12 (it accepted an upper-case producer, and carriage returns at line ends, which one of its own tests had expected); Grok's Go tool failed 8 (carriage returns, dropped by its line reader). The earlier comparison of C against Go could not see the carriage returns, because both were wrong in the same way. Both tools are fixed (the Go change is a marked ten-line split function by Claude) and all three pass every case in CI (`tests/test_tamper_vectors.py`), which also checks that the checker fails seven deliberately wrong tools. Not covered: the browser ledger has no verify tool of this form; chains longer than 6 blocks or boxes larger than 7 × 6 (the differential and replay tests cover those); arithmetic overflow of cumulative fields.
 
 Also required of every implementation: 60° rotation symmetry of the collision table (`tests/test_ledger.py`, roadmap Phase 1 exit test 3), and rejection of any received state byte with bit 7 set (`tests/test_pos_net.py`).
 
@@ -199,6 +216,7 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
   of these are now tests. Its conservation book uses wrapping 64-bit arithmetic, which cannot differ from the checked
   arithmetic of C for values recomputed from a real box, but the 64-bit edge cases of `--book` are tested only in C
   and Python.
-- **Open.** A language-neutral file of tampered chains with expected verdicts, so a new implementation can be checked
-  without the Python test code. The explorer page does not show forced chains yet. A time-varying force needs a committed schedule and
+- **Done 2026-12-13.** A language-neutral file of tampered chains with expected verdicts (section 10, "The file of
+  tampered chains"); it found two faults in the validators on its first run.
+- **Open.** The explorer page does not show forced chains yet. A time-varying force needs a committed schedule and
   its own impulse rule (I = 2 Σ_t f_t c_{k_t}), as a new ruleset. Review: `docs/reviews/REVIEW_ForcedLedger_PR28_ChatGPT.md`.

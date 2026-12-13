@@ -91,6 +91,54 @@ at registration is the measurement, and every analysis choice below is fixed bef
      template to be about 10 to 40% smaller than the registered one.
   Team decisions (Chris may override): 8 groups, the 0.01 and 0.15 gates, the shells, 25,000 ticks per seed.
 
+AMENDMENT 1 (committed while stage 1 was still computing; `inputs` not run, no measured template seen, no stress
+kernel loaded. Prompted by the two outside reviews of the registration: Grok, no P0, two wording points,
+docs/reviews/REVIEW_TailMeasuredRegistration_Grok_2026-12-13.md; ChatGPT, "amend before unblinding", P1-MEAS-01
+to -05 and P2-MEAS-06, docs/reviews/REVIEW_TailMeasuredRegistration_ChatGPT_2026-12-13.md). Seeds, run lengths,
+window, estimator and templates are unchanged. Everything registered above is still computed and printed as
+registered; the lines marked "(Amendment 1)" are the ones we stand on where they differ.
+  A1 (MEAS-01) O2 claimed too much. A mismatch that survives measured propagators does not single out Gaussian
+     factorisation: modes beyond the cutoff, quadratic modes that do not exhaust the stress, cubic and higher
+     projections, dynamical vertex corrections and a contamination proportional to the template all remain.
+     Amended O2: "the discrepancy persists after replacing the Boltzmann two-point propagators with measured
+     ones; the retained quadratic, Gaussian mode-coupling approximation is quantitatively inadequate at these
+     lags and box sizes".
+  A2 (MEAS-02) O1 confused compatibility with agreement. Amended, two tiers: O1a "the measured two-point inputs
+     resolve the shortfall" needs, besides the registered conditions, the whole 95% interval of MA inside
+     [0.70, 1.30]; otherwise O1b "compatible with the measured-input prediction; not a quantitative resolution".
+     (With a data half-width near 0.3, O1a is all but out of reach of the existing kernels. That is the honest
+     size of what they can show.) A joint test that does not reject is not evidence of equivalence.
+  A3 (MEAS-03) template uncertainty in the diagnostics. C2t: the band means of the template get the jackknife
+     covariance of the two boxes' templates, scaled by the fitted r squared, added to the data covariance, then
+     refitted. C3t: the jackknife standard error of the early-minus-late amplitude, times 2.365, added in
+     quadrature. Direct null test: n = sum over the window of m (measured difference - m), which is zero under
+     the prediction and is not a ratio; its interval is the data half-width times sum m^2 combined with 2.365
+     times the jackknife standard error of n. If the direct test and the interval of R disagree about R = 1,
+     the amended overall line is "no conclusion". The joint test keeps its asymptotic chi-square; with eight
+     groups per box that is approximate, and it is used only for O1.
+  A4 (MEAS-04) V2 was too weak: a noisy estimate passes because its interval contains 1. Amended V2: the pooled
+     ordinary ratio must lie within 0.10 of 1 with a half-width of at most 0.10, the pooled staggered ratio
+     within 0.25 with a half-width of at most 0.25. If the estimate is too noisy to say, V2 reads "NOT VERIFIED
+     BY MEASUREMENT": the template still uses the exact values, the conclusion is still drawn, and it carries
+     that flag (it then rests on the identity, which is a theorem for the product measure, and on A5). A ratio
+     outside the tolerance with a small enough error is a FAIL and voids the conclusion. A V2 failure never
+     changes the template used for MA and MB (Grok). Also printed: every box, shell and component separately,
+     including the component that is exactly zero.
+  A5 (MEAS-05) the runs fix particle number, momentum and the three staggered momenta, so their equilibrium is the
+     product measure CONDITIONED on six linear constraints, not the product measure. Conditioning on the k = 0
+     value of a linear field changes cumulants of the k != 0 modes by a relative amount of order 1 / N (1 / 4096
+     in the smallest box). Bound used here: 5 / N < 0.2% on any static input, against a 30% effect. V1 measures
+     the equal-time susceptibilities directly and would show a larger correction.
+  A6 (cutoff, part of MEAS-01) V4: the measured modes with 0.5 < |k| <= 0.7 must contribute at most 2% of the MA
+     difference template on the window (least-squares projection). The unmeasured modes beyond 0.7 decay faster
+     still. If V4 fails the cutoff is not shown to be harmless and there is no conclusion.
+  A7 (MEAS-06) K0: before anything else, the kernel file must reproduce the published re-test with the
+     registered templates (PA 0.705 +/- 0.285, PB 0.570 +/- 0.384, to three decimals); otherwise VOID. The result
+     file records the SHA-256 of every per-seed measurement file; the eight jackknife replicas of every template
+     are published. Two more synthetic tests (complex correlated propagators; a nearly vanishing template).
+  Named, not done here (ChatGPT): a direct test of the factorisation, the connected four-point function of the
+     retained quadratic stress projection Q, Delta_4(t) = <Q(t) Q(0)> - <Q(t) Q(0)>_Wick.
+
 Usage: python experiments/fhp_tail_measured.py measure [--workers N]     (stage 1; this file's first commit)
        python experiments/fhp_tail_measured.py inputs                    (stage 1 report: vertices, propagators
                                                                           against the Boltzmann model; no kernel)
@@ -301,8 +349,14 @@ def measured_templates() -> dict:
         out[L] = {"full": template_from_groups(g, L),
                   "jack": np.array([template_from_groups(np.delete(g, i, axis=0), L) for i in range(GROUPS)]),
                   "ord": template_from_groups(g, L, "ord"), "stag": template_from_groups(g, L, "stag"),
+                  "outer": template_from_groups(g[:, :, outer_shell(L)], L),
                   "groups": g, "ratios": ratios}
     return out
+
+
+def outer_shell(L: int, lo: float = 0.5) -> np.ndarray:
+    """Amendment 1, A6: mask of the stored wave vectors with lo < |k| <= KMAX."""
+    return (half_plane(L)[2] ** 2).sum(axis=1) > lo * lo
 
 
 def jack_se(full: float, reps: np.ndarray) -> float:
@@ -403,6 +457,7 @@ def validity(mt: dict) -> tuple[list[str], bool, bool]:
     v2 = abs(mo - 1) <= ho and abs(ms - 1) <= hs
     lines.append(f"V2 static vertices, measured / exact, {len(r)} seeds pooled: ordinary {mo:.3f} ± {ho:.3f}, staggered "
                  f"{ms:.3f} ± {hs:.3f}  ->  {'PASS' if v2 else 'FAIL'}")
+    lines.append(json.dumps([mo, ho, ms, hs]))   # popped by analyse (kept out of the printed lines)
     return lines, v1, v2
 
 
@@ -417,6 +472,170 @@ def overall_line(v_ok: bool, verdict_a: str, r_a: float, diag_a: bool, joint_ok:
         return ("O2: the shortfall is not in the vertices or the two-point inputs; the factorisation step of "
                 "leading-order mode coupling fails at these lags and box sizes")
     return f"no conclusion (MA {verdict_a}{'' if diag_a else ', diagnostics failed'})"
+
+
+# ---------------------------------------------------------------- Amendment 1
+
+PUBLISHED = {"PA": (0.705, 0.285), "PB": (0.570, 0.384)}   # runs/2026-12-12_fhp_tail_box3.md
+O1_BAND = (0.70, 1.30)
+
+
+def _bands(x: np.ndarray) -> np.ndarray:
+    return np.stack([x[..., lo:hi + 1].mean(axis=-1) for lo, hi in t3.BANDS], axis=-1)
+
+
+def _jack_cov(reps: np.ndarray) -> np.ndarray:
+    d = reps - reps.mean(axis=0)
+    return (len(reps) - 1) / len(reps) * d.T @ d
+
+
+def replicas(mt: dict, big: int, small: int) -> np.ndarray:
+    """The 16 delete-one-group difference templates: eight for the big box, then eight for the small box."""
+    return np.concatenate([mt[big]["jack"] - mt[small]["full"][None], mt[big]["full"][None] - mt[small]["jack"]])
+
+
+def shape_test_t(c_big: np.ndarray, c_small: np.ndarray, m: np.ndarray, reps: np.ndarray) -> tuple[float, float, float]:
+    """A3, C2t: C2 with the jackknife covariance of the template's band means, scaled by r^2, added."""
+    b1, b2, mb = _bands(c_big), _bands(c_small), _bands(m)
+    d = b1.mean(axis=0) - b2.mean(axis=0)
+    cov = np.cov(b1, rowvar=False) / len(b1) + np.cov(b2, rowvar=False) / len(b2)
+    n = len(reps) // 2
+    cov_t = _jack_cov(_bands(reps[:n])) + _jack_cov(_bands(reps[n:]))
+    ci = np.linalg.inv(cov)
+    r0 = float(mb @ ci @ d) / float(mb @ ci @ mb)
+    tot = cov + r0 * r0 * cov_t
+    if not np.isfinite(tot).all() or np.linalg.cond(tot) > 1e12:
+        raise ValueError("band covariance is not finite or is ill-conditioned")
+    ci = np.linalg.inv(tot)
+    r = float(mb @ ci @ d) / float(mb @ ci @ mb)
+    e = d - r * mb
+    chi2 = float(e @ ci @ e)
+    return r, chi2, t3.chi2_sf3(chi2)
+
+
+def split_test_t(c_big: np.ndarray, c_small: np.ndarray, m: np.ndarray, reps: np.ndarray) -> tuple[float, float]:
+    """A3, C3t: C3 with the template's jackknife error added in quadrature."""
+    sd, sh = t3.split_test(c_big, c_small, m)
+    vals = np.array([t3.split_test(c_big, c_small, x)[0] for x in reps])
+    n = len(reps) // 2
+    se = math.hypot(jack_se(sd, vals[:n]), jack_se(sd, vals[n:]))
+    return sd, math.hypot(sh, T7 * se)
+
+
+def null_test(c_big: np.ndarray, c_small: np.ndarray, m: np.ndarray, reps: np.ndarray, h_data: float,
+              window: tuple[int, int] = t3.W) -> tuple[float, float]:
+    """A3: n = sum over the window of m (measured difference - m), in units of sum m^2, and its 95% half-width."""
+    sl = slice(window[0], window[1] + 1)
+    dc = c_big[:, sl].mean(axis=0) - c_small[:, sl].mean(axis=0)
+    mm = float(m[sl] @ m[sl])
+
+    def stat(x: np.ndarray) -> float:
+        return float(x[sl] @ (dc - x[sl])) / mm
+    val = stat(m)
+    vals = np.array([stat(x) for x in reps])
+    k = len(reps) // 2
+    se = math.hypot(jack_se(val, vals[:k]), jack_se(val, vals[k:]))
+    return val, math.hypot(h_data, T7 * se)
+
+
+def vertex_table(mt: dict) -> list[str]:
+    """A4: every box, shell and component of the static vertices, measured against exact (mean ± 95% over seeds)."""
+    ev = expected_vertex()
+    names = ["xy:pp", "n:pp"] + [f"{c}:th{a}" for c in ("xy", "n") for a in range(3)]
+    lines = ["- static vertices by box, shell and component, measured | exact (per mode and cell, units 1e-3):"]
+    for L in sorted(mt):
+        for s, shell in enumerate((f"|k| <= {SHELL}", f"{SHELL} < |k| <= {KMAX}")):
+            cells = []
+            for j, nm in enumerate(names):
+                m, h = gk.mean_ci(mt[L]["ratios"][:, s, j])
+                cells.append(f"{nm} {m * 1e3:+.1f} ± {h * 1e3:.1f} | {ev[j] * 1e3:+.1f}")
+            lines.append(f"  L = {L}, {shell}: " + "; ".join(cells))
+    return lines
+
+
+def v2_amended(mo: float, ho: float, ms: float, hs: float) -> tuple[str, str]:
+    """A4. Returns (ordinary, staggered), each PASS, FAIL or NOT VERIFIED BY MEASUREMENT."""
+    def one(m: float, h: float, tol: float) -> str:
+        if h > tol:
+            return "NOT VERIFIED BY MEASUREMENT"
+        return "PASS" if abs(m - 1) <= tol else "FAIL"
+    return one(mo, ho, 0.10), one(ms, hs, 0.25)
+
+
+def overall_amended(gates_ok: bool, flags: list[str], verdict_a: str, r_a: float, half_a: float, diag_a: bool,
+                    joint_ok: bool, null_rejects: bool) -> str:
+    """Amendment 1: A1 (wording of O2), A2 (two tiers of O1), A3 (direct null test must agree), A4 (flags)."""
+    word = verdict_a.split(" ")[0]
+    tail = f" [{'; '.join(flags)}]" if flags else ""
+    if not gates_ok:
+        return "no conclusion (a gate failed)" + tail
+    contains_one = abs(r_a - 1) <= half_a
+    if contains_one == null_rejects:
+        return "no conclusion (the interval of R and the direct null test disagree about R = 1)" + tail
+    if word == "SEEN" and "UNDERPOWERED" not in verdict_a and diag_a:
+        if not joint_ok:
+            return "no conclusion: primary agrees, three-box pattern does not" + tail
+        if O1_BAND[0] <= r_a - half_a and r_a + half_a <= O1_BAND[1]:
+            return "O1a: the measured two-point inputs resolve the shortfall" + tail
+        return "O1b: compatible with the measured-input prediction; not a quantitative resolution" + tail
+    if word == "MISMATCH" and r_a < 1 and diag_a:
+        return ("O2: the discrepancy persists after replacing the Boltzmann two-point propagators with measured "
+                "ones; the retained quadratic, Gaussian mode-coupling approximation is quantitatively inadequate at "
+                "these lags and box sizes") + tail
+    return f"no conclusion (MA {verdict_a}{'' if diag_a else ', diagnostics failed'})" + tail
+
+
+def k0_check(c: dict[int, np.ndarray], reg: dict[str, np.ndarray]) -> tuple[list[str], bool]:
+    """A7: the kernel file must reproduce the published re-test with the registered templates."""
+    lines, ok = [], True
+    for name, (big, small) in t3.PAIRS.items():
+        r, h = t3.difference(c[big], c[small], reg[f"pred_{big}"] - reg[f"pred_{small}"])
+        good = (round(r, 3), round(h, 3)) == PUBLISHED[name]
+        ok = ok and good
+        lines.append(f"K0 {name} with the registered template: {r:.3f} ± {h:.3f} (published {PUBLISHED[name][0]:.3f} ± "
+                     f"{PUBLISHED[name][1]:.3f})  ->  {'PASS' if good else 'FAIL'}")
+    return lines, ok
+
+
+def amendment_lines(c: dict[int, np.ndarray], mt: dict, reg: dict[str, np.ndarray], res: dict) -> list[str]:
+    lines = ["Amendment 1:"]
+    k0_lines, k0 = k0_check(c, reg)
+    lines += k0_lines
+    res["K0"] = k0
+    diag = {}
+    for name, (big, small) in (("MA", (128, 64)), ("MB", (192, 64))):
+        m, reps = mt[big]["full"] - mt[small]["full"], replicas(mt, big, small)
+        r, chi2, p = shape_test_t(c[big], c[small], m, reps)
+        sd, sh = split_test_t(c[big], c[small], m, reps)
+        nv, nh = null_test(c[big], c[small], m, reps, res[name]["half_data"])
+        diag[name] = p >= 0.05 and abs(sd) <= sh
+        res[name].update({"C2t": [r, chi2, p, p >= 0.05], "C3t": [sd, sh, abs(sd) <= sh], "null": [nv, nh, abs(nv) > nh]})
+        lines.append(f"{name} C2t (template covariance included): fitted r = {r:.3f}, chi-square = {chi2:.2f} (3 dof), "
+                     f"p = {p:.3f}  ->  {'PASS' if p >= 0.05 else 'FAIL'}")
+        lines.append(f"{name} C3t (template error included): {sd:+.3f} ± {sh:.3f}  ->  {'PASS' if abs(sd) <= sh else 'FAIL'}")
+        lines.append(f"{name} direct null test, sum m (difference - m) / sum m^2: {nv:+.3f} ± {nh:.3f}  ->  R = 1 "
+                     f"{'REJECTED' if abs(nv) > nh else 'not rejected'}")
+    sl = slice(t3.W[0], t3.W[1] + 1)
+    m = (mt[128]["full"] - mt[64]["full"])[sl]
+    frac = float((mt[128]["outer"] - mt[64]["outer"])[sl] @ m) / float(m @ m)
+    v4 = abs(frac) <= 0.02
+    res["V4"] = [frac, v4]
+    lines.append(f"V4 share of the modes with 0.5 < |k| <= {KMAX} in the MA template on the window: {frac:+.4f} (gate 0.02)  ->  "
+                 f"{'PASS' if v4 else 'FAIL'}")
+    mo, ho, ms, hs = res["V2_values"]
+    vo, vs = v2_amended(mo, ho, ms, hs)
+    res["V2_amended"] = [vo, vs]
+    lines.append(f"V2 (amended): ordinary {mo:.3f} ± {ho:.3f}  ->  {vo}; staggered {ms:.3f} ± {hs:.3f}  ->  {vs}")
+    flags = []
+    if "NOT VERIFIED BY MEASUREMENT" in (vo, vs):
+        which = " and ".join(n for n, v in (("ordinary", vo), ("staggered", vs)) if v.startswith("NOT"))
+        flags.append(f"static vertices ({which}) by identity, measurement too noisy to verify")
+    gates = k0 and res["V1"] and res["V3"] and v4 and "FAIL" not in (vo, vs)
+    res["overall_amended"] = overall_amended(gates, flags, res["MA"]["verdict"], res["MA"]["R"], res["MA"]["half"],
+                                             diag["MA"], res["joint"][1] >= 0.05, res["MA"]["null"][2])
+    lines.append(f"Overall (Amendment 1): {res['overall_amended']}")
+    lines += vertex_table(mt)
+    return lines
 
 
 def registered_parts() -> dict[str, np.ndarray]:
@@ -436,7 +655,8 @@ def analyse(c: dict[int, np.ndarray], mt: dict, c_first: dict[int, np.ndarray] |
     if not all(np.isfinite(x).all() for x in c.values()):
         raise ValueError("non-finite kernel values")
     lines, v1, v2 = validity(mt)
-    res: dict = {"V1": v1, "V2": v2}
+    v2_values = json.loads(lines.pop())
+    res: dict = {"V1": v1, "V2": v2, "V2_values": v2_values}
     stats = {}
     for name, (big, small) in (("MA", (128, 64)), ("MB", (192, 64))):
         m = mt[big]["full"] - mt[small]["full"]
@@ -467,6 +687,8 @@ def analyse(c: dict[int, np.ndarray], mt: dict, c_first: dict[int, np.ndarray] |
     cross = np.cov(a64, b64)[0, 1] / n64
     cov = np.array([[a128.var(ddof=1) / len(a128) + a64.var(ddof=1) / n64, cross],
                     [cross, b192.var(ddof=1) / len(b192) + b64.var(ddof=1) / n64]])
+    # Template covariance: each ratio's own jackknife variance on the diagonal (big and small box); off the diagonal
+    # only the shared L = 64 template correlates RA and RB (the L = 128 and L = 192 measurements are independent).
     ra_s, rb_s = stats["MA"][4], stats["MB"][4]       # replicas over the shared small-box template
     jk = (GROUPS - 1) / GROUPS
     cov_t = np.array([[stats["MA"][2] ** 2, jk * float(((ra_s - ra_s.mean()) * (rb_s - rb_s.mean())).sum())],
@@ -511,6 +733,7 @@ def analyse(c: dict[int, np.ndarray], mt: dict, c_first: dict[int, np.ndarray] |
         res["first_test"] = [r0, half0, comb, hc]
         lines.append(f"- MA on the first test's kernels (window {t3.W[0]}..{t3.W[1]}): {r0:.3f} ± {half0:.3f}; inverse-variance "
                      f"combination with MA: {comb:.3f} ± {hc:.3f} (not a test)")
+    lines += amendment_lines(c, mt, reg, res)
     res["lines"] = lines
     return lines, res
 
@@ -520,7 +743,9 @@ def publish(mt: dict, res: dict, reg: dict[str, np.ndarray]) -> None:
     import hashlib
     prov = {"registration": "fhp-tail-measured-v1",
             "kernel_files_sha256": {k: hashlib.sha256(p.read_bytes()).hexdigest() for k, p in KERNEL_FILES.items() if p.exists()},
-            "measurement_seeds": {str(L): [SEEDS[L][0], SEEDS[L][-1]] for L in SEEDS}, "ticks_per_seed": T_MEAS}
+            "measurement_seeds": {str(L): [SEEDS[L][0], SEEDS[L][-1]] for L in SEEDS}, "ticks_per_seed": T_MEAS,
+            "measurement_files_sha256": {f"{L}_{s}": hashlib.sha256((RAW / f"g_{L}_{s}_{T_MEAS}.npz").read_bytes()).hexdigest()
+                                         for L in SEEDS for s in SEEDS[L] if (RAW / f"g_{L}_{s}_{T_MEAS}.npz").exists()}}
     OUT.write_text(json.dumps({"result": res, "provenance": prov}, indent=1) + "\n")
     with gzip.open(TEMPLATES, "wt") as f:
         json.dump({"note": "measured-input templates meas_L(t), lags 0..512: full, ordinary and staggered parts, and the "

@@ -127,7 +127,7 @@ def _fake_mt(rng, scale=1.0, noise=0.0):
         groups[:, 2:4] = 0
         ratios = np.tile(fm.expected_vertex(), (len(fm.SEEDS[L]), 2, 1)) * (1 + 0.01 * rng.normal(size=(len(fm.SEEDS[L]), 2, 8)))
         mt[L] = {"full": scale * p, "jack": jack, "ord": 0.7 * scale * p, "stag": 0.3 * scale * p,
-                 "groups": groups, "ratios": ratios}
+                 "outer": 0.005 * scale * p, "groups": groups, "ratios": ratios}
     return mt, reg
 
 
@@ -140,8 +140,11 @@ def test_registered_analysis_on_synthetic_data():
     # the data follow 0.7 of the registered template; the measured inputs give a template 0.7 as large: O1
     mt, reg = _fake_mt(rng, scale=0.7)
     c = _kernels(rng, reg, 0.7)
+    fm.PUBLISHED.update({k: (round(r, 3), round(h, 3)) for k, (r, h) in (
+        (n, t3.difference(c[b], c[s_], reg[f"pred_{b}"] - reg[f"pred_{s_}"])) for n, (b, s_) in t3.PAIRS.items())})
     lines, res = fm.analyse(c, mt, c, reg)
-    assert res["V1"] and res["V2"] and res["V3"]
+    assert res["V1"] and res["V2"] and res["V3"] and res["K0"] and res["V4"][1]
+    assert res["overall_amended"].startswith("O1") and not res["MA"]["null"][2]
     assert res["MA"]["verdict"] == "SEEN" and res["overall"].startswith("O1")
     assert res["size_MA"][0] == pytest.approx(0.7) and res["size_MA"][1] == pytest.approx(1)
     assert any("first test's kernels" in x for x in lines)
@@ -150,6 +153,8 @@ def test_registered_analysis_on_synthetic_data():
     lines, res = fm.analyse(c, mt, None, reg)
     assert res["MA"]["verdict"] == "MISMATCH" and res["overall"].startswith("O2")
     assert res["MA"]["R"] == pytest.approx(0.7, abs=0.1)
+    assert res["overall_amended"].startswith("O2: the discrepancy persists") and res["MA"]["null"][2]
+    assert res["MA"]["C2t"][3] and res["MA"]["C3t"][2]
     # a noisy template widens the interval and fails V3
     mt, reg = _fake_mt(rng, scale=1.0, noise=0.5)
     lines, res = fm.analyse(c, mt, None, reg)
@@ -162,7 +167,7 @@ def test_validity_gates_and_overall_wording():
     mt, reg = _fake_mt(rng)
     mt[64]["groups"] = mt[64]["groups"] * 1.03
     lines, v1, v2 = fm.validity(mt)
-    assert not v1 and v2
+    assert not v1 and v2 and lines[-1].startswith("[")
     mt, reg = _fake_mt(rng)
     for L in mt:
         mt[L]["ratios"] = mt[L]["ratios"] * 0.9
@@ -172,3 +177,42 @@ def test_validity_gates_and_overall_wording():
     assert fm.overall_line(True, "MISMATCH", 1.4, True, True).startswith("no conclusion")
     assert fm.overall_line(True, "MISMATCH", 0.7, False, True).startswith("no conclusion")
     assert fm.overall_line(False, "SEEN", 1.0, True, True).startswith("no conclusion")
+
+
+def test_amendment_1_gates_and_wording():
+    rng = np.random.default_rng(13)
+    mt, reg = _fake_mt(rng, scale=1.0)
+    c = _kernels(rng, reg, 1.0, n=20000, noise=1e-6)            # tight data: the interval fits inside [0.70, 1.30]
+    fm.PUBLISHED.update({k: (round(r, 3), round(h, 3)) for k, (r, h) in (
+        (n, t3.difference(c[b], c[s_], reg[f"pred_{b}"] - reg[f"pred_{s_}"])) for n, (b, s_) in t3.PAIRS.items())})
+    lines, res = fm.analyse(c, mt, None, reg)
+    assert res["overall_amended"].startswith("O1a")
+    mt[128]["outer"] = 0.2 * mt[128]["full"]                    # the outer shell matters: cutoff not shown harmless
+    assert fm.analyse(c, mt, None, reg)[1]["overall_amended"].startswith("no conclusion (a gate failed)")
+    mt, reg2 = _fake_mt(rng, scale=1.0)
+    fm.PUBLISHED["PA"] = (0.123, 0.456)                         # the kernel file is not the published one
+    assert not fm.analyse(c, mt, None, reg)[1]["K0"]
+    assert fm.v2_amended(1.02, 0.05, 0.9, 0.2) == ("PASS", "PASS")
+    assert fm.v2_amended(1.02, 0.30, 0.6, 0.2) == ("NOT VERIFIED BY MEASUREMENT", "FAIL")
+    assert fm.overall_amended(True, ["x"], "SEEN", 0.9, 0.3, True, True, True).startswith("no conclusion (the interval")
+    assert fm.overall_amended(True, ["x"], "SEEN", 0.9, 0.3, True, True, False).endswith("[x]")
+    assert fm.overall_amended(True, [], "SEEN", 0.9, 0.3, True, True, False).startswith("O1b")
+    assert fm.overall_amended(True, [], "SEEN", 1.0, 0.25, True, True, False).startswith("O1a")
+    assert fm.overall_amended(True, [], "SEEN", 1.0, 0.25, True, False, False).startswith("no conclusion: primary agrees")
+    assert fm.overall_amended(True, [], "MISMATCH", 0.6, 0.3, True, True, True).startswith("O2")
+
+
+def test_noise_unbiased_products_with_complex_correlated_propagators_and_cancelling_boxes():
+    """MEAS-06: complex propagators with correlated noise between components; two boxes that nearly cancel."""
+    rng = np.random.default_rng(14)
+    truth = _boltzmann_groups(16, 12)[:1]
+    est = []
+    for _ in range(60):
+        common = rng.normal(0, 0.05, size=(8, 1) + truth.shape[2:]) * (1 + 1j)   # shared by all seven components
+        est.append(fm.template_from_groups(truth + common + rng.normal(0, 0.05, size=(8,) + truth.shape[1:]), 16))
+    est = np.array(est)
+    want = fm.template_from_groups(np.repeat(truth, 8, axis=0), 16)
+    assert np.all(abs(est.mean(axis=0) - want)[1:] < 5 * est.std(axis=0)[1:] / math.sqrt(len(est)) + 1e-12)
+    m = np.zeros(513)
+    with pytest.raises(ValueError):
+        t3.amps(np.ones((4, 513)), m, t3.W)                      # a vanishing difference template is an error, not a ratio

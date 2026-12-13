@@ -48,3 +48,23 @@ them has no Boltzmann input and no fitted scale.
 - Prior (Claude): the measured propagators are probably within a few percent of the scaled Boltzmann ones, so O2
   is the likely outcome. O1 needs the measured difference template to be 10 to 40% smaller than the registered
   one.
+
+## Amendment 1 (15:27 ET, measurement still computing, nothing measured had been looked at)
+
+Both outside reviewers read the registration before anything was unblinded
+(`docs/reviews/REVIEW_TailMeasuredRegistration_Grok_2026-12-13.md`, no P0, two wording points;
+`docs/reviews/REVIEW_TailMeasuredRegistration_ChatGPT_2026-12-13.md`, "amend before unblinding", five P1). All
+adopted; seeds, window, estimator and templates are unchanged:
+
+- O2 claimed too much. A mismatch that survives measured propagators shows that the retained quadratic, Gaussian
+  mode-coupling approximation is inadequate at these lags and boxes. It does not single out the factorisation step.
+- O1 is split: "resolve" needs the whole interval inside 0.70 to 1.30; otherwise "compatible, not a quantitative
+  resolution". With a data half-width near 0.3 the first is all but out of reach of the existing kernels.
+- The template's statistical error now also enters the diagnostics (C2t, C3t), and R = 1 is tested directly on
+  the residual as well as through the ratio.
+- The vertex check counts as verified only if it is precise enough (ordinary within 10%, staggered within 25%);
+  too noisy reads "not verified by measurement" and is carried as a flag.
+- The runs fix six conserved totals, so their equilibrium is the product measure conditioned on those; the
+  correction to any static input is of order 1 / N (below 0.2%).
+- New gates: the modes with 0.5 < |k| <= 0.7 must contribute at most 2% of the template (cutoff), and the kernel
+  file must reproduce the published re-test to three decimals before it is used.

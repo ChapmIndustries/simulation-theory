@@ -80,7 +80,7 @@ depend on the density), and so are all hashes and integer sums. Grok's review wa
 - Equal hashes between JavaScript and Python are reproducibility of the ledger, not evidence about physics.
 - It is an illustration of the method for a learner (predict, measure, find the cause of the miss), not a new result.
 
-## After ChatGPT's review (2026-12-13, about 6:25 PM ET)
+## After ChatGPT's review (2026-12-13, about 6:15 PM ET)
 
 `docs/reviews/REVIEW_ExplorerLesson7_PR55_ChatGPT_2026-12-13.md`: lesson 8.925, educational value 9.1, 2 P1, 7 P2,
 5 P3. Done in the page and this note: slip worded as a reading consistent with the data, not a proven cause (P1-01);

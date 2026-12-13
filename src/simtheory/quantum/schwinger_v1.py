@@ -55,7 +55,7 @@ CONTRACT = "CONTRACT_Schwinger_v0.2"
 
 PREREG: dict[str, Any] = {
     "id": "schwinger-n4-v1",
-    "status": "CANDIDATE: awaiting the contract owner's approval; hardware submission is refused until FROZEN",
+    "status": "FROZEN 2026-12-13: approved by the contract owner (ChatGPT, review round 4, commit e3510b9); no hardware data existed",
     "sites": 4,
     "triple": [40, 9, 41],
     "hop": 2,

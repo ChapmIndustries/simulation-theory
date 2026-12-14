@@ -496,3 +496,72 @@ def test_explorer_long_run_reference_is_what_the_page_embeds_and_both_ledgers_re
     got = mod.record(ch, q["seed_text"], q["blocks"], q["warm"])
     assert {k: q[k] for k in mod.FIELDS} == got
     assert q["firings"] > 300 and sum(q["row_px2"]) > 0  # the force acts and the gas moves right
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_width_laboratory_is_what_the_page_embeds_and_its_verdict_follows_from_the_stored_numbers():
+    """Lesson 7's width laboratory shows a pre-computed 12-row channel and two predictions registered before it was
+    run (runs/2026-12-13_width_lab_registration.md). The constant in the page must equal the stored record; the two
+    predictions must follow from the 24-row reference alone; Q, the verdict and the outcome must follow from the
+    stored integer row sums; and the narrow channel's 600-block record must come out the same from the JavaScript
+    and the Python ledger. The full 40,000 blocks of seed 1 were re-derived with Python once (see the run note)."""
+    import importlib.util
+    import re
+
+    lab = json.loads((ROOT / "runs" / "2026-12-13_width_lab.json").read_text())
+    ref = json.loads((ROOT / "runs" / "2026-12-13_explorer_channel_reference.json").read_text())
+    html = (ROOT / "viewer" / "explorer.html").read_text()
+    m = re.search(r"^const WIDTH_LAB = (\{.*\});$", html, re.M)
+    assert m, "the page's embedded laboratory moved; update this test"
+    assert json.loads(m.group(1)) == {
+        "blocks": lab["blocks"], "warm": lab["warm"], "t95": lab["t95"], "page": lab["page"], "summary": lab["summary"],
+        "dots": {"narrow": [s["u_max"] for s in lab["narrow"]], "wide": [s["u_max"] for s in lab["wide"]]}}
+    ch = lab["channel"]
+    assert (ch["w"], ch["h"]) == (48, 14) and "const NARROW_H = 14;" in html
+    assert {k: v for k, v in ch.items() if k != "h"} == {k: v for k, v in ref["channel"].items() if k != "h"}
+
+    # The predictions use nothing from the narrow run.
+    p = subprocess.run([NODE, str(ROOT / "viewer" / "make_width_lab.js"), "--predict",
+                        str(ROOT / "runs" / "2026-12-13_explorer_channel_reference.json")],
+                       capture_output=True, text=True, timeout=60, check=True)
+    pred = json.loads(p.stdout)["narrow"]
+    assert pred == lab["summary"]["predictions"]
+    shift = ref["spread"]["slip_rows"]["mean"] + 0.5
+    assert pred["A"]["Q"] == pytest.approx(1 / 0.6801)
+    assert pred["B"]["Q"] == pytest.approx(((12 + 2 * shift) / 12) ** 2 / ref["spread"]["nu_curvature"]["mean"])
+    reg = (ROOT / "runs" / "2026-12-13_width_lab_registration.md").read_text()
+    assert f"**{pred['A']['Q']:.3f}**" in reg and f"**{pred['B']['Q']:.3f}**" in reg and "3.182" in reg
+
+    # Q per seed from the integer sums (fluid-row density, peak of a free quadratic), then the registered rule.
+    import numpy as np
+
+    qs = []
+    for sd in lab["narrow"]:
+        n, cells = len(sd["row_mass"]), len(sd["row_mass"]) * ch["w"]
+        u = [px / 2 / ms for px, ms in zip(sd["row_px2"], sd["row_mass"])]
+        c2, c1, c0 = np.polyfit(range(n), u, 2)
+        peak = c0 - c1 * c1 / (4 * c2)
+        rho = sum(sd["row_mass"]) / (cells * sd["counted"])
+        f = 2 * sd["firings_after_warm"] / (cells * sd["counted"])
+        q = 8 * rho * peak / (f * (n * 3**0.5 / 2) ** 2)
+        assert sd["Q"] == pytest.approx(q, rel=1e-9) and sd["u_max"] == pytest.approx(peak, rel=1e-9)
+        assert sd["counted"] == lab["blocks"] - lab["warm"] and sd["mach"] < 0.15
+        qs.append(q)
+    mean, se = float(np.mean(qs)), float(np.std(qs, ddof=1)) / 2
+    s = lab["summary"]
+    assert s["narrow"]["Q"]["mean"] == pytest.approx(mean) and s["narrow"]["Q"]["se"] == pytest.approx(se)
+    for name in "AB":
+        z = (mean - pred[name]["Q"]) / (se**2 + pred[name]["se"] ** 2) ** 0.5
+        assert s[name]["z"] == pytest.approx(z) and s[name]["agrees"] is (abs(z) <= 3.182)
+    assert s["outcome"] == "O3" and mean > pred["B"]["Q"] > pred["A"]["Q"]  # the page's prose is written for this
+
+    p = subprocess.run([NODE, str(ROOT / "viewer" / "make_width_lab.js"), "--quick"],
+                       capture_output=True, text=True, timeout=600, check=True)
+    assert json.loads(p.stdout)["quick"] == lab["quick"]
+    assert lab["page"]["hash200"] == lab["quick"]["hash200"]
+    spec = importlib.util.spec_from_file_location("ecr", ROOT / "experiments" / "explorer_channel_reference.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    q = lab["quick"]
+    assert {k: q[k] for k in mod.FIELDS} == mod.record(ch, q["seed_text"], q["blocks"], q["warm"])

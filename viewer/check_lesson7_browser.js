@@ -2,6 +2,7 @@
  * has no browser). Checks asked for by ChatGPT's review (P1-EDU-02): on a fresh channel the "work it out yourself"
  * exercise is closed; after 200 blocks it is open; an answer typed while 2,000 blocks are running keeps its text and
  * focus; the right answer is accepted; the long-run panel carries its caveats; no console errors.
+ * Also the width laboratory (questions before the reveal, the 12-row world).
  * Usage: node viewer/check_lesson7_browser.js   (exit status 0 only if every check holds) */
 "use strict";
 const path = require("path");
@@ -30,6 +31,23 @@ const { chromium } = require("playwright");
   await p.click('button[data-toggle="showRef"]');
   const t = await p.innerText("#lesson");
   for (const k of ["same 200 blocks", "sample standard deviation", "virtual wall position", "arithmetic, not independent proof"]) must(t.includes(k), "long-run panel says: " + k);
+  // Width laboratory: nothing measured before both questions are answered; answers cannot be changed; the reveal
+  // carries the failed predictions and its caveats; the 12-row channel loads and runs.
+  await p.click('button[data-toggle="lab"]');
+  let lab = await p.innerText("#lesson");
+  must(lab.includes("Question 1") && !lab.includes("Question 2") && !lab.includes("The reveal"), "laboratory opens on question 1 only");
+  await p.click('button[data-labq="1"][data-pick="1"]');
+  lab = await p.innerText("#lesson");
+  must(lab.includes("Question 2") && !lab.includes("The reveal") && !/2\.61/.test(lab), "no measured number before question 2 is answered");
+  must(await p.isDisabled('button[data-labq="1"][data-pick="2"]'), "answer 1 cannot be changed");
+  await p.click('button[data-labq="2"][data-pick="0"]');
+  lab = await p.innerText("#lesson");
+  for (const k of ["Both predictions failed", "2.61", "sample standard deviation", "not proven here", "not one of the project's registered science results", "0.02"]) must(lab.includes(k), "reveal says: " + k);
+  await p.click('button[data-world="narrow"]');
+  must(await p.evaluate(() => G.h === 14 && S.forced && profile().rows.length === 12), "12-row channel loads");
+  await p.click('button[data-run="200"]');
+  await p.waitForFunction(() => !S.running, null, { timeout: 120000 });
+  must(/same hash as block 200 of the laboratory/.test(await p.innerText("#lesson")), "12-row chain matches the laboratory run at block 200");
   must(errs.length === 0, "no console errors: " + errs.join("; "));
   await b.close();
   console.log(JSON.stringify({ failures: bad }));

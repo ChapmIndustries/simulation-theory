@@ -93,12 +93,84 @@ PRIOR (Claude, stated so it can be held against the result): the modes are sums 
   20%. D2 may come out UNDECIDED: its half-width is expected near 0.1.
 Team decisions (Chris may override): KCUT 0.3, the 10% band, 16 groups, 250,000 ticks per seed, no 192 box.
 
+AMENDMENT 1 (committed while the measurement was still computing; `analyse` had not been run and no raw file had
+been opened. Prompted by the two outside reviews of the registration at commit 8b200f1: Grok, "proceed", two
+optional points, docs/reviews/REVIEW_TailFourpointRegistration_Grok_2026-12-13.md; ChatGPT, "amend before
+unblinding", P1-4PT-01 to -08 and eight P2, docs/reviews/REVIEW_TailFourpointRegistration_ChatGPT_2026-12-13.md).
+Seeds, run lengths, cutoff, window, estimators and the 10% band are unchanged. Everything registered above is still
+computed and printed as registered; the lines marked "(Amendment 1)" are the ones we stand on where they differ.
+  A1 (4PT-01) A low D3 is a statement about the box DIFFERENCE, not about the sign of the connected four-point
+     function in either box (a connected part that is positive in both boxes and larger in the small one gives the
+     same D3). Amended wording of F: "the retained quadratic stress correlation has a box dependence smaller than
+     its Wick value; the connected four-point part lowers the registered finite-size amplitude".
+  A2 (4PT-02) D2 mixes steps (2) and (3). Registered direct residuals, with dW = W_128 - W_64 and the linear
+     functional A[X] = sum_w X dW / sum_w dW^2 on the window (so D3 = A[dC_QQ], D2 = A[dC_JQ]):
+        E3 = A[dC_QQ - dW] = D3 - 1        E2 = A[dC_JQ - dC_QQ] = D2 - D3        E1 = A[dC_JJ - dC_JQ]
+     so that R_JJ - 1 = E1 + E2 + E3 exactly. E2 is computed inside every jackknife replicate (the covariance of
+     <JQ> and <QQ> is kept). Reading of a residual: ZERO if its whole 95% interval lies inside [-0.10, +0.10];
+     DEFICIT if it lies below -0.10; EXCESS if above +0.10; otherwise UNDECIDED. Intervals are marginal (no
+     multiplicity correction); separate ZERO readings of E2 and E3 do not make their sum ZERO, and D2 stays printed.
+  A3 (4PT-03) E1 is registered as a cross-run residual: dC_JJ from the existing long-run stress kernels of the
+     re-test (5,800 and 9,400 seeds), dC_JQ and dW from this run. Its half-width is the Welch half-width of the
+     kernels combined in quadrature with 2.131 times the jackknife error of the new part. If the kernel file is not
+     available E1 is not computed. Step (1) is only called a deficit if E1's interval lies below 0.
+  A4 (4PT-04) Q is the Gaussian-static quadratic projection with product-measure vertices: its coefficients use
+     the diagonal Gaussian covariance of the bilinears, not the exact finite-N covariance matrix. Its lag-zero
+     identities are leading-order predictions, tested by G3. Reported in addition: the equal-time covariance matrix
+     of the seven series, and the lag-zero orthogonality residual Cov(J - Q, Q_part) / Var(Q_part) for the ordinary
+     and the staggered part and each stress.
+  A5 (4PT-05) New gate G5 on the DIFFERENCE template: A_old[dW] = <dW, dW_old> / |dW_old|^2 within [0.95, 1.05] and
+     the cosine of dW and dW_old at least 0.99 on the window (dW_old: published measured template, cutoff 0.7).
+     Conclusions are about the retained modes |k| <= 0.3; a passing gate says nothing about non-Gaussian
+     correlations of the omitted modes.
+  A6 (4PT-06) Time dependence. For E3 and E2 the residual is also formed in the four bands 64..95, 96..127,
+     128..191, 192..256 on the box difference, with the jackknife covariance of the four band means (both boxes
+     added). Zero test: T^2 = r' C^-1 r, referred to Hotelling's distribution with 16 groups (p = x^6 (7 - 6 x),
+     x = 12 / (12 + 4 f), f = T^2 / 5; approximate, the covariance is a sum of two jackknife estimates). A residual
+     that reads ZERO in amplitude but has p < 0.05 here is reported as "amplitude agrees within 10%; the band test
+     rejects a zero residual". A ZERO reading means "the registered template amplitude agrees within 10%", not
+     "factorises throughout the window".
+  A7 (4PT-07) Size clause, three-way, replacing the "of the size" clause above. With S = R_JJ - 1 on the new
+     template (kernels) and E the residual that reads DEFICIT, the unexplained remainder is u = S - E:
+     "quantitatively accounts for the shortfall" if u's 95% interval lies inside [-0.10, +0.10]; "different
+     magnitude" if it excludes 0; otherwise "compatible with the shortfall; not resolved". (With the kernels'
+     half-width near 0.27 the first is out of reach.) Without the kernel file: S = 0.643 - 1 with half-width 0.267.
+  A8 (4PT-08) The planted-loss test of the first commit changed the static vertex and is caught by G3; it does not
+     show that outcome P can be detected. New end-to-end synthetic cases with lag-zero gates passing:
+     dynamic projection failure (J = Q + R, R orthogonal to Q at equal time and anticorrelated at long lags: E2
+     DEFICIT, E3 ZERO), four-point failure (a mode pair that is a delayed, rotated copy of another: E3 DEFICIT),
+     both together, and the Gaussian null. Not built: a correction common to both boxes that cancels in the
+     difference (covered only by the single-box readings).
+  AMENDED OVERALL (Amendment 1), for the retained modes, this window and these two boxes; gates G1 to G5:
+     F   E3 DEFICIT: wording of A1, plus "step (2) also contributes" if E2 reads DEFICIT or EXCESS, plus A7.
+     P   E3 ZERO and E2 DEFICIT: "the retained four-point amplitude agrees with its Wick value within 10%; the
+         dynamic stress-projection step lowers the finite-size amplitude", plus A7.
+     N   E3 ZERO and E2 ZERO: "the retained quadratic correlations agree with the Wick prediction at the
+         registered precision. If the stress-tail deficit persists it involves contributions outside the retained
+         projection"; "N confirmed" only if E1's interval lies below 0.
+     X   E3 EXCESS, or E3 ZERO and E2 EXCESS: "excess: the step raises the finite-size amplitude".
+     otherwise "undecided: no exclusive localisation".
+     Flags: the A6 qualifier; and "single boxes read differently" if for either box the single-box residual
+     (S3_L - 1, or S2_L - S3_L by joint jackknife) reads DEFICIT or EXCESS where the difference reads ZERO, or the
+     reverse. Both boxes and both stresses are always printed.
+  SMALLER POINTS (P2): the pooled mean product is reported in units of the template amplitude and E3, E2 are
+     repeated without any mean subtraction; E3 and E2 are repeated with 8 and with 32 groups (16 stays primary);
+     the antisymmetric part of <JQ> in time order is reported with its interval; lag-zero ratios are printed per
+     stress and for the ordinary and staggered parts with errors; every raw file is checked (tick count, pair
+     counts, finite values) and its SHA-256 recorded with the kernel source hash, compiler flags and commit; a
+     stride-1 against stride-4 control and the float-history check run on unregistered seeds only
+     (`controls`). Start states: tb.equilibrium_zero puts the particle number, the momentum and all three
+     staggered momenta at exactly the same values (6 d N, 0, 0, 0, 0) in every seed, so there is no mixture of
+     conserved sectors.
+
 Usage: python experiments/fhp_tail_fourpoint.py measure [--workers N]
        python experiments/fhp_tail_fourpoint.py analyse
+       python experiments/fhp_tail_fourpoint.py controls                 (unregistered seeds only)
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -126,6 +198,8 @@ KCUT = 0.3
 WINDOW = t3.W
 EARLY = (16, 63)
 T15 = 2.131  # Student t, 97.5%, 15 degrees of freedom
+TCRIT = {8: 2.365, 16: 2.131, 32: 2.040}  # 7, 15, 31 degrees of freedom
+ZERO = 0.10  # Amendment 1: equivalence band of a residual
 BAND = (0.90, 1.10)
 MA_JJ = (0.643, 0.267)  # the stress-tail result this is compared with (fhp-tail-measured-v1, MA)
 SRC = gk.ROOT / "experiments" / "c" / "fhp_modes.c"
@@ -234,18 +308,28 @@ def conserved(final: np.ndarray, L: int) -> bool:
     return sum(c) == round(6 * fm.D * L * L) and c[0] - c[3] == c[2] - c[5] == c[4] - c[1]
 
 
-def load_groups(L: int, seeds: tuple[int, ...] | None = None, ticks: int = T_MEAS, raw: Path | None = None) -> dict:
+def load_groups(L: int, seeds: tuple[int, ...] | None = None, ticks: int = T_MEAS, raw: Path | None = None,
+                groups: int = GROUPS, stride: int = STRIDE) -> dict:
     """Group sums: acc (G, 7, 7, lags), ssum (G, 7), ticks per group, group propagators normalised (G, 7, modes,
-    lags), and the conservation flag."""
+    lags), and the conservation flag. Every file is checked (Amendment 1): tick count, pair counts, finite values."""
     seeds = SEEDS[L] if seeds is None else seeds
     raw = RAW if raw is None else raw
-    per = len(seeds) // GROUPS
+    per = len(seeds) // groups
+    if per * groups != len(seeds) or len(set(seeds)) != len(seeds):
+        raise ValueError("seeds must be distinct and divide into the groups")
     norm = np.array([fm.CHI] * 4 + [fm.CHI_S] * 3)[:, None, None] * (L * L)
-    acc, ssum, g, ok = [], [], [], True
-    for gi in range(GROUPS):
+    acc, ssum, g, ok, digest = [], [], [], True, hashlib.sha256()
+    for gi in range(groups):
         a = s = gs = gc = None
         for sd in seeds[gi * per:(gi + 1) * per]:
-            z = np.load(raw / f"q_{L}_{sd}_{ticks}.npz")
+            path = raw / f"q_{L}_{sd}_{ticks}.npz"
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+            z = np.load(path)
+            lags = np.arange(z["acc"].shape[-1])
+            expect = (ticks // stride + 1) - np.ceil(lags / stride) if "synthetic" not in z.files else z["gcount"]
+            if int(z["ticks"]) != ticks or not np.array_equal(z["gcount"], expect) or not all(
+                    np.isfinite(z[k]).all() for k in ("acc", "ssum", "g", "final")) or z["acc"].shape[:2] != (7, 7):
+                raise RuntimeError(f"raw file {path.name} is inconsistent")
             ok = ok and conserved(z["final"], L)
             if a is None:
                 a, s, gs, gc = z["acc"].copy(), z["ssum"].copy(), z["g"].astype(np.complex128), z["gcount"].copy()
@@ -258,17 +342,19 @@ def load_groups(L: int, seeds: tuple[int, ...] | None = None, ticks: int = T_MEA
         ssum.append(s)
         g.append(gs / gc / norm)
     lags = np.arange(acc[0].shape[-1])
-    return {"L": L, "acc": np.array(acc), "ssum": np.array(ssum), "g": np.array(g),
-            "pairs": float(per) * (ticks + 1 - lags), "n_ticks": float(per) * (ticks + 1), "conserved": ok}
+    return {"L": L, "acc": np.array(acc), "ssum": np.array(ssum), "g": np.array(g), "tcrit": TCRIT[groups],
+            "pairs": float(per) * (ticks + 1 - lags), "n_ticks": float(per) * (ticks + 1), "conserved": ok,
+            "sha256": digest.hexdigest(), "files": len(seeds)}
 
 
-def estimate(d: dict, keep: np.ndarray | None = None, part: str = "all") -> dict:
+def estimate(d: dict, keep: np.ndarray | None = None, part: str = "all", subtract_mean: bool = True) -> dict:
     """C_QQ, C_JQ (and pieces) and W from the groups in `keep` (default all). Lags 0..MAXLAG."""
     L = d["L"]
     keep = np.arange(len(d["acc"])) if keep is None else keep
     acc = d["acc"][keep].sum(axis=0) / (len(keep) * d["pairs"])
     mean = d["ssum"][keep].sum(axis=0) / (len(keep) * d["n_ticks"])
-    cov = acc - (mean[:, None] * mean[None, :])[:, :, None]          # [i][j][lag]: i later, j earlier
+    mm = (mean[:, None] * mean[None, :])[:, :, None]
+    cov = acc - mm if subtract_mean else acc                          # [i][j][lag]: i later, j earlier
     cj, cq = coefficients(L, part)
     norm = L * L * fm.CHI
     qq = np.array([np.einsum("i,j,ijl->l", cq[c], cq[c], cov) for c in range(2)]) / norm
@@ -278,7 +364,16 @@ def estimate(d: dict, keep: np.ndarray | None = None, part: str = "all") -> dict
     g = d["g"][keep]
     which = {"all": "all", "ord": "ord", "stag": "stag"}[part]
     w = fm.template_from_groups(g, L, which)     # already the mean of the two stresses (see its last line)
-    return {"qq": qq.mean(axis=0), "jq": (jq.mean(axis=0) + qj.mean(axis=0)) / 2, "jq_fwd": jq.mean(axis=0),
+    static, mean_term = {}, 0.0
+    if part == "all":
+        c0 = (cov[:, :, 0] + cov[:, :, 0].T) / 2
+        for name in ("ord", "stag"):
+            cp = coefficients(L, name)[1]
+            static[name] = [float((cj[c] - cq[c]) @ c0 @ cp[c] / (cp[c] @ c0 @ cp[c])) for c in range(2)]
+        static["matrix"] = (c0 / np.sqrt(np.outer(np.diag(c0), np.diag(c0)))).tolist()
+        mean_term = float(np.mean([cq[c] @ mm[:, :, 0] @ cq[c] for c in range(2)]) / norm)
+    return {"static": static, "mean_term": mean_term,
+            "qq": qq.mean(axis=0), "jq": (jq.mean(axis=0) + qj.mean(axis=0)) / 2, "jq_fwd": jq.mean(axis=0),
             "jq_bwd": qj.mean(axis=0), "qq_c": qq, "jq_c": (jq + qj) / 2, "cross": cross, "w": w,
             "w_c": per_stress_w(g, L), "g0": g.mean(axis=0)[:, :, 0].real}
 
@@ -311,7 +406,7 @@ def single(d: dict, key: str, window: tuple[int, int] = WINDOW, part: str = "all
         return tb.amplitude(e[key], e["w"], window)
     full = fn(None)
     reps = np.array([fn(np.delete(np.arange(n), i)) for i in range(n)])
-    return full, T15 * fm.jack_se(full, reps)
+    return full, d["tcrit"] * fm.jack_se(full, reps)
 
 
 def difference(big: dict, small: dict, key: str, window: tuple[int, int] = WINDOW) -> tuple[float, float]:
@@ -324,7 +419,260 @@ def difference(big: dict, small: dict, key: str, window: tuple[int, int] = WINDO
     nb, ns = len(big["acc"]), len(small["acc"])
     rb = np.array([r(estimate(big, np.delete(np.arange(nb), i)), es) for i in range(nb)])
     rs = np.array([r(eb, estimate(small, np.delete(np.arange(ns), i))) for i in range(ns)])
-    return full, T15 * math.hypot(fm.jack_se(full, rb), fm.jack_se(full, rs))
+    return full, big["tcrit"] * math.hypot(fm.jack_se(full, rb), fm.jack_se(full, rs))
+
+
+# ---------------------------------------------------------------- Amendment 1
+
+def _amp(x: np.ndarray, m: np.ndarray, window: tuple[int, int] = WINDOW) -> float:
+    """A[X]: least-squares amplitude of x on m over the window (no positivity requirement on x)."""
+    lo, hi = window
+    return float(x[lo:hi + 1] @ m[lo:hi + 1]) / float(m[lo:hi + 1] @ m[lo:hi + 1])
+
+
+def box_jack(big: dict, small: dict, fn, **kw) -> tuple[np.ndarray, np.ndarray]:
+    """fn(estimate_big, estimate_small) -> vector. Returns its value on all groups and its jackknife covariance
+    (delete one group of each box in turn; the two boxes are independent and their covariances add)."""
+    eb, es = estimate(big, **kw), estimate(small, **kw)
+    full = np.atleast_1d(np.asarray(fn(eb, es), dtype=float))
+    cov = np.zeros((len(full), len(full)))
+    for d, other, first in ((big, es, True), (small, eb, False)):
+        n = len(d["acc"])
+        reps = np.array([np.atleast_1d(fn(estimate(d, np.delete(np.arange(n), i), **kw), other) if first
+                                       else fn(other, estimate(d, np.delete(np.arange(n), i), **kw))) for i in range(n)])
+        dev = reps - reps.mean(axis=0)
+        cov += (n - 1) / n * dev.T @ dev
+    return full, cov
+
+
+def _e32(eb: dict, es: dict) -> list[float]:
+    dw = eb["w"] - es["w"]
+    dqq, djq = eb["qq"] - es["qq"], eb["jq"] - es["jq"]
+    return [_amp(dqq - dw, dw), _amp(djq - dqq, dw)]
+
+
+def residuals(big: dict, small: dict, **kw) -> dict:
+    """E3 and E2 on the box difference with 95% half-widths (joint jackknife)."""
+    full, cov = box_jack(big, small, _e32, **kw)
+    h = big["tcrit"] * np.sqrt(np.diag(cov))
+    return {"E3": (float(full[0]), float(h[0])), "E2": (float(full[1]), float(h[1]))}
+
+
+def single_residuals(d: dict) -> dict:
+    """Single-box residuals S3 - 1 and S2 - S3 with 95% half-widths (joint jackknife)."""
+    n = len(d["acc"])
+
+    def fn(keep):
+        e = estimate(d, keep)
+        return np.array([_amp(e["qq"] - e["w"], e["w"]), _amp(e["jq"] - e["qq"], e["w"])])
+    full = fn(None)
+    reps = np.array([fn(np.delete(np.arange(n), i)) for i in range(n)])
+    se = np.sqrt((n - 1) / n * ((reps - reps.mean(axis=0)) ** 2).sum(axis=0))
+    return {"E3": (float(full[0]), float(d["tcrit"] * se[0])), "E2": (float(full[1]), float(d["tcrit"] * se[1]))}
+
+
+def read0(e: float, half: float) -> str:
+    if -ZERO <= e - half and e + half <= ZERO:
+        return "ZERO"
+    if e + half < -ZERO:
+        return "DEFICIT"
+    if e - half > ZERO:
+        return "EXCESS"
+    return "UNDECIDED"
+
+
+def hotelling_p(t2: float, n: int = GROUPS, p: int = 4) -> float:
+    """P(T^2 >= t2) for p = 4 band means and a covariance with n - 1 = 15 degrees of freedom: F(4, 12) tail."""
+    if (n, p) != (16, 4):
+        raise ValueError("closed form is for 16 groups and 4 bands")
+    x = 12 / (12 + 4 * (t2 / 5))
+    return float(x ** 6 * (7 - 6 * x))
+
+
+def band_residuals(big: dict, small: dict) -> dict:
+    """A6: band means of dC_QQ - dW and dC_JQ - dC_QQ, in units of the band mean of dW, and the zero test."""
+    def fn(eb, es):
+        dw = eb["w"] - es["w"]
+        r3, r2 = (eb["qq"] - es["qq"]) - dw, (eb["jq"] - es["jq"]) - (eb["qq"] - es["qq"])
+        return [float(r[lo:hi + 1].mean()) for r in (r3, r2) for lo, hi in t3.BANDS]
+    full, cov = box_jack(big, small, fn)
+    dw = estimate(big)["w"] - estimate(small)["w"]
+    wb = np.array([float(dw[lo:hi + 1].mean()) for lo, hi in t3.BANDS])
+    out = {"dw_bands": wb.tolist()}
+    for i, name in enumerate(("E3", "E2")):
+        r, c = full[4 * i:4 * i + 4], cov[4 * i:4 * i + 4, 4 * i:4 * i + 4]
+        t2 = float(r @ np.linalg.solve(c, r))
+        out[name] = {"bands": r.tolist(), "half": (big["tcrit"] * np.sqrt(np.diag(c))).tolist(), "t2": t2,
+                     "p": hotelling_p(t2) if len(big["acc"]) == GROUPS else float("nan")}
+    return out
+
+
+def step_one(big: dict, small: dict, kernels: dict[int, np.ndarray] | None) -> dict | None:
+    """A3: R_JJ on the new template and E1 = A[dC_JJ - dC_JQ], kernels from the long runs. None without kernels."""
+    if kernels is None:
+        return None
+    cjj = {L: kernels[L].mean(axis=0)[:MAXLAG + 1] for L in (128, 64)}
+    eb, es = estimate(big), estimate(small)
+    m = np.zeros(kernels[128].shape[1])
+    m[:MAXLAG + 1] = eb["w"] - es["w"]
+    r_jj, h_data = t3.difference(kernels[128], kernels[64], m, WINDOW)
+
+    def fn(a, b):
+        dw = a["w"] - b["w"]
+        rjj = _amp(cjj[128] - cjj[64], dw)
+        e3, e2 = _e32(a, b)
+        return [rjj, rjj - 1 - e3 - e2, rjj - 1 - e3, rjj - 1 - e2]      # R_JJ, E1, u after E3, u after E2
+    full, cov = box_jack(big, small, fn)
+    half = [math.hypot(h_data, big["tcrit"] * math.sqrt(cov[i, i])) for i in range(4)]
+    return {"R_JJ": (float(full[0]), half[0]), "E1": (float(full[1]), half[1]),
+            "u_E3": (float(full[2]), half[2]), "u_E2": (float(full[3]), half[3]), "data_half": h_data}
+
+
+def size_clause(e: tuple[float, float], u: tuple[float, float] | None) -> str:
+    """A7."""
+    if u is None:                                    # no kernels: published shortfall, independent errors
+        u = (MA_JJ[0] - 1 - e[0], math.hypot(MA_JJ[1], e[1]))
+    if -ZERO <= u[0] - u[1] and u[0] + u[1] <= ZERO:
+        return "it quantitatively accounts for the stress-tail shortfall"
+    if abs(u[0]) > u[1]:
+        return "its magnitude differs from the stress-tail shortfall"
+    return "it is compatible with the stress-tail shortfall; not resolved"
+
+
+def overall_amended(e3: tuple[float, float], e2: tuple[float, float], gates_ok: bool, e1: tuple[float, float] | None = None,
+                    u3: tuple[float, float] | None = None, u2: tuple[float, float] | None = None,
+                    band_p: dict[str, float] | None = None, singles: dict[int, dict] | None = None) -> str:
+    if not gates_ok:
+        return "no conclusion (a validity gate failed)"
+    r3, r2 = read0(*e3), read0(*e2)
+    if r3 == "DEFICIT":
+        line = ("F: the retained quadratic stress correlation has a box dependence smaller than its Wick value; the "
+                "connected four-point part lowers the registered finite-size amplitude")
+        if r2 in ("DEFICIT", "EXCESS"):
+            line += "; step (2) also contributes"
+        line += "; " + size_clause(e3, u3)
+    elif r3 == "ZERO" and r2 == "DEFICIT":
+        line = ("P: the retained four-point amplitude agrees with its Wick value within 10%; the dynamic "
+                "stress-projection step lowers the finite-size amplitude; " + size_clause(e2, u2))
+    elif r3 == "ZERO" and r2 == "ZERO":
+        line = ("N: the retained quadratic correlations agree with the Wick prediction at the registered precision. "
+                "If the stress-tail deficit persists it involves contributions outside the retained projection")
+        if e1 is not None and e1[0] + e1[1] < 0:
+            line += ". N confirmed: the residual of the stress outside the retained projection is a deficit"
+    elif r3 == "EXCESS" or (r3 == "ZERO" and r2 == "EXCESS"):
+        line = f"X: excess: step ({3 if r3 == 'EXCESS' else 2}) raises the finite-size amplitude"
+    else:
+        return "undecided: no exclusive localisation"
+    for name, r in (("E3", r3), ("E2", r2)):
+        if r == "ZERO" and band_p is not None and band_p.get(name, 1.0) < 0.05:
+            line += f" [{name}: amplitude agrees within 10%; the band test rejects a zero residual]"
+    if singles is not None:
+        odd = []
+        for L, sr in sorted(singles.items()):
+            for name, r in (("E3", r3), ("E2", r2)):
+                rs = read0(*sr[name])
+                if (r == "ZERO") != (rs == "ZERO") and "UNDECIDED" not in (r, rs) or {r, rs} == {"DEFICIT", "EXCESS"}:
+                    odd.append(f"{name} at L = {L} reads {rs}")
+        if odd:
+            line += " [single boxes read differently: " + ", ".join(odd) + "]"
+    return line
+
+
+def amendment_lines(data: dict[int, dict], old: dict[int, np.ndarray] | None, kernels: dict[int, np.ndarray] | None,
+                    gates_ok: bool, regroup: dict[int, dict[int, dict]] | None = None) -> tuple[list[str], dict]:
+    big, small = data[128], data[64]
+    lines, res = ["Amendment 1:"], {}
+    if old is not None:
+        dw = estimate(big)["w"] - estimate(small)["w"]
+        do = (old[128] - old[64])[:MAXLAG + 1]
+        sl = slice(WINDOW[0], WINDOW[1] + 1)
+        r_cut = _amp(dw, do)
+        cos = float(dw[sl] @ do[sl]) / math.sqrt(float(dw[sl] @ dw[sl]) * float(do[sl] @ do[sl]))
+        ok = 0.95 <= r_cut <= 1.05 and cos >= 0.99
+        gates_ok = gates_ok and ok
+        lines.append(f"G5 cutoff on the difference template: A_old[dW] = {r_cut:.4f}, cosine {cos:.4f}  ->  {'PASS' if ok else 'FAIL'}")
+        res["G5"] = [r_cut, cos, ok]
+    e = residuals(big, small)
+    bands = band_residuals(big, small)
+    s1 = step_one(big, small, kernels)
+    singles = {L: single_residuals(data[L]) for L in data}
+    for name, label in (("E3", "E3 = A[dC_QQ - dW] (step 3)"), ("E2", "E2 = A[dC_JQ - dC_QQ] (step 2)")):
+        lines.append(f"{label}: {e[name][0]:+.3f} ± {e[name][1]:.3f}  ->  {read0(*e[name])}")
+        b = bands[name]
+        lines.append("  bands, residual / band mean of dW: " + ", ".join(
+            f"{r / w:+.3f} ± {h / abs(w):.3f}" for r, h, w in zip(b["bands"], b["half"], bands["dw_bands"]))
+            + f"; zero test T^2 = {b['t2']:.2f}, p = {b['p']:.3f}")
+    if s1 is not None:
+        lines.append(f"R_JJ on the new template (long-run kernels): {s1['R_JJ'][0]:.3f} ± {s1['R_JJ'][1]:.3f}")
+        lines.append(f"E1 = A[dC_JJ - dC_JQ] (step 1, cross-run): {s1['E1'][0]:+.3f} ± {s1['E1'][1]:.3f}  ->  {read0(*s1['E1'])}"
+                     f"{' (interval below 0)' if s1['E1'][0] + s1['E1'][1] < 0 else ''}")
+        lines.append(f"  check: E1 + E2 + E3 = {s1['E1'][0] + e['E2'][0] + e['E3'][0]:+.3f}, R_JJ - 1 = {s1['R_JJ'][0] - 1:+.3f}")
+    else:
+        lines.append("E1: long-run stress kernels not available here; not computed")
+    for L in sorted(singles, reverse=True):
+        sr = singles[L]
+        lines.append(f"single box L = {L}: S3 - 1 = {sr['E3'][0]:+.4f} ± {sr['E3'][1]:.4f} ({read0(*sr['E3'])}), "
+                     f"S2 - S3 = {sr['E2'][0]:+.3f} ± {sr['E2'][1]:.3f} ({read0(*sr['E2'])})")
+    line = overall_amended(e["E3"], e["E2"], gates_ok, None if s1 is None else s1["E1"], None if s1 is None else s1["u_E3"],
+                           None if s1 is None else s1["u_E2"], {k: bands[k]["p"] for k in ("E3", "E2")}, singles)
+    lines.append(f"Overall (Amendment 1): {line}")
+    res.update({"E3": list(e["E3"]), "E2": list(e["E2"]), "bands": bands, "step_one": s1, "overall": line, "gates_pass": gates_ok,
+                "singles": {str(L): {k: list(v) for k, v in sr.items()} for L, sr in singles.items()}})
+    lines.append("Amendment 1, reported:")
+    for L in sorted(data, reverse=True):
+        est = estimate(data[L])
+        for c, name in enumerate(("xy", "n")):
+            q0, sq = jack(lambda x, c=c: float(x["qq_c"][c][0] / x["w_c"][c][0]), data[L])
+            j0, sj = jack(lambda x, c=c: float(x["jq_c"][c][0] / x["w_c"][c][0]), data[L])
+            lines.append(f"- L = {L}, stress {name}, lag zero: C_QQ / W = {q0:.4f} ± {T15 * sq:.4f}, C_JQ / W = {j0:.4f} ± {T15 * sj:.4f}; "
+                         f"orthogonality residual Cov(J - Q, Q_part) / Var(Q_part): ordinary {est['static']['ord'][c]:+.4f}, "
+                         f"staggered {est['static']['stag'][c]:+.4f}")
+        res[f"static_{L}"] = est["static"]
+        v, sv = jack(lambda x: _amp((x["jq_fwd"] - x["jq_bwd"]) / 2, x["w"]), data[L])
+        lines.append(f"- L = {L}, antisymmetric part of <JQ> in time order, in units of W: {v:+.3f} ± {T15 * sv:.3f}")
+        lines.append(f"- L = {L}, pooled mean product in C_QQ, in units of W(0): {est['mean_term'] / est['w'][0]:.2e}")
+        res[f"order_{L}"] = [v, T15 * sv]
+    full, cov = box_jack(big, small, lambda a, b: _amp((a["jq_fwd"] - a["jq_bwd"]) / 2 - (b["jq_fwd"] - b["jq_bwd"]) / 2, a["w"] - b["w"]))
+    lines.append(f"- box difference, antisymmetric part of <JQ> in time order, in units of dW: {full[0]:+.3f} ± {T15 * math.sqrt(cov[0, 0]):.3f}")
+    nm = residuals(big, small, subtract_mean=False)
+    lines.append(f"- without any mean subtraction: E3 = {nm['E3'][0]:+.3f} ± {nm['E3'][1]:.3f}, E2 = {nm['E2'][0]:+.3f} ± {nm['E2'][1]:.3f}")
+    res["no_mean"] = {k: list(v) for k, v in nm.items()}
+    for g, dd in sorted((regroup or {}).items()):
+        rg = residuals(dd[128], dd[64])
+        lines.append(f"- with {g} groups: E3 = {rg['E3'][0]:+.3f} ± {rg['E3'][1]:.3f}, E2 = {rg['E2'][0]:+.3f} ± {rg['E2'][1]:.3f}")
+        res[f"groups_{g}"] = {k: list(v) for k, v in rg.items()}
+    return lines, res
+
+
+def controls() -> list[str]:
+    """P2-4PT-06, unregistered seeds only: propagator time origins every tick against every 4 ticks on the same
+    trajectory (the template W built from one seed's own products, so only the two against each other mean
+    anything), and the kernel's float history against direct double sums."""
+    lines = []
+    for L, sd in ((64, 99170), (128, 99171)):
+        seed = sd.to_bytes(32, "little")
+        cells = tb.evolve(tb.equilibrium_zero(seed, L), gk.key_for(seed, "burn"), tb.BURN)
+        key = gk.key_for(seed, "meas4")
+        ticks = 100_000
+        norm = np.array([fm.CHI] * 4 + [fm.CHI_S] * 3)[:, None, None] * (L * L)
+        w = {}
+        for stride in (1, 4):
+            o, n = run_kernel(cells, key, ticks, "corr", stride=stride)
+            r = unpack(o, n)
+            g = r["g"] / r["gcount"] / norm
+            w[stride] = template_single(g, L)
+        lines.append(f"L = {L}, seed {sd}, {ticks} ticks: W from origins every 4 ticks / every tick on lags 64..256 = "
+                     f"{_amp(w[4], w[1]):.4f}; largest difference {np.abs(w[4] - w[1])[64:].max() / np.abs(w[1])[64:].max():.4f} of the largest value")
+    return lines
+
+
+def template_single(g: np.ndarray, L: int) -> np.ndarray:
+    """W formula on ONE set of propagators (noise-biased; used only to compare two estimates of the same run)."""
+    xx, yy, xy, yx = g[0], g[1], g[2], g[3]
+    o = ((xx * yy.conj() + xy * yx.conj()).real + 0.5 * (abs(xx) ** 2 + abs(yy) ** 2 - abs(xy) ** 2 - abs(yx) ** 2)).sum(axis=0)
+    stag = sum((abs(g[4 + a]) ** 2).sum(axis=0) for a in range(3))
+    n = L * L
+    return fm.G_VERTEX ** 2 * fm.CHI / fm.RHO ** 2 / n * o + fm.V_VERTEX ** 2 * fm.CHI_S ** 2 / (2 * fm.CHI) / n * stag
 
 
 def reading(r: float, half: float) -> str:
@@ -479,12 +827,25 @@ def main() -> None:
         data = {L: load_groups(L) for L in SEEDS}
         lines, res = analyse(data, {L: old_template(L) for L in SEEDS})
         lines += kernels_against_new_w(data)
+        kernels = fm.load_kernels("box3") if fm.KERNEL_FILES["box3"].exists() else None
+        regroup = {g: {L: load_groups(L, groups=g) for L in SEEDS} for g in (8, 32)}
+        al, ares = amendment_lines(data, {L: old_template(L) for L in SEEDS}, kernels, res["gates_pass"], regroup)
+        lines += al
         print("\n".join(lines))
+        res["amendment_1"] = ares
         res["lines"] = lines
         res["registration"] = "fhp-tail-fourpoint-v1"
+        res["provenance"] = {
+            "kernel_source_sha256": hashlib.sha256(SRC.read_bytes()).hexdigest(),
+            "raw_files_sha256": {str(L): [data[L]["sha256"], data[L]["files"]] for L in data},
+            "commit_at_analysis": subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=gk.ROOT).stdout.strip(),
+            "build": "cc -std=c99 -O3" + (" -march=native" if os.environ.get("ST_FHP_NATIVE") else "") + " (as run for the measurement: ST_FHP_NATIVE=1, gcc 13.3.0)",
+            "params": {"T": T_MEAS, "burn": tb.BURN, "maxlag": MAXLAG, "stride": STRIDE, "kcut": KCUT, "groups": GROUPS}}
         res["estimates"] = {str(L): {k: np.asarray(v).tolist() for k, v in estimate(data[L]).items()
                                      if k in ("qq", "jq", "jq_fwd", "jq_bwd", "w")} for L in data}
         OUT.write_text(json.dumps(res, indent=1) + "\n")
+    elif cmd == "controls":
+        print("\n".join(controls()))
     else:
         print(__doc__)
         sys.exit(2)

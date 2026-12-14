@@ -47,6 +47,37 @@ The prediction is a chain of three approximate equalities at long lags:
 - Prior (Claude): D3 and S3 hold within 5%. No strong expectation for step (2): N 50%, P 30%, F 20%. D2 may come
   out UNDECIDED (expected half-width near 0.1).
 
+## Amendment 1 (20:36 ET; measurement still computing, `analyse` not run, no raw file opened)
+
+Both outside reviewers read the registration before anything was unblinded
+(`docs/reviews/REVIEW_TailFourpointRegistration_Grok_2026-12-13.md`: proceed, two optional points;
+`docs/reviews/REVIEW_TailFourpointRegistration_ChatGPT_2026-12-13.md`: amend before unblinding, eight P1 and eight
+P2). All adopted except one synthetic case (named below). Seeds, run lengths, cutoff, window, estimators and the
+10% band are unchanged; the registered lines are still printed.
+
+- A low D3 is a statement about the box difference, not about the sign of the connected four-point function in
+  either box. Outcome F now says only that the connected part lowers the finite-size amplitude.
+- D2 mixed steps (2) and (3). Each step now has its own residual, and they add up exactly:
+  `R_JJ - 1 = E1 + E2 + E3`, with `E3 = D3 - 1` (step 3), `E2 = D2 - D3` (step 2, by joint jackknife) and
+  `E1` (step 1) from the existing long-run stress kernels against this run's `<JQ>`. A residual reads ZERO only if
+  its whole interval lies inside ±0.10, DEFICIT below -0.10, EXCESS above +0.10.
+- Step (1) is called a deficit only if E1's interval lies below zero; otherwise outcome N says only that the
+  retained steps agree with the prediction.
+- Q is the Gaussian-static projection (its coefficients use the diagonal Gaussian covariance); the equal-time
+  covariance matrix and the orthogonality of `J - Q` to `Q` at lag zero are reported.
+- New gate G5 on the difference template (0.95 to 1.05 of the published 0.7 one, cosine at least 0.99).
+- The residuals are also formed in four lag bands with a zero test; a pass in amplitude is worded "the template
+  amplitude agrees within 10%".
+- The size comparison with the stress-tail shortfall is three-way: quantitatively accounts for it / compatible,
+  not resolved / different magnitude.
+- New synthetic end-to-end cases with the lag-zero gates passing: a dynamic failure of step (2), a failure of
+  step (3), both, and the Gaussian null. Not built: a correction common to both boxes that cancels in the
+  difference (only the single-box lines would show it).
+- Smaller points: results without mean subtraction and with 8 and 32 groups; the two time orders of `<JQ>`;
+  per-stress lag-zero checks; every raw file validated and hashed; stride and precision controls on unregistered
+  seeds. The float32 mode history and the every-fourth-tick propagator origins were accepted after the equality
+  checks of `tests/test_fhp_modes.py` (Grok's point).
+
 ## Result
 
 (to be added after the run)

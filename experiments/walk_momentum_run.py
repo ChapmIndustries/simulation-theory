@@ -35,13 +35,18 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--backend", default="fake_fez")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--registration", choices=("v1", "v2"), default="v2",
+                    help="v2 (default): hwalk-momentum-L-v2, the open registration; v1: the first one, snapshots only")
     args = ap.parse_args()
-    print(f"registration {MR.PREREG['id']}, hash {R.blake(R.canonical(MR.PREREG))}")
+    prereg = MR.PREREG_V2 if args.registration == "v2" else MR.PREREG
+    if args.backend == "ibm" and args.registration == "v1":
+        sys.exit("hwalk-momentum-L-v1 was used once (ibm_kingston, registered verdict FAIL) and is closed")
+    print(f"registration {prereg['id']}, hash {R.blake(R.canonical(prereg))}")
     tag = "ibm" if args.backend == "ibm" else args.backend
-    out = args.out or f"runs/quantum/{time.strftime('%Y-%m-%d')}_walk_momentum_run_{tag}.jsonl"
+    out = args.out or f"runs/quantum/{time.strftime('%Y-%m-%d')}_walk_momentum_{args.registration}_run_{tag}.jsonl"
     if os.path.exists(out):
         sys.exit(f"{out} exists: a recorded run is never overwritten")
-    ok = plan.dry_run(args.backend, dict(MR.PREREG), None, out=out, hardware=args.backend == "ibm")
+    ok = plan.dry_run(args.backend, dict(prereg), None, out=out, hardware=args.backend == "ibm")
     print(f"run verdict: {'PASS' if ok else 'FAIL'}  ({out})")
 
 

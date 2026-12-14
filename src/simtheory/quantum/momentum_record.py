@@ -95,7 +95,7 @@ PREREG_V2: dict[str, Any] = {
     **{k: PREREG[k] for k in ("encoding", "start", "ticks", "verdict_ticks", "shots", "threshold", "bootstrap",
                               "bound", "closeness", "run_rule")},
     "id": "hwalk-momentum-L-v2",
-    "status": "DRAFT 2026-12-14: under review, no hardware time may be spent on it",
+    "status": "frozen 2026-12-14 (UTC), before any hardware time on this registration",
     "seed": 20261215,
     "after": V1_HARDWARE,
     "exclude_devices": ["ibm_kingston"],

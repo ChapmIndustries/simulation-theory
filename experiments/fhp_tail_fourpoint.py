@@ -166,6 +166,7 @@ computed and printed as registered; the lines marked "(Amendment 1)" are the one
 Usage: python experiments/fhp_tail_fourpoint.py measure [--workers N]
        python experiments/fhp_tail_fourpoint.py analyse
        python experiments/fhp_tail_fourpoint.py controls                 (unregistered seeds only)
+       python experiments/fhp_tail_fourpoint.py posthoc                  (NOT registered; added after the result)
 """
 
 from __future__ import annotations
@@ -666,6 +667,29 @@ def controls() -> list[str]:
     return lines
 
 
+def posthoc(data: dict[int, dict]) -> list[str]:
+    """NOT REGISTERED. Written after the registered analysis had been read (it showed <JQ> above W on lags 16..63).
+    <JQ> - <QQ> in lag bands below and at the start of the window, per box, and its box difference."""
+    lines = ["POST HOC (not registered): <JQ> - <QQ> by lag band, units 1e-6, 95% jackknife; and over the band mean of W"]
+    for L in sorted(data, reverse=True):
+        for lo, hi in ((1, 3), (4, 7), (8, 15), (16, 31), (32, 47), (48, 63), (64, 95)):
+            v, sv = jack(lambda e, lo=lo, hi=hi: float((e["jq"] - e["qq"])[lo:hi + 1].mean()), data[L])
+            r, sr = jack(lambda e, lo=lo, hi=hi: float((e["jq"] - e["qq"])[lo:hi + 1].mean() / e["w"][lo:hi + 1].mean()), data[L])
+            lines.append(f"L = {L}, lags {lo}..{hi}: {v * 1e6:+.2f} ± {T15 * sv * 1e6:.2f}   ratio to W {r:+.3f} ± {T15 * sr:.3f}")
+        for part in ("ord", "stag"):
+            n = len(data[L]["acc"])
+
+            def fn(keep, part=part, L=L):
+                e = estimate(data[L], keep, part)
+                return _amp(e["jq"] - e["qq"], e["w"], EARLY)
+            full = fn(None)
+            reps = np.array([fn(np.delete(np.arange(n), i)) for i in range(n)])
+            lines.append(f"L = {L}, {part} part alone, lags {EARLY[0]}..{EARLY[1]}: (<JQ> - <QQ>) / its W = {full:+.3f} ± {T15 * fm.jack_se(full, reps):.3f}")
+    full, cov = box_jack(data[128], data[64], lambda a, b: float((a["jq"] - a["qq"])[16:64].mean() - (b["jq"] - b["qq"])[16:64].mean()))
+    lines.append(f"box difference of <JQ> - <QQ> on lags 16..63 (L = 128 minus L = 64): {full[0] * 1e6:+.2f} ± {T15 * math.sqrt(cov[0, 0]) * 1e6:.2f}")
+    return lines
+
+
 def template_single(g: np.ndarray, L: int) -> np.ndarray:
     """W formula on ONE set of propagators (noise-biased; used only to compare two estimates of the same run)."""
     xx, yy, xy, yx = g[0], g[1], g[2], g[3]
@@ -844,6 +868,8 @@ def main() -> None:
         res["estimates"] = {str(L): {k: np.asarray(v).tolist() for k, v in estimate(data[L]).items()
                                      if k in ("qq", "jq", "jq_fwd", "jq_bwd", "w")} for L in data}
         OUT.write_text(json.dumps(res, indent=1) + "\n")
+    elif cmd == "posthoc":
+        print("\n".join(posthoc({L: load_groups(L) for L in SEEDS})))
     elif cmd == "controls":
         print("\n".join(controls()))
     else:

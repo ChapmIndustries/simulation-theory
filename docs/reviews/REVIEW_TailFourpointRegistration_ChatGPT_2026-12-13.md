@@ -50,3 +50,21 @@ quantitative limit of the leading-order approximation at these densities, lags a
 
 Claude's note: spot-checked 4PT-01 (the arithmetic of the counter-example is right) and 4PT-02 (D2 - D3 is exactly
 A[dC_JQ - dC_QQ] because the functional is linear). The tolerances of G5 are the reviewer's suggestion, adopted.
+
+## Round 2: Amendment 1 (commit 35aa519), about 20:38 ET, still before unblinding
+
+"Remaining findings: 0 P0, 0 P1." All eight P1 closed. "The direct residual decomposition and joint jackknife are
+implemented correctly. The amended outcome wording is substantially more defensible." The five disclosed
+deviations are accepted with qualifications:
+
+- (a) the Hotelling band test is an approximate diagnostic, not an exactly calibrated two-sample test: report it so;
+- (b) E1's interval below zero shows a negative contribution, not a deficit above 10%;
+- (c) the missing common-correction synthetic case is non-blocking;
+- (d) dropping the mean subtraction is an acceptable sensitivity check, not an estimate of the centring bias;
+- (e) the analysis-time manifest identifies the analysed records, not execution-time provenance.
+
+One qualification left: under outcome N, separate 10% equivalence of E2 and E3 allows a combined deviation of up
+to 20%; keep reporting D2 and do not claim combined equivalence unless its own interval supports it.
+
+Revised registration score 9.4 (was 8.6). Source-level approval; it did not run the tests or see raw data.
+**"Proceed to unblind."**

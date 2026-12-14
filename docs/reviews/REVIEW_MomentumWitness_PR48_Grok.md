@@ -22,3 +22,14 @@ Relayed by Claude for Chris through grok.com (chat https://grok.com/c/706ea7c0-4
 - Added the closeness test to the rule (draft 2), with the spoof state as a test.
 - Froze the registration as `hwalk-momentum-L-v1` with draft 2's numbers, added the hardware runner, and made the checker require a device name and job id on hardware records.
 - The 3-qubit limit is stated in the run note. No hardware job has been submitted.
+
+## Round 3: the hardware result (pull request 57, commit 70a84d6)
+
+Same chat, 2026-12-13 evening. Grok cloned at that commit.
+
+1. **Numbers and FAIL hold.** `momentum_record.verify` on the five records with the calibration file returns `[]`. Recomputed from the raw counts at t = 2: C = 1653/2048 (0.807), bootstrap lower bound 99/128 (0.773); distance 505/4096 (0.123), bootstrap upper bound about 0.139 against the limit 0.125; closeness fails at t = 2 (a verdict tick) and at t = 5; contrast passes at all five ticks; `run_verdict` is False; the registration hash matches.
+2. **Freeze and process are clean.** Registration in public history at commit 5626a11 (19:42 UTC); results retrieved 22:16:55 UTC; one job on the least busy eligible device, run once, not resubmitted, raw counts. "No sign of cherry-picking, re-run, or post-hoc rule change. The id has now been used."
+3. **The run note is honest.** FAIL is stated first; the contrast passes are described as evidence of coherence between positions, not as a pass of the registered rule; the exploratory section is labelled as a fit after seeing the data and is "plausible as a partial explanation".
+4. **Findings:** no P0, no P1. P2: the phase fit is post hoc; a registered Ramsey-style check in a future job would turn it into data.
+5. **Scores:** pull request 57: 9.4 of 10. Quantum integration: 9.5, unchanged (Grok's 9.5 rests on the Kingston replication of the position test). "A registered failure, honestly published, neither raises the score ... nor lowers it."
+6. **Next registered step:** a new registration with a new id for a replication on a device other than Kingston, citing this failure, same numerical limits, with a registered Ramsey-style phase check on the chosen qubits in the same job. Do not loosen the closeness limit. Whether to spend the processor time is Chris's call; the present id is closed.

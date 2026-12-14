@@ -104,6 +104,11 @@ Grok, two rounds, ran the code at both commits (`docs/reviews/REVIEW_MomentumWit
 exact arithmetic re-derived, no P0 or P1, pull request 8.5 then 9.2 of 10, "nothing open that blocks freezing".
 Quantum dimension stays 9.0 until a hardware result exists.
 
+## Outcome (added after the run)
+
+The job ran once on IBM Kingston on 2026-12-13: registered verdict FAIL (closeness at t = 2). See
+`runs/2026-12-13_walk_momentum_ibm_kingston.md`. The list below is kept as written before the run.
+
 ## Next
 
 1. One hardware job: `python experiments/walk_momentum_run.py --backend ibm` with `QISKIT_IBM_TOKEN` set.

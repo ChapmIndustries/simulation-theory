@@ -22,12 +22,13 @@ const path = require("path");
 const { spawn } = require("child_process");
 const L = require(path.join(__dirname, "stledger.js"));
 
-const CHANNEL = { w: 48, h: 26, a: 1, d: 4, k: 0, threshold: 1 << 24 };
+const WIDE = { w: 48, h: 26, a: 1, d: 4, k: 0, threshold: 1 << 24 };
+const CHANNEL = WIDE;
 const SEEDS = ["hello universe", "hello universe 2", "hello universe 3", "hello universe 4"];
 const FULL = { blocks: 20000, warm: 500 };
 const QUICK = { blocks: 600, warm: 300 };
 
-function record(seedText, blocks, warm) {
+function record(seedText, blocks, warm, CHANNEL = WIDE) {
   const seed = L.blake2b256("st-explorer", L.ascii(seedText));
   const walls = [];
   for (const r of [0, CHANNEL.h - 1]) for (let q = 0; q < CHANNEL.w; q++) walls.push([q, r]);
@@ -67,7 +68,7 @@ function fitted(rec) {
 /** Particles per fluid cell, averaged over the counted blocks. Not total_mass / cells: the header's total mass also
  * counts the particles that are inside the wall rows for one tick while they bounce (about 2.7% of them here). */
 function fluidDensity(rec) {
-  return rec.row_mass.reduce((a, b) => a + b, 0) / (rec.row_mass.length * CHANNEL.w * rec.counted);
+  return rec.row_mass.reduce((a, b) => a + b, 0) / (rec.row_mass.length * WIDE.w * rec.counted);
 }
 
 /** Least-squares quadratic u = c0 + c1 i + c2 i^2 through the row speeds (three free numbers, walls not assumed).
@@ -131,4 +132,5 @@ async function main() {
     },
   }, null, 1));
 }
-main().catch((e) => { console.error(e); process.exit(1); });
+if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
+module.exports = { WIDE, SEEDS, record, quadFit, freeFit, predicted, fluidDensity };

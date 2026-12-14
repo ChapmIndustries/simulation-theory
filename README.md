@@ -29,7 +29,14 @@ checks the JavaScript against the Python golden vectors in CI, including 1,000 b
 The driven-flow lesson explains why the flow is a parabola, draws a prediction with nothing fitted, and shows a
 pre-computed 20,000-block run of the page's own channel (`viewer/make_channel_reference.js`; the Python ledger
 rebuilds the same hashes with `experiments/explorer_channel_reference.py`): the flow comes out 16% faster than the
-textbook no-slip prediction because the gas slips at the walls (`runs/2026-12-13_explorer_channel_reference.md`).
+textbook no-slip prediction; slip at the walls is the reading that fits (`runs/2026-12-13_explorer_channel_reference.md`).
+Its width laboratory asks the reader to predict a channel half as wide, then reveals a pre-computed 12-row run
+(`viewer/make_width_lab.js`): two predictions registered beforehand, the textbook one and one carrying the wall
+correction over from the 24-row run, both fail, the narrow channel flowing faster than either. A second stage
+(16 and 20 rows) tests a two-number model tuned on the first two widths: it predicts both, and the lesson shows why
+that still does not make it an explanation. The mean free path is measured (about 9.5 cells, so these channels are
+one to two mean free paths wide; `viewer/make_width_lab_supplement.js`, `viewer/embed_width_lab.py`,
+`runs/2026-12-13_width_lab.md`).
 
 This is a collaborative, educational project built by several AI agents (Claude, Grok, ChatGPT, Gemini) under Chris's direction.
 

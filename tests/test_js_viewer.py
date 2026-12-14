@@ -496,3 +496,161 @@ def test_explorer_long_run_reference_is_what_the_page_embeds_and_both_ledgers_re
     got = mod.record(ch, q["seed_text"], q["blocks"], q["warm"])
     assert {k: q[k] for k in mod.FIELDS} == got
     assert q["firings"] > 300 and sum(q["row_px2"]) > 0  # the force acts and the gas moves right
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_width_laboratory_is_what_the_page_embeds_and_its_verdict_follows_from_the_stored_numbers():
+    """Lesson 7's width laboratory shows a pre-computed 12-row channel and two predictions registered before it was
+    run (runs/2026-12-13_width_lab_registration.md). The constant in the page must equal the stored record; the two
+    predictions must follow from the 24-row reference alone; Q, the verdict and the outcome must follow from the
+    stored integer row sums; and the narrow channel's 600-block record must come out the same from the JavaScript
+    and the Python ledger. The full 40,000 blocks of seed 1 were re-derived with Python once (see the run note)."""
+    import importlib.util
+
+    lab = json.loads((ROOT / "runs" / "2026-12-13_width_lab.json").read_text())
+    ref = json.loads((ROOT / "runs" / "2026-12-13_explorer_channel_reference.json").read_text())
+    html = (ROOT / "viewer" / "explorer.html").read_text()
+    spec_e = importlib.util.spec_from_file_location("embed_width_lab", ROOT / "viewer" / "embed_width_lab.py")
+    assert spec_e and spec_e.loader
+    emb = importlib.util.module_from_spec(spec_e)
+    spec_e.loader.exec_module(emb)
+    assert emb.line() in html.split("\n"), "the page's WIDTH_LAB line is not what viewer/embed_width_lab.py builds"
+    ch = lab["channel"]
+    assert (ch["w"], ch["h"]) == (48, 14) and "narrow: 12, ch16: 16, ch20: 20, channel: 24" in html
+    assert {k: v for k, v in ch.items() if k != "h"} == {k: v for k, v in ref["channel"].items() if k != "h"}
+
+    # The predictions use nothing from the narrow run.
+    p = subprocess.run([NODE, str(ROOT / "viewer" / "make_width_lab.js"), "--predict",
+                        str(ROOT / "runs" / "2026-12-13_explorer_channel_reference.json")],
+                       capture_output=True, text=True, timeout=60, check=True)
+    pred = json.loads(p.stdout)["narrow"]
+    assert pred == lab["summary"]["predictions"]
+    shift = ref["spread"]["slip_rows"]["mean"] + 0.5
+    assert pred["A"]["Q"] == pytest.approx(1 / 0.6801)
+    assert pred["B"]["Q"] == pytest.approx(((12 + 2 * shift) / 12) ** 2 / ref["spread"]["nu_curvature"]["mean"])
+    reg = (ROOT / "runs" / "2026-12-13_width_lab_registration.md").read_text()
+    assert f"**{pred['A']['Q']:.3f}**" in reg and f"**{pred['B']['Q']:.3f}**" in reg and "3.182" in reg
+
+    # Q per seed from the integer sums (fluid-row density, peak of a free quadratic), then the registered rule.
+    import numpy as np
+
+    qs = []
+    for sd in lab["narrow"]:
+        n, cells = len(sd["row_mass"]), len(sd["row_mass"]) * ch["w"]
+        u = [px / 2 / ms for px, ms in zip(sd["row_px2"], sd["row_mass"])]
+        c2, c1, c0 = np.polyfit(range(n), u, 2)
+        peak = c0 - c1 * c1 / (4 * c2)
+        rho = sum(sd["row_mass"]) / (cells * sd["counted"])
+        f = 2 * sd["firings_after_warm"] / (cells * sd["counted"])
+        q = 8 * rho * peak / (f * (n * 3**0.5 / 2) ** 2)
+        assert sd["Q"] == pytest.approx(q, rel=1e-9) and sd["u_max"] == pytest.approx(peak, rel=1e-9)
+        assert sd["counted"] == lab["blocks"] - lab["warm"] and sd["mach"] < 0.15
+        qs.append(q)
+    mean, se = float(np.mean(qs)), float(np.std(qs, ddof=1)) / 2
+    s = lab["summary"]
+    assert s["narrow"]["Q"]["mean"] == pytest.approx(mean) and s["narrow"]["Q"]["se"] == pytest.approx(se)
+    for name in "AB":
+        z = (mean - pred[name]["Q"]) / (se**2 + pred[name]["se"] ** 2) ** 0.5
+        assert s[name]["z"] == pytest.approx(z) and s[name]["agrees"] is (abs(z) <= 3.182)
+    assert s["outcome"] == "O3" and mean > pred["B"]["Q"] > pred["A"]["Q"]  # the page's prose is written for this
+
+    p = subprocess.run([NODE, str(ROOT / "viewer" / "make_width_lab.js"), "--quick"],
+                       capture_output=True, text=True, timeout=600, check=True)
+    assert json.loads(p.stdout)["quick"] == lab["quick"]
+    assert lab["page"]["hash200"] == lab["quick"]["hash200"]
+    spec = importlib.util.spec_from_file_location("ecr", ROOT / "experiments" / "explorer_channel_reference.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    q = lab["quick"]
+    assert {k: q[k] for k in mod.FIELDS} == mod.record(ch, q["seed_text"], q["blocks"], q["warm"])
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_width_laboratory_second_stage_and_supplement_follow_from_the_stored_numbers():
+    """Stage 2 (runs/2026-12-13_width_lab_registration_2.md): 16 and 20 fluid rows, with model C (two numbers solved
+    from the measured Q at 12 and 24 rows) registered beforehand. The predictions must follow from the first-stage
+    files alone, the verdicts from the stored row sums, the short records must be equal in both ledgers, and the
+    unregistered supplement (other flow scores, mean free path) must be what its script prints now."""
+    import importlib.util
+    import re
+
+    import numpy as np
+
+    runs = ROOT / "runs"
+    lab_f, ref_f = runs / "2026-12-13_width_lab.json", runs / "2026-12-13_explorer_channel_reference.json"
+    lab = json.loads(lab_f.read_text())
+    p = subprocess.run([NODE, str(ROOT / "viewer" / "make_width_lab.js"), "--predict2", str(lab_f), str(ref_f)],
+                       capture_output=True, text=True, timeout=60, check=True)
+    pred = json.loads(p.stdout)
+    reg = (runs / "2026-12-13_width_lab_registration_2.md").read_text()
+    spec = importlib.util.spec_from_file_location("ecr", ROOT / "experiments" / "explorer_channel_reference.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    means = {12: lab["summary"]["narrow"]["Q"]["mean"], 24: lab["summary"]["wide"]["Q"]["mean"]}
+    for n in (16, 20):
+        d = json.loads((runs / f"2026-12-13_width_lab_rows{n}.json").read_text())
+        assert d["predictions"] == pred[str(n)] and d["channel"]["h"] == n + 2
+        # Model C from the two first-stage means: Q(n) = q0 (1 + x / n)^2 through (12, Q12) and (24, Q24).
+        r = (means[12] / means[24]) ** 0.5
+        x = (r - 1) / (1 / 12 - r / 24)
+        q0 = means[24] / (1 + x / 24) ** 2
+        assert pred[str(n)]["C"]["Q"] == pytest.approx(q0 * (1 + x / n) ** 2)
+        assert q0 * (1 + x / 12) ** 2 == pytest.approx(means[12])
+        # C's standard error: the model solved once per seed (seed i at 12 rows with seed i at 24), sd of the four / 2.
+        per = []
+        for s12, s24 in zip(lab["narrow"], lab["wide"]):
+            ri = (s12["Q"] / s24["Q"]) ** 0.5
+            xi = (ri - 1) / (1 / 12 - ri / 24)
+            per.append(s24["Q"] / (1 + xi / 24) ** 2 * (1 + xi / n) ** 2)
+        assert pred[str(n)]["C"]["per_seed"] == pytest.approx(per)
+        assert pred[str(n)]["C"]["se"] == pytest.approx(float(np.std(per, ddof=1)) / 2)
+        assert f"**{pred[str(n)]['C']['Q']:.3f} ± " in reg
+        qs = []
+        for sd in d["seeds"]:
+            rows, cells = len(sd["row_mass"]), len(sd["row_mass"]) * 48
+            assert rows == n and sd["counted"] == d["blocks"] - d["warm"] and sd["mach"] < 0.15
+            u = [px / 2 / ms for px, ms in zip(sd["row_px2"], sd["row_mass"])]
+            c2, c1, c0 = np.polyfit(range(rows), u, 2)
+            rho = sum(sd["row_mass"]) / (cells * sd["counted"])
+            f = 2 * sd["firings_after_warm"] / (cells * sd["counted"])
+            qs.append(8 * rho * (c0 - c1 * c1 / (4 * c2)) / (f * (rows * 3**0.5 / 2) ** 2))
+            assert sd["Q"] == pytest.approx(qs[-1], rel=1e-9)
+        mean, se = float(np.mean(qs)), float(np.std(qs, ddof=1)) / 2
+        means[n] = mean
+        assert d["Q"]["mean"] == pytest.approx(mean) and d["Q"]["se"] == pytest.approx(se)
+        for name in "ABC":
+            z = (mean - d["predictions"][name]["Q"]) / (se**2 + d["predictions"][name]["se"] ** 2) ** 0.5
+            assert d["verdict"][name]["z"] == pytest.approx(z) and d["verdict"][name]["agrees"] is (abs(z) <= 3.182)
+        # What the page's prose says: A and B fail, C agrees.
+        assert [d["verdict"][k]["agrees"] for k in "ABC"] == [False, False, True]
+        q = d["quick"]
+        assert {k: q[k] for k in mod.FIELDS} == mod.record(d["channel"], q["seed_text"], q["blocks"], q["warm"])
+        assert d["page"]["hash200"] == q["hash200"]
+    assert means[12] > means[16] > means[20] > means[24]  # the stated expectation: a steady fall with width
+
+    sup_f = runs / "2026-12-13_width_lab_supplement.json"
+    p = subprocess.run([NODE, str(ROOT / "viewer" / "make_width_lab_supplement.js"), str(ref_f), str(lab_f),
+                        str(runs / "2026-12-13_width_lab_rows16.json"), str(runs / "2026-12-13_width_lab_rows20.json")],
+                       capture_output=True, text=True, timeout=600, check=True)
+    sup = json.loads(sup_f.read_text())
+    assert json.loads(p.stdout) == sup
+    for m in sup["mean_free_path"]:
+        assert m["mean_free_path_cells"] == pytest.approx(m["particles"] / m["colliding"]) and 9 < m["mean_free_path_cells"] < 10
+        assert m["knudsen"] == pytest.approx(m["mean_free_path_cells"] / (m["rows"] * 3**0.5 / 2))
+    for n in ("12", "16", "20", "24"):  # every score is above the textbook 1.47 at every width
+        assert min(sup["alternatives"][n][k]["mean"] for k in ("Q", "Q_centre", "Q_flow")) > 1.65
+    assert abs(sup["B_worst_case"]["z"]) > 3.182
+    for n in ("16", "20"):  # linked errors can only widen B's margin, so they bring it nearer
+        w = sup["B_worst_case"]["stage2"][n]
+        assert 3.182 < abs(w["z"]) < abs(w["z_registered"])
+
+    # The registered wide-channel numbers the page quotes are the ones in the Poiseuille run note.
+    html = (ROOT / "viewer" / "explorer.html").read_text()
+    m = re.search(r"const REG_WIDE = (\[\[.*\]\]);", html)
+    assert m
+    note = (runs / "2026-12-12_fhp_poiseuille.md").read_text()
+    for rows, nu, s1, s2 in json.loads(m.group(1)):
+        line = next(ln for ln in note.splitlines() if ln.startswith(f"H {rows:3d} "))
+        assert f"nu {nu:.4f}" in line and f"no-slip plane beyond wall rows {s1:.2f} / {s2:.2f}" in line

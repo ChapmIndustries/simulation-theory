@@ -26,3 +26,13 @@ def test_statevector_probabilities_equal_the_exact_target(t):
 def test_measured_circuit_has_one_clbit_per_qubit():
     qc = mc.momentum_circuit(5, measure=True)
     assert qc.num_qubits == qc.num_clbits == 4
+
+
+@pytest.mark.parametrize("t", range(2, 7))
+def test_phase_check_gives_its_momentum_with_certainty(t):
+    m = MR.register_bits(t)
+    for k in range(2 ** m):
+        probs = Statevector(mc.phase_check_circuit(t, k)).probabilities()
+        z = max(range(len(probs)), key=lambda i: probs[i])
+        assert probs[z] > 1 - 1e-9
+        assert MR.phase_result({format(z, f"0{m + 1}b"): 1}, t, k)["ideal_outcome"] == 1

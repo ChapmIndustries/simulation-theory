@@ -102,11 +102,12 @@ def dry_run(name: str, prereg: dict, outdir: str | None, out: str | None = None,
     hardware=False (the plan): calibration snapshots only. hardware=True is used by
     experiments/walk_momentum_run.py alone, under the frozen registration.
     """
-    backend, kind = whr.get_backend(name)
-    if kind != "fake-snapshot" and not hardware:
+    if name == "ibm" and not hardware:
         sys.exit("the plan runs on calibration snapshots only; hardware goes through walk_momentum_run.py")
-    if kind == "hardware" and (prereg != MR.PREREG or "DRAFT" in prereg["status"]):
-        sys.exit("hardware runs need the frozen pre-registration, unchanged")
+    if name == "ibm":
+        sys.exit("both registrations have been used once (v1: ibm_kingston, FAIL; v2: ibm_fez, PASS) and are "
+                 "closed; a further hardware job needs a new registration with a new id")
+    backend, kind = whr.get_backend(name, tuple(prereg.get("exclude_devices", ())))
     circuits, meta = [], []
     for t in prereg["ticks"]:
         logical = mc.momentum_circuit(t, start=prereg["start"], measure=True)
@@ -127,8 +128,27 @@ def dry_run(name: str, prereg: dict, outdir: str | None, out: str | None = None,
                 qc.x(range(len(phys)))
             qc.measure(range(len(phys)), range(len(phys)))
             circuits.append(transpile(qc, backend, initial_layout=phys, optimization_level=0))
-    counts, job = whr.sample(backend, kind, circuits, prereg["shots"])
     n = len(meta)
+    spec = prereg.get("phase_check")
+    check_meta: list[list[dict]] = [[] for _ in meta]
+    if spec:
+        for i, (t, m) in enumerate(zip(prereg["ticks"], meta)):
+            for k in spec["momenta"]:
+                logical = mc.phase_check_circuit(t, k, measure=True)
+                tc = transpile(logical, backend, initial_layout=m["physical_qubits"], optimization_level=1,
+                               seed_transpiler=whr.SEED_TRANSPILER)
+                circuits.append(tc)
+                lq, tq = qasm3.dumps(logical), qasm3.dumps(tc)
+                check_meta[i].append({
+                    "momentum": k, "logical_qasm3": lq, "logical_qasm3_blake2b": R.blake(lq.encode()),
+                    "transpiled_qasm3": tq, "transpiled_qasm3_blake2b": R.blake(tq.encode()),
+                    "two_qubit_gates": sum(v for g, v in tc.count_ops().items() if g in ("cz", "ecr", "cx")),
+                    "initial_physical_qubits": m["physical_qubits"],
+                    "final_physical_qubits": tc.layout.final_index_layout(),
+                    "seed_transpiler": whr.SEED_TRANSPILER})
+    if spec and spec["shots"] != prereg["shots"]:
+        sys.exit("one job, one shot count: the sampler refuses circuits with different shots in a job")
+    counts, job = sample_all(backend, kind, circuits, prereg["shots"])
     calib = whr.calibration_blob(backend)
     if kind == "hardware" and calib == b"{}":
         sys.exit("the backend returned no calibration data; the run cannot be recorded (fail closed)")
@@ -141,7 +161,11 @@ def dry_run(name: str, prereg: dict, outdir: str | None, out: str | None = None,
     for i, (t, m) in enumerate(zip(prereg["ticks"], meta)):
         ro = {"physical_qubits": m["physical_qubits"], "all0": dict(sorted(counts[n + 2 * i].items())),
               "all1": dict(sorted(counts[n + 2 * i + 1].items()))}
-        rec = MR.build(t, counts[i], bk, m, ro, parent, prereg, software)
+        pc = None
+        if spec:
+            nk = len(spec["momenta"])
+            pc = MR.build_phase_check(t, prereg, counts[3 * n + nk * i: 3 * n + nk * (i + 1)], check_meta[i])
+        rec = MR.build(t, counts[i], bk, m, ro, parent, prereg, software, phase_check=pc)
         records.append(rec)
         parent = rec["record_hash"]
         r = rec["result"]
@@ -151,6 +175,13 @@ def dry_run(name: str, prereg: dict, outdir: str | None, out: str | None = None,
               f"{float(MR.from_text(r['closeness_upper'])) + lim:11.3f}  {lim:.3f}  {'yes' if r['coherent'] else 'NO':>9}  "
               f"{'PASS' if r['pass_contrast'] else 'fail':>8}  {'PASS' if r['pass_closeness'] else 'fail':>9}  "
               f"{'yes' if t in prereg['verdict_ticks'] else 'no'}")
+    if spec:
+        print("phase check (ideal outcome certain): tick, momentum, 2q gates, ideal outcome, momentum bits wrong, coin wrong")
+        for rec in records:
+            for cm, res in zip(rec["phase_check"]["circuits"], rec["phase_check"]["result"]):
+                print(f"  t={rec['ticks']}  k={res['momentum']}  {cm['two_qubit_gates']:3d}  "
+                      f"{res['ideal_outcome']}/{res['shots']} = {res['ideal_outcome'] / res['shots']:.3f}  "
+                      f"{res['momentum_bit_wrong']}  {res['coin_wrong']}")
     problems = MR.verify(records, prereg, calibration=calib)
     verdict = "INVALID" if problems else ("PASS" if MR.run_verdict(records) else "FAIL")
     print(f"run verdict ({'HARDWARE' if kind == 'hardware' else 'dry run'}): {verdict}; "
@@ -159,7 +190,9 @@ def dry_run(name: str, prereg: dict, outdir: str | None, out: str | None = None,
         outdir = os.path.dirname(out) or "."
     if outdir:
         os.makedirs(outdir, exist_ok=True)
-        out = out or os.path.join(outdir, f"{DATE}_walk_momentum_{backend.name}.jsonl")
+        v2 = prereg["id"].startswith("hwalk-momentum-L-v2")
+        out = out or os.path.join(outdir, f"2026-12-14_walk_momentum_v2_{backend.name}.jsonl" if v2
+                                  else f"{DATE}_walk_momentum_{backend.name}.jsonl")
         R.dump(records, out)
         archived = False
         for fname in sorted(os.listdir(outdir)):
@@ -173,6 +206,17 @@ def dry_run(name: str, prereg: dict, outdir: str | None, out: str | None = None,
     if problems:
         sys.exit(1)
     return verdict == "PASS"
+
+
+def sample_all(backend, kind: str, circuits: list, shots: int) -> tuple[list[dict[str, int]], str]:
+    """As walk_hardware_run.sample, but prints the job id as soon as the job is submitted."""
+    if kind == "fake-snapshot":
+        return whr.sample(backend, kind, circuits, shots)
+    from qiskit_ibm_runtime import SamplerV2
+    job = SamplerV2(mode=backend).run(circuits, shots=shots)
+    print(f"submitted job {job.job_id()} on {backend.name}; waiting for the result", flush=True)
+    res = job.result()
+    return [getattr(pub.data, c.cregs[0].name).get_counts() for pub, c in zip(res, circuits)], job.job_id()
 
 
 def coverage(prereg: dict, trials: int, seed: int = 11) -> None:
@@ -228,12 +272,16 @@ def main() -> None:
     ap.add_argument("--backends", default="fake_fez,fake_torino")
     ap.add_argument("--outdir", default="runs/quantum")
     ap.add_argument("--trials", type=int, default=2000)
+    ap.add_argument("--registration", choices=("v1", "v2"), default="v1",
+                    help="v1: the first registration (closed); v2: the second, with the phase check")
     args = ap.parse_args()
     t0 = time.time()
-    prereg = dict(MR.PREREG)
+    prereg = dict(MR.PREREG if args.registration == "v1" else MR.PREREG_V2)
     backends = args.backends.split(",")
     if args.quick:
         prereg.update(shots=1024, bootstrap=100, id=prereg["id"] + "-quick")
+        if "phase_check" in prereg:
+            prereg["phase_check"] = dict(prereg["phase_check"], shots=1024)
         backends, args.outdir, args.trials = backends[:1], None, 50
     print(f"pre-registration {prereg['id']}, hash {R.blake(R.canonical(prereg))}")
     exact_tables(prereg["ticks"] + [7])

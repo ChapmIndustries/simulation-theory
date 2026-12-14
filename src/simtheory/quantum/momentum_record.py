@@ -42,6 +42,12 @@ runs/2026-12-13_walk_momentum_plan.md). The threshold, the closeness limit and t
 chosen on those dry runs; nothing in it may change once a job has been submitted. verify() still
 rejects hardware data under any registration whose status says DRAFT, and requires a device name and a
 job id on hardware records.
+
+That registration was used once (IBM Kingston, 2026-12-13, registered verdict FAIL) and is closed.
+PREREG_V2 (id hwalk-momentum-L-v2, frozen 2026-12-14 after an outside review of the draft, pull request
+59) is a second attempt at the same claim on another device: the same tests and limits, plus a phase
+check that is recorded and published but has no part in the verdict
+(runs/2026-12-14_walk_momentum_v2_registration.md).
 """
 
 from __future__ import annotations
@@ -80,6 +86,51 @@ PREREG: dict[str, Any] = {
                "job is logged and resubmitted unchanged; the first completed job is the result and is published "
                "whatever it shows; no mitigation, raw counts only"),
     "run_rule": "contrast lower bound above 1/2 and closeness upper bound below 0, at each of t = 2, 3 and 4",
+}
+
+# The first registration was used once: job dcfhibtorb1c738v7kug on ibm_kingston, 2026-12-13, registered
+# verdict FAIL (closeness at t = 2; runs/2026-12-13_walk_momentum_ibm_kingston.md). It is closed: no second
+# job may ever be recorded under its id. PREREG_V2 is a new registration: the same circuits, the same two
+# tests and the same limits (nothing is loosened), a new bootstrap seed, a device other than the one that
+# failed, and a phase check in the same job. It is a second attempt after a failure, and says so.
+V1_HARDWARE = {"id": "hwalk-momentum-L-v1", "device": "ibm_kingston", "job": "dcfhibtorb1c738v7kug",
+               "verdict": "FAIL (closeness at t = 2)",
+               "final_record_hash": "23a18836d2f14c143a2a6c4da14a159a48df39042dec18a3ee3d628f25d23869"}
+
+PREREG_V2: dict[str, Any] = {
+    **{k: PREREG[k] for k in ("encoding", "start", "ticks", "verdict_ticks", "shots", "threshold", "bootstrap",
+                              "bound", "closeness", "run_rule")},
+    "id": "hwalk-momentum-L-v2",
+    "status": "frozen 2026-12-14 (UTC), before any hardware time on this registration",
+    "seed": 20261215,
+    "after": V1_HARDWARE,
+    "exclude_devices": ["ibm_kingston"],
+    "device": ("the least busy operational IBM Heron r2 or newer device at submission, other than the excluded "
+               "devices; if none is available nothing is submitted and the registration stays open"),
+    "policy": ("one job holding all 20 circuits; no job of any kind on the chosen device beforehand; a failed or "
+               "cancelled job is logged and resubmitted unchanged; the first completed job is the result and is "
+               "published whatever it shows; no mitigation, raw counts only"),
+    "phase_check": {
+        "momenta": [1],
+        "shots": 8192,
+        "circuit": ("per walk circuit and per listed momentum k: the register qubits are prepared in the plane "
+                    "wave of momentum k (Hadamard and one phase gate each), the same Fourier transform follows, "
+                    "on the walk circuit's physical qubits; the ideal outcome is momentum k, coin L, with certainty"),
+        "reported": ("per circuit: shots with the ideal outcome, shots with each register bit wrong, shots with "
+                     "the coin wrong"),
+        "role": ("a diagnostic, published whatever it shows; it does not enter the verdict and no threshold is "
+                 "registered for it. It tests the measuring transform and the readout on the chosen qubits, not "
+                 "the walk. It was added because the first run's failure at t = 2 was partly consistent, after "
+                 "the fact, with one stray phase on a register qubit"),
+    },
+    "family": ("as hwalk-momentum-L-v1: the run passes only if every verdict tick passes both tests. This is the "
+               "second hardware attempt at the same claim, after one registered failure; a pass here does not "
+               "erase that failure, and the two runs are to be reported together: one of two devices passed"),
+    "claim_if_pass": ("on this device and calibration the measured (momentum, coin) distribution at t = 2, 3, 4 is "
+                      "within the registered distance of the contract's prediction and carries more than half of "
+                      "the predicted interference; not a claim about every device, and not advantage"),
+    "claim_if_fail": ("two registered failures on two devices: the circuits as compiled do not meet the registered "
+                      "closeness on current hardware without mitigation; the contrast results are reported as they are"),
 }
 
 
@@ -286,9 +337,30 @@ def evaluate(counts: dict[tuple[int, int], int], ticks: int, prereg: dict[str, A
     }
 
 
+def phase_result(raw: dict[str, int], ticks: int, k: int) -> dict[str, Any]:
+    """Counts of the phase check for momentum k: ideal outcome, each register bit wrong, coin wrong."""
+    m = register_bits(ticks)
+    hit, coin_wrong, bit_wrong = 0, 0, [0] * m
+    for (got, c), n in kc_counts(raw, ticks).items():
+        hit += n if (got, c) == (k, 0) else 0
+        coin_wrong += n if c else 0
+        for j in range(m):
+            bit_wrong[j] += n if (got ^ k) >> j & 1 else 0
+    return {"momentum": k, "shots": sum(raw.values()), "ideal_outcome": hit,
+            "momentum_bit_wrong": bit_wrong, "coin_wrong": coin_wrong}
+
+
+def build_phase_check(ticks: int, prereg: dict[str, Any], raws: list[dict[str, int]],
+                      circuits: list[dict[str, Any]]) -> dict[str, Any]:
+    """The phase-check part of a record: raw counts, circuit texts and the counts read from them."""
+    ks = prereg["phase_check"]["momenta"]
+    return {"raw_counts": [dict(sorted(r.items())) for r in raws], "circuits": circuits,
+            "result": [phase_result(r, ticks, k) for r, k in zip(raws, ks, strict=True)]}
+
+
 def build(ticks: int, raw_counts: dict[str, int], backend: dict[str, Any], circuit: dict[str, Any],
           readout: dict[str, Any], parent: str | None, prereg: dict[str, Any] | None = None,
-          software: dict[str, str] | None = None) -> dict[str, Any]:
+          software: dict[str, str] | None = None, phase_check: dict[str, Any] | None = None) -> dict[str, Any]:
     prereg = PREREG if prereg is None else prereg
     rec: dict[str, Any] = {
         "schema": SCHEMA,
@@ -305,6 +377,8 @@ def build(ticks: int, raw_counts: dict[str, int], backend: dict[str, Any], circu
         "result": evaluate(kc_counts(raw_counts, ticks), ticks, prereg),
         "parent": parent,
     }
+    if phase_check is not None:
+        rec["phase_check"] = phase_check
     rec["record_hash"] = R.record_hash(rec)
     return rec
 
@@ -315,6 +389,44 @@ def run_verdict(records: list[dict[str, Any]]) -> bool:
         return False
     passed = {r["ticks"]: r["result"]["pass"] for r in records}
     return all(passed.get(t) is True for t in records[0]["prereg"]["verdict_ticks"])
+
+
+# The second registration was used once as well: job dcfjinlorb1c738va6h0 on ibm_fez, 2026-12-14, registered
+# verdict PASS (runs/2026-12-14_walk_momentum_v2_ibm_fez.md). Both ids are closed; a further job needs a new one.
+V2_HARDWARE = {"id": "hwalk-momentum-L-v2", "device": "ibm_fez", "job": "dcfjinlorb1c738va6h0",
+               "verdict": "PASS (t = 2, 3, 4)",
+               "final_record_hash": "db033856551f29f1b3707ba1cdcd24ec97f89c99a90f420709333b02ef61bf12"}
+_CLOSED_JOBS = {V1_HARDWARE["job"]: V1_HARDWARE["id"], V2_HARDWARE["job"]: V2_HARDWARE["id"]}
+
+
+def _phase_check_problems(r: dict[str, Any], t: int, prereg: dict[str, Any]) -> list[str]:
+    spec = prereg.get("phase_check")
+    pc = r.get("phase_check")
+    if spec is None:
+        return [] if pc is None else ["phase check recorded under a registration that has none"]
+    if not isinstance(pc, dict):
+        return ["the registered phase check is missing"]
+    ks, width = spec["momenta"], register_bits(t) + 1
+    raws, circs = pc.get("raw_counts"), pc.get("circuits")
+    if not (isinstance(raws, list) and isinstance(circs, list) and len(raws) == len(circs) == len(ks)):
+        return ["phase check does not hold one circuit per registered momentum"]
+    out = []
+    for k, raw, circ in zip(ks, raws, circs):
+        if not R._bits_ok(raw, width) or sum(raw.values()) != spec["shots"]:
+            out.append(f"phase check k={k}: counts are not {width}-bit strings summing to the registered shots")
+            continue
+        if not isinstance(circ, dict) or circ.get("momentum") != k:
+            out.append(f"phase check k={k}: circuit entry missing or for another momentum")
+            continue
+        for kind in ("logical", "transpiled"):
+            text = circ.get(f"{kind}_qasm3")
+            if not isinstance(text, str) or R.blake(text.encode()) != circ.get(f"{kind}_qasm3_blake2b"):
+                out.append(f"phase check k={k}: {kind} circuit text missing or does not match its hash")
+        if circ.get("initial_physical_qubits") != r.get("circuit", {}).get("physical_qubits"):
+            out.append(f"phase check k={k}: not laid out on this walk circuit's physical qubits")
+    if not out and pc.get("result") != [phase_result(raw, t, k) for raw, k in zip(raws, ks)]:
+        out.append("phase check result does not follow from its counts")
+    return out
 
 
 def verify(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None, recompute: bool = True,
@@ -371,6 +483,12 @@ def verify(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None, 
                 R._bits_ok(ro.get("all0"), nq) and R._bits_ok(ro.get("all1"), nq)
                 and sum(ro["all0"].values()) == sum(ro["all1"].values()) == r.get("shots")):
             problems.append(f"{tag}: readout calibration is not for this circuit's physical qubits")
+        problems += [f"{tag}: {p}" for p in _phase_check_problems(r, t, prereg)]
+        if bk.get("kind") == "hardware":
+            if bk.get("name") in prereg.get("exclude_devices", []):
+                problems.append(f"{tag}: device {bk.get('name')} is excluded by this registration")
+            if bk.get("job") in _CLOSED_JOBS and prereg.get("id") != _CLOSED_JOBS[str(bk.get("job"))]:
+                problems.append(f"{tag}: this job belongs to another registration")
         if recompute and not any(p.startswith(tag) for p in problems):
             if evaluate(kc_counts(r["raw_counts"], t), t, prereg) != r.get("result"):
                 problems.append(f"{tag}: result does not follow from the counts")

@@ -43,3 +43,26 @@ def momentum_circuit(ticks: int, start: str = "L", measure: bool = False) -> Qua
     if measure:
         qc.measure(range(m + 1), range(m + 1))
     return qc
+
+
+def phase_check_circuit(ticks: int, k: int, measure: bool = False) -> QuantumCircuit:
+    """Fourier transform of a known input, on the register of the t-tick walk: the phase check.
+
+    Each register qubit j is put in (|0> + exp(-2 pi i k 2^j / N) |1>) / sqrt 2, so the register holds the
+    plane wave of momentum k; the same Fourier transform as in momentum_circuit follows. The ideal
+    outcome is certain: momentum k, coin L. For each register qubit this is a Ramsey sequence (Hadamard,
+    a known phase, the transform's controlled phases, Hadamard): a stray phase on a qubit or a
+    miscalibrated controlled phase shows up as wrong bits. The walk itself is not in this circuit.
+    """
+    m = wc.walk_circuit_steps(ticks, start="L", measure=False, grow=True).num_qubits - 1
+    n = 2 ** m
+    if not 0 <= k < n:
+        raise ValueError(f"momentum {k} outside 0..{n - 1}")
+    qc = QuantumCircuit(m + 1, m + 1 if measure else 0, name=f"phase_check_t{ticks}_k{k}")
+    for j in range(m):
+        qc.h(1 + j)
+        qc.p(-2 * math.pi * k * 2 ** j / n, 1 + j)
+    fourier_no_swaps(qc, list(range(1, m + 1)))
+    if measure:
+        qc.measure(range(m + 1), range(m + 1))
+    return qc

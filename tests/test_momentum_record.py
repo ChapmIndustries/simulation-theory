@@ -208,3 +208,103 @@ def test_committed_hardware_run_verifies_and_its_registered_verdict_is_fail():
     assert not MR.run_verdict(recs)
     assert [r["result"]["pass_contrast"] for r in recs] == [True] * 5
     assert [r["result"]["pass_closeness"] for r in recs] == [False, True, True, False, True]
+
+
+# -- second registration (hwalk-momentum-L-v2): same tests and limits, other device, phase check ----------
+def _records_v2():
+    pre = dict(MR.PREREG_V2, status="frozen (test copy)", bootstrap=20, shots=4096)
+    base, _ = _records()
+    recs, parent = [], None
+    for b in base:
+        t, m = b["ticks"], MR.register_bits(b["ticks"])
+        raws, circs = [], []
+        for k in pre["phase_check"]["momenta"]:
+            good = format(int(format(k, f"0{m}b")[::-1], 2), f"0{m}b") + "0"
+            flipped = format(int(good, 2) ^ 0b10, f"0{m + 1}b")          # lowest register clbit = highest bit of k
+            raws.append({good: 8000, flipped: 160, good[:-1] + "1": 32})
+            circs.append({"momentum": k, "logical_qasm3": "a", "logical_qasm3_blake2b": R.blake(b"a"),
+                          "transpiled_qasm3": "b", "transpiled_qasm3_blake2b": R.blake(b"b"),
+                          "initial_physical_qubits": b["circuit"]["physical_qubits"]})
+        rec = MR.build(t, b["raw_counts"], {"name": "ibm_x", "kind": "hardware", "job": "j2", "calibration_blake2b": "00"},
+                       b["circuit"], b["readout"], parent, pre, phase_check=MR.build_phase_check(t, pre, raws, circs))
+        recs.append(rec)
+        parent = rec["record_hash"]
+    return recs, pre
+
+
+def test_v2_keeps_every_limit_of_v1_and_names_the_failure():
+    for key in ("ticks", "verdict_ticks", "shots", "threshold", "bootstrap", "bound", "closeness", "run_rule", "start"):
+        assert MR.PREREG_V2[key] == MR.PREREG[key], key
+    assert MR.PREREG_V2["id"] != MR.PREREG["id"] and MR.PREREG_V2["seed"] != MR.PREREG["seed"]
+    assert MR.PREREG_V2["exclude_devices"] == ["ibm_kingston"]
+    assert MR.PREREG_V2["after"]["job"] == "dcfhibtorb1c738v7kug" and "FAIL" in MR.PREREG_V2["after"]["verdict"]
+    first = R.load(str(RUNS / "2026-12-13_walk_momentum_ibm.jsonl"))
+    assert first[-1]["record_hash"] == MR.PREREG_V2["after"]["final_record_hash"]
+
+
+def test_phase_result_counts_ideal_outcome_and_wrong_bits():
+    # t = 4, k = 1: ideal bitstring is register 100 (k bit-reversed), coin 0.
+    raw = {"1000": 90, "0000": 4, "1100": 3, "1010": 2, "1001": 1}
+    res = MR.phase_result(raw, 4, 1)
+    assert res == {"momentum": 1, "shots": 100, "ideal_outcome": 90, "momentum_bit_wrong": [4, 3, 2], "coin_wrong": 1}
+
+
+def test_v2_records_verify_and_need_the_phase_check():
+    recs, pre = _records_v2()
+    assert MR.verify(recs, pre) == []
+    assert recs[0]["phase_check"]["result"][0]["ideal_outcome"] == 8000
+    assert recs[0]["phase_check"]["result"][0]["momentum_bit_wrong"][-1] == 160
+    bad = copy.deepcopy(recs)
+    del bad[0]["phase_check"]
+    assert any("phase check is missing" in p for p in MR.verify(bad, pre, recompute=False))
+    bad = copy.deepcopy(recs)
+    bad[1]["phase_check"]["result"][0]["ideal_outcome"] += 1
+    assert any("phase check result does not follow" in p for p in MR.verify(bad, pre, recompute=False))
+    bad = copy.deepcopy(recs)
+    bad[2]["phase_check"]["circuits"][0]["initial_physical_qubits"] = [9, 9, 9, 9]
+    assert any("physical qubits" in p for p in MR.verify(bad, pre, recompute=False))
+    bad = copy.deepcopy(recs)
+    bad[3]["phase_check"]["raw_counts"][0] = {"0000": 1}
+    assert any("registered shots" in p for p in MR.verify(bad, pre, recompute=False))
+
+
+def test_v2_refuses_the_excluded_device_and_the_first_runs_job():
+    recs, pre = _records_v2()
+    _as_hardware(recs, {"name": "ibm_kingston", "kind": "hardware", "job": "j2", "calibration_blake2b": "00"})
+    assert any("excluded" in p for p in MR.verify(recs, pre, recompute=False))
+    _as_hardware(recs, {"name": "ibm_x", "kind": "hardware", "job": "dcfhibtorb1c738v7kug", "calibration_blake2b": "00"})
+    assert any("another registration" in p for p in MR.verify(recs, pre, recompute=False))
+
+
+def test_v1_records_may_not_carry_a_phase_check():
+    recs, pre = _records()
+    recs[0]["phase_check"] = {}
+    recs[0]["record_hash"] = R.record_hash(recs[0])
+    assert any("has none" in p for p in MR.verify(recs, pre, recompute=False))
+
+
+def test_the_second_registration_is_frozen():
+    assert MR.PREREG_V2["id"] == "hwalk-momentum-L-v2" and "DRAFT" not in MR.PREREG_V2["status"]
+    assert R.blake(R.canonical(MR.PREREG_V2)) == "c56d432034c3698bfcd063763ea537116b71f000e3d3c5590d57000706d6dd32"
+
+
+@pytest.mark.parametrize("name", ["fake_fez", "fake_torino", "fake_marrakesh"])
+def test_committed_v2_dry_runs_verify_in_full(name):
+    recs = R.load(str(RUNS / f"2026-12-14_walk_momentum_v2_{name}.jsonl"))
+    assert MR.verify(recs, MR.PREREG_V2) == []
+    assert MR.run_verdict(recs)
+    assert all(r["phase_check"]["result"][0]["ideal_outcome"] > 0.85 * 8192 for r in recs)
+    assert MR.verify(recs) != []                      # not accepted as records of the first registration
+
+
+def test_committed_v2_hardware_run_verifies_and_its_registered_verdict_is_pass():
+    # IBM Fez, job dcfjinlorb1c738va6h0, 2026-12-14: the one run of hwalk-momentum-L-v2.
+    recs = R.load(str(RUNS / "2026-12-14_walk_momentum_v2_ibm.jsonl"))
+    with gzip.open(RUNS / "2026-12-14_walk_momentum_v2_ibm.calibration.json.gz") as f:
+        assert MR.verify(recs, MR.PREREG_V2, calibration=f.read()) == []
+    assert recs[0]["backend"]["kind"] == "hardware" and recs[0]["backend"]["name"] == "ibm_fez"
+    assert recs[0]["backend"]["job"] == "dcfjinlorb1c738va6h0"
+    assert MR.run_verdict(recs)
+    assert [r["result"]["pass_contrast"] for r in recs] == [True] * 5
+    assert [r["result"]["pass_closeness"] for r in recs] == [True, True, True, False, True]
+    assert [r["phase_check"]["result"][0]["ideal_outcome"] for r in recs] == [7758, 7710, 7351, 7315, 7302]

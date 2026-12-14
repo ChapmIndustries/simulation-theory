@@ -294,7 +294,7 @@ box difference of <JQ> - <QQ> on lags 16..63 (L = 128 minus L = 64): -0.64 ± 1.
 - **The short-lag transient** as its own registered question: is the stress's coupling to staggered pairs
   time dependent, and does it carry a box-dependent tail past lag 64?
 
-### Result reviews (added 21:40 ET)
+### Result reviews (added about 21:25 ET)
 
 - ChatGPT (`docs/reviews/REVIEW_TailFourpointResult_PR60_ChatGPT_2026-12-13.md`): 0 P0, 2 P1 (headline said more
   than the data about factorisation; steps 1 and 2 share the mixed correlation), 4 P2. All wording findings are

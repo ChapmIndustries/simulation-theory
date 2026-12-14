@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from fractions import Fraction
 
 import pytest
@@ -35,6 +36,11 @@ class Rig:
     def __init__(self, world, tmp_path, lie=False, window=4,  # noqa: F811
                  source_bond=26_000, page_bytes=SS.PAGE_BYTES,
                  key_height=5, **worker_kw):
+        # The worker waits one second for the source by default and does not ask twice. On a busy CI
+        # runner one stalled second made an honest tick end with flag "unavailable" and no root
+        # (seen once on main, 2026-12-13). These tests are not about a slow source, so the rig
+        # waits longer; the slow-source case has its own test below.
+        worker_kw.setdefault("source_timeout", 30.0)
         self.parent, self.ph, self.t = world
         self.store = N.Store(self.parent)
         self.key = S.SourceKey(b"settle-test-key", key_height)
@@ -211,11 +217,28 @@ def test_a_changed_frame_between_adjudicator_and_worker_costs_nothing(rig, how, 
     port, _, seen = SS.tamper_proxy(rig.wport, _mangler(direction, index, how))
     rw = rig.dial(port)
     o = rig.play(rig.t, 7, worker=rw, noshow=100)
+    assert o.flag == "", o.flag
     assert o.root == rig.honest_root(rig.t) and o.settlement.paid == 6000 and not o.settlement.slashed
     if index <= 3:                                   # a later frame can be the last one of the tick
         assert seen[0] >= 2 and rw.reconnects >= 2   # the disturbed connection was replaced
     assert rig.source.signed == 1                    # and the source signed once all the same
     rw.close()
+
+
+def test_a_source_slower_than_the_workers_wait_ends_the_tick_unavailable_and_costs_nothing(world, tmp_path):  # noqa: F811
+    """The cause of the intermittent failure of the test above: the reply came after the wait."""
+    r = Rig(world, tmp_path, source_timeout=0.2)
+    serve = r.source.serve
+
+    def slow(*a, **k):
+        time.sleep(0.5)
+        return serve(*a, **k)
+
+    r.source.serve = slow
+    o = r.play(r.t, 7, noshow=100)
+    assert o.root is None and o.flag == "unavailable"
+    assert o.settlement.paid == 0 and not o.settlement.slashed and o.settlement.reason == "store-fault"
+    r.rw.bye()
 
 
 def test_a_frame_withheld_on_the_path_times_out_and_is_asked_again(rig):

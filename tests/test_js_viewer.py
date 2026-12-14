@@ -598,6 +598,14 @@ def test_width_laboratory_second_stage_and_supplement_follow_from_the_stored_num
         q0 = means[24] / (1 + x / 24) ** 2
         assert pred[str(n)]["C"]["Q"] == pytest.approx(q0 * (1 + x / n) ** 2)
         assert q0 * (1 + x / 12) ** 2 == pytest.approx(means[12])
+        # C's standard error: the model solved once per seed (seed i at 12 rows with seed i at 24), sd of the four / 2.
+        per = []
+        for s12, s24 in zip(lab["narrow"], lab["wide"]):
+            ri = (s12["Q"] / s24["Q"]) ** 0.5
+            xi = (ri - 1) / (1 / 12 - ri / 24)
+            per.append(s24["Q"] / (1 + xi / 24) ** 2 * (1 + xi / n) ** 2)
+        assert pred[str(n)]["C"]["per_seed"] == pytest.approx(per)
+        assert pred[str(n)]["C"]["se"] == pytest.approx(float(np.std(per, ddof=1)) / 2)
         assert f"**{pred[str(n)]['C']['Q']:.3f} ± " in reg
         qs = []
         for sd in d["seeds"]:
@@ -634,6 +642,9 @@ def test_width_laboratory_second_stage_and_supplement_follow_from_the_stored_num
     for n in ("12", "16", "20", "24"):  # every score is above the textbook 1.47 at every width
         assert min(sup["alternatives"][n][k]["mean"] for k in ("Q", "Q_centre", "Q_flow")) > 1.65
     assert abs(sup["B_worst_case"]["z"]) > 3.182
+    for n in ("16", "20"):  # linked errors can only widen B's margin, so they bring it nearer
+        w = sup["B_worst_case"]["stage2"][n]
+        assert 3.182 < abs(w["z"]) < abs(w["z_registered"])
 
     # The registered wide-channel numbers the page quotes are the ones in the Poiseuille run note.
     html = (ROOT / "viewer" / "explorer.html").read_text()

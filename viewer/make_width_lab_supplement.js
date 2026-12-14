@@ -5,9 +5,11 @@
  *      Q_flow    from the mean speed over all fluid rows,
  *    each scaled so that a no-slip parabola gives exactly 1 / nu, like the registered Q.
  * 2. B's standard error with its two parts fully correlated (the worst case) instead of independent.
- * 3. The mean free path, measured: in a short run of each width, the share of fluid-row particles that sit in a
- *    cell whose state the collide stage changes, per tick. A particle moves one cell per tick, so the mean distance
- *    between collisions is 1 / share cells. (Bounces off the walls are not counted.)
+ * 3. A collision-distance estimate: in a short run of each width (one seed), the share of fluid-row particles that
+ *    sit in a cell whose state the collide stage changes, per tick. A particle moves one cell per tick, so the mean
+ *    distance between such collisions is about 1 / share cells. This is a bulk estimate from collision counts, a
+ *    stand-in for the mean free path: no particle is followed, bounces off the walls and turns by the force are not
+ *    counted, and the distance over which momentum relaxes (what viscosity depends on) need not be the same length.
  *
  * Usage: node viewer/make_width_lab_supplement.js REFERENCE.json LAB.json [ROWS16.json ROWS20.json]
  */
@@ -19,8 +21,8 @@ const R = require("./make_channel_reference.js");
 const W = require("./make_width_lab.js");
 const ROW = Math.sqrt(3) / 2, MFP = { blocks: 2500, warm: 500 };
 
-/** Q_centre and Q_flow of one seed record. For u_i = A (i + 1/2)(n - 1/2 - i): centre rows give A (n^2 - 1) / 4
- * and the mean over rows A (n^2 - 1) / 6 + A / 4 ... computed numerically below to avoid algebra slips. */
+/** Q_centre and Q_flow of one seed record. For the no-slip shape u_i = A (i + 1/2)(n - 1/2 - i) the centre rows
+ * give A (n^2 - 1) / 4 and the mean over rows A (2 n^2 + 1) / 12; both are computed numerically below. */
 function alternatives(s) {
   const n = s.row_mass.length, u = s.row_px2.map((p, i) => p / 2 / s.row_mass[i]);
   const shape = u.map((_, i) => (i + 0.5) * (n - 0.5 - i)), peak = (n / 2) ** 2;
@@ -60,11 +62,16 @@ function main() {
   }
   // B at 12 rows with slip and viscosity errors fully correlated: relative errors add instead of adding in quadrature.
   const B = lab.summary.predictions.B, s = ref.spread.slip_rows, nu = ref.spread.nu_curvature;
-  const seWorst = B.Q * (4 * (s.sd / 2) / B.effective_rows + (nu.sd / 2) / nu.mean), qn = lab.summary.narrow.Q;
+  const worst = (pb) => pb.Q * (4 * (s.sd / 2) / pb.effective_rows + (nu.sd / 2) / nu.mean);
+  const seWorst = worst(B), qn = lab.summary.narrow.Q;
+  // The same for B at the stage 2 widths (the registered verdicts stand whatever this shows).
+  const stage2 = {};
+  for (const f of more) { const d = JSON.parse(fs.readFileSync(f, "utf8")), pb = d.predictions.B, se = worst(pb);
+    stage2[d.channel.h - 2] = { se, z: (d.Q.mean - pb.Q) / Math.hypot(d.Q.se, se), z_registered: d.verdict.B.z }; }
   console.log(JSON.stringify({
     note: "Unregistered. See viewer/make_width_lab_supplement.js.",
     alternatives: alt,
-    B_worst_case: { se: seWorst, z: (qn.mean - B.Q) / Math.hypot(qn.se, seWorst), z_registered: lab.summary.B.z },
+    B_worst_case: { se: seWorst, z: (qn.mean - B.Q) / Math.hypot(qn.se, seWorst), z_registered: lab.summary.B.z, stage2 },
     mean_free_path: Object.keys(sets).map(Number).sort((a, b) => a - b).map(meanFreePath),
   }, null, 1));
 }

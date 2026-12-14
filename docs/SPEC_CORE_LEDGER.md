@@ -200,5 +200,6 @@ reserved for the tie-bit PRF proposal. Reference: `src/simtheory/forced_ledger.p
   arithmetic of C for values recomputed from a real box, but the 64-bit edge cases of `--book` are tested only in C
   and Python.
 - **Open.** A language-neutral file of tampered chains with expected verdicts, so a new implementation can be checked
-  without the Python test code. The explorer page does not show forced chains yet. A time-varying force needs a committed schedule and
+  without the Python test code. The explorer page shows a forced chain since 2026-12-13 (lesson 7), and the JavaScript ledger rebuilds the four
+  published chains (`runs/2026-12-13_forced_chain_js_replication.md`). A time-varying force needs a committed schedule and
   its own impulse rule (I = 2 Σ_t f_t c_{k_t}), as a new ruleset. Review: `docs/reviews/REVIEW_ForcedLedger_PR28_ChatGPT.md`.

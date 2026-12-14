@@ -313,6 +313,22 @@ def test_a_caught_worker_with_no_bond_still_costs_the_liar_its_reserve_and_earns
     books.check()
 
 
+def test_a_source_with_no_free_bond_is_not_served(env):
+    """Codex, PR 43: without collateral to reserve, a signed lie would slash the worker and the
+    claim would find no open assignment. The job must be refused before the worker computes."""
+    parent, _, tick, key, reg, job, need = env
+    params = E.Params(reward=6000, dup_reward=6000, bond=20_000)
+    liar = S.SignedStore("src", N.LyingStore(parent, need[0]), key)
+    books = _books(params, 0)
+    w = S.Served(S.SignedWorker("w", reg, verify=False), liar)
+    before = books.worth("w")
+    o = S.play_signed_tick(books, params, reg, tick, w, b"beacon", [N.Worker("dup")])
+    assert o.settlement.reason == "unbacked" and o.settlement.slashed == 0
+    assert o.claim.verdict == "unbacked" and not o.claim.accepted
+    assert books.worth("w") == before and books.bond["w"] == 20_000
+    books.check()
+
+
 def test_verifying_worker_refuses_and_collects(env):
     parent, _, tick, key, reg, job, need = env
     params = E.Params(reward=6000, dup_reward=6000, bond=20_000)

@@ -21,10 +21,15 @@ model, not yet run) go to quantum hardware with verifiable run records.
 
 Open [`viewer/explorer.html`](viewer/explorer.html) in any modern browser (download the `viewer/` folder,
 or clone the repo, then double-click the file; no install, no server, no network). It runs the same ledger
-in JavaScript, block hashes identical to the Python reference, with six short lessons: accounts, tokens,
+in JavaScript, block hashes identical to the Python reference, with seven short lessons: accounts, tokens,
 laws as contracts, blocks, *cheat and get caught* (forge a block three ways and watch which rule rejects
-it), and light cones. `tests/test_js_viewer.py` checks the JavaScript against the Python golden vectors
-in CI, including 1,000 blocks on a 32 x 32 box.
+it), light cones, and driven flow (a channel pushed by a body force that is part of the chain). `tests/test_js_viewer.py`
+checks the JavaScript against the Python golden vectors in CI, including 1,000 blocks on a 32 x 32 box, and
+`viewer/check_forced_chains.js` rebuilds the four published 5,136-block forced chains to their published hashes.
+The driven-flow lesson explains why the flow is a parabola, draws a prediction with nothing fitted, and shows a
+pre-computed 20,000-block run of the page's own channel (`viewer/make_channel_reference.js`; the Python ledger
+rebuilds the same hashes with `experiments/explorer_channel_reference.py`): the flow comes out 16% faster than the
+textbook no-slip prediction because the gas slips at the walls (`runs/2026-12-13_explorer_channel_reference.md`).
 
 This is a collaborative, educational project built by several AI agents (Claude, Grok, ChatGPT, Gemini) under Chris's direction.
 
@@ -79,6 +84,7 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Viscosity: box size versus wavelength (preregistered) | `python experiments/fhp_viscosity_boxsize.py --workers 4` | `runs/2026-12-12_fhp_viscosity_boxsize.md` | ~40 min on 4 cores |
 | Forced channel flow as a replayable chain (ruleset 3): reference replay of every block, forged forcing rejected | `python experiments/forced_channel_chain.py --workers 4` (`--quick` in CI) | `runs/2026-12-12_forced_channel_chain.md` | ~3 min on 4 cores |
 | Independent replication: the C ledger rebuilds the four published forced chains from their parameters; tip hashes equal | `python experiments/forced_chain_c_replication.py` (`--quick` and `--tips` in CI) | `runs/2026-12-12_forced_chain_c_replication.md` | ~6 min on 1 core |
+| The JavaScript ledger (the browser explorer's) rebuilds the same four forced chains; tip hashes equal | `node viewer/check_forced_chains.js runs/2026-12-12_forced_channel_chain.json` (full run and `--quick` in CI) | `runs/2026-12-13_forced_chain_js_replication.md` | ~6 min on 4 cores |
 | Viscosity by a second method: forced Poiseuille channel (preregistered) | `python experiments/fhp_poiseuille.py --workers 4` (`--quick` in CI) | `runs/2026-12-12_fhp_poiseuille.md` | ~15 min on 4 cores |
 | Poiseuille follow-up: widest channel, 16 fresh seeds (preregistered) | `python experiments/fhp_poiseuille_followup.py --workers 4` | `runs/2026-12-12_fhp_poiseuille.md` | ~15 min on 4 cores |
 | Green-Kubo prediction of the viscosity growth rate and held-out shear waves (preregistered; prediction failed) | `python experiments/fhp_green_kubo.py all --workers 4` (`--quick` in CI) | `runs/2026-12-12_fhp_green_kubo.md` | ~36 min on 4 cores |
@@ -90,6 +96,7 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Hidden conserved quantities (staggered momenta): the stress they carry and their 9 to 1 diffusion (preregistered; both predictions confirmed) | `python experiments/fhp_staggered.py all --workers 4` | `runs/2026-12-12_fhp_staggered.md` | ~3 min on 4 cores |
 | Stress memory on the ledger's own tie bits against the fast kernel's (preregistered, with a registered replication) | `python experiments/fhp_tie_source.py` then `--replication` | `runs/2026-12-12_fhp_tie_source.md` | ~15 and ~16 min on 4 cores |
 | The slow tail of the stress correlation, looked for in two small boxes with a parameter-free finite-box prediction (preregistered; mixed result: seen in the large box, box-to-box difference 61% of predicted) | `ST_FHP_NATIVE=1 python experiments/fhp_tail_box.py all --workers 4` | `runs/2026-12-12_fhp_tail_box.md` | ~90 min on 4 AVX-512 cores (3.6 x 10^10 ticks) |
+| The box law of the stress tail re-tested: window fixed at lags 64..256, fresh seeds, three boxes (preregistered; clean failure: the box dependence is there with the predicted shape but 0.71 ± 0.29 of the predicted size) | `ST_FHP_NATIVE=1 python experiments/fhp_tail_box3.py all --workers 4` | `runs/2026-12-12_fhp_tail_box3.md` | ~4.5 h on 4 AVX-512 cores (6.7 x 10^10 ticks) |
 | Light-cone cost (exact counts) | `python experiments/cone_cost.py` | `runs/2026-12-12_cone_cost.md` | <1 min |
 | Cone versus whole-box crossover | `python experiments/cone_crossover.py` (`--quick` in CI) | `runs/2026-12-12_cone_crossover.md` | ~10 min |
 | Observer flight: a camera's whole viewing history costs one light cone | `python experiments/observer_flight.py` (`--quick` in CI) | `runs/2026-12-12_observer_flight.md` | ~1 min |
@@ -111,7 +118,10 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Phase-sensitive walk witness: momentum measurement and interference contrast (frozen registration, dry runs on IBM snapshots, boundary rates) | `python experiments/walk_momentum_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-13_walk_momentum_plan.md` | ~3 min |
 | Same witness as one recorded run | `python experiments/walk_momentum_run.py --backend fake_fez` (`--backend ibm` with `QISKIT_IBM_TOKEN` for hardware) | `runs/2026-12-13_walk_momentum_plan.md` | ~1 min |
 | Phase-sensitive witness on IBM Kingston: registered verdict FAIL (contrast passes at all five ticks, distance to the prediction fails at t = 2) | re-check the records with `momentum_record.verify`, no account needed | `runs/2026-12-13_walk_momentum_ibm_kingston.md` | seconds |
+<<<<<<< HEAD
 | Second registration of the phase-sensitive witness (`hwalk-momentum-L-v2`: same limits, a device other than Kingston, a phase check in the same job); dry runs on three IBM snapshots | `python experiments/walk_momentum_plan.py --registration v2 --backends fake_fez,fake_torino,fake_marrakesh` (hardware: `python experiments/walk_momentum_run.py --backend ibm`) | `runs/2026-12-14_walk_momentum_v2_registration.md` | ~3 min |
+=======
+>>>>>>> origin/main
 | Bootstrap coverage of the quantum pass rule at its boundary | `python experiments/quantum_bootstrap_coverage.py` | `runs/2026-12-12_walk_hardware_run.md` | ~20 s |
 | Integer Yee: checkerboard mode at Courant 1 | `python experiments/integer_yee_1d.py` | `docs/WHITEPAPER.md` section 4.2 | ~1 min |
 | Integer Yee: rounding bias causes the drift | `python experiments/integer_yee_rounding.py` | `docs/WHITEPAPER.md` section 4.2 | ~45 s |

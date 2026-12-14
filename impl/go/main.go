@@ -7,13 +7,14 @@
 // BLAKE2b is Grok's own, from RFC 7693.
 //
 // Changes made by Claude to the received text: gofmt, this header, and the handling of an
-// over-long input line in verify mode (marked there). parseLine and isLowerHex are Grok's
+// over-long input line and of a carriage return at a line end in verify mode (both marked there). parseLine and isLowerHex are Grok's
 // own replacement after the first test round.
 // The as-received text is the previous commit. History and test results: impl/go/README.md.
 package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
@@ -836,6 +837,19 @@ func main() {
 
 	// verify mode
 	scanner := bufio.NewScanner(os.Stdin)
+	// Changed by Claude (file of tampered chains, tests/golden/tampered_chains_v0_1.json): lines
+	// end at "\n" only. The default split function also drops a carriage return before the
+	// newline, so a chain with "\r\n" line ends was accepted, against "no other white space"
+	// in spec section 10.
+	scanner.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		if i := bytes.IndexByte(data, '\n'); i >= 0 {
+			return i + 1, data[:i], nil
+		}
+		if atEOF && len(data) > 0 {
+			return len(data), data, nil
+		}
+		return 0, nil, nil
+	})
 	expectedHeight := uint64(0)
 	prevMass := mass
 	prevM1, prevM2 := m1, m2

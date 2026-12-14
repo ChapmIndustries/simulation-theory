@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install --require-hashes -r requirements/ci.lock
-      - run: ST_SANITIZE=1 python -m pytest -q tests/test_c_impl.py tests/test_fhp_kernel.py tests/test_fhp_kernel_bits.py tests/test_fhp_modes.py tests/test_fhp_tie_source.py tests/test_fhp_staggered.py
+      - run: ST_SANITIZE=1 python -m pytest -q tests/test_c_impl.py tests/test_tamper_vectors.py tests/test_fhp_kernel.py tests/test_fhp_kernel_bits.py tests/test_fhp_modes.py tests/test_fhp_tie_source.py tests/test_fhp_staggered.py
       - name: C ledger rebuilds a forced channel chain block for block (ruleset 3, quick mode)
         run: PYTHONPATH=src python experiments/forced_chain_c_replication.py --quick
       - name: C ledger rebuilds all four published 5,136-block chains; tip hashes must equal the published identities
@@ -70,6 +70,8 @@ jobs:
       - run: pip install --require-hashes -r requirements/ci.lock
       - run: test -z "$(gofmt -l impl/go)"
       - run: ST_GO_FULL=1 python -m pytest -q -rs tests/test_go_impl.py
+      - name: Go validator passes all 476 cases of the file of tampered chains (must not be skipped)
+        run: python -m pytest -q -rs tests/test_tamper_vectors.py -k 'go_validator or go_tool' | tee /dev/stderr | grep -q '4 passed'
   pytest:
     runs-on: ubuntu-latest
     strategy:
@@ -87,6 +89,10 @@ jobs:
       - run: python -m pytest -q --cov=simtheory --cov-report=term --cov-fail-under=90
       - name: JavaScript ledger matches the Python golden vectors (mandatory, never skipped)
         run: node viewer/check_golden.js tests/golden
+      - name: File of tampered chains is what its generator builds; the Python verify tool passes it through the stand-alone checker
+        run: |
+          PYTHONPATH=src python experiments/tamper_vectors.py --check
+          PYTHONPATH=src python impl/check_validator.py tests/golden/tampered_chains_v0_1.json python -m simtheory.verify_tool
       - name: Experiment smoke run (Proof of Simulation, quick mode)
         run: PYTHONPATH=src python experiments/pos_audit.py --quick
       - name: Experiment smoke run (cone versus box crossover, quick mode)

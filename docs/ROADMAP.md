@@ -35,7 +35,7 @@ Phase 1 builds a flat 2D box of simulated gas where every step is recorded as a 
 | Core 2D lattice-gas ledger and replay tool | Done | Cell, Block, Ledger, Merkle state root (cryptographic fingerprint of grid state), seeded Airdrop genesis (initial particle spread), `tick()`, and replay built | None |
 | Conservation checks (empty, obstacle, driven flow) | Done | Verified in CI on every commit; obstacle impulse (momentum transferred to wall) booked per tick | None |
 | Cross-machine and cross-language determinism | Waiting on Chris | 1,000 blocks at 32 × 32 matched across Python 3.11–3.13, C, JS, Go; four 5,136-block forced chains matched across Python, C, Go (PR 46 via PR 55) | 1,000-tick replay at 256 × 256 on Chris's PC (~10 minutes) |
-| Tamper-rejecting validators and validation suite | Partly | Python, C, Go validators reject bad blocks in CI; PR 64 (merged) holds 510 tampered chains and 64 broken validators (62 caught, 2 unreachable); PR 65 (open) grows that to 81 (77 caught, 4 listed as unreachable or equivalent) and adds a checkpoint fault matrix (7 of 9 caught, 2 redundant) | Merge PR 65 and add matching verify tool to browser JS ledger |
+| Tamper-rejecting validators and validation suite | Partly | Python, C, Go validators reject bad blocks in CI; PR 64 (merged) holds 510 tampered chains and 64 broken validators (62 caught, 2 unreachable); PR 65 (merged 2026-12-14) grows that to 81 (77 caught, 4 listed as unreachable or equivalent) and adds a checkpoint fault matrix (7 of 9 caught, 2 redundant) | Add matching verify tool to browser JS ledger |
 | Obstacle-flow demo and simple viewer | Done | Renders density and flow around obstacle with conserved particle count and gas-plus-obstacle impulse | None |
 | Sound speed and shear viscosity measurements | Done | Sound speed `0.7078 ± 0.0013` vs. `0.7071` (`0.25%` spread); viscosity `0.692 ± 0.011` vs. `0.665` (levels near `0.704`) | None for exit criteria |
 | Slow stress-correlation finite-box scaling | Partly | Registered 36B-tick, 67B-tick (PR 45), measured-input (PR 53), and four-point (PR 60) tests ran; box-size discrepancy remains unresolved | Determine mechanism behind finite-box stress-tail shortfall |
@@ -136,7 +136,7 @@ Phase 5 runs small quantum rules on real IBM quantum processors and saves raw co
 | Basic 1D quantum walk on IBM hardware | Done | `hwalk-steps-grow-L-v2` (`t = 3..7`, `8,192` shots) passed `5/5` on IBM Fez (2026-12-12) and `5/5` on IBM Kingston (2026-12-13, PR 42; `t = 5` bound `-0.011` vs. `-0.089`) | None |
 | Phase-sensitive quantum walk test on hardware | Done | Frozen test (PR 48, merged) ran on hardware: PASSED on IBM Fez and FAILED on IBM Kingston | Analyze Kingston phase-coherence failure |
 | Schwinger model (`schwinger-n4-v1`) on hardware | Waiting on Chris | Reviewed in 4 rounds (`8.5, 9.2, 9.5, 9.6`), frozen in PR 49 (`4` sites, ticks `2..7`, `16,384` shots, `17` integer tests); noise dry runs passed `17/17` with thin margins | Chris's approval for one ~80-second IBM Quantum job from his PC |
-| Verifiable quantum ledger records and software quantum block | Partly | Chained walk records in repo re-derived by Grok; PR 65 (open) adds software quantum block (measured histogram selects next state of 4-site charge-conserving region) using synthetic data | Merge PR 65 and record real Schwinger hardware counts in ledger |
+| Verifiable quantum ledger records and software quantum block | Partly | Chained walk records in repo re-derived by Grok; PR 65 (merged 2026-12-14) adds software quantum block (measured histogram selects next state of 4-site charge-conserving region) using synthetic data | Second-language verifier for the quantum block; record real hardware counts in the ledger |
 
 **Exit tests:**
 
@@ -218,8 +218,8 @@ Phase 6 turns the simulation into a browser explorer and plain-language guides t
 
 ## Next three milestones
 
-1. **Milestone 1 — 256 × 256 cross-machine determinism and clean PR-65 merge:**
-   - *Measurable pass rule:* Chris's PC and a cloud container replay the identical `256 × 256`, 1,000-tick Phase 1 chain from genesis with zero state-root mismatches (`100%` match), and PR 65 merges with all 510 tampered chains handled correctly and the 4 uncaught broken validators documented (done in its run note) or fixed.
+1. **Milestone 1 — 256 × 256 cross-machine determinism and a browser verify tool:**
+   - *Measurable pass rule:* Chris's PC and a cloud container replay the identical `256 × 256`, 1,000-tick Phase 1 chain from genesis with zero state-root mismatches (`100%` match), and the browser JS ledger gains a verify tool that handles all 510 tampered chains the way the Python, C and Go validators do.
 
 
 2. **Milestone 2 — Two-machine Proof of Simulation with unified settlement:**
@@ -260,12 +260,12 @@ As of 2026-12-14 2 PM ET, the scorecard (`SCORECARD_2026-12-14_1415`) reflects r
 | Dimension | Score (out of 10) | Main reason / next step needed |
 | --- | --- | --- |
 | Working simulator | 9.5 | Needs `256 × 256` replay on Chris's PC and RTX 5070 GPU engine |
-| Ledger integrity | 9.5 | Needs merge of PR 65 (`81`-mutant matrix) and JS verify tool |
+| Ledger integrity | 9.5 | Needs the JS verify tool |
 | Useful proof of work | 9.0 | Simulated design only until Phase 3 Exit Test 8 runs on two separate machines with unified settlement |
 | Local rendering | 9.0 | Needs RTX 5070 GPU timings and committed per-layer cone claims |
 | Scientific value | 9.0 | Four-point stress test (`PR 60`) still left the 2D finite-box discrepancy unresolved |
 | Educational value | 8.9 | Needs outside newcomer README timing test (`< 15` min), plain-language explainers, and Grok's PR 46 fixes |
-| Engineering | 8.9 | Needs PR 65 merged (`4` uncaught validator mutants addressed) and wider differential/compiler tests |
+| Engineering | 8.9 | Needs wider differential and compiler tests and a direct test of the force-impulse overflow |
 | White paper | 8.7 | Lowered by newcomer-clarity scoring (`8.6`–`8.7`); needs lower inline density and illustrated companion |
 | Quantum | 8.3 | Software quantum block (PR 65) reviewed at 8.3 by Grok and 8.5 by ChatGPT; a 9 needs a registered hardware run that advances the ledger, and `schwinger-n4-v1` is still unrun |
 | Roadmap | 7.0 | Score of v1.0.5 (stale statuses, mixed labels); this v1.1 rewrite awaits its newcomer re-score |

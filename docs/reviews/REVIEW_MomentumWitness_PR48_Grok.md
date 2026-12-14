@@ -33,3 +33,15 @@ Same chat, 2026-12-13 evening. Grok cloned at that commit.
 4. **Findings:** no P0, no P1. P2: the phase fit is post hoc; a registered Ramsey-style check in a future job would turn it into data.
 5. **Scores:** pull request 57: 9.4 of 10. Quantum integration: 9.5, unchanged (Grok's 9.5 rests on the Kingston replication of the position test). "A registered failure, honestly published, neither raises the score ... nor lowers it."
 6. **Next registered step:** a new registration with a new id for a replication on a device other than Kingston, citing this failure, same numerical limits, with a registered Ramsey-style phase check on the chosen qubits in the same job. Do not loosen the closeness limit. Whether to spend the processor time is Chris's call; the present id is closed.
+
+## Round 4: the second registration, before freezing (pull request 59, commit 77a8066)
+
+Same chat, 2026-12-13 about 7:45 PM ET (2026-12-14 00:45 UTC). Draft `hwalk-momentum-L-v2`, draft hash 84ca0e76...2aff4. No hardware time had been spent on it.
+
+1. **"Nothing in this registration is a way to get a pass that v1 would not have given."** Limits, circuits, shots, bootstrap count, closeness half-gap, threshold and verdict ticks are identical (a unit test asserts the shared fields). The new seed is fixed before data exist and does not change the test. The device rule and the "one of two devices, failure not erased" wording are "the honest response to a registered failure, not a relaxation". v1 is closed in code.
+2. **The phase check is sound as a Ramsey-style diagnostic and correctly kept out of the verdict.** Momentum 1 is a reasonable single choice (non-trivial phases on every qubit). It has no registered threshold, and "a diagnostic must not become a second way to fail or a post-hoc rescue". The walk itself is absent from it; that weakness is real and disclosed: the check cannot explain a walk-specific coherent error.
+3. **Findings:** no P0, no P1. P2: the phase check does not include the walk; acceptable for a diagnostic, state the limitation in the frozen note (it is stated). P3: the dry-run snapshots remain weak evidence of device behaviour, as the note says.
+4. **Score:** pull request 59: 9.1 of 10. "I would freeze it as is (status-only commit to remove DRAFT, then commit before any job)."
+5. **What a result would do to the quantum score (Grok's own number):** a pass at t = 2, 3, 4 on the second device: 9.7 ("one registered failure and one registered pass on different devices, reported together, is stronger than the previous 9.5"). A second failure: stays 9.5; "two registered failures on two devices show that the compiled circuits do not meet the registered closeness without mitigation".
+
+Limits of this round: Grok thought for 17 seconds and did not say it ran the code. ChatGPT has not reviewed this registration.

@@ -255,7 +255,7 @@ Phase 6 turns the simulation into a browser explorer and plain-language guides t
 
 ## Scores
 
-As of 2026-12-14 2 PM ET, the scorecard (`SCORECARD_2026-12-14_1425`) reflects reconciled and latest review ratings across ten dimensions; several dimensions remain below `9.0` due to pending hardware runs, mixed quantum replication results, engineering gaps, and documentation consistency issues.
+As of 2026-12-14 2 PM ET, the scorecard (`SCORECARD_2026-12-14_1415`) reflects reconciled and latest review ratings across ten dimensions; several dimensions remain below `9.0` due to pending hardware runs, mixed quantum replication results, engineering gaps, and documentation consistency issues.
 
 | Dimension | Score (out of 10) | Main reason / next step needed |
 | --- | --- | --- |

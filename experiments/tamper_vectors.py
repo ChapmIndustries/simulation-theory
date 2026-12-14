@@ -21,6 +21,7 @@ from pathlib import Path
 
 from simtheory import forced_ledger as F
 from simtheory import ledger as L
+from simtheory.contracts import forcing
 from simtheory.contracts import lattice_gas as lg
 from simtheory.verify_tool import format_block
 
@@ -396,6 +397,16 @@ def cases_for(base, cases):
     malformed("momentum-below-range", "a momentum component given as -2^63 - 1", mid, sub(4, str(-(1 << 63) - 1)))
     malformed("momentum-plus", "a momentum component with a plus sign", mid, sub(4, "+" + f[4].lstrip("-")))
     malformed("momentum-wraps", "a momentum component plus 2^64", mid, sub(4, str(int(f[4]) + (1 << 64))))
+    # Added in file version 0.2 (Grok, review of pull request 63): the remaining signed and unsigned fields
+    # just outside their type, so a tool that wraps or saturates one of them is caught.
+    signed = [(6, "obstacle-impulse-e1"), (7, "obstacle-impulse-e2")]
+    if base.force is not None:
+        signed += [(9, "force-impulse-e1"), (10, "force-impulse-e2")]
+        malformed("firings-2^64", "cumulative force firings given as 2^64", mid, sub(8, str(1 << 64)))
+        malformed("firings-wraps", "cumulative force firings plus 2^64", mid, sub(8, str(int(f[8]) + (1 << 64))))
+    for i, slug in signed:
+        malformed(f"{slug}-2^63", f"{names[i]} given as 2^63", mid, sub(i, str(1 << 63)))
+        malformed(f"{slug}-below-range", f"{names[i]} given as -2^63 - 1", mid, sub(i, str(-(1 << 63) - 1)))
     zero_at = next(((n, i) for n in range(last, -1, -1) for i in range(4, n_fields)
                     if lines[n].split(" ")[i] == "0"), None)
     assert zero_at is not None
@@ -463,6 +474,71 @@ def long_cases(base, cases):
         "chain then continues by the correct rules with consistent hashes", text(blocks), f"reject {n}")
 
 
+def threshold_equal_to_a_draw(tag, w, h, a, d, k):
+    """(threshold, cell) where threshold is the 32-bit force draw of a cell that is eligible at tick 0.
+
+    The rule is "fire when draw < threshold" (FORCING v0.1). With the threshold set to that cell's own
+    draw, the honest chain does not fire there and a tool that fires on equality builds another block 1.
+    """
+    seed = L.H(b"st-tamper", tag.encode())
+    _, streamed, _ = L.step(L.genesis_world(seed, w, h, a, d, frozenset()), seed, 0)
+    key, src = forcing.key_from_seed(seed), (k + 3) % 6
+    for r in range(h):
+        for q in range(w):
+            c = streamed.cells[r * w + q]
+            if not c & lg.OBSTACLE and (c >> src) & 1 and not (c >> k) & 1:
+                return forcing.draw(key, 0, q, r), (q, r)
+    raise AssertionError("no eligible cell at tick 0")
+
+
+def boundary_cases(cases):
+    """Honest chains at the edges of the force rule, and two inputs at the edges of the text rules (0.2)."""
+
+    def add(base, slug, what, stdin=None, verdict=None, args=None):
+        cases.append({"id": f"{base.name}/boundary/{slug}", "group": "boundary", "what": what,
+                      "args": base.args() if args is None else args,
+                      "stdin": text(base.blocks) if stdin is None else stdin,
+                      "exit": 0 if (verdict or "ok").startswith("ok") else 4,
+                      "stdout": verdict or f"ok {base.ticks}"})
+
+    tag, k = "r3-threshold-edge", 0
+    thr, (q, r) = threshold_equal_to_a_draw(tag, 6, 5, 1, 3, k)
+    assert 0 < thr < (1 << 32) - 1
+    at = Base("r3-draw-equals-threshold", tag, 6, 5, 1, 3, 4, (), (k, thr))
+    above = Base("r3-draw-below-threshold", tag, 6, 5, 1, 3, 4, (), (k, thr + 1))
+    # The two chains share seed and genesis cells; they must already differ at block 1, in that one cell.
+    idx, bits = r * 6 + q, (1 << k) | (1 << ((k + 3) % 6))
+    assert above.worlds[1].cells[idx] == at.worlds[1].cells[idx] ^ bits
+    assert above.blocks[1].force_firings == at.blocks[1].force_firings + 1
+    add(at, "draw-equals-threshold", f"the threshold equals the force draw of cell ({q},{r}), eligible at tick 0: "
+        "that cell must not fire (the rule is draw < threshold)")
+    add(above, "draw-one-below-threshold", f"the threshold is one above the force draw of cell ({q},{r}): it must fire")
+    add(at, "equality-fired", "block 1 as a tool firing on draw = threshold would build it, hashes consistent",
+        text(rechain([at.blocks[0], F.block_for(above.worlds[1], at.blocks[0], (0, 0), above.blocks[1].force_firings, k, thr)], 1)),
+        "reject 1")
+
+    # Obstacle cells are never forced: with every draw below the threshold, each obstacle cell holding a
+    # particle against the force direction would fire in a tool that forgets the rule.
+    obst = Base("r3-obstacles-full-force", "r3-obstacles-full-force", 6, 5, 2, 3, 6, [(1, 1), (3, 2), (4, 4)], (0, 1 << 32))
+    key = forcing.key_from_seed(obst.seed)
+    would_fire = 0
+    for t in range(obst.ticks):
+        _, streamed, _ = L.step(obst.worlds[t], obst.seed, t)
+        would_fire += sum(1 for c in streamed.cells if c & lg.OBSTACLE and (c >> 3) & 1 and not c & 1)
+    assert would_fire > 0 and key is not None
+    add(obst, "obstacles-not-forced", f"threshold 2^32 with three obstacle cells: {would_fire} times an obstacle cell "
+        "holds a particle the force would turn, and it must be left alone")
+
+    # The seed argument is 64 hex digits in either case (only the chain text is lower case only).
+    plain = Base("r1-upper-case-seed", "r1-upper-case-seed", 4, 4, 1, 2, 2)
+    assert plain.seed.hex() != plain.seed.hex().upper()
+    add(plain, "upper-case-seed", "the seed argument written in upper-case hex is the same seed",
+        args=plain.args(seed=plain.seed.hex().upper()))
+    first = text(plain.blocks).splitlines()[0]
+    add(plain, "line-of-2^20-characters", "a line of 1,048,576 characters after genesis",
+        first + "\n" + "x" * (1 << 20) + "\n", "reject 1")
+
+
 def usage_cases(cases):
     """Arguments the tool must refuse with exit status 2, whatever is on standard input."""
     s = "11" * 32
@@ -522,6 +598,7 @@ def build():
             assert base.blocks[-1].force_firings > 0
         cases_for(base, cases)
     long_cases(Base("r3-long", "r3-long", 8, 8, 1, 3, 48, [(3, 3), (3, 4), (6, 1)], (1, 3 << 30)), cases)
+    boundary_cases(cases)
     usage_cases(cases)
     assert len({c["id"] for c in cases}) == len(cases)
     return {

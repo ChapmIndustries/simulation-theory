@@ -1,6 +1,6 @@
 """The file of tampered chains (tests/golden/tampered_chains_v0_1.json; spec section 10).
 
-The file gives, for 476 command lines of the verify tool, the exit status and verdict every validator
+The file gives, for 510 command lines of the verify tool, the exit status and verdict every validator
 must produce. Its expectations are written down by the generator from how each case was made, not by
 running a validator. Here:
   1. the committed file is exactly what experiments/tamper_vectors.py builds, and it is well formed;
@@ -54,9 +54,9 @@ def test_committed_file_is_what_the_generator_builds():
 
 def test_file_is_well_formed_and_covers_every_kind_of_damage():
     assert DOC["format"] == "tampered-chains v0.1"
-    assert len({c["id"] for c in CASES}) == len(CASES) == sum(DOC["counts"].values()) == 476
+    assert len({c["id"] for c in CASES}) == len(CASES) == sum(DOC["counts"].values()) == 510
     assert set(DOC["counts"]) == {"honest", "field", "rehashed", "fork", "structure", "parameters", "producer",
-                                  "malformed", "usage"}
+                                  "malformed", "boundary", "usage"}
     for c in CASES:
         assert set(c) == {"id", "group", "what", "args", "exit", "stdout"} | ({"stdin_hex"} if "stdin_hex" in c else {"stdin"})
         assert (c["args"][0] == "--verify" or c["group"] == "usage") and all(type(a) is str for a in c["args"])
@@ -69,7 +69,9 @@ def test_file_is_well_formed_and_covers_every_kind_of_damage():
     by = {}
     for c in CASES:
         by.setdefault(c["id"].split("/")[0], set()).add(c["group"])
-    assert all(len(g) == 8 for name, g in by.items() if name not in ("usage", "r3-long"))  # four short chains, every group
+    full = {name: g for name, g in by.items() if "boundary" not in g and name not in ("usage", "r3-long")}
+    assert len(full) == 4 and all(len(g) == 8 for g in full.values())  # four short chains, every group
+    assert sum(g == {"boundary"} for g in by.values()) == 4  # the chains added for single rules in version 0.2
     assert by["r3-long"] == {"honest", "field", "rehashed", "fork"}
     # every one of the 8 (ruleset 1) and 11 (ruleset 3) fields is damaged with and without re-hashing
     assert sum(c["group"] == "field" for c in CASES) == 2 * 9 + 2 * 12 + 1
@@ -129,12 +131,12 @@ def go_binary(tmp_path_factory):
 
 def test_c_validator_passes_every_case(c_binary):
     total, failures = checker.check(FILE, [str(c_binary)])
-    assert total == 476 and failures == []
+    assert total == 510 and failures == []
 
 
 def test_go_validator_passes_every_case(go_binary):
     total, failures = checker.check(FILE, [str(go_binary)])
-    assert total == 476 and failures == []
+    assert total == 510 and failures == []
 
 
 def _fake(tmp_path, name, body):

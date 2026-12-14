@@ -71,7 +71,7 @@ failures were chains with carriage returns at line ends, which Go's default line
 the C tool also accepted, so the C-against-Go comparison had not seen them. A ten-line split
 function by Claude, marked in the source, makes lines end at the newline byte only. That is the permanent rule (spec section 10): one chain has
 one text, and a system that translates line ends must translate before the tool. Grok reviewed and
-accepted the change (`docs/reviews/REVIEW_TamperedChains_PR47_Grok.md`). The file now has 476 cases
+accepted the change (`docs/reviews/REVIEW_TamperedChains_PR47_Grok.md`). The file now has 510 cases
 and this tool passes all of them.
 All of these cases are now ordinary tests. Its conservation book uses wrapping 64-bit arithmetic;
 the 64-bit edge cases are tested only in C and Python.

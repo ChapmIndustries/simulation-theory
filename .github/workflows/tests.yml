@@ -72,7 +72,7 @@ jobs:
       - run: pip install --require-hashes -r requirements/ci.lock
       - run: test -z "$(gofmt -l impl/go)"
       - run: ST_GO_FULL=1 python -m pytest -q -rs tests/test_go_impl.py
-      - name: Go validator passes all 476 cases of the file of tampered chains (must not be skipped)
+      - name: Go validator passes all 510 cases of the file of tampered chains (must not be skipped)
         run: python -m pytest -q -rs tests/test_tamper_vectors.py -k 'go_validator or go_tool' | tee /dev/stderr | grep -q '4 passed'
   pytest:
     runs-on: ubuntu-latest

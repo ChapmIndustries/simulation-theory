@@ -145,13 +145,74 @@ MUTANTS = [
     # ---- command line (spec 10) ----
     ("U1", "command line", "--verify comes before --forced", "either order accepted",
      "&& !verify && !forced) verify = 1;", "&& !verify) verify = 1;"),
+    # ---- parsing, ranges and arguments (spec 2, 6, 10, 11): proposed and first run by Grok in its review of
+    # pull request 63, rerun here. P2 and P15 to P18 are outside the verify command, so only COMMANDS can catch them.
+    ("P1", "arguments", "The seed argument may be written in upper-case hex", "upper-case digits refused",
+     "if (c >= 'A' && c <= 'F') return c - 'A' + 10;", "if (0) return c - 'A' + 10;"),
+    ("P2", "selftest", "The self-test compares with the RFC 7693 digest", "last digit of the expected digest changed",
+     "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d1",
+     "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d0"),
+    ("P3", "numbers", "A signed decimal has no leading zero and is never -0", "leading zeros and -0 accepted",
+     "if (dig[0] == '0' && (dig[1] != '\\0' || dig != s)) return 0;", "if (0) return 0;"),
+    ("P4", "chain text", "The verdict ok N names the last height", "ok N+1 printed",
+     'printf("ok %lld\\n", t);', 'printf("ok %lld\\n", t + 1);'),
+    ("P5", "numbers", "A cumulative impulse that leaves 64 bits is an error", "first component added unchecked",
+     "if (!add_i64(h.i1, di1, &c.i1) || !add_i64(h.i2, di2, &c.i2) ||",
+     "if (((c.i1 = (int64_t)((uint64_t)h.i1 + (uint64_t)di1)), 0) || !add_i64(h.i2, di2, &c.i2) ||"),
+    ("P6", "arguments", "An obstacle with a negative coordinate is refused", "negative coordinates accepted",
+     "q < 0 || r < 0 || q >= W || r >= Hh", "q >= W || r >= Hh"),
+    ("P7", "arguments", "A box side is at most 65536", "sides up to 100000 accepted",
+     "W > 65536 || Hh > 65536", "W > 100000 || Hh > 100000"),
+    ("P8", "arguments", "d is at most 2^32 - 1", "d up to 2^33 - 1 accepted",
+     "D > 0xFFFFFFFFLL", "D > 0x1FFFFFFFFLL"),
+    ("P9", "arguments", "a is at most d", "a = d + 1 accepted",
+     "A > D", "A > D + 1"),
+    ("P10", "arguments", "The force threshold is at most 2^32", "thresholds up to 2^33 accepted",
+     "FT > 0x100000000LL", "FT > 0x200000000LL"),
+    ("P11", "arguments", "The force direction is 0 to 5", "direction 6 accepted",
+     "FK > 5", "FK > 6"),
+    ("P12", "numbers", "A hash is exactly 64 hex digits", "longer strings accepted",
+     "if (len != 2 * n) return 0;", "if (len < 2 * n) return 0;"),
+    ("P13", "numbers", "A character that is not a hex digit is refused", "such characters read as a digit",
+     "if (hi < 0 || lo < 0) return 0;", "if (0) return 0;"),
+    ("P14", "arguments", "Every obstacle entry is q,r", "the check for the comma removed",
+     "if (!comma) { ok = 0; break; }", "if (0) { ok = 0; break; }"),
+    ("P15", "numbers", "An unsigned decimal has no leading zero", "leading zeros accepted",
+     "if (!(*s >= '0' && *s <= '9') || (s[0] == '0' && s[1] != '\\0')) return 0;",
+     "if (!(*s >= '0' && *s <= '9')) return 0;"),
+    ("P16", "numbers", "A signed decimal outside 64 bits is refused", "the value saturates instead",
+     "return errno == 0 && end != s && *end == '\\0';", "return end != s && *end == '\\0';"),
+    ("P17", "numbers", "An unsigned decimal outside 64 bits is refused", "the value saturates instead",
+     "return errno == 0 && *end == '\\0';", "return *end == '\\0';"),
+    ("P18", "arguments", "A negative number of ticks is refused", "negative tick counts accepted",
+     "T < 0) {", "0) {"),
+    ("P19", "arguments", "A box side is at least 4", "smaller boxes accepted",
+     "W < 4 || Hh < 4 ||", ""),
+    ("P20", "selftest", "The self-test fails when the digest differs", "the self-test always succeeds",
+     'if (strcmp(got, want)) { printf("FAIL %s\\n", got); return 3; }',
+     'if (0) { printf("FAIL %s\\n", got); return 3; }'),
+]
+
+# Commands other than --verify, which the file of tampered chains does not exercise: (name, arguments,
+# exit status, first line of standard output or None). The unbroken tool must satisfy every one.
+_S = "11" * 32
+COMMANDS = [
+    ("selftest", ["--selftest"], 0, "ok"),
+    ("force-draw", ["--force-draw", _S, "0", "0", "0"], 0, None),
+    ("force-draw tick 00", ["--force-draw", _S, "00", "0", "0"], 2, None),
+    ("force-draw tick 2^64", ["--force-draw", _S, str(1 << 64), "0", "0"], 2, None),
+    ("force-draw q 2^63", ["--force-draw", _S, "0", str(1 << 63), "0"], 2, None),
+    ("build a chain of -1 ticks", [_S, "8", "8", "1", "2", "-1"], 2, None),
 ]
 
 # Mutants the file cannot kill, with the reason. Empty means every listed rule is covered.
 KNOWN_SURVIVORS = {
-    "F2": "draw equal to threshold needs a cell whose 32-bit draw hits the threshold exactly; no committed chain has "
-          "one (probability 2^-32 per eligible cell). Covered instead by the --force-draw golden vectors and the "
-          "threshold 2^32 chain, where every eligible cell fires.",
+    "P5": "the cumulative obstacle impulse grows by at most 2 per cell per tick, so from genesis it cannot leave 64 "
+          "bits in fewer than 2^62 / (W * H) ticks (2^30 for the largest box); no chain that fits in a file reaches "
+          "the check. Reported so the gap is visible: the checked addition is unreachable by the verify command, "
+          "not shown to be right by it.",
+    "P20": "a self-test that cannot fail differs from the real one only on a machine whose BLAKE2b is wrong; no input "
+           "to a correct build shows the difference. The digest itself is checked by P2 and by every chain.",
 }
 
 
@@ -163,19 +224,33 @@ def build(cc, old, new, out):
     subprocess.run([cc, "-std=c99", "-O1", "-w", "-o", str(out), str(c)], check=True)
 
 
+def failed_commands(exe):
+    """Names of the COMMANDS whose exit status or first output line the tool gets wrong."""
+    bad = []
+    for name, args, status, line in COMMANDS:
+        p = subprocess.run([str(exe)] + args, input=b"", capture_output=True, timeout=60)
+        first = p.stdout.decode("utf-8", "replace").split("\n")[0]
+        if p.returncode != status or (line is not None and first != line):
+            bad.append(name)
+    return bad
+
+
 def run_one(cc, tmp, m, honest_ids):
     mid, area, rule, change, old, new = m
     exe = Path(tmp) / mid
     build(cc, old, new, exe)
     _, failures = checker.check(str(FILE), [str(exe)])
     ids = [f[0] for f in failures]
+    commands = failed_commands(exe)
     tampered = [i for i in ids if i not in honest_ids]
     honest = [i for i in ids if i in honest_ids]
     # An honest chain the broken tool can no longer rebuild isolates a physics or hashing rule best;
     # a rule about what must be refused can only be isolated by a tampered case.
     pick = min(honest or tampered, key=lambda i: (len(i), i)) if ids else None
+    if pick is None and commands:
+        pick = "command: " + commands[0]
     return {"id": mid, "area": area, "rule": rule, "change": change, "killed_by": len(ids),
-            "killed_by_tampered": len(tampered), "chains": sorted({i.split("/")[0] for i in ids}), "example": pick}
+            "killed_by_tampered": len(tampered), "killed_by_commands": len(commands), "chains": sorted({i.split("/")[0] for i in ids}), "example": pick}
 
 
 def run():
@@ -189,19 +264,21 @@ def run():
         subprocess.run([cc, "-std=c99", "-O1", "-o", str(base), str(SRC)], check=True)
         total, failures = checker.check(str(FILE), [str(base)])
         assert not failures, "the unbroken tool must pass every case"
+        assert not failed_commands(base), "the unbroken tool must satisfy every command check"
         with ThreadPoolExecutor(4) as pool:
             rows = list(pool.map(lambda m: run_one(cc, tmp, m, honest_ids), MUTANTS))
-    return {"file": FILE.name, "cases": total, "tool": "impl/c/stledger.c", "mutants": rows,
+    return {"file": FILE.name, "cases": total, "tool": "impl/c/stledger.c", "commands": [c[0] for c in COMMANDS],
+            "mutants": rows,
             "known_survivors": KNOWN_SURVIVORS}
 
 
 def table(result):
-    out = ["| Id | Area | Rule the validator must enforce | Broken tool | Cases that catch it | of which tampered | Chains | One case that catches it |",
-           "|---|---|---|---|---:|---:|---:|---|"]
+    out = ["| Id | Area | Rule the validator must enforce | Broken tool | Cases that catch it | of which tampered | Other commands that catch it | Chains | One case that catches it |",
+           "|---|---|---|---|---:|---:|---:|---:|---|"]
     for r in result["mutants"]:
         ex = f"`{r['example']}`" if r["example"] else "none (survives)"
         out.append(f"| {r['id']} | {r['area']} | {r['rule']} | {r['change']} | {r['killed_by']} | "
-                   f"{r['killed_by_tampered']} | {len(r['chains'])} | {ex} |")
+                   f"{r['killed_by_tampered']} | {r['killed_by_commands']} | {len(r['chains'])} | {ex} |")
     return "\n".join(out)
 
 
@@ -211,7 +288,7 @@ def main():
     opts = ap.parse_args()
     result = run()
     print(table(result))
-    survivors = [r["id"] for r in result["mutants"] if r["killed_by"] == 0]
+    survivors = [r["id"] for r in result["mutants"] if r["killed_by"] == 0 and r["killed_by_commands"] == 0]
     unexpected = sorted(set(survivors) - set(KNOWN_SURVIVORS))
     stale = sorted(set(KNOWN_SURVIVORS) - set(survivors))
     print(f"\n{len(result['mutants'])} broken tools, {len(result['mutants']) - len(survivors)} caught, "

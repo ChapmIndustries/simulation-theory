@@ -39,6 +39,20 @@ jobs:
       - run: node --version
       - name: JavaScript ledger rebuilds all four published forced chains (four processes, about 6 minutes)
         run: node viewer/check_forced_chains.js runs/2026-12-12_forced_channel_chain.json
+  explorer-browser:
+    # The explorer page driven in a real browser (Chromium through Playwright): lesson 7's exercise
+    # opens only after 100 blocks, a typed answer survives a running chain, the long-run panel
+    # carries its caveats, the width laboratory asks before it reveals; no console errors.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-save --no-package-lock playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - name: Lesson 7 and the width laboratory in Chromium (about 1 minute)
+        run: node viewer/check_lesson7_browser.js
   go-implementation:
     # Fourth implementation, written by Grok from the specification alone (Go, own BLAKE2b).
     # Golden vectors, block-boundary vectors, a differential run against the Python reference, and

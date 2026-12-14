@@ -1,5 +1,5 @@
-/* check_lesson7_browser.js: drives explorer lesson 7 in a real browser (Playwright + Chromium; not run in CI, which
- * has no browser). Checks asked for by ChatGPT's review (P1-EDU-02): on a fresh channel the "work it out yourself"
+/* check_lesson7_browser.js: drives explorer lesson 7 in a real browser (Playwright + Chromium; CI job
+ * explorer-browser). Checks asked for by ChatGPT's review (P1-EDU-02): on a fresh channel the "work it out yourself"
  * exercise is closed; after 200 blocks it is open; an answer typed while 2,000 blocks are running keeps its text and
  * focus; the right answer is accepted; the long-run panel carries its caveats; no console errors.
  * Also the width laboratory (questions before the reveal, the 12-row world).

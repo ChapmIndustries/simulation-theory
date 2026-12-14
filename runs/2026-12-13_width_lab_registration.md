@@ -65,7 +65,7 @@ true: in the same command that made the commit, the script's 600-block quick rec
 once as a smoke test, and the first 300 characters of its output (two block hashes, total mass 855, 226 firings)
 were printed. No speed, row sum or Q was looked at, and no prediction was changed.
 
-**Note added after the result, 8:15 PM ET (the text above is unchanged).** The outcome was O3, above B. The wording
+**Note added after the result, 8:00 PM ET (the text above is unchanged).** The outcome was O3, above B. The wording
 of O3 above reads that case as "the virtual wall sits further out in a narrower channel". ChatGPT's review pointed
 out that B carries two numbers (wall position and viscosity), so a miss above B does not by itself say which one
 moved; the run note's reading was rewritten accordingly. The verdict rule's 3.182 is a working threshold, not an

@@ -2,6 +2,7 @@
 
 import cmath
 import copy
+import gzip
 import math
 from fractions import Fraction
 from pathlib import Path
@@ -196,3 +197,14 @@ def test_committed_dry_runs_verify_in_full(name):
     assert MR.verify(recs) == []
     assert MR.run_verdict(recs)
     assert all(r["result"]["coherent"] for r in recs)
+
+
+def test_committed_hardware_run_verifies_and_its_registered_verdict_is_fail():
+    # IBM Kingston, job dcfhibtorb1c738v7kug, 2026-12-13: the one run of hwalk-momentum-L-v1.
+    recs = R.load(str(RUNS / "2026-12-13_walk_momentum_ibm.jsonl"))
+    with gzip.open(RUNS / "2026-12-13_walk_momentum_ibm.calibration.json.gz") as f:
+        assert MR.verify(recs, calibration=f.read()) == []
+    assert recs[0]["backend"]["kind"] == "hardware" and recs[0]["backend"]["name"] == "ibm_kingston"
+    assert not MR.run_verdict(recs)
+    assert [r["result"]["pass_contrast"] for r in recs] == [True] * 5
+    assert [r["result"]["pass_closeness"] for r in recs] == [False, True, True, False, True]

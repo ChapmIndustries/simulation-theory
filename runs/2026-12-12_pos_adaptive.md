@@ -141,7 +141,10 @@ Credits are test tokens inside the simulator. Nothing here is a currency or touc
   worker's remaining physics work is 278 credits per region (256 updates, 22 tie hashes), less than the 375
   credits that one wrong cell costs in expectation with no bond (16/256 of the 6,000 reward), and the commitment
   hashes cannot be skipped without failing every opening. So no compute-skipping strategy with at least one wrong
-  cell can come out ahead of that worker in this cost model. This is an argument about this cost model, not an
+  cell can come out ahead of that worker in this cost model. **Corrected 2026-12-13:** this is wrong for a worker that
+  replays a whole stored region tree, which skips the verification and the commitment as well and opens
+  correctly; see `runs/2026-12-13_pos_predict.md`. The bound holds only for guesses made cell by cell with the
+  inputs verified. This is an argument about this cost model, not an
   incentive-compatibility theorem for a deployed network.
 - The batch proof is built from the store's tree inside the worker; a wire format and a store that serves a
   malformed batch are not modelled beyond the fallback to single openings (tested for every planted cell).

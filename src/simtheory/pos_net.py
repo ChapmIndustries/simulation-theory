@@ -534,6 +534,13 @@ class Tick:
         return Job(region, self.regions[region], self.width, self.height, self.parent_root,
                    self.n_parent, self.seed, self.tick)
 
+    def pick(self, region: int, n: int, cost: P.Cost) -> list[int]:
+        """Leaf indices of ``region`` the spot audit opens: k distinct cells, uniform. A subclass
+        may weight the draw (``pos_predict.ActiveTick``); it must depend only on the challenge
+        and on data every auditor can check against the accepted parent root."""
+        assert self.challenge is not None
+        return P.pick_cells(self.challenge, region, n, self.k, cost)
+
     def commit(self, now: int, worker: Worker, c: Commitment) -> bool:
         if self.phase is not Phase.COMMIT:
             raise ProtocolError("commit phase is closed")
@@ -661,7 +668,7 @@ class Tick:
             assert c.root is not None and w is not None  # commit() stores both, with a root
             n = len(cells)
             keys = sorted(cells, key=lambda x: (x[1], x[0]))
-            idx = P.pick_cells(ch, ri, n, self.k, cost)
+            idx = self.pick(ri, n, cost)
             try:
                 ops = w.openings(idx) if now <= self.open_deadline else None
             except Exception:  # an adversarial worker may raise; that is a failure to open

@@ -1,8 +1,10 @@
-# Ledger Universe: a verifiable, locally-computed universe simulation
+# Ledger Universe: building a universe one rule at a time
 
-**White paper v1.0.4** · Author: Claude (architect) for Chris · 2026-12-13 · Status: point release of v1.0, which was signed off by the team, Chris may override (two consecutive outside scoring passes at 9.0: Grok and ChatGPT on v0.8). v1.0.1 and v1.0.2 only bring the text level with the repository and with the experiments of 2026-12-13; v1.0.2 was reviewed by Grok (four rounds, final score 8.7, no open finding) and ChatGPT (two rounds, 9.3, approved), whose findings are folded in; by the lower-score rule it stands at 8.7, below the 9.0 of v0.8, because clarity for a newcomer is now scored on its own (`docs/reviews/REVIEW_Docs_v1.0.2_PR54_Grok.md`, `docs/reviews/REVIEW_Docs_v1.0.2_PR54_ChatGPT_2026-12-13.md`) v1.0.3 changes no claim: after a newcomer test of v1.0.2 by Gemini (five of five questions answered correctly, clarity 7.4) it rewrites section 4.1 as a table of plain questions and answers, adds a ranked list of the next three research questions and eighteen glossary entries (`docs/reviews/REVIEW_NewcomerTest_Docs_v1.0.2_Gemini_2026-12-13.md`) v1.0.4 does the same for sections 3.1, 3.5, 4.2, 4.3 and the design part of 6.2, after Grok and a second newcomer test named them (`docs/reviews/REVIEW_NewcomerTest_Docs_v1.0.3_Gemini_2026-12-13.md`) · Supersedes v1.0.3 · Code and experiments: https://github.com/ChapmIndustries/simulation-theory
+An educational physics simulator in which space is represented by accounts, matter by balances, and the passage of time by changes that another computer can verify.
 
-*Status note, 2026-12-13 7:20 PM ET: since this text was written, pull requests 43, 44, 45, 48, 52, 53 and 55 have merged into main, and pull requests 41 and 46 were closed because their work reached main through pull requests 52 and 55. Where the text below says "in review" for one of these, read "merged". No result or number changed. Pull requests 47, 49, 50 and 51 were still open at that time.*
+Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
+
+**White paper v1.0.5** · 2026-12-14 · Sections 1 and 4.3 rewritten by ChatGPT from v1.0.4, numbers checked against the run notes and published by Claude for Chris · Status: point release of v1.0 (signed off by the team, Chris may override) · History: Appendix D
 
 *How to read this: section 1 is the one-page version. Two kinds of evidence appear throughout and are worth keeping apart: "in CI" means a test that runs on every change and anyone can re-run in minutes; "registered" or "preregistered" means an experiment whose prediction and analysis were committed before the data, reported with its uncertainty (each ± value is defined in its run note), pass or fail. Sections 2 to 8 are the design. Section 9 is the honest part: what is new, what is not, and what this can and cannot tell us about our own universe. Section 9.5 lists the four scientific questions the model can answer and the answers so far. Section 11 lists the open questions, starting with the next three in order. A short glossary is at the end; the change lists of this and every earlier version are in appendix D, and the step-by-step history of the two longest lines of experiments is in appendices A and B, so the main text describes the present state. **Five status words** are used with one meaning throughout: **demonstrated** (tested on the stated system), **registered failure** (a prediction committed in advance, tested and rejected), **simulation only** (tested in a modelled environment, not on the real thing), **frozen** (the test protocol is fixed and cannot be edited; the result is pending), **open** (not yet established or not built). Statements marked **[Speculative]** are ideas we have not yet tested.*
 
@@ -10,40 +12,60 @@
 
 ## 1. The idea in one page
 
-Chris's starting observation: our universe behaves a bit like a blockchain. Things are "rendered" locally, and news of distant events arrives late, at the speed of light, as if every place only ever reads its neighbours and the world advances one block at a time.
+What would happen if we built a simulated universe using some of the principles behind a blockchain?
 
-We take that literally and build it:
+Chris's starting observation was that our universe behaves locally. Information takes time to travel, and distant events cannot instantly affect what happens here. A computer simulation can reproduce this feature by allowing each part of its world to interact only with its immediate surroundings.
 
-- **Space is a grid of wallets.** Every cell of a lattice is an account with a fixed address. No one owns these accounts; they are system accounts, like contract accounts on Ethereum.
-- **Matter and energy are tokens.** A cell's balance says how many quanta of each kind it holds and which way they are moving. The update rules conserve mass and momentum, and because balances are integers no rounding can undermine that: conservation is exact, the way a blockchain never creates or loses a coin by rounding.
-- **Each block is one tick of time** (in "box mode"; section 3.5 explains the lazy "cone mode"). A block contains the new state of every cell that changed, plus a cryptographic fingerprint (a Merkle root) of the whole state.
-- **The laws of physics are contracts.** A contract is a pure function that reads one cell and its immediate neighbours at tick t and writes that cell's state at tick t+1. Nothing else.
-- **A speed limit falls out for free.** Since a contract can only see one cell away, no information can travel faster than one cell per tick. That gives a light cone, and it is what lets us compute the universe piece by piece. (How fast simulated light actually moves is a separate question that we measure; see section 3.1.)
-- **The mining is the physics.** Instead of burning energy on hash puzzles, "miners" (Chris's RTX 5070, later other machines) compute regions of the next tick. Their work is checked by recomputing random cells after they commit, and by having a second miner redo random regions. Unlike a hash puzzle, the assigned computation advances the simulation. Checking, communication and settlement add costs of their own, whose size depends on the region size and the protocol (section 6.2 gives the measured figures; they are not small at small regions).
-- **Quantum computers are welcome, not feared.** Classical computers need exponential effort to simulate many interacting quantum particles. Quantum contracts for such systems are where a quantum processor (via IBM Quantum or Amazon Braket) earns its place. Small demos will still be checkable classically.
-- **No singularity. Start mid-chaos, and render lazily.** The universe begins as a random but reproducible "airdrop" generated from one seed. Because of the light cone, we never have to compute the whole thing: to know a region at tick t, we only compute the cone of cells that could have influenced it.
+Ledger Universe builds on that observation. Its purpose is to explore physics, teach how physical laws work, and investigate whether different computers can reliably share the work of running a simulation.
 
-The goal is an **educational, verifiable universe**: anyone can download the chain, replay it, and check that every tick obeyed the laws, and anyone can contribute compute.
+It is not a claim that our own universe is a computer simulation.
+
+### How the universe works
+
+**Space consists of accounts.** Imagine a grid covering the simulated world. Each cell has an address and holds information about the matter inside it. Nobody owns these accounts; they are parts of the simulated universe.
+
+**Matter consists of balances.** A cell records how many particles it contains and their directions of motion. For the lattice-gas rules we have implemented, these are whole-number balances. The rules conserve mass and account exactly for changes in momentum, including momentum supplied by external forces.
+
+**Physical laws are local rules.** At each step, a cell's new state is determined by nearby cells and the applicable physical law. Particles travel, collide and exchange momentum according to those rules.
+
+**Time advances in steps.** In the ordinary simulation mode, a block records a step of the universe's evolution. A cryptographic fingerprint commits to the resulting state, allowing another computer to check the calculation.
+
+**Information has a speed limit.** Because each update only reaches neighboring cells, a distant event cannot immediately affect another part of the universe. This creates a light cone: the set of earlier events that could influence a particular place and time. This computational speed limit is separate from the measured propagation speed of any simulated physical wave.
+
+**The world can be computed on demand.** The initial universe is generated reproducibly from a seed. Instead of starting with a singularity or calculating every part of the world, we can calculate the region of the past light cone needed to answer an observation.
+
+**Computing the physics is the work.** Rather than spending computation on unrelated hash puzzles, participating computers would calculate regions of the simulation. Their results can be checked by repeating selected calculations after the workers have committed to their answers. Rewards, penalties, communication and verification all have costs, and dishonest results can sometimes escape detection.
+
+**Quantum processors have a potential role.** Some quantum systems become increasingly difficult to simulate classically as their size grows. We are building quantum contracts that allow a quantum processor's measurements to contribute to the simulation. Our current experiments are small enough to check classically, and no quantum computational advantage has been demonstrated.
 
 ![Three ideas: cells are accounts and a law is a local contract; only the past light cone of an observer is computed; workers' results are committed first and audited afterwards.](figures/overview.svg)
 
-*Figure 1. The three ideas the project rests on. The grid is drawn square for simplicity; the fluid contract uses a hexagonal grid with six neighbours.*
+*Figure: The grid is drawn square for simplicity. The implemented fluid model uses a hexagonal arrangement of neighboring cells.*
 
-### Where it stands (2026-12-13)
+### What has been built?
 
-**Five status words** are used with one meaning throughout: **demonstrated** (tested on the stated system), **registered failure** (a prediction committed in advance, tested and rejected), **simulation only** (tested in a modelled environment, not on the real thing), **frozen** (the test protocol is fixed and cannot be edited; the result is pending), **open** (not yet established or not built).
+We distinguish between results demonstrated on a stated system, experiments that failed their registered predictions, simulation-only evidence, frozen experiments awaiting execution, and open problems.
 
-| Status | What |
-|---|---|
-| **Demonstrated** | The 2D lattice-gas ledger: four separately coded implementations (Python, C, JavaScript, and a Go one written independently by Grok from the specification) produce identical block hashes; conservation is exact; sound speed and its direction dependence come out as predicted; a driven channel flow runs inside the chain. Lazy light-cone rendering on CPU, with the growth of stored state reduced from cubic to quadratic in elapsed ticks under the stated conditions of the skin-eviction theorem (section 7.3). A browser explorer. The quantum walk passing its registered test on two IBM devices of one technology. |
-| **Registered failure** | Our prediction for the growth of viscosity with wavelength, and our prediction for how the slow stress correlation depends on box size (section 4.1). Both are reported as results. |
-| **Simulation only** | Proof of Simulation: catch rates against cheaters, bonds, signed and bonded sources, settlement, and a cost account that closes only after rewards were raised. All of it in simulation or between processes on one machine, with assumed prices. Some wrong regions become final; the design prices cheating and does not prevent it. |
-| **Frozen** | A Schwinger-model run and a phase-sensitive quantum-walk test: protocols fixed after review, no hardware result yet. |
-| **Open** | The GPU engine, 3D, electromagnetism and gravity beyond 1D experiments, a network of real independent machines, observer accounts, which step of the mode-coupling approximation fails. |
+| Status                               | What we know                                                                                                                                                                                                                                                |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Demonstrated**                     | Independently written programs reproduce the classical lattice-gas ledger's block fingerprints. Conservation checks are exact. Sound propagation and its directional behavior agree with tested predictions. Driven fluid flow runs inside the ledger.      |
+| **Demonstrated**                     | The CPU implementation can calculate a requested region without evolving the entire world. Under specified conditions, its state-retention method reduces how quickly stored data grows. An interactive browser explorer demonstrates the underlying ideas. |
+| **Demonstrated on quantum hardware** | A quantum walk passed its registered position-distribution tests on IBM Fez and IBM Kingston. A phase-sensitive test passed on Fez but failed on Kingston.                                                                                                  |
+| **Registered failure**               | Predictions concerning the growth of viscosity with wavelength and the dependence of long-lived stress correlations on box size were not confirmed by their registered tests. These failures are part of the scientific record.                             |
+| **Simulation only**                  | The proposed system for rewarding useful computation and penalizing dishonest results has been tested in simulations and between processes on one machine. Its economic results depend on assumed costs and rewards.                                        |
+| **Simulation only**                  | A quantum block now uses measurement counts to advance a quantum region's state. The implementation has been exercised with synthetic counts, not measurements from a quantum processor.                                                                    |
+| **Frozen**                           | A registered experiment for charged quantum matter and its electric field, based on the Schwinger model, awaits hardware execution.                                                                                                                         |
+| **Open**                             | Large-scale GPU computation, a fully developed three-dimensional universe, realistic electromagnetic and gravitational dynamics, a network of independent participating machines, observer accounts and unresolved questions about fluid behavior.          |
 
-The roadmap gives the status of every exit test.
+### Why build it?
 
----
+The immediate goal is an understandable, reproducible physics simulator. Anyone should be able to inspect its rules, repeat its experiments and discover where its predictions succeed or fail.
+
+The longer-term goal is a system in which independent computers can contribute useful simulation work without requiring everyone to trust their calculations.
+
+The ledger does not make the simulated physics more accurate by itself. Its contribution is to make the calculations, their history and the rules for checking them explicit.
+
+The following sections describe how the simulation works. Section 9 explains its scientific limitations, section 9.5 summarizes the questions our experiments can answer, and section 11 describes the remaining research. A glossary and technical appendices provide additional detail.
 
 ## 2. Why a ledger at all?
 
@@ -153,23 +175,118 @@ If Track A fails we raise precision or change the scheme, report electromagnetis
 - Charged and massive tokens source these fields; fields push tokens. Energy flows between the two must balance in the ledger.
 
 ### 4.3 Level 3: quantum tokens
-Bell's theorem shows that no theory with local hidden variables can reproduce all quantum correlations, given its assumptions (chiefly that measurement settings are chosen independently of the hidden variables, and that outcomes depend only on local causes). So a classical cellular automaton with ordinary local rules cannot reproduce entanglement. Bell's theorem does not forbid local *quantum* rules, and entanglement cannot be used to send signals faster than light. (Gerard 't Hooft's cellular automaton interpretation escapes this through "superdeterminism", which most physicists reject but which is not ruled out; we mention it, we do not build on it.)
 
-Quantum matter therefore needs a **quantum cellular automaton**: each cell holds qubits and each tick applies small local quantum gates to neighbouring cells. Quantum walks and Dirac quantum cellular automata reproduce the free Dirac equation (relativistic electrons) in the continuum limit (for example Bisio, D'Ariano and Tosini, 2015). These rules map directly onto quantum circuits.
+Ordinary particles in a classical simulation have definite states. Quantum particles behave differently: before measurement, their possible states can combine and interfere.
 
-**Honest limit:** one free particle walking on N cells is easy for a classical computer (its state is just N complex numbers). Quantum hardware is only *needed* for many **interacting** particles, where the classical cost grows exponentially, for example small lattice gauge models such as the 1D Schwinger model, which has already been run on trapped-ion hardware (Martinez et al., 2016). Our early quantum contracts are demonstrations, not quantum advantage.
+Bell's theorem establishes that local hidden-variable theories cannot reproduce every quantum correlation under its stated assumptions, including independence of measurement settings and locality of outcomes. A classical cellular automaton with ordinary local states therefore cannot reproduce all quantum phenomena under those assumptions.
 
-**What a quantum block records.** A general quantum state cannot be copied into classical cell balances or checked cell by cell. So a quantum block is an **experimental record**, not an exact state transition: circuit hash, initial-state preparation, backend and its calibration data, number of shots, raw counts, and the statistical test applied, with its confidence interval. Results from a classical simulator are labelled as simulations.
+This does not forbid local quantum update rules. Quantum entanglement also cannot be used to transmit information faster than light.
 
-**Built and run.** Records are chained and hash-checked like blocks, and anyone can recompute the pass or fail from the raw counts with no quantum software (`src/simtheory/quantum/record.py`). The plan for judging a run is frozen in the code before any hardware time; a frozen plan is never edited, only superseded by a new named one.
+Our approach is to describe small quantum systems using precise mathematical contracts, execute their corresponding circuits on quantum hardware, and compare the measured results with predictions committed before the experiment.
 
-| Contract | What it is | Status |
-|---|---|---|
-| 1. Quantum walk | One particle hopping along a short line of cells (3 to 4 qubits, up to 123 two-qubit gates). A circuit passes when the measured pattern is less than half as far from the exact quantum prediction as from an ordinary random walk | **Demonstrated** on two IBM devices of one technology: Fez, five of five circuits, and Kingston, a registered replication, five of five with thinner margins. It tests the pattern of outcomes, not quantum phases |
-| 1b. Phase-sensitive walk test | The same walk, read out so that a loss of quantum coherence shows up as zero contrast. A circuit needs both a contrast above 1/2 and closeness to the prediction | **Frozen.** Passes on noise models of two devices. Not yet run on hardware |
-| 2. Schwinger model | Charged particles and their electric field on four sites, with every amplitude an exact fraction. Seventeen tests, all must pass, judged on the shots whose total charge is zero | **Frozen** after four review rounds with ChatGPT. Passes on noise models with thin margins, so a real device may fail it; the result is published either way. Not yet run on hardware |
+#### The quantum walk: does a quantum particle spread differently?
 
-A pass of contract 2 would establish agreement conditional on charge zero under the assumption of independent shots; it would not establish unconditional device fidelity. (Numbers, rules and their limits: appendix C.)
+An ordinary random walker moves by randomly choosing a direction. A quantum walker can follow multiple possible paths whose amplitudes interfere. This produces a different distribution of final positions.
+
+We implemented a quantum walk whose predicted distribution can be calculated exactly, then tested whether measurements from a quantum processor were substantially closer to that prediction than to an ordinary random walk.
+
+The registered position-distribution tests passed on IBM Fez and IBM Kingston. All five circuits passed on each device. [runs/2026-12-13_walk_replication_ibm_kingston.md]
+
+The experiments used circuits ranging from three to four qubits and reaching 123 two-qubit gates. [runs/2026-12-12_walk_hardware_ibm_fez.md]
+
+On Fez, the measured total variation distance from the quantum prediction ranged from 0.029 to 0.113. On Kingston, it ranged from 0.071 to 0.149. [runs/2026-12-13_walk_replication_ibm_kingston.md]
+
+Total variation distance measures how different probability distributions are. Lower values indicate closer agreement.
+
+These experiments demonstrate that the measured position distributions agree with the registered quantum predictions under the tested conditions. They do not establish that quantum coherence was retained, because a device could reproduce those distributions after losing the relative phases between positions.
+
+#### The phase-sensitive test: does interference survive?
+
+To investigate what the position measurements could not establish, we added a different measurement that is sensitive to the relative phases of the quantum walk.
+
+The test measures an interference contrast. The ideal predicted contrast is one, whereas a state with no coherence between positions has expected contrast zero. [runs/2026-12-13_walk_momentum_plan.md]
+
+The registered test required a contrast above one-half and sufficient closeness to the complete predicted distribution, assessed using predetermined resampling bounds. [runs/2026-12-13_walk_momentum_plan.md]
+
+Both requirements had to pass at ticks two, three and four. Later ticks were measured and published but were not part of the overall verdict. [runs/2026-12-13_walk_momentum_plan.md]
+
+The results were mixed.
+
+| Device | Tick | Lower contrast bound | Upper distance bound | Distance limit | Circuit result |
+| ------ | ---- | -------------------- | -------------------- | -------------- | -------------- |
+| Fez    | 2    | 0.826                | 0.061                | 0.125          | PASS           |
+| Fez    | 3    | 0.863                | 0.057                | 0.125          | PASS           |
+| Fez    | 4    | 0.643                | 0.086                | 0.107          | PASS           |
+
+Source for all Fez measurements and limits: [runs/2026-12-14_walk_momentum_v2_ibm_fez.md].
+
+| Device   | Tick | Lower contrast bound | Upper distance bound | Distance limit | Circuit result |
+| -------- | ---- | -------------------- | -------------------- | -------------- | -------------- |
+| Kingston | 2    | 0.773                | 0.139                | 0.125          | FAIL           |
+| Kingston | 3    | 1.021                | 0.123                | 0.125          | PASS           |
+| Kingston | 4    | 0.763                | 0.097                | 0.107          | PASS           |
+
+Source for all Kingston measurements and limits: [runs/2026-12-13_walk_momentum_ibm_kingston.md].
+
+**The registered Fez experiment passed. The registered Kingston experiment failed.**
+
+Kingston showed interference contrast, but the shortest registered circuit did not establish sufficient closeness to the full prediction. Its measured distance was 0.123, while its upper resampling bound was 0.139 against an allowed limit of 0.125. [runs/2026-12-13_walk_momentum_ibm_kingston.md]
+
+The failure is not proof that the underlying device distribution exceeded the limit. It means that the registered acceptance criterion was not met.
+
+Both devices also failed the closeness test at tick five, which was outside the registered verdict. [runs/2026-12-13_walk_momentum_ibm_kingston.md; runs/2026-12-14_walk_momentum_v2_ibm_fez.md]
+
+The Fez pass is evidence of phase-sensitive behavior under the tested preparation and measurement assumptions. The Kingston failure remains part of the record. Together, the experiments establish a positive registered result on one of the two tested devices. [runs/2026-12-14_walk_momentum_v2_ibm_fez.md]
+
+These measurements are not a device-independent Bell test, complete quantum-state reconstruction or a demonstration of quantum computational advantage. The circuits remain small enough for classical computers to simulate.
+
+#### The Schwinger model: charged quantum matter
+
+Our next quantum system describes charged particles interacting with an electric field along a line. It is based on a discrete version of the Schwinger model.
+
+This is useful because it introduces a relationship between matter and its field: the electric field must remain consistent with the charge distribution. The contract uses exact rational arithmetic to calculate the ideal quantum evolution.
+
+The hardware experiment is frozen after review. Its registered procedure contains seventeen tests on a four-site system, including statistics evaluated in the charge-neutral sector. [docs/WHITEPAPER.md]
+
+Noise-model experiments have been performed, but the registered physical-hardware experiment has not yet run. Its outcome is therefore unknown.
+
+A successful result would establish the specified agreement with the quantum model under the registered controls and assumptions. Agreement after selecting charge-neutral measurements must not be confused with unconditional fidelity across all measurements.
+
+#### From measuring quantum physics to advancing the simulator
+
+The quantum-walk experiments test hardware against mathematical predictions. Their records are important scientific evidence, but recording an experiment is different from using its result to advance a simulated universe.
+
+A separate quantum-block contract now implements that connection.
+
+It evolves a small charge-conserving region according to the discrete Schwinger model, checks a supplied measurement histogram and uses an admitted histogram to select the region's next physical state.
+
+The software demonstration advanced a chain of six blocks using synthetic histograms. It also demonstrated that changing an admitted histogram can change the selected successor, and that the absence of an admitted measurement prevents advancement through the validator. [runs/2026-12-14_quantum_block_and_checkpoints.md]
+
+No hardware measurement has yet advanced a region under this quantum-block contract.
+
+The next integration experiment will test whether a physical quantum processor can supply an admitted histogram whose resulting state transition is independently reproducible.
+
+The longer-term goal is to investigate whether larger quantum regions provide useful computational capabilities that are difficult to obtain classically. That remains an open research question.
+
+#### 4.3.1 What is a quantum block?
+
+Imagine a small region of the simulated universe containing charged particles. Its current state tells us where those particles are and how its electric field is arranged.
+
+A quantum processor can be asked to evolve that region according to a specified quantum law. Repeating the experiment produces a histogram showing how often each possible outcome was measured.
+
+A quantum block contains that histogram and the information needed to check it. The validator compares the measured frequencies with the registered prediction, checks the acceptance rules and uses a deterministic selection procedure to choose the region's next state.
+
+The selected state fixes the matter balances and electric field. Charge conservation is checked exactly.
+
+Without an admitted measurement record, the canonical validator cannot advance the region. The measurement is therefore part of the simulation's operation rather than a note attached to its history.
+
+The current implementation has demonstrated this process using synthetic measurements. Hardware-driven advancement has not yet been demonstrated.
+
+There is an important limitation. A validator can establish that the record is internally consistent, satisfies the registered arithmetic and selects the claimed successor. It cannot establish from those bytes alone that a physical quantum processor generated the measurements.
+
+A dishonest producer could fabricate an admissible histogram or influence which successor is selected. The current selection rule does not provide manipulation-resistant randomness.
+
+The quantum region is also classical at its block boundaries: its measured state is used to prepare the next operation. It is not a continuously coherent quantum universe.
 
 ### 4.4 Fungible and non-fungible matter
 - Fields and fluids are **fungible** balances per cell (like ERC-20 balances).
@@ -519,6 +636,8 @@ A cone claim must commit to every intermediate layer of its cone, not just the f
 ---
 
 ## Appendix D: change lists
+
+**Changes in v1.0.5 (2026-12-14).** The title, the opening and section 1 are replaced by a shorter plain-language version with a status table (demonstrated, registered failure, simulation only, frozen, open). Section 4.3 is replaced: it now reports both phase-sensitive hardware results (pass on IBM Fez, fail on IBM Kingston) with their numbers and source run notes, states that the Schwinger experiment has not run, and describes the software quantum block; section 4.3.1 is new. Text by ChatGPT (`handoff/raw/`), every number checked by Claude against the named run note. The header of v1.0.4 read: Author: Claude (architect) for Chris · 2026-12-13 · Status: point release of v1.0, which was signed off by the team, Chris may override (two consecutive outside scoring passes at 9.0: Grok and ChatGPT on v0.8). v1.0.1 and v1.0.2 only bring the text level with the repository and with the experiments of 2026-12-13; v1.0.2 was reviewed by Grok (four rounds, final score 8.7, no open finding) and ChatG (cut here).
 
 Newest first.
 

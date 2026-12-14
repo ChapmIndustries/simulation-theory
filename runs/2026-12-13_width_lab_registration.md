@@ -59,3 +59,8 @@ with 3 degrees of freedom). Outcomes:
 3. The narrow run's realised F / rho is reported next to the wide run's; they need not be equal.
 
 Whatever the outcome, the lesson shows it, with the prediction that failed left on the screen.
+
+**Correction, 7:10 PM ET, before the full run.** "No block of the narrow channel had been computed" is not exactly
+true: in the same command that made the commit, the script's 600-block quick record of the narrow channel was run
+once as a smoke test, and the first 300 characters of its output (two block hashes, total mass 855, 226 firings)
+were printed. No speed, row sum or Q was looked at, and no prediction was changed.

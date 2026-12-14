@@ -4,20 +4,19 @@
 consensus rule have a case that fails when a validator breaks exactly that rule? Agreement between four
 implementations does not show it, and a count of cases does not either.
 
-**Method.** `experiments/validator_mutation_matrix.py` holds 64 one-line changes (44 written here, 20 proposed by Grok in its review of pull request 63) to `impl/c/stledger.c`, each
+**Method.** `experiments/validator_mutation_matrix.py` holds 81 one-line changes (44 written here, 20 proposed by Grok in its review of pull request 63, and 17 single-field faults R4 to R8, H7 to H13 and F8 to F12 written by Grok in its review of pull request 64, which split the composite faults R1, R3 and H3 into one field each) to `impl/c/stledger.c`, each
 breaking one rule (collision, tie bit, streaming, obstacle impulse, body force, state root, header, genesis
 commitment, chain text, command line, number parsing and argument ranges). Each broken tool is built and run through `impl/check_validator.py` against
 `tests/golden/tampered_chains_v0_1.json`. "Cases that catch it" is the number of the 510 cases the broken tool
 fails; "of which tampered" excludes the honest chains; "Chains" is how many of the five base chains (plus the
-command-line group) catch it. "Other commands that catch it" counts six
-command lines outside the verify command (`--selftest`, `--force-draw`, building a chain), which the file does not
-exercise. The unbroken tool passes all 510 cases and the six commands.
+command-line group) catch it. "Other commands that catch it" counts seven
+command lines outside the verify command (`--selftest`, `--force-draw`, `--book`, building a chain), which the file does not
+exercise. The unbroken tool passes all 510 cases and the seven commands.
 
     python experiments/validator_mutation_matrix.py          # about 30 s on 4 cores; exit 1 on an unlisted survivor
     python -m pytest -q tests/test_validator_mutation_matrix.py
 
-**Result (second run, file version 0.2): 62 of 64 broken tools are caught; the two survivors cannot be reached by
-any input. First run (44 tools, 476 cases): 43 caught, survivor F2, a real gap that version 0.2 closes.**
+**Result (third run, 11 AM 2026-12-14, 81 tools): 77 are caught; of the four survivors two cannot be reached by any input (P5, P20) and two are equivalent programs, not faults (F11, F12). Second run (64 tools, file version 0.2): 62 caught, the same two unreachable. First run (44 tools, 476 cases): 43 caught, survivor F2, a real gap that version 0.2 closes.**
 
 | Id | Area | Rule the validator must enforce | Broken tool | Cases that catch it | of which tampered | Other commands that catch it | Chains | One case that catches it |
 |---|---|---|---|---:|---:|---:|---:|---|
@@ -85,6 +84,23 @@ any input. First run (44 tools, 476 cases): 43 caught, survivor F2, a real gap t
 | P18 | arguments | A negative number of ticks is refused | negative tick counts accepted | 0 | 0 | 1 | 0 | `command: build a chain of -1 ticks` |
 | P19 | arguments | A box side is at least 4 | smaller boxes accepted | 1 | 1 | 0 | 1 | `usage/box-too-small` |
 | P20 | selftest | The self-test fails when the digest differs | the self-test always succeeds | 0 | 0 | 0 | 0 | none (survives) |
+| R4 | state root | Each leaf binds the cell's q coordinate | leaf ignores q | 404 | 373 | 0 | 9 | `r3-long/honest/whole` |
+| R5 | state root | Each leaf binds the cell's r coordinate | leaf ignores r | 404 | 373 | 0 | 9 | `r3-long/honest/whole` |
+| R6 | state root | The root binds the box width | width left out of the root | 404 | 373 | 0 | 9 | `r3-long/honest/whole` |
+| R7 | state root | The root binds the box height | height left out of the root | 404 | 373 | 0 | 9 | `r3-long/honest/whole` |
+| R8 | state root | Left and right children are ordered in the tree | left and right child swapped | 404 | 373 | 0 | 9 | `r3-long/honest/whole` |
+| H7 | header | The claimed mass equals the recomputed mass | mass printed as 0 in the recomputed line | 404 | 373 | 0 | 9 | `r3-long/honest/whole` |
+| H8 | header | The claimed momentum along e1 equals the recomputed one | that momentum printed as 0 | 404 | 373 | 0 | 9 | `r3-long/honest/whole` |
+| H9 | header | The claimed momentum along e2 equals the recomputed one | that momentum printed as 0 | 404 | 373 | 0 | 9 | `r3-long/honest/whole` |
+| H10 | header | The claimed obstacle impulse along e1 equals the recomputed one | that impulse printed as 0 | 171 | 157 | 0 | 4 | `r3-long/honest/whole` |
+| H11 | header | The claimed obstacle impulse along e2 equals the recomputed one | that impulse printed as 0 | 171 | 157 | 0 | 4 | `r3-long/honest/whole` |
+| H12 | header | The claimed height equals the recomputed height | height printed as 0 | 356 | 329 | 0 | 9 | `r3-long/honest/whole` |
+| H13 | header | The claimed state root equals the recomputed one | state root printed as zeros | 404 | 373 | 0 | 9 | `r3-long/honest/whole` |
+| F8 | force | A force needs the source channel occupied | that check removed | 219 | 202 | 0 | 6 | `r3-long/honest/whole` |
+| F9 | force | A force needs the target channel empty | that check removed | 219 | 202 | 0 | 6 | `r3-long/honest/whole` |
+| F10 | force | A firing count that leaves its wire range is an error | the range check removed | 0 | 0 | 1 | 0 | `command: book: firing count past the wire range` |
+| F11 | force | Force impulse along e1 is computed by the checked routine | computed inline as 2 x firings x direction | 0 | 0 | 0 | 0 | none (survives) |
+| F12 | force | Force impulse along e2 is computed by the checked routine | computed inline as 2 x firings x direction | 0 | 0 | 0 | 0 | none (survives) |
 
 ## Reading it honestly
 
@@ -119,3 +135,14 @@ any input. First run (44 tools, 476 cases): 43 caught, survivor F2, a real gap t
   Python tools have their own, smaller planted-fault tests in `tests/test_tamper_vectors.py`.
 - One first-draft mutant (over-long line cut short and read on) was behaviourally equivalent, because a cut line can
   never equal a recomputed line; it was replaced by "over-long line skipped", which the file catches.
+
+## Third run: single-field faults (11 AM run, 2026-12-14)
+
+Grok wrote 17 faults that each touch one field (leaf q, leaf r, root width, root height, child order; each of the
+seven header fields; the two occupancy checks of the force; the firing-count range check; the two force-impulse
+computations) and ran them in its own sandbox: 81 tools, 77 caught, survivors P5, P20, F11, F12. Rerun here with the
+same result. F10 (firing count past its wire range) is caught only by the new `--book` command line, not by any chain.
+F11 and F12 replace the checked impulse routine by `2 x firings x direction` inline; because F10's check already
+bounds the firing count, the two forms print the same number for every input, so these are equivalent programs and
+are listed with that reason in KNOWN_SURVIVORS. Grok's attempt at a chain that reaches the overflow (a forged parent
+with 2^62 - 1 firings) is rejected by the unbroken tool and the broken ones alike at the parent, as it must be.

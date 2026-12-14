@@ -8,7 +8,8 @@
   "force-draw tick 00",
   "force-draw tick 2^64",
   "force-draw q 2^63",
-  "build a chain of -1 ticks"
+  "build a chain of -1 ticks",
+  "book: firing count past the wire range"
  ],
  "mutants": [
   {
@@ -1042,10 +1043,323 @@
    "killed_by_commands": 0,
    "chains": [],
    "example": null
+  },
+  {
+   "id": "R4",
+   "area": "state root",
+   "rule": "Each leaf binds the cell's q coordinate",
+   "change": "leaf ignores q",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "R5",
+   "area": "state root",
+   "rule": "Each leaf binds the cell's r coordinate",
+   "change": "leaf ignores r",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "R6",
+   "area": "state root",
+   "rule": "The root binds the box width",
+   "change": "width left out of the root",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "R7",
+   "area": "state root",
+   "rule": "The root binds the box height",
+   "change": "height left out of the root",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "R8",
+   "area": "state root",
+   "rule": "Left and right children are ordered in the tree",
+   "change": "left and right child swapped",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "H7",
+   "area": "header",
+   "rule": "The claimed mass equals the recomputed mass",
+   "change": "mass printed as 0 in the recomputed line",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "H8",
+   "area": "header",
+   "rule": "The claimed momentum along e1 equals the recomputed one",
+   "change": "that momentum printed as 0",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "H9",
+   "area": "header",
+   "rule": "The claimed momentum along e2 equals the recomputed one",
+   "change": "that momentum printed as 0",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "H10",
+   "area": "header",
+   "rule": "The claimed obstacle impulse along e1 equals the recomputed one",
+   "change": "that impulse printed as 0",
+   "killed_by": 171,
+   "killed_by_tampered": 157,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r3-channel",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "H11",
+   "area": "header",
+   "rule": "The claimed obstacle impulse along e2 equals the recomputed one",
+   "change": "that impulse printed as 0",
+   "killed_by": 171,
+   "killed_by_tampered": 157,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r3-channel",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "H12",
+   "area": "header",
+   "rule": "The claimed height equals the recomputed height",
+   "change": "height printed as 0",
+   "killed_by": 356,
+   "killed_by_tampered": 329,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "H13",
+   "area": "header",
+   "rule": "The claimed state root equals the recomputed one",
+   "change": "state root printed as zeros",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "F8",
+   "area": "force",
+   "rule": "A force needs the source channel occupied",
+   "change": "that check removed",
+   "killed_by": 219,
+   "killed_by_tampered": 202,
+   "killed_by_commands": 0,
+   "chains": [
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "F9",
+   "area": "force",
+   "rule": "A force needs the target channel empty",
+   "change": "that check removed",
+   "killed_by": 219,
+   "killed_by_tampered": 202,
+   "killed_by_commands": 0,
+   "chains": [
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "F10",
+   "area": "force",
+   "rule": "A firing count that leaves its wire range is an error",
+   "change": "the range check removed",
+   "killed_by": 0,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 1,
+   "chains": [],
+   "example": "command: book: firing count past the wire range"
+  },
+  {
+   "id": "F11",
+   "area": "force",
+   "rule": "Force impulse along e1 is computed by the checked routine",
+   "change": "computed inline as 2 x firings x direction",
+   "killed_by": 0,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 0,
+   "chains": [],
+   "example": null
+  },
+  {
+   "id": "F12",
+   "area": "force",
+   "rule": "Force impulse along e2 is computed by the checked routine",
+   "change": "computed inline as 2 x firings x direction",
+   "killed_by": 0,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 0,
+   "chains": [],
+   "example": null
   }
  ],
  "known_survivors": {
   "P5": "the cumulative obstacle impulse grows by at most 2 per cell per tick, so from genesis it cannot leave 64 bits in fewer than 2^62 / (W * H) ticks (2^30 for the largest box); no chain that fits in a file reaches the check. Reported so the gap is visible: the checked addition is unreachable by the verify command, not shown to be right by it.",
-  "P20": "a self-test that cannot fail differs from the real one only on a machine whose BLAKE2b is wrong; no input to a correct build shows the difference. The digest itself is checked by P2 and by every chain."
+  "P20": "a self-test that cannot fail differs from the real one only on a machine whose BLAKE2b is wrong; no input to a correct build shows the difference. The digest itself is checked by P2 and by every chain.",
+  "F11": "not a fault: the firing count is already bounded by the wire range (F10's check), so 2 x firings x direction stays in 64 bits and the inline form prints the same number for every input (at the single edge firings = 2^62 against a negative direction it gets there by wrap-around, which the checked routine avoids). No chain can tell the two apart; listed so that it is not mistaken for a gap.",
+  "F12": "as F11, for the e2 direction."
  }
 }

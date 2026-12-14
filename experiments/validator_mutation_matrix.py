@@ -191,6 +191,48 @@ MUTANTS = [
     ("P20", "selftest", "The self-test fails when the digest differs", "the self-test always succeeds",
      'if (strcmp(got, want)) { printf("FAIL %s\\n", got); return 3; }',
      'if (0) { printf("FAIL %s\\n", got); return 3; }'),
+    # ---- single-field faults (Grok, 11 AM run 2026-12-14; answers ChatGPT's note that R1, R3, H3 are composite) ----
+    ("R4", "state root", "Each leaf binds the cell's q coordinate", "leaf ignores q",
+     "put_i64(&b, q); put_i64(&b, r); put_u8(&b, cells[(size_t)r * W + q]);",
+     "put_i64(&b, 0); put_i64(&b, r); put_u8(&b, cells[(size_t)r * W + q]);"),
+    ("R5", "state root", "Each leaf binds the cell's r coordinate", "leaf ignores r",
+     "put_i64(&b, q); put_i64(&b, r); put_u8(&b, cells[(size_t)r * W + q]);",
+     "put_i64(&b, q); put_i64(&b, 0); put_u8(&b, cells[(size_t)r * W + q]);"),
+    ("R6", "state root", "The root binds the box width", "width left out of the root",
+     "put_u32(&b, W); put_u32(&b, Hh); put(&b, lvl[0], 32);",
+     "put_u32(&b, 0); put_u32(&b, Hh); put(&b, lvl[0], 32);"),
+    ("R7", "state root", "The root binds the box height", "height left out of the root",
+     "put_u32(&b, W); put_u32(&b, Hh); put(&b, lvl[0], 32);",
+     "put_u32(&b, W); put_u32(&b, 0); put(&b, lvl[0], 32);"),
+    ("R8", "state root", "Left and right children are ordered in the tree", "left and right child swapped",
+     "memcpy(cat, lvl[k], 32); memcpy(cat + 32, lvl[k + 1], 32);",
+     "memcpy(cat, lvl[k + 1], 32); memcpy(cat + 32, lvl[k], 32);"),
+    ("H7", "header", "The claimed mass equals the recomputed mass", "mass printed as 0 in the recomputed line",
+     "(unsigned long long)h->mass,", "(unsigned long long)0,"),
+    ("H8", "header", "The claimed momentum along e1 equals the recomputed one", "that momentum printed as 0",
+     "(long long)h->p1,", "(long long)0,"),
+    ("H9", "header", "The claimed momentum along e2 equals the recomputed one", "that momentum printed as 0",
+     "(long long)h->p2,", "(long long)0,"),
+    ("H10", "header", "The claimed obstacle impulse along e1 equals the recomputed one", "that impulse printed as 0",
+     "(long long)h->i1,", "(long long)0,"),
+    ("H11", "header", "The claimed obstacle impulse along e2 equals the recomputed one", "that impulse printed as 0",
+     "(long long)h->i2)", "(long long)0)"),
+    ("H12", "header", "The claimed height equals the recomputed height", "height printed as 0",
+     "(unsigned long long)h->height, hx, rx,", "(unsigned long long)0, hx, rx,"),
+    ("H13", "header", "The claimed state root equals the recomputed one", "state root printed as zeros",
+     'sprintf(rx + 2 * i, "%02x", h->root[i]);', 'sprintf(rx + 2 * i, "%02x", 0);'),
+    ("F8", "force", "A force needs the source channel occupied", "that check removed",
+     "if ((s & OBST) || !((s >> src) & 1u) || ((s >> k) & 1u)) return s;",
+     "if ((s & OBST) || ((s >> k) & 1u)) return s;"),
+    ("F9", "force", "A force needs the target channel empty", "that check removed",
+     "if ((s & OBST) || !((s >> src) & 1u) || ((s >> k) & 1u)) return s;",
+     "if ((s & OBST) || !((s >> src) & 1u)) return s;"),
+    ("F10", "force", "A firing count that leaves its wire range is an error", "the range check removed",
+     "if (parent > fmax || fired > fmax - parent) return 0;", "if (0) return 0;"),
+    ("F11", "force", "Force impulse along e1 is computed by the checked routine", "computed inline as 2 x firings x direction",
+     "c.f1 = force_impulse(c.ffired, DQ[FK]);", "c.f1 = (int64_t)(2 * c.ffired) * DQ[FK];"),
+    ("F12", "force", "Force impulse along e2 is computed by the checked routine", "computed inline as 2 x firings x direction",
+     "c.f2 = force_impulse(c.ffired, DR[FK]);", "c.f2 = (int64_t)(2 * c.ffired) * DR[FK];"),
 ]
 
 # Commands other than --verify, which the file of tampered chains does not exercise: (name, arguments,
@@ -203,6 +245,7 @@ COMMANDS = [
     ("force-draw tick 2^64", ["--force-draw", _S, str(1 << 64), "0", "0"], 2, None),
     ("force-draw q 2^63", ["--force-draw", _S, "0", str(1 << 63), "0"], 2, None),
     ("build a chain of -1 ticks", [_S, "8", "8", "1", "2", "-1"], 2, None),
+    ("book: firing count past the wire range", ["--book", "0", str(1 << 62), "1", "0", "0"], 3, "invalid"),
 ]
 
 # Mutants the file cannot kill, with the reason. Empty means every listed rule is covered.
@@ -213,6 +256,11 @@ KNOWN_SURVIVORS = {
           "not shown to be right by it.",
     "P20": "a self-test that cannot fail differs from the real one only on a machine whose BLAKE2b is wrong; no input "
            "to a correct build shows the difference. The digest itself is checked by P2 and by every chain.",
+    "F11": "not a fault: the firing count is already bounded by the wire range (F10's check), so 2 x firings x "
+           "direction stays in 64 bits and the inline form prints the same number for every input (at the single edge "
+           "firings = 2^62 against a negative direction it gets there by wrap-around, which the checked routine "
+           "avoids). No chain can tell the two apart; listed so that it is not mistaken for a gap.",
+    "F12": "as F11, for the e2 direction.",
 }
 
 

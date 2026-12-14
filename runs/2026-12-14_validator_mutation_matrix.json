@@ -1,0 +1,1051 @@
+{
+ "file": "tampered_chains_v0_1.json",
+ "cases": 510,
+ "tool": "impl/c/stledger.c",
+ "commands": [
+  "selftest",
+  "force-draw",
+  "force-draw tick 00",
+  "force-draw tick 2^64",
+  "force-draw q 2^63",
+  "build a chain of -1 ticks"
+ ],
+ "mutants": [
+  {
+   "id": "C1",
+   "area": "collision",
+   "rule": "A head-on pair turns by the side its tie bit names",
+   "change": "the two turns swapped",
+   "killed_by": 356,
+   "killed_by_tampered": 329,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "C2",
+   "area": "collision",
+   "rule": "A head-on pair always turns",
+   "change": "head-on pairs pass through each other",
+   "killed_by": 356,
+   "killed_by_tampered": 329,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "C3",
+   "area": "collision",
+   "rule": "Three particles at 120 degrees {0,2,4} reverse",
+   "change": "that triple left unchanged",
+   "killed_by": 118,
+   "killed_by_tampered": 98,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "C4",
+   "area": "collision",
+   "rule": "Three particles at 120 degrees {1,3,5} reverse",
+   "change": "that triple left unchanged",
+   "killed_by": 205,
+   "killed_by_tampered": 186,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "C5",
+   "area": "collision",
+   "rule": "An obstacle cell sends every particle back (i to i+3)",
+   "change": "obstacle cells let particles through",
+   "killed_by": 171,
+   "killed_by_tampered": 157,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r3-channel",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "T1",
+   "area": "tie bit",
+   "rule": "The tie bit of block n+1 is drawn at tick n (the parent height)",
+   "change": "tick n+1 used",
+   "killed_by": 274,
+   "killed_by_tampered": 252,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "T2",
+   "area": "tie bit",
+   "rule": "The tie bit is the lowest bit of the digest's first byte",
+   "change": "the second-lowest bit used",
+   "killed_by": 279,
+   "killed_by_tampered": 254,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "T3",
+   "area": "tie bit",
+   "rule": "The tie bit hashes the cell as (q, r)",
+   "change": "hashed as (r, q)",
+   "killed_by": 344,
+   "killed_by_tampered": 317,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "S1",
+   "area": "streaming",
+   "rule": "A particle in channel i moves one cell along direction i",
+   "change": "moved against its direction",
+   "killed_by": 356,
+   "killed_by_tampered": 329,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "S2",
+   "area": "streaming",
+   "rule": "The box is periodic in both directions",
+   "change": "particles stop at the box edge",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "S3",
+   "area": "streaming",
+   "rule": "The obstacle flag stays on its cell",
+   "change": "the flag is lost after one tick",
+   "killed_by": 180,
+   "killed_by_tampered": 166,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r3-channel",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "I1",
+   "area": "obstacle impulse",
+   "rule": "Momentum absorbed by obstacles is added to the impulse fields",
+   "change": "impulse never booked",
+   "killed_by": 180,
+   "killed_by_tampered": 166,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r3-channel",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "I2",
+   "area": "obstacle impulse",
+   "rule": "The impulse fields are cumulative from genesis",
+   "change": "per-block impulse written",
+   "killed_by": 166,
+   "killed_by_tampered": 152,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r3-channel",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "F1",
+   "area": "force",
+   "rule": "The force draw of block n+1 uses tick n",
+   "change": "tick n+1 used",
+   "killed_by": 100,
+   "killed_by_tampered": 91,
+   "killed_by_commands": 0,
+   "chains": [
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-long"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "F2",
+   "area": "force",
+   "rule": "A cell fires only when draw < threshold (strict)",
+   "change": "fires when draw <= threshold",
+   "killed_by": 2,
+   "killed_by_tampered": 1,
+   "killed_by_commands": 0,
+   "chains": [
+    "r3-draw-equals-threshold"
+   ],
+   "example": "r3-draw-equals-threshold/boundary/draw-equals-threshold"
+  },
+  {
+   "id": "F3",
+   "area": "force",
+   "rule": "Obstacle cells are never forced",
+   "change": "obstacle cells forced like fluid",
+   "killed_by": 6,
+   "killed_by_tampered": 4,
+   "killed_by_commands": 0,
+   "chains": [
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "F4",
+   "area": "force",
+   "rule": "The force draw hashes the cell as (q, r)",
+   "change": "hashed as (r, q)",
+   "killed_by": 100,
+   "killed_by_tampered": 91,
+   "killed_by_commands": 0,
+   "chains": [
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-long"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "F5",
+   "area": "force",
+   "rule": "The firing count is cumulative from genesis",
+   "change": "per-block count written",
+   "killed_by": 178,
+   "killed_by_tampered": 163,
+   "killed_by_commands": 0,
+   "chains": [
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "F6",
+   "area": "force",
+   "rule": "Force impulse is 2 x firings x direction",
+   "change": "1 x firings written",
+   "killed_by": 101,
+   "killed_by_tampered": 91,
+   "killed_by_commands": 0,
+   "chains": [
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "F7",
+   "area": "force",
+   "rule": "The force key is derived from the chain's seed",
+   "change": "a fixed key used",
+   "killed_by": 100,
+   "killed_by_tampered": 91,
+   "killed_by_commands": 0,
+   "chains": [
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-long"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "R1",
+   "area": "state root",
+   "rule": "Each leaf binds the cell's coordinates",
+   "change": "leaf is the cell byte alone",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "R2",
+   "area": "state root",
+   "rule": "An odd node is promoted, never duplicated",
+   "change": "odd node hashed with itself",
+   "killed_by": 306,
+   "killed_by_tampered": 283,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-channel/honest/whole"
+  },
+  {
+   "id": "R3",
+   "area": "state root",
+   "rule": "The root binds the box width and height",
+   "change": "box size left out of the root",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "H1",
+   "area": "header",
+   "rule": "Each block's parent field is the hash of the previous header",
+   "change": "genesis commitment copied forward",
+   "killed_by": 356,
+   "killed_by_tampered": 329,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "H2",
+   "area": "header",
+   "rule": "The block hash binds the producer field",
+   "change": "producer hashed as zero",
+   "killed_by": 8,
+   "killed_by_tampered": 4,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r3-channel",
+    "r3-full-force"
+   ],
+   "example": "r3-channel/producer/set-and-bound"
+  },
+  {
+   "id": "H3",
+   "area": "header",
+   "rule": "The whole claimed line equals the recomputed line",
+   "change": "line not compared",
+   "killed_by": 398,
+   "killed_by_tampered": 398,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r3-channel",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long"
+   ],
+   "example": "r3-long/field/mass@43"
+  },
+  {
+   "id": "H4",
+   "area": "header",
+   "rule": "The whole claimed line equals the recomputed line",
+   "change": "only the first 70 characters compared",
+   "killed_by": 139,
+   "killed_by_tampered": 139,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r3-channel",
+    "r3-full-force",
+    "r3-long"
+   ],
+   "example": "r3-long/field/mass@43"
+  },
+  {
+   "id": "H5",
+   "area": "header",
+   "rule": "Genesis has the zero producer",
+   "change": "genesis may name a producer",
+   "killed_by": 4,
+   "killed_by_tampered": 4,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r3-channel",
+    "r3-full-force"
+   ],
+   "example": "r3-channel/producer/genesis-nonzero"
+  },
+  {
+   "id": "H6",
+   "area": "header",
+   "rule": "The producer is lower-case hex",
+   "change": "upper case accepted",
+   "killed_by": 8,
+   "killed_by_tampered": 8,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r3-channel",
+    "r3-full-force"
+   ],
+   "example": "r3-channel/producer/mixed-case"
+  },
+  {
+   "id": "G1",
+   "area": "genesis",
+   "rule": "The commitment binds the density denominator",
+   "change": "denominator left out",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "G2",
+   "area": "genesis",
+   "rule": "The commitment binds the obstacle list",
+   "change": "obstacle hash left out",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "G3",
+   "area": "genesis",
+   "rule": "The commitment binds width then height",
+   "change": "height then width",
+   "killed_by": 306,
+   "killed_by_tampered": 283,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-channel/honest/whole"
+  },
+  {
+   "id": "G4",
+   "area": "genesis",
+   "rule": "Obstacles are a set: duplicates do not change the chain",
+   "change": "duplicates kept",
+   "killed_by": 2,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r3-channel"
+   ],
+   "example": "r3-channel/honest/obstacle-order"
+  },
+  {
+   "id": "G5",
+   "area": "genesis",
+   "rule": "Obstacles are a set: order does not change the chain",
+   "change": "list hashed in the order given",
+   "killed_by": 2,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r3-channel"
+   ],
+   "example": "r3-channel/honest/obstacle-order"
+  },
+  {
+   "id": "G6",
+   "area": "genesis",
+   "rule": "A channel is filled when draw mod D < A (strict)",
+   "change": "filled when draw mod D <= A",
+   "killed_by": 404,
+   "killed_by_tampered": 373,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "G7",
+   "area": "genesis",
+   "rule": "Obstacle cells start empty",
+   "change": "obstacle cells seeded like fluid",
+   "killed_by": 204,
+   "killed_by_tampered": 188,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r3-channel",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "G8",
+   "area": "genesis",
+   "rule": "Ruleset 3 commits the force threshold",
+   "change": "threshold left out of the commitment",
+   "killed_by": 219,
+   "killed_by_tampered": 202,
+   "killed_by_commands": 0,
+   "chains": [
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "G9",
+   "area": "genesis",
+   "rule": "Ruleset 3 commits the force direction",
+   "change": "direction left out of the commitment",
+   "killed_by": 109,
+   "killed_by_tampered": 102,
+   "killed_by_commands": 0,
+   "chains": [
+    "r3-full-force",
+    "r3-long"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "G10",
+   "area": "genesis",
+   "rule": "A forced chain has its own commitment (not ruleset 1's)",
+   "change": "ruleset-1 commitment used",
+   "killed_by": 219,
+   "killed_by_tampered": 202,
+   "killed_by_commands": 0,
+   "chains": [
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "X1",
+   "area": "chain text",
+   "rule": "An empty chain is rejected",
+   "change": "empty input accepted",
+   "killed_by": 4,
+   "killed_by_tampered": 4,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r3-channel",
+    "r3-full-force"
+   ],
+   "example": "r3-channel/structure/empty"
+  },
+  {
+   "id": "X2",
+   "area": "chain text",
+   "rule": "A zero byte in a line is rejected",
+   "change": "text after a zero byte ignored",
+   "killed_by": 4,
+   "killed_by_tampered": 4,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r3-channel",
+    "r3-full-force"
+   ],
+   "example": "r3-channel/malformed/nul-then-valid@4"
+  },
+  {
+   "id": "X3",
+   "area": "chain text",
+   "rule": "An over-long line is rejected",
+   "change": "over-long line skipped, next line read",
+   "killed_by": 5,
+   "killed_by_tampered": 5,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-full-force"
+   ],
+   "example": "r3-channel/malformed/long-line@1"
+  },
+  {
+   "id": "X4",
+   "area": "chain text",
+   "rule": "Lines end with a newline only",
+   "change": "carriage return before the newline dropped",
+   "killed_by": 8,
+   "killed_by_tampered": 8,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r3-channel",
+    "r3-full-force"
+   ],
+   "example": "r3-channel/malformed/carriage-return@0"
+  },
+  {
+   "id": "U1",
+   "area": "command line",
+   "rule": "--verify comes before --forced",
+   "change": "either order accepted",
+   "killed_by": 1,
+   "killed_by_tampered": 1,
+   "killed_by_commands": 0,
+   "chains": [
+    "usage"
+   ],
+   "example": "usage/forced-before-verify"
+  },
+  {
+   "id": "P1",
+   "area": "arguments",
+   "rule": "The seed argument may be written in upper-case hex",
+   "change": "upper-case digits refused",
+   "killed_by": 1,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-upper-case-seed"
+   ],
+   "example": "r1-upper-case-seed/boundary/upper-case-seed"
+  },
+  {
+   "id": "P2",
+   "area": "selftest",
+   "rule": "The self-test compares with the RFC 7693 digest",
+   "change": "last digit of the expected digest changed",
+   "killed_by": 0,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 1,
+   "chains": [],
+   "example": "command: selftest"
+  },
+  {
+   "id": "P3",
+   "area": "numbers",
+   "rule": "A signed decimal has no leading zero and is never -0",
+   "change": "leading zeros and -0 accepted",
+   "killed_by": 2,
+   "killed_by_tampered": 2,
+   "killed_by_commands": 0,
+   "chains": [
+    "usage"
+   ],
+   "example": "usage/a-minus-zero"
+  },
+  {
+   "id": "P4",
+   "area": "chain text",
+   "rule": "The verdict ok N names the last height",
+   "change": "ok N+1 printed",
+   "killed_by": 31,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r1-upper-case-seed",
+    "r3-channel",
+    "r3-draw-below-threshold",
+    "r3-draw-equals-threshold",
+    "r3-full-force",
+    "r3-long",
+    "r3-obstacles-full-force"
+   ],
+   "example": "r3-long/honest/whole"
+  },
+  {
+   "id": "P5",
+   "area": "numbers",
+   "rule": "A cumulative impulse that leaves 64 bits is an error",
+   "change": "first component added unchecked",
+   "killed_by": 0,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 0,
+   "chains": [],
+   "example": null
+  },
+  {
+   "id": "P6",
+   "area": "arguments",
+   "rule": "An obstacle with a negative coordinate is refused",
+   "change": "negative coordinates accepted",
+   "killed_by": 1,
+   "killed_by_tampered": 1,
+   "killed_by_commands": 0,
+   "chains": [
+    "usage"
+   ],
+   "example": "usage/obstacle-negative"
+  },
+  {
+   "id": "P7",
+   "area": "arguments",
+   "rule": "A box side is at most 65536",
+   "change": "sides up to 100000 accepted",
+   "killed_by": 1,
+   "killed_by_tampered": 1,
+   "killed_by_commands": 0,
+   "chains": [
+    "usage"
+   ],
+   "example": "usage/box-too-large"
+  },
+  {
+   "id": "P8",
+   "area": "arguments",
+   "rule": "d is at most 2^32 - 1",
+   "change": "d up to 2^33 - 1 accepted",
+   "killed_by": 2,
+   "killed_by_tampered": 2,
+   "killed_by_commands": 0,
+   "chains": [
+    "usage"
+   ],
+   "example": "usage/d-too-large"
+  },
+  {
+   "id": "P9",
+   "area": "arguments",
+   "rule": "a is at most d",
+   "change": "a = d + 1 accepted",
+   "killed_by": 1,
+   "killed_by_tampered": 1,
+   "killed_by_commands": 0,
+   "chains": [
+    "usage"
+   ],
+   "example": "usage/a-above-d"
+  },
+  {
+   "id": "P10",
+   "area": "arguments",
+   "rule": "The force threshold is at most 2^32",
+   "change": "thresholds up to 2^33 accepted",
+   "killed_by": 1,
+   "killed_by_tampered": 1,
+   "killed_by_commands": 0,
+   "chains": [
+    "usage"
+   ],
+   "example": "usage/force-threshold-too-large"
+  },
+  {
+   "id": "P11",
+   "area": "arguments",
+   "rule": "The force direction is 0 to 5",
+   "change": "direction 6 accepted",
+   "killed_by": 1,
+   "killed_by_tampered": 1,
+   "killed_by_commands": 0,
+   "chains": [
+    "usage"
+   ],
+   "example": "usage/force-direction-6"
+  },
+  {
+   "id": "P12",
+   "area": "numbers",
+   "rule": "A hash is exactly 64 hex digits",
+   "change": "longer strings accepted",
+   "killed_by": 9,
+   "killed_by_tampered": 9,
+   "killed_by_commands": 0,
+   "chains": [
+    "r1-obstacles",
+    "r1-smallest",
+    "r3-channel",
+    "r3-full-force",
+    "usage"
+   ],
+   "example": "usage/seed-long"
+  },
+  {
+   "id": "P13",
+   "area": "numbers",
+   "rule": "A character that is not a hex digit is refused",
+   "change": "such characters read as a digit",
+   "killed_by": 3,
+   "killed_by_tampered": 3,
+   "killed_by_commands": 0,
+   "chains": [
+    "usage"
+   ],
+   "example": "usage/seed-plus"
+  },
+  {
+   "id": "P14",
+   "area": "arguments",
+   "rule": "Every obstacle entry is q,r",
+   "change": "the check for the comma removed",
+   "killed_by": 2,
+   "killed_by_tampered": 2,
+   "killed_by_commands": 0,
+   "chains": [
+    "usage"
+   ],
+   "example": "usage/obstacle-empty-entry"
+  },
+  {
+   "id": "P15",
+   "area": "numbers",
+   "rule": "An unsigned decimal has no leading zero",
+   "change": "leading zeros accepted",
+   "killed_by": 0,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 1,
+   "chains": [],
+   "example": "command: force-draw tick 00"
+  },
+  {
+   "id": "P16",
+   "area": "numbers",
+   "rule": "A signed decimal outside 64 bits is refused",
+   "change": "the value saturates instead",
+   "killed_by": 0,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 1,
+   "chains": [],
+   "example": "command: force-draw q 2^63"
+  },
+  {
+   "id": "P17",
+   "area": "numbers",
+   "rule": "An unsigned decimal outside 64 bits is refused",
+   "change": "the value saturates instead",
+   "killed_by": 0,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 1,
+   "chains": [],
+   "example": "command: force-draw tick 2^64"
+  },
+  {
+   "id": "P18",
+   "area": "arguments",
+   "rule": "A negative number of ticks is refused",
+   "change": "negative tick counts accepted",
+   "killed_by": 0,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 1,
+   "chains": [],
+   "example": "command: build a chain of -1 ticks"
+  },
+  {
+   "id": "P19",
+   "area": "arguments",
+   "rule": "A box side is at least 4",
+   "change": "smaller boxes accepted",
+   "killed_by": 1,
+   "killed_by_tampered": 1,
+   "killed_by_commands": 0,
+   "chains": [
+    "usage"
+   ],
+   "example": "usage/box-too-small"
+  },
+  {
+   "id": "P20",
+   "area": "selftest",
+   "rule": "The self-test fails when the digest differs",
+   "change": "the self-test always succeeds",
+   "killed_by": 0,
+   "killed_by_tampered": 0,
+   "killed_by_commands": 0,
+   "chains": [],
+   "example": null
+  }
+ ],
+ "known_survivors": {
+  "P5": "the cumulative obstacle impulse grows by at most 2 per cell per tick, so from genesis it cannot leave 64 bits in fewer than 2^62 / (W * H) ticks (2^30 for the largest box); no chain that fits in a file reaches the check. Reported so the gap is visible: the checked addition is unreachable by the verify command, not shown to be right by it.",
+  "P20": "a self-test that cannot fail differs from the real one only on a machine whose BLAKE2b is wrong; no input to a correct build shows the difference. The digest itself is checked by P2 and by every chain."
+ }
+}

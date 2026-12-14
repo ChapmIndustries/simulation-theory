@@ -550,12 +550,16 @@ def test_every_encoded_header_byte_matches_python(binary, forced):
     assert len(got[0][1]) == 2 * (181 if forced else 148)
 
 
-def test_options_in_either_order(binary):
+def test_options_have_one_order(binary):
+    """--verify, then --forced. Until 2026-12-13 this tool took either order and the Go tool only this one;
+    the file of tampered chains fixes it (spec section 10), so the other order is a usage error."""
     k, thr, seed, w, h, a, d = FORCED_VERIFY
     rows = python_forced_rows(k, thr, seed, w, h, a, d, 3)
-    out = subprocess.run([str(binary), "--forced", str(k), str(thr), "--verify", seed.hex(), "7", "6", "1", "3"],
-                         input=_lines(rows), capture_output=True, text=True)
-    assert out.returncode == 0 and out.stdout.strip() == "ok 3"
+    for opts, want in ((["--verify", "--forced", str(k), str(thr)], (0, "ok 3")),
+                       (["--forced", str(k), str(thr), "--verify"], (2, ""))):
+        out = subprocess.run([str(binary), *opts, seed.hex(), "7", "6", "1", "3"],
+                             input=_lines(rows), capture_output=True, text=True)
+        assert (out.returncode, out.stdout.strip()) == want
 
 
 @pytest.mark.parametrize("corrupt", ["nul byte", "nul then junk", "over-long line", "binary"])
@@ -577,13 +581,16 @@ def test_verify_rejects_unusable_input(binary, corrupt):
     assert out.returncode == 4 and out.stdout.strip() == b"reject 2"
 
 
-def test_verify_accepts_a_last_line_without_newline_and_crlf(binary):
+def test_verify_accepts_a_last_line_without_newline_but_not_carriage_returns(binary):
+    """Until 2026-12-13 this tool dropped a carriage return before a newline, and this test expected it.
+    Spec section 10 allows no white space but single spaces and the newline, and the file of tampered chains
+    (tests/test_tamper_vectors.py) holds every validator to that: one chain, one text."""
     seed = bytes(range(32))
     rows = python_rows(seed, 6, 6, 1, 2, 4)
-    text = "\r\n".join(" ".join(r) for r in rows)
-    out = subprocess.run([str(binary), "--verify", seed.hex(), "6", "6", "1", "2"], input=text,
-                         capture_output=True, text=True)
-    assert out.returncode == 0 and out.stdout.strip() == "ok 4"
+    for sep, want in (("\n", (0, "ok 4")), ("\r\n", (4, "reject 0"))):
+        out = subprocess.run([str(binary), "--verify", seed.hex(), "6", "6", "1", "2"],
+                             input=sep.join(" ".join(r) for r in rows).encode(), capture_output=True)
+        assert (out.returncode, out.stdout.decode().strip()) == want
 
 
 def test_published_forced_runs_declare_their_full_inputs():

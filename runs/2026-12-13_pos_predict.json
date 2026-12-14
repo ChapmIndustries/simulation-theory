@@ -1,0 +1,217 @@
+{
+ "quick": false,
+ "runs": [
+  {
+   "label": "1-U-0",
+   "mode": "U",
+   "bond": 0,
+   "adv": 719.921875,
+   "lo": 716.498210370953,
+   "hi": 723.345539629047,
+   "trials": 9600,
+   "caught": 2818,
+   "final_wrong": 6782,
+   "exp_caught": 2850.0,
+   "sd_caught": 44.765011448674954,
+   "audit_cost": 2061.7700260416673,
+   "world": 1,
+   "predicted": 718.671875,
+   "registered": 718.67,
+   "bstar": 38732.63157894737,
+   "e": 0.0625,
+   "g": 830.0,
+   "count_ok": true,
+   "pass": true
+  },
+  {
+   "label": "1-U-20000",
+   "mode": "U",
+   "bond": 20000,
+   "adv": 348.59375,
+   "lo": 333.74092121572573,
+   "hi": 363.44657878427427,
+   "trials": 9600,
+   "caught": 2844,
+   "final_wrong": 6756,
+   "exp_caught": 2850.0,
+   "sd_caught": 44.765011448674954,
+   "audit_cost": 2076.539212239583,
+   "world": 1,
+   "predicted": 347.578125,
+   "registered": 347.58,
+   "bstar": 38732.63157894737,
+   "e": 0.0625,
+   "g": 830.0,
+   "count_ok": true,
+   "pass": true
+  },
+  {
+   "label": "1-U-151000",
+   "mode": "U",
+   "bond": 151000,
+   "adv": -2049.35546875,
+   "lo": -2138.647842787876,
+   "hi": -1960.0630947121238,
+   "trials": 9600,
+   "caught": 2817,
+   "final_wrong": 6783,
+   "exp_caught": 2850.0,
+   "sd_caught": 44.765011448674954,
+   "audit_cost": 2056.6882812499994,
+   "world": 1,
+   "predicted": -2083.0859375,
+   "registered": -2083.09,
+   "bstar": 38732.63157894737,
+   "e": 0.0625,
+   "g": 830.0,
+   "count_ok": true,
+   "pass": true
+  },
+  {
+   "label": "1-S-20000",
+   "mode": "S",
+   "bond": 20000,
+   "adv": -795.0,
+   "lo": -795.0,
+   "hi": -795.0,
+   "trials": 9600,
+   "caught": 9600,
+   "final_wrong": 0,
+   "exp_caught": 9600.0,
+   "sd_caught": 0.0,
+   "audit_cost": 2118.105592447918,
+   "world": 1,
+   "predicted": -795.0,
+   "registered": -795.0,
+   "bstar": 7280.0,
+   "e": 0.0625,
+   "g": 830.0,
+   "count_ok": true,
+   "pass": true
+  },
+  {
+   "label": "4-U-0",
+   "mode": "U",
+   "bond": 0,
+   "adv": 471.734375,
+   "lo": 462.598059242267,
+   "hi": 480.870690757733,
+   "trials": 16800,
+   "caught": 5149,
+   "final_wrong": 11651,
+   "exp_caught": 5090.073529411765,
+   "sd_caught": 59.53134578568977,
+   "audit_cost": 2057.8168359375,
+   "world": 4,
+   "predicted": 476.33800551470586,
+   "registered": 476.34,
+   "bstar": 7187.078656554713,
+   "e": 0.21875,
+   "g": 874.0,
+   "count_ok": true,
+   "pass": true
+  },
+  {
+   "label": "4-U-20000",
+   "mode": "U",
+   "bond": 20000,
+   "adv": -863.3958333333334,
+   "lo": -902.9308909288378,
+   "hi": -823.8607757378289,
+   "trials": 16800,
+   "caught": 5132,
+   "final_wrong": 11668,
+   "exp_caught": 5090.073529411765,
+   "sd_caught": 59.53134578568977,
+   "audit_cost": 2048.741640625,
+   "world": 4,
+   "predicted": -849.2019761029412,
+   "registered": -849.2,
+   "bstar": 7187.078656554713,
+   "e": 0.21875,
+   "g": 874.0,
+   "count_ok": true,
+   "pass": true
+  },
+  {
+   "label": "4-S-20000",
+   "mode": "S",
+   "bond": 20000,
+   "adv": -4707.197916666667,
+   "lo": -4717.972384121899,
+   "hi": -4696.423449211435,
+   "trials": 16800,
+   "caught": 16486,
+   "final_wrong": 314,
+   "exp_caught": 16496.64316550484,
+   "sd_caught": 16.151347911481697,
+   "audit_cost": 2179.9809374999995,
+   "world": 4,
+   "predicted": -4710.8010716552835,
+   "registered": -4710.8,
+   "bstar": -1931.099477234412,
+   "e": 0.21875,
+   "g": 874.0,
+   "count_ok": true,
+   "pass": true
+  }
+ ],
+ "honest": {
+  "1": {
+   "region_ticks": 3072,
+   "exact": 3072,
+   "hits": 2984,
+   "hit_costs": [
+    808
+   ],
+   "miss_costs": [
+    1576
+   ],
+   "total": 2549760
+  },
+  "4": {
+   "region_ticks": 3072,
+   "exact": 3072,
+   "hits": 2808,
+   "hit_costs": [
+    808
+   ],
+   "miss_costs": [
+    1576
+   ],
+   "total": 2684928
+  }
+ },
+ "dense": [
+  {
+   "mode": "U",
+   "trials": 2000,
+   "caught": 608,
+   "p": 0.296875,
+   "wrong": 1,
+   "active": 256,
+   "wrong_active": 1,
+   "wilson": [
+    0.28423195694099457,
+    0.3245195531584064
+   ],
+   "pass": true
+  },
+  {
+   "mode": "S",
+   "trials": 2000,
+   "caught": 612,
+   "p": 0.296142578125,
+   "wrong": 1,
+   "active": 256,
+   "wrong_active": 1,
+   "wilson": [
+    0.2861911109395815,
+    0.3265527306894175
+   ],
+   "pass": true
+  }
+ ],
+ "all_pass": true,
+ "seconds": 330
+}

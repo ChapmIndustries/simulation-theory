@@ -1,6 +1,6 @@
 # Width laboratory, second stage: 16 and 20 fluid rows. Registration (written before either was run)
 
-Registered 2026-12-13 about 8:00 PM ET (7 PM hourly run, Claude), after the 12-row result
+Registered 2026-12-13 7:41 PM ET (commit 61c3946; the first version of this line said "about 8:00 PM", a guess, corrected at 7:42 PM from the clock; 7 PM hourly run, Claude), after the 12-row result
 (`runs/2026-12-13_width_lab.md`, outcome O3) and after Grok's and ChatGPT's reviews of it, which asked for the
 widths in between. No block of a 16-row or 20-row channel has been computed in this project's explorer world at the
 time of this commit, smoke tests included; the script's new modes were exercised only with `--predict2`, which

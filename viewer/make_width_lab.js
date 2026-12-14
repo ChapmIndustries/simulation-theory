@@ -24,6 +24,8 @@ const R = require("./make_channel_reference.js");
 
 const NARROW = { ...R.WIDE, h: 14 };
 const FULL = { blocks: 40000, warm: 500 };
+/** Second stage (runs/2026-12-13_width_lab_registration_2.md): 16 and 20 fluid rows, same cell-ticks as the 12-row run. */
+const MIDDLE = { 16: { blocks: 30000, warm: 500 }, 20: { blocks: 24000, warm: 500 } };
 const QUICK = { blocks: 600, warm: 300 };
 const NU_A = 0.6801, NU_A_SD = 0.0048; // runs/2026-12-12_fhp_poiseuille.md, 32 rows
 const T95_3DOF = 3.182; // two-sided 95% point of Student's t with 3 degrees of freedom (four seeds)
@@ -56,6 +58,19 @@ function predictions(ref, n) {
     B: { Q: QB, se: QB * relB, nu: nu.mean, wall_shift_rows: shift, effective_rows: weff } };
 }
 
+/** Model C, written down before the 16- and 20-row channels were run: Q(n) = q0 (1 + x / n)^2, with q0 and x
+ * (twice the wall shift, in rows) solved from the measured Q at 12 and 24 rows. One solution per seed (seed i of
+ * the 12-row run with seed i of the 24-row run), so the prediction carries a seed-to-seed standard error. */
+function modelC(q12, q24, n) {
+  const r = Math.sqrt(q12 / q24), x = (r - 1) / (1 / 12 - r / 24), q0 = q24 / (1 + x / 24) ** 2;
+  return { x, q0, Q: q0 * (1 + x / n) ** 2 };
+}
+function predictionsC(lab, n) {
+  const per = lab.narrow.map((s, i) => modelC(s.Q, lab.wide[i].Q, n)), q = stat(per.map((p) => p.Q));
+  const m = modelC(lab.summary.narrow.Q.mean, lab.summary.wide.Q.mean, n);
+  return { rows: n, Q: m.Q, se: q.se, wall_shift_rows: m.x / 2, nu: 1 / m.q0, per_seed: per.map((p) => p.Q) };
+}
+
 function child(args) {
   return new Promise((resolve, reject) => {
     const p = spawn(process.execPath, [__filename, ...args], { stdio: ["ignore", "pipe", "inherit"] });
@@ -68,6 +83,23 @@ function child(args) {
 async function main() {
   const args = process.argv.slice(2);
   if (args[0] === "--one") { console.log(JSON.stringify(R.record(args[1], Number(args[2]), Number(args[3]), NARROW))); return; }
+  if (args[0] === "--rows-one") { console.log(JSON.stringify(R.record(args[2], Number(args[3]), Number(args[4]), { ...R.WIDE, h: Number(args[1]) + 2 }))); return; }
+  if (args[0] === "--predict2" || args[0] === "--rows") {
+    // --predict2 LAB.json REF.json: A, B and C for 16 and 20 rows.   --rows N LAB.json REF.json: run N rows, judge them.
+    const k = args[0] === "--rows" ? 2 : 1, lab = JSON.parse(fs.readFileSync(args[k], "utf8")), ref2 = JSON.parse(fs.readFileSync(args[k + 1], "utf8"));
+    const pr = (n) => ({ ...predictions(ref2, n), C: predictionsC(lab, n) });
+    if (args[0] === "--predict2") { console.log(JSON.stringify({ 16: pr(16), 20: pr(20) }, null, 1)); return; }
+    const n = Number(args[1]), cfg = MIDDLE[n], ch = { ...R.WIDE, h: n + 2 };
+    const quick2 = R.record(R.SEEDS[0], QUICK.blocks, QUICK.warm, ch);
+    const rs = await Promise.all(R.SEEDS.map((s) => child(["--rows-one", String(n), s, String(cfg.blocks), String(cfg.warm)])));
+    const seeds = rs.map((r) => ({ seed_text: r.seed_text, tip_hash: r.tip_hash, firings_after_warm: r.firings_after_warm, counted: r.counted,
+      total_mass: r.total_mass, row_mass: r.row_mass, row_px2: r.row_px2, ...measures(r) }));
+    const q = stat(seeds.map((s) => s.Q)), P = pr(n), verdict = {};
+    for (const name of ["A", "B", "C"]) { const z = (q.mean - P[name].Q) / Math.hypot(q.se, P[name].se); verdict[name] = { z, agrees: Math.abs(z) <= T95_3DOF }; }
+    console.log(JSON.stringify({ channel: ch, blocks: cfg.blocks, warm: cfg.warm, page: rs[0], quick: quick2, seeds, Q: q, predictions: P, verdict,
+      u_max: stat(seeds.map((s) => s.u_max)), mach: stat(seeds.map((s) => s.mach)) }, null, 1));
+    return;
+  }
   if (args[0] === "--quick") { console.log(JSON.stringify({ quick: R.record(R.SEEDS[0], QUICK.blocks, QUICK.warm, NARROW) })); return; }
   const ref = JSON.parse(fs.readFileSync(args[args[0] === "--predict" ? 1 : 0], "utf8"));
   const pred = predictions(ref, NARROW.h - 2), predWide = predictions(ref, R.WIDE.h - 2);
@@ -93,4 +125,4 @@ async function main() {
   }, null, 1));
 }
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
-module.exports = { NARROW, measures, predictions, stat };
+module.exports = { NARROW, MIDDLE, measures, predictions, predictionsC, modelC, stat };

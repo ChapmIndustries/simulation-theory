@@ -45,3 +45,16 @@ Same chat, 2026-12-13 about 7:25 PM ET (2026-12-14 00:25 UTC). Draft `hwalk-mome
 5. **What a result would do to the quantum score (Grok's own number):** a pass at t = 2, 3, 4 on the second device: 9.7 ("one registered failure and one registered pass on different devices, reported together, is stronger than the previous 9.5"). A second failure: stays 9.5; "two registered failures on two devices show that the compiled circuits do not meet the registered closeness without mitigation".
 
 Limits of this round: Grok thought for 17 seconds and did not say it ran the code. ChatGPT has not reviewed this registration.
+
+## Round 5: the second hardware result (pull request 59, commit 5aab536)
+
+Same chat, 2026-12-13 about 7:50 PM ET (2026-12-14 00:50 UTC). Grok thought for 53 seconds and reports having checked the records at that commit.
+
+1. **"Numbers and PASS hold."** `momentum_record.verify(recs, PREREG_V2, calibration=...)` returns `[]`; `run_verdict` is True. Recomputed from the raw counts at t = 2: C about 0.865 (lower bound about 0.826, above 1/2), distance about 0.043 (upper bound about 0.061, below 0.125). Contrast passes at all five ticks; closeness fails only at t = 5, which is not a verdict tick. The phase-check counts match the note (7758, 7710, 7351, 7315, 7302). The hash matches the freeze.
+2. **"Order is clean."** Status-only freeze in 7d41af2 (00:26 UTC); the job on ibm_fez started 00:33 UTC at commit 2c61794; no change to the frozen `PREREG_V2` after the freeze (later commits only close the id after the job). Device rule followed (Fez 0 pending, Marrakesh 0, Kingston excluded). One job, raw counts, no mitigation.
+3. **"Run note is honest."** "One of two devices passed" is stated with the Kingston FAIL beside it; the t = 5 closeness failure is reported and correctly outside the verdict; the phase-check reading is accurate (3 to 5 points below the snapshot prediction, no single bit dominates) and its limits (no walk in it, no Kingston comparison) are explicit.
+4. **Findings:** no P0, no P1. P2: the phase check remains walk-free (disclosed); the t = 5 closeness failure is real but outside the registered verdict. P3: both ids are now closed; no further runs under them.
+5. **Scores:** pull request 59: 9.5 of 10. **Quantum integration: 9.6** (was 9.5). "It does not reach the 9.7 I projected: the phase check is 3 to 5 points below the noise-model expectation, t = 5 fails closeness, and the circuits remain small (3 to 4 qubits, at most 53 two-qubit gates on verdict ticks)."
+6. **To go higher:** a third independent device pass under a new registration, or a registered Schwinger run that also checks charge on raw counts.
+
+The scorecard rule is the lower of two reviewers. ChatGPT's quantum score is 9.3 and it has not seen either phase-sensitive run, so this round alone does not move the scorecard.

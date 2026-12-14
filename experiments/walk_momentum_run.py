@@ -39,8 +39,9 @@ def main() -> None:
                     help="v2 (default): hwalk-momentum-L-v2, the open registration; v1: the first one, snapshots only")
     args = ap.parse_args()
     prereg = MR.PREREG_V2 if args.registration == "v2" else MR.PREREG
-    if args.backend == "ibm" and args.registration == "v1":
-        sys.exit("hwalk-momentum-L-v1 was used once (ibm_kingston, registered verdict FAIL) and is closed")
+    if args.backend == "ibm":
+        sys.exit("both registrations have been used once (v1: ibm_kingston, FAIL; v2: ibm_fez, PASS) and are "
+                 "closed; a further hardware job needs a new registration with a new id")
     print(f"registration {prereg['id']}, hash {R.blake(R.canonical(prereg))}")
     tag = "ibm" if args.backend == "ibm" else args.backend
     out = args.out or f"runs/quantum/{time.strftime('%Y-%m-%d')}_walk_momentum_{args.registration}_run_{tag}.jsonl"

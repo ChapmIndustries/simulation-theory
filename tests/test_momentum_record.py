@@ -295,3 +295,16 @@ def test_committed_v2_dry_runs_verify_in_full(name):
     assert MR.run_verdict(recs)
     assert all(r["phase_check"]["result"][0]["ideal_outcome"] > 0.85 * 8192 for r in recs)
     assert MR.verify(recs) != []                      # not accepted as records of the first registration
+
+
+def test_committed_v2_hardware_run_verifies_and_its_registered_verdict_is_pass():
+    # IBM Fez, job dcfjinlorb1c738va6h0, 2026-12-14: the one run of hwalk-momentum-L-v2.
+    recs = R.load(str(RUNS / "2026-12-14_walk_momentum_v2_ibm.jsonl"))
+    with gzip.open(RUNS / "2026-12-14_walk_momentum_v2_ibm.calibration.json.gz") as f:
+        assert MR.verify(recs, MR.PREREG_V2, calibration=f.read()) == []
+    assert recs[0]["backend"]["kind"] == "hardware" and recs[0]["backend"]["name"] == "ibm_fez"
+    assert recs[0]["backend"]["job"] == "dcfjinlorb1c738va6h0"
+    assert MR.run_verdict(recs)
+    assert [r["result"]["pass_contrast"] for r in recs] == [True] * 5
+    assert [r["result"]["pass_closeness"] for r in recs] == [True, True, True, False, True]
+    assert [r["phase_check"]["result"][0]["ideal_outcome"] for r in recs] == [7758, 7710, 7351, 7315, 7302]

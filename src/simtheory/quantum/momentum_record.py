@@ -391,7 +391,12 @@ def run_verdict(records: list[dict[str, Any]]) -> bool:
     return all(passed.get(t) is True for t in records[0]["prereg"]["verdict_ticks"])
 
 
-_CLOSED_JOBS = {V1_HARDWARE["job"]: V1_HARDWARE["id"]}
+# The second registration was used once as well: job dcfjinlorb1c738va6h0 on ibm_fez, 2026-12-14, registered
+# verdict PASS (runs/2026-12-14_walk_momentum_v2_ibm_fez.md). Both ids are closed; a further job needs a new one.
+V2_HARDWARE = {"id": "hwalk-momentum-L-v2", "device": "ibm_fez", "job": "dcfjinlorb1c738va6h0",
+               "verdict": "PASS (t = 2, 3, 4)",
+               "final_record_hash": "db033856551f29f1b3707ba1cdcd24ec97f89c99a90f420709333b02ef61bf12"}
+_CLOSED_JOBS = {V1_HARDWARE["job"]: V1_HARDWARE["id"], V2_HARDWARE["job"]: V2_HARDWARE["id"]}
 
 
 def _phase_check_problems(r: dict[str, Any], t: int, prereg: dict[str, Any]) -> list[str]:

@@ -104,9 +104,9 @@ def dry_run(name: str, prereg: dict, outdir: str | None, out: str | None = None,
     """
     if name == "ibm" and not hardware:
         sys.exit("the plan runs on calibration snapshots only; hardware goes through walk_momentum_run.py")
-    if name == "ibm" and (prereg != MR.PREREG_V2 or "DRAFT" in prereg["status"]):
-        sys.exit("hardware runs need the open frozen registration (hwalk-momentum-L-v2), unchanged; "
-                 "hwalk-momentum-L-v1 was used once and is closed")
+    if name == "ibm":
+        sys.exit("both registrations have been used once (v1: ibm_kingston, FAIL; v2: ibm_fez, PASS) and are "
+                 "closed; a further hardware job needs a new registration with a new id")
     backend, kind = whr.get_backend(name, tuple(prereg.get("exclude_devices", ())))
     circuits, meta = [], []
     for t in prereg["ticks"]:

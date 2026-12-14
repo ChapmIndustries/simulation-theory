@@ -100,3 +100,8 @@ python experiments/walk_momentum_run.py --backend ibm --out runs/quantum/2026-12
 
 Needs `QISKIT_IBM_TOKEN` in the environment. About 20 circuits of 8192 shots, under a minute of processor time on
 the free Open plan. The first completed job is the result.
+
+## Outcome
+
+The job ran once on IBM Fez on 2026-12-14 (00:33 UTC): registered verdict PASS. See
+`runs/2026-12-14_walk_momentum_v2_ibm_fez.md`. This id is now used and closed as well.

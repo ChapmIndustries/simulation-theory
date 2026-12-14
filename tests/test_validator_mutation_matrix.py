@@ -30,13 +30,14 @@ def test_every_mutation_site_is_unique():
     src = M.SRC.read_text()
     for mid, _, _, _, old, new in M.MUTANTS:
         assert src.count(old) == 1 and old != new, mid
-    assert len({m[0] for m in M.MUTANTS}) == len(M.MUTANTS) >= 64
+    assert len({m[0] for m in M.MUTANTS}) == len(M.MUTANTS) >= 81
 
 
 def test_every_rule_is_caught_or_a_listed_survivor(result):
     survivors = {r["id"] for r in result["mutants"] if r["killed_by"] == 0 and r["killed_by_commands"] == 0}
     assert survivors == set(M.KNOWN_SURVIVORS)
-    assert survivors == {"P5", "P20"}  # both unreachable by any input; reasons in KNOWN_SURVIVORS
+    # P5 and P20 are unreachable by any input; F11 and F12 are equivalent programs. Reasons in KNOWN_SURVIVORS.
+    assert survivors == {"P5", "P20", "F11", "F12"}
     # Since file version 0.2 the threshold-equality rule is caught by a chain made for it.
     rows = {r["id"]: r for r in result["mutants"]}
     assert rows["F2"]["killed_by"] >= 2 and len(rows["F3"]["chains"]) >= 2

@@ -4,14 +4,17 @@ Run 2026-12-13 (20:04 ET hourly run, Claude). Script `experiments/fhp_tail_fourp
 `experiments/c/fhp_modes.c`, tests `tests/test_fhp_modes.py` and `tests/test_fhp_tail_fourpoint.py`.
 Registration id `fhp-tail-fourpoint-v1`.
 
-**Result in one paragraph (added after the run).** The factorisation step holds, and it holds tightly: the
-correlation of the retained quadratic projection equals its product (Wick) value to 0.993 ± 0.026 on the box
-difference and to 1.002 ± 0.012 and 1.003 ± 0.013 in the two boxes, with every gate passing and no structure in
-the lag bands. So the missing third of the stress tail's box dependence is **not** in the four-point function of
-the slow modes; the wording "the factorisation step fails" that the measured-input test first registered (and then
-amended) is now ruled out for the retained modes. Where the third is lost instead is **not decided**: the step
-from the stress to its projection reads -0.18 ± 0.33 on the box difference and the step outside the projection
--0.17 ± 0.42; together they are -0.350 ± 0.269, which is the earlier stress-tail result restated. The registered
+**Result in one paragraph (added after the run; wording tightened after the result reviews).** The
+factorisation step holds for the registered amplitude: the correlation of the retained quadratic projection
+equals its product (Wick) value to 0.993 ± 0.026 on the box difference and to 1.002 ± 0.012 and 1.003 ± 0.013 in
+the two boxes, with every gate passing and no structure detected in the lag bands. The retained connected
+four-point contribution to the registered finite-size amplitude therefore lies between about -3.2% and +1.9% of
+the template (95%). It cannot account for the central shortfall of 36% found by the earlier tests: "the
+factorisation step fails" is contradicted as an explanation of the amplitude deficit in this retained projection
+(modes with |k| <= 0.3, lags 64..256, these two boxes), not as a general statement about the lattice gas. Where
+the third is lost instead is **not decided**: the step from the stress to its projection reads -0.18 ± 0.33 on
+the box difference and the step outside the projection -0.17 ± 0.42; together they are -0.350 ± 0.269, which is
+the earlier stress-tail result restated (itself only about 2.8 standard errors from zero). The registered
 overall line is "no conclusion on the box difference" and the amended one "undecided: no exclusive localisation".
 The stress noise was larger than I allowed for: I expected ±0.1 for the stress-projection step and got ±0.33.
 1.28 x 10^8 ticks, 512 fresh seeds, no fitted number.
@@ -96,7 +99,10 @@ Registration 20:17 ET (commit 8b200f1). Measurement started 20:17:50 ET, finishe
 seeds of 250,000 ticks). Amendment 1 at 20:33 ET (commit 35aa519), re-read by ChatGPT ("0 P0, 0 P1, proceed to
 unblind"). `analyse` ran once, at 21:13:38 ET, from commit 35aa519. Values: `runs/2026-12-13_fhp_tail_fourpoint.json`
 (with the SHA-256 of the raw files and of the kernel source). The group sums are kept outside the repository
-(18 MB, `fhp_tail_fourpoint_group_sums.npz`, SHA-256 6db7d94f...e717211); the per-seed files are not kept.
+(18 MB, `fhp_tail_fourpoint_group_sums.npz`, SHA-256
+6db7d94f160bf50cd9d317bf53591fb2da6f3a53cc0c10a48c83fdcb1e717211; not yet published as a release asset, which a
+reviewer asked for); the per-seed files are not kept. To reproduce from nothing: the `measure` command in the
+README row, then `analyse`.
 
 Gates and registered quantities, as printed:
 
@@ -140,20 +146,27 @@ Overall (Amendment 1): undecided: no exclusive localisation
 1. **Step (3), factorisation: holds.** E3 = -0.007 ± 0.026 reads ZERO, the single boxes read ZERO at ±0.012 and
    ±0.013, the band zero test does not reject (p = 0.74, an approximate diagnostic), and the same ratio on the
    earlier lags 16..63 is 1.003 ± 0.005 and 1.002 ± 0.008. In words: the registered template amplitude of
-   `<QQ>` agrees with its Wick value within 3% on the box difference. This is a statement about the retained
-   modes (|k| <= 0.3), this window and these two boxes. A connected four-point part of the size of the stress-tail
-   shortfall (-0.36) is excluded by more than twenty standard errors.
+   `<QQ>` agrees with its Wick value within about 3% on the box difference (95% interval -3.2% to +1.9%). A
+   band test with p = 0.74 means no structure was detected, not that none exists. This is a statement about the
+   retained modes (|k| <= 0.3), this window and these two boxes. Two different comparisons, kept apart: (a) a
+   connected four-point part fixed at the central size of the shortfall (-0.36) is excluded by about 29
+   standard errors (the ± 0.026 is a 95% half-width with t = 2.131, so one standard error is 0.012); (b) the
+   shortfall itself is uncertain (-0.357 ± 0.268), so what is left for the other steps, E1 + E2, is resolved
+   only at about 2.8 standard errors.
 2. **Step (2), the stress against its projection: undecided.** E2 = -0.177 ± 0.328. The single boxes give
    0.98 ± 0.14 and 0.96 ± 0.12 for `<JQ>` against `W`: no sign of a deficit in either box, but ±0.13 cannot
    establish agreement within 10% either.
 3. **Step (1), the stress outside the projection: undecided.** E1 = -0.173 ± 0.424 (cross-run, with the
    existing long-run kernels). The three residuals add up exactly to the stress-tail result on the new template:
    -0.357 = R_JJ - 1, R_JJ = 0.643 ± 0.268.
-4. **What is established about where the loss is.** Since E3 is zero to ±0.026, E1 + E2 = -0.350 ± 0.269: the
-   whole shortfall, as far as it is established at all, lies between the stress and its quadratic projection
-   (steps 1 and 2 together), not in the Gaussian factorisation. Which of the two is not resolved.
-5. **Gates.** All pass. Lag zero: `<QQ>` / W = 0.9997 ± 0.0009 and 0.9984 ± 0.0009 (the L = 64 value differs from
-   1 by 0.16%, which is of the order 1 / N effects the amendment named), `<JQ>` / W = 1.006 ± 0.013 and
+4. **What is established about where the loss is.** Since E3 is zero to ±0.026, E1 + E2 = -0.350 ± 0.269. Write
+   the stress as J = Q + R, with R the residual stress outside the projection. Then E2 = A[d C_RQ] (the mixed
+   correlation of R with Q, symmetrised in time order) and E1 = A[d C_RQ + d C_RR]: steps (1) and (2) share the
+   mixed correlation, so they are not independent places. The statement the data support is: the combined
+   discrepancy, as far as it is established at all, is associated with correlations involving the residual stress
+   R = J - Q. Neither its mixed correlation with Q nor its autocorrelation is individually resolved.
+5. **Gates.** All pass. Lag zero: `<QQ>` / W = 0.9997 ± 0.0009 and 0.9984 ± 0.0009 (the L = 64 interval excludes 1: a 0.16% difference, inside the gate; that it is a 1 / N effect of the kind
+   the amendment named is my interpretation, not something measured here), `<JQ>` / W = 1.006 ± 0.013 and
    0.992 ± 0.012: the static vertex is confirmed to 1.3%, sharper than the 2% of the measured-input test. The
    0.3 cutoff keeps 0.995 of the published difference template (cosine 0.9996).
 6. **My prior, held against the result.** "S3 and D3 hold within 5%": right. "D2 half-width near 0.1": wrong by a
@@ -247,16 +260,17 @@ L = 64, stag part alone, lags 16..63: (<JQ> - <QQ>) / its W = +0.730 ± 0.106
 box difference of <JQ> - <QQ> on lags 16..63 (L = 128 minus L = 64): -0.64 ± 1.97
 ```
 
-- `<JQ> - <QQ>` is the correlation of the part of the stress outside Q with Q. It is zero at lag 0 (the
-  orthogonality residuals above are about 1%), rises to roughly the size of `W` itself around lags 8..15, and is
-  gone by lag 64, where the registered window starts.
-- It is mostly in the staggered part (0.53 and 0.73 of that part's W on lags 16..63, against 0.13 and 0.18 for
-  the ordinary part).
-- On lags 16..63 it has the same absolute size in both boxes (difference -0.6 ± 2.0 x 10^-6), so it cancels in a
-  box difference; at lags 4..7 the small box is about 19% higher.
-- A box-independent transient of this kind is what the earlier single-box stress kernels showed ("1.09 to 1.24
-  of their own template, not transient-free"). It would not by itself explain a deficit of the box difference on
-  lags 64..256.
+- `<JQ> - <QQ>` is the correlation of the part of the stress outside Q with Q. It is approximately zero at lag 0 (the
+  orthogonality residuals above are about 1%), rises to roughly the size of `W` itself around lags 8..15, and no
+  residual is resolved in the 64..95 band, where the registered window starts.
+- The fractional excess is larger relative to the staggered template (0.53 and 0.73 of that part's W on lags
+  16..63, against 0.13 and 0.18 for the ordinary part). These are fractions of each part's own template; the
+  unnormalised contributions of the two parts were not printed, so this is not an absolute attribution.
+- On lags 16..63 no difference between the boxes is resolved (-0.6 ± 2.0 x 10^-6); at lags 4..7 the small box is
+  about 19% higher.
+- A transient of this kind is a candidate explanation, no more, for what the earlier single-box stress kernels
+  showed ("1.09 to 1.24 of their own template, not transient-free"). It would not by itself explain a deficit of
+  the box difference on lags 64..256.
 - Not claimed: a mechanism. A candidate worth testing is a time-dependent (non-static) coupling of the stress to
   pairs of staggered modes. That needs its own registered test.
 
@@ -272,8 +286,19 @@ box difference of <JQ> - <QQ> on lags 16..63 (L = 128 minus L = 64): -0.64 ± 1.
 ### Next
 
 - **Decide step (2) against step (1).** E2 needs a half-width near 0.1, about eleven times the ticks of this
-  run at L = 128 (7 x 10^8 ticks, about 9 hours on these 4 cores, or about 2 hours on a 16-core desktop). The
-  kernel and the analysis are ready; it would be registered as an extension with fresh seeds and the same rule.
-  A cutoff of 0.2 would cut the stress-projection noise by a further 1.6 at the cost of 3% of the template.
+  run at L = 128 (7 x 10^8 ticks, about 9 hours on these 4 cores). ChatGPT's result review points out that even
+  ±0.10 would not read DEFICIT at the present central value (-0.18); that needs about eighteen times. So first a
+  variance-reduction pilot on unregistered seeds (covariance-weighted lag estimator, best split of ticks between
+  the boxes, cutoff 0.2 as a secondary reading, control variates), then a registered extension with fresh seeds.
+  Measuring the correlations of R = J - Q directly (C_RQ and C_RR) is the cleaner target.
 - **The short-lag transient** as its own registered question: is the stress's coupling to staggered pairs
   time dependent, and does it carry a box-dependent tail past lag 64?
+
+### Result reviews (added 21:40 ET)
+
+- ChatGPT (`docs/reviews/REVIEW_TailFourpointResult_PR60_ChatGPT_2026-12-13.md`): 0 P0, 2 P1 (headline said more
+  than the data about factorisation; steps 1 and 2 share the mixed correlation), 4 P2. All wording findings are
+  applied above; the release asset (P2-04) is open. No number changed.
+- Grok (`docs/reviews/REVIEW_TailFourpointResult_PR60_Grok_2026-12-13.md`): ran the two test modules (13 passed),
+  found the numbers equal to the JSON, no P0. Its one P1 (that "more than twenty standard errors" should be
+  "more than thirteen") divides by the 95% half-width instead of the standard error; item 1 now states both.

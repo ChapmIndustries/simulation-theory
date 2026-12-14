@@ -281,3 +281,17 @@ def test_v1_records_may_not_carry_a_phase_check():
     recs[0]["phase_check"] = {}
     recs[0]["record_hash"] = R.record_hash(recs[0])
     assert any("has none" in p for p in MR.verify(recs, pre, recompute=False))
+
+
+def test_the_second_registration_is_frozen():
+    assert MR.PREREG_V2["id"] == "hwalk-momentum-L-v2" and "DRAFT" not in MR.PREREG_V2["status"]
+    assert R.blake(R.canonical(MR.PREREG_V2)) == "c56d432034c3698bfcd063763ea537116b71f000e3d3c5590d57000706d6dd32"
+
+
+@pytest.mark.parametrize("name", ["fake_fez", "fake_torino", "fake_marrakesh"])
+def test_committed_v2_dry_runs_verify_in_full(name):
+    recs = R.load(str(RUNS / f"2026-12-14_walk_momentum_v2_{name}.jsonl"))
+    assert MR.verify(recs, MR.PREREG_V2) == []
+    assert MR.run_verdict(recs)
+    assert all(r["phase_check"]["result"][0]["ideal_outcome"] > 0.85 * 8192 for r in recs)
+    assert MR.verify(recs) != []                      # not accepted as records of the first registration

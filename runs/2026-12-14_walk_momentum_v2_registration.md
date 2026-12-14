@@ -1,7 +1,11 @@
 # Phase-sensitive witness, second registration (`hwalk-momentum-L-v2`): a new device and a phase check
 
-Date: 2026-12-14. Status of this note: registration and dry runs. **No hardware time has been spent on this
-registration.** The hardware result, pass or fail, will be a separate note.
+Date: 2026-12-14 (UTC). Registration `hwalk-momentum-L-v2`, hash
+`c56d432034c3698bfcd063763ea537116b71f000e3d3c5590d57000706d6dd32`, frozen in commit 7d41af2 (00:26 UTC), a commit
+that changes the status line only. The draft (hash `84ca0e76...2aff4`, commit 77a8066) was reviewed by Grok before
+the freeze: no P0 or P1, "I would freeze it as is" (`docs/reviews/REVIEW_MomentumWitness_PR48_Grok.md`, round 4).
+**No hardware time has been spent on this registration.** The hardware result, pass or fail, will be a separate
+note.
 
 ## Why a second registration
 
@@ -50,6 +54,9 @@ New:
 ## Dry runs on calibration snapshots (noise models, not devices)
 
 `python experiments/walk_momentum_plan.py --registration v2 --backends fake_fez,fake_torino,fake_marrakesh`
+
+Records: `runs/quantum/2026-12-14_walk_momentum_v2_fake_fez.jsonl`, `..._fake_torino.jsonl`, `..._fake_marrakesh.jsonl`
+(made under the frozen registration; they re-verify in the test suite).
 
 | snapshot | tick | two-qubit gates | contrast (lower bound) | distance (upper bound) | limit | both tests | phase check: ideal outcome |
 |---|---|---|---|---|---|---|---|

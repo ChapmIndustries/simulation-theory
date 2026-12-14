@@ -36,7 +36,7 @@ Same chat, 2026-12-13 evening. Grok cloned at that commit.
 
 ## Round 4: the second registration, before freezing (pull request 59, commit 77a8066)
 
-Same chat, 2026-12-13 about 7:45 PM ET (2026-12-14 00:45 UTC). Draft `hwalk-momentum-L-v2`, draft hash 84ca0e76...2aff4. No hardware time had been spent on it.
+Same chat, 2026-12-13 about 7:25 PM ET (2026-12-14 00:25 UTC). Draft `hwalk-momentum-L-v2`, draft hash 84ca0e76...2aff4. No hardware time had been spent on it.
 
 1. **"Nothing in this registration is a way to get a pass that v1 would not have given."** Limits, circuits, shots, bootstrap count, closeness half-gap, threshold and verdict ticks are identical (a unit test asserts the shared fields). The new seed is fixed before data exist and does not change the test. The device rule and the "one of two devices, failure not erased" wording are "the honest response to a registered failure, not a relaxation". v1 is closed in code.
 2. **The phase check is sound as a Ramsey-style diagnostic and correctly kept out of the verdict.** Momentum 1 is a reasonable single choice (non-trivial phases on every qubit). It has no registered threshold, and "a diagnostic must not become a second way to fail or a post-hoc rescue". The walk itself is absent from it; that weakness is real and disclosed: the check cannot explain a walk-specific coherent error.

@@ -42,6 +42,12 @@ runs/2026-12-13_walk_momentum_plan.md). The threshold, the closeness limit and t
 chosen on those dry runs; nothing in it may change once a job has been submitted. verify() still
 rejects hardware data under any registration whose status says DRAFT, and requires a device name and a
 job id on hardware records.
+
+That registration was used once (IBM Kingston, 2026-12-13, registered verdict FAIL) and is closed.
+PREREG_V2 (id hwalk-momentum-L-v2, frozen 2026-12-14 after an outside review of the draft, pull request
+59) is a second attempt at the same claim on another device: the same tests and limits, plus a phase
+check that is recorded and published but has no part in the verdict
+(runs/2026-12-14_walk_momentum_v2_registration.md).
 """
 
 from __future__ import annotations

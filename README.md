@@ -62,7 +62,7 @@ impl/go/                  fourth ledger implementation, written by Grok from the
 
 ## Roadmap
 
-The current plan is `docs/ROADMAP.md` (v1.2, in two layers: a plain-language part and an evidence record; older long-form text and change lists are in `docs/HISTORY.md`), which gives the status of every exit
+The current plan is `docs/ROADMAP.md` (v1.3, written for a first-time reader) with its technical record in `docs/ROADMAP_EVIDENCE.md` (older long-form text and change lists are in `docs/HISTORY.md`), which gives the status of every exit
 test. In short: Phase 1, the exact 2D lattice-gas ledger with preregistered physics tests, is done apart
 from one cross-machine replay at full size; Phase 2 (lazy light-cone rendering) is done on CPU in 2D, with
 the GPU engine and 3D not started; Phase 3 (Proof of Simulation) passes its tests in simulation and has not

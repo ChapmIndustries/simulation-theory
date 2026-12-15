@@ -1,4 +1,4 @@
-# Run note, 2026-12-14 9 PM ET: steering the quantum block, strict encoder, settlement court
+# Run note, 2026-12-14 9 PM ET: steering the quantum block, strict encoder, Go verifier, settlement court draft
 
 Collected from Grok's two replies of 2026-12-14 (raw text under handoff/raw/), then run and checked in a clean CI-parity environment by Claude. ChatGPT's reply to its 2 PM brief delivered nothing (it said so itself); a narrower brief sent at 8:30 PM returned the Go verifier of section 4 within the hour.
 
@@ -29,18 +29,23 @@ What version 2 of the contract needs: the selecting number must be fixed only af
 
 `Record.to_bytes` in `src/simtheory/quantum/qblock.py` now refuses a boolean in any integer field or count and any digest that is not exactly 32 bytes; before, `struct.pack` took `True` as 1 and padded or cut digests. `tests/test_qblock_strict.py` (Grok's five tests; two failed before the change, all pass after) also covers over-long backend and job labels and an exact tie at the rounding cutoff, which goes to the lower basis.
 
-## 3. Unified settlement court (Grok's module, third round)
+## 3. Unified settlement court (Grok's third draft): NOT accepted
 
-`src/simtheory/pos_contract.py` (527 lines, sha256 `37fc3546ed9fb2cd027a373a32e207146cfb9f18e5589b96a51e47c594f65492`, identical to the hash Grok reported) implements `docs/contracts/CONTRACT_Settlement_v0.1.md` as one event-sourced court with a hash-chained journal. Checked here: ruff clean, mypy --strict clean, 30 of 30 of Grok's tests pass.
+Grok's module implements `docs/contracts/CONTRACT_Settlement_v0.1.md` as one event-sourced court with a hash-chained journal (527 lines, sha256 `37fc3546ed9fb2cd027a373a32e207146cfb9f18e5589b96a51e47c594f65492`, identical to the hash Grok reported). Checked here first: ruff clean, mypy --strict clean, 30 of 30 of Grok's tests pass, and 40 seeds of 400 random events (written by Claude) keep conservation, leave state untouched on a refused event, and replay from the journal to the same state.
 
-Independent check by Claude, `tests/test_pos_contract_fuzz.py`: 40 seeds of 400 random events each. After every accepted event the conservation and solvency checks hold; every refused event leaves the state and the journal untouched; a court rebuilt from the journal equals the live one, including sequence number and head hash. All 40 pass.
+That was not enough. The automated review of pull request 67 (Codex) then reported five faults, and every one reproduces with `handoff/settlement_court/repro_five_findings.py.txt`:
 
-Limits, stated plainly:
+| Fault | What happens |
+| --- | --- |
+| Torn journal tail (P1) | After recovering from a half-written last line, the next event is appended onto the fragment; on the next restart it is lost. Live minted total 3, rebuilt total 1 |
+| Quarantined source (P1) | assign, quarantine, claim, prove raises a conservation error: the reserve is spent twice |
+| Timely claim (P1) | A claim made at tick 8 is expired by the move to tick 9, and the proof is then refused |
+| Forfeiture (P1) | A source proven fraudulent on one job is still paid the 3,200 credits held for another |
+| Late finalize (P2) | Finalizing after the source's window has closed creates a 3,200-credit escrow that nothing can ever release |
 
-- Grok's own fault table reports 19 of 24 seeded faults caught. The five not caught by any test are: sequence check off, quarantined-source check off, finalize state guard off, expire window guard off, negative mint allowed. That table has not been re-run here.
-- The end of the journal is not anchored outside the file, so cutting off the newest events is not detectable.
-- The running workers (`pos_settle`, `pos_serve`) do not use this court yet. It replaces the escrow of pull request 51 as the design; wiring it in is the next step.
-- Grok scored its own module 8.1; an author's score does not count toward the scorecard.
+The random streams missed all five because they rarely reach a proof at all, and never restart in the middle of a stream. The module and its tests are therefore kept as text under `handoff/settlement_court/` and are not part of `src` or of the test suite. Grok has the five cases for the next draft, which must also carry a test for each.
+
+Other known limits of the draft: by Grok's own table 5 of 24 seeded faults are not caught by its tests, the end of the journal is not anchored outside the file, and the running workers do not use it.
 
 ## 4. Second-language verifier for the quantum block (ChatGPT's Go program)
 

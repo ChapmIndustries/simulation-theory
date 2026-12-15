@@ -12,18 +12,20 @@ Collected from the agents' background work, then run here before anything was be
 | `experiments/qblock_freeze_circuits.py`, `experiments/frozen_circuits_regA/` | Grok | Seven OpenQASM 3 files for Registration A with sha256 digests | Regenerates byte for byte |
 | `tests/test_qblock_frozen_physics.py` | Claude | Independent check: each frozen physics circuit, simulated exactly, gives `qblock.reference_weights` | 8 tests pass, agreement within 2 parts in 1,000,000 |
 
-## Steering under selection rule 2 (run here)
+## Steering under selection rule 2 (run here; corrected after review)
 
-| Target state | Honest probability | Best committed histogram | Measured over 100,000 beacons |
-| --- | --- | --- | --- |
-| 3 | 0.165095 | 0.174429 | 0.173510 |
-| 5 | 0.163543 | 0.172813 | 0.173920 |
-| 6 | 0.221677 | 0.230933 | 0.228610 |
-| 9 | 0.221677 | 0.231004 | 0.231300 |
-| 10 | 0.164133 | 0.173370 | 0.173430 |
-| 12 | 0.063875 | 0.073193 | 0.074660 |
+| Target state | Honest probability | Best committed histogram found | Gain | Measured over 100,000 beacons |
+| --- | --- | --- | --- | --- |
+| 3 | 0.165095 | 0.265095 | +0.100 | 0.265220 |
+| 5 | 0.163543 | 0.247340 | +0.084 | 0.248730 |
+| 6 | 0.221677 | 0.321677 | +0.100 | 0.320550 |
+| 9 | 0.221677 | 0.321677 | +0.100 | 0.319000 |
+| 10 | 0.164133 | 0.248002 | +0.084 | 0.246900 |
+| 12 | 0.063875 | 0.163875 | +0.100 | 0.166810 |
 
-Under rule 1 any of the six states could be forced with certainty (`experiments/qblock_steering.py`). Under rule 2 the attacker's gain is about 0.01, which is the slack the validator's histogram tolerance leaves.
+Under rule 1 any of the six states could be forced with certainty (`experiments/qblock_steering.py`). Under rule 2 the attacker can still raise a chosen state's chance by up to 0.10, because the acceptance rule lets a histogram differ from the reference by a total variation of 1/10 and the attacker can spend all of that slack on one state. The best found values are a lower bound; the ceiling is the honest probability plus 0.10.
+
+**Correction.** The first version of this note, and the first message to Chris, said the gain was about 0.01. That number came from Grok's search, which only tried shifts of up to 30 shots; Claude re-ran it and repeated the number without checking the search range. The automated review of pull request 68 produced a passing histogram with a gain of 0.10 (now a regression test in `tests/test_qblock_select2.py`), and the search was widened. Rule 2 therefore removes the certain steer but leaves a bias of up to 0.10 per block. Closing that is a contract question for v0.2: tighten the tolerance (limited by real hardware noise), or select from the reference distribution with the histogram only as a pass or fail gate, or bound the bias and state it.
 
 Still open, and why this is not yet a frozen registration:
 

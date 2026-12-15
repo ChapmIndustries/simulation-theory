@@ -40,44 +40,46 @@ def tv_numerator(counts: list[int], M: int, weights: dict[int, int], bases: list
 
 
 def max_share_histogram(weights: dict[int, int], target: int, bases: list[int]) -> tuple[int, ...] | None:
-    """Find a passing histogram that maximises the target's share of neutral shots.
+    """Find a passing histogram that gives the target the largest share of neutral shots.
 
-    Search over M and small shifts from the proportional histogram, keeping the one with
-    highest counts[target]/M that still passes the acceptance predicate.
+    The acceptance rule allows a total variation of 1/10 between the histogram and the
+    reference, so about a tenth of the neutral shots can be moved onto the target. For every
+    neutral total M the search starts from the proportional histogram, moves `delta` shots
+    onto the target taken from the other five states in proportion to their weights, and keeps
+    the largest delta that `qb.statistics` still passes. The result is a lower bound on the
+    best attack; the ceiling is the honest probability plus 1/10 (plus rounding).
+
+    (The first version of this search tried shifts of at most 30 shots and so reported a gain
+    of about 0.01. The automated review of pull request 68 showed a passing histogram with a
+    gain of 0.10; this version finds it.)
     """
-    D = qb.DENOMINATOR
     best_share = -1.0
-    best_full = None
+    best_full: tuple[int, ...] | None = None
     ti = bases.index(target)
+    others = [i for i in range(len(bases)) if i != ti]
+    w_other = sum(weights[bases[i]] for i in others)
     for M in range(3277, 4097):
         props = proportional_counts(M, weights, bases)
-        candidates = [props]
-        # limited shifts to boost the target
-        for delta in range(1, 31):
-            for src in range(6):
-                if src == ti:
-                    continue
-                trial = props[:]
-                if trial[src] < delta:
-                    continue
-                trial[src] -= delta
-                trial[ti] += delta
-                candidates.append(trial)
-        for trial in candidates:
-            v = tv_numerator(trial, M, weights, bases)
-            if 5 * v > M * D:
+        for delta in range(M // 10 + 2, -1, -1):
+            trial = props[:]
+            take = [delta * weights[bases[i]] // w_other for i in others]
+            order = sorted(others, key=lambda i: -(delta * weights[bases[i]] % w_other))
+            for k in range(delta - sum(take)):
+                take[others.index(order[k])] += 1
+            if any(trial[i] < t for i, t in zip(others, take)):
                 continue
+            for i, t in zip(others, take):
+                trial[i] -= t
+            trial[ti] += delta
             full = [0] * 16
             for b, c in zip(bases, trial):
                 full[b] = c
             full[0] = 4096 - M
-            st = qb.statistics(tuple(full), weights)
-            if not st.passed:
-                continue
-            share = trial[ti] / M
-            if share > best_share:
-                best_share = share
-                best_full = tuple(full)
+            if qb.statistics(tuple(full), weights).passed:
+                if trial[ti] / M > best_share:
+                    best_share = trial[ti] / M
+                    best_full = tuple(full)
+                break
     return best_full
 
 
@@ -118,7 +120,9 @@ def main() -> None:
         m = sum(hist[b] for b in bases)
         share = hist[target] / m
         emp = empirical_prob(hist, target)
-        print(f"Target {target}: best share {share:.6f} (M={m}), empirical over 100k beacons: {emp:.6f}")
+        honest = weights[target] / qb.DENOMINATOR
+        print(f"Target {target}: honest {honest:.6f}, best share found {share:.6f} (M={m}, gain {share - honest:+.6f}), "
+              f"empirical over 100k beacons: {emp:.6f}")
         # sanity: select2 with a fixed beacon should match the cumulative rule
         beacon = b"\x00" * 32
         commit = s2.commit_digest(hist)

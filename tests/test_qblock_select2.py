@@ -46,3 +46,18 @@ def test_beacon_too_short_rejected() -> None:
     commit = s2.commit_digest(counts)
     with pytest.raises(s2.Reject, match="beacon"):
         s2.select2(b"short", commit, counts)
+
+
+def test_tolerance_lets_a_tenth_of_the_shots_be_moved() -> None:
+    """Rule 2 removes the certain steer, not the slack of the acceptance rule.
+
+    Found by the automated review of pull request 68: this histogram passes the statistics
+    check from state 5 yet gives state 9 a share of 0.3215 against an honest 0.2217.
+    """
+    weights = qb.reference_weights(5)
+    counts = [0] * 16
+    for basis, c in zip(qb.NEUTRAL, [267, 670, 908, 1317, 672, 262], strict=True):
+        counts[basis] = c
+    assert qb.statistics(tuple(counts), weights).passed
+    gain = counts[9] / 4096 - weights[9] / qb.DENOMINATOR
+    assert 0.099 < gain < 0.1001

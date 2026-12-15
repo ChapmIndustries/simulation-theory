@@ -8,10 +8,12 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("qiskit")
+
 ROOT = Path(__file__).resolve().parents[1]
-import sys
+import sys  # noqa: E402
 sys.path.insert(0, str(ROOT / "experiments"))
-import qblock_freeze_circuits as freeze
+import qblock_freeze_circuits as freeze  # noqa: E402
 
 
 def test_regenerate_matches_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

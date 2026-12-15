@@ -1,6 +1,6 @@
 # Run note, 2026-12-14 9 PM ET: steering the quantum block, strict encoder, settlement court
 
-Collected from Grok's two replies of 2026-12-14 (raw text under handoff/raw/), then run and checked in a clean CI-parity environment by Claude. ChatGPT's reply to its brief delivered nothing (it said so itself), and is not used.
+Collected from Grok's two replies of 2026-12-14 (raw text under handoff/raw/), then run and checked in a clean CI-parity environment by Claude. ChatGPT's reply to its 2 PM brief delivered nothing (it said so itself); a narrower brief sent at 8:30 PM returned the Go verifier of section 4 within the hour.
 
 ## 1. The quantum block's successor can be steered (Grok, confirmed)
 
@@ -41,3 +41,14 @@ Limits, stated plainly:
 - The end of the journal is not anchored outside the file, so cutting off the newest events is not detectable.
 - The running workers (`pos_settle`, `pos_serve`) do not use this court yet. It replaces the escrow of pull request 51 as the design; wiring it in is the next step.
 - Grok scored its own module 8.1; an author's score does not count toward the scorecard.
+
+## 4. Second-language verifier for the quantum block (ChatGPT's Go program)
+
+`impl/go/qblock/main.go` (about 1,800 lines, standard library only) was written by ChatGPT from `qblock.py`, `schwinger.py` and the golden file alone. It has its own BLAKE2b, evolves the four-site model in exact rational arithmetic, and recomputes the reference weights, the statistics, the acceptance inequalities, the selection, the state roots and every block hash. ChatGPT could not run it and said so. Built here with Go 1.24 without a single change, it passed at the first run:
+
+- all six accepted blocks of `tests/golden/quantum_block_v0_1.json` reproduce the recorded hashes and the recorded tip;
+- all ten rejected records are rejected;
+- with the stored reference weights deleted from the golden file it still passes, so it does not lean on them;
+- a single changed bit at 42 byte positions in each of the six accepted records (252 cases) is refused every time, and so is each rejected record put in place of block 1.
+
+`tests/test_go_qblock.py` (written by Claude, 9 tests) holds these checks and CI now runs them in the Go job. This closes finding P1-QB65-03 (no independent verifier). The rule name the Go program prints for each rejected record is its own mapping; the golden file carries no machine-readable rule code to compare with, which ChatGPT lists as a gap (P2-QB-GO-03), together with one liveness point: a manifest that declares a shot count other than 4,096 can be committed although no block can then advance (P2-QB-GO-02). Neither is fixed here.

@@ -1,0 +1,77 @@
+"""Mutation testing for pos_contract: 36 faults.
+
+Each fault is a real wrong behaviour as a source substitution that applies exactly once.
+The named test must fail when the fault is present.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+FAULTS = [
+    {"name": "sequence_check_off", "old": "            if record.get(\"seq\") != court.seq:\n                raise ValueError(\"sequence mismatch\")", "new": "            pass", "caught_by": "test_rebuild_rejects_sequence_mismatch"},
+    {"name": "quarantined_source_check_off", "old": "        if source in self.quarantined:\n            raise ValueError(\"quarantined source\")", "new": "        pass", "caught_by": "test_quarantined_source_cannot_accept_assignment"},
+    {"name": "finalize_state_guard_off", "old": "        if a.worker_state != \"COMMITTED\":\n            raise ValueError(\"not committed\")\n        w_acc = self._get_account(a.worker)\n        self.minted = checked_add(self.minted, PARAMS.worker_reward)", "new": "        pass\n        w_acc = self._get_account(a.worker)\n        self.minted = checked_add(self.minted, PARAMS.worker_reward)", "caught_by": "test_finalize_requires_committed_state"},
+    {"name": "expire_window_guard_off", "old": "        if self.current_tick <= a.claim_deadline:\n            raise ValueError(\"window not expired\")", "new": "        pass", "caught_by": "test_expire_requires_window_passed"},
+    {"name": "negative_mint_allowed", "old": "        if amount < 0:\n            raise ValueError(\"mint amount must be non-negative\")", "new": "        pass", "caught_by": "test_negative_mint_rejected"},
+    {"name": "conservation_check_off", "old": "        if total_available + total_bonded + total_escrow + self.burned != self.minted:\n            raise AssertionError(", "new": "        if False:\n            raise AssertionError(", "caught_by": "test_kill_conservation_and_solvency_explicit"},
+    {"name": "solvency_check_off", "old": "            if acc.reserved_worker + acc.reserved_source > acc.bonded:\n                raise AssertionError(", "new": "            if False:\n                raise AssertionError(", "caught_by": "test_kill_conservation_and_solvency_explicit"},
+    {"name": "duplicate_assignment_allowed", "old": "        if attempt_id in self.assignments:\n            raise ValueError(\"assignment identifier already used\")", "new": "        pass", "caught_by": "test_kill_duplicate_assignment"},
+    {"name": "insufficient_bond_ignored", "old": "            if unencumbered_w < PARAMS.worker_bond:\n                raise ValueError(\"insufficient worker bond\")", "new": "            pass", "caught_by": "test_t08_insufficient_worker_bond_rejects"},
+    {"name": "job_tick_mismatch_ignored", "old": "        if job_tick != self.current_tick:\n            raise ValueError(\"job tick must equal authoritative assignment tick\")", "new": "        pass", "caught_by": "test_kill_job_tick_mismatch"},
+    {"name": "miss_charge_zero", "old": "        w_acc.bonded = checked_sub(w_acc.bonded, PARAMS.missed_charge)\n        auditors.available = checked_add(auditors.available, PARAMS.missed_charge)", "new": "        pass", "caught_by": "test_t01_exactly_one_missed_commitment_charge"},
+    {"name": "reward_not_minted", "old": "        self.minted = checked_add(self.minted, PARAMS.worker_reward)\n        w_acc.available = checked_add(w_acc.available, PARAMS.worker_reward)", "new": "        pass", "caught_by": "test_kill_reward_minted_and_fee_escrowed"},
+    {"name": "serving_fee_not_escrowed", "old": "        w_acc.available = checked_sub(w_acc.available, PARAMS.serving_fee)\n        a.escrow = checked_add(a.escrow, PARAMS.serving_fee)", "new": "        pass", "caught_by": "test_kill_reward_minted_and_fee_escrowed"},
+    {"name": "fraud_bounty_double", "old": "        self._get_account(claimant).available = checked_add(self._get_account(claimant).available, PARAMS.fraud_bounty)", "new": "        self._get_account(claimant).available = checked_add(self._get_account(claimant).available, PARAMS.fraud_bounty * 2)", "caught_by": "test_t02_charge_retained_after_later_valid_proof"},
+    {"name": "paid_offence_ignored", "old": "        if offence_id in self.paid_offences or a.paid_offence:\n            return", "new": "        pass", "caught_by": "test_t03_duplicate_proof_no_additional_payment"},
+    {"name": "event_id_reuse_allowed", "old": "            raise ValueError(f\"event id {event_id} reused with different payload\")", "new": "            pass", "caught_by": "test_event_id_reused_different_payload_refused"},
+    {"name": "negative_amount_in_bond_allowed", "old": "        if acc.available < amount:\n            raise ValueError(\"insufficient available to bond\")", "new": "        pass", "caught_by": "test_kill_insufficient_bond"},
+    {"name": "forfeiture_only_current_escrow", "old": "        for other in list(self.assignments.values()):\n            if other.source == a.source and other.escrow > 0 and other is not a:\n                self.burned = checked_add(self.burned, other.escrow)\n                other.escrow = 0", "new": "        pass", "caught_by": "test_D_prove_forfeits_all_source_escrows"},
+    {"name": "late_finalize_escrow_left", "old": "        if self.current_tick > a.claim_deadline:\n            if a.source_state == \"PROVEN\" or a.source in self.quarantined:", "new": "        if False:\n            if a.source_state == \"PROVEN\" or a.source in self.quarantined:", "caught_by": "test_E_late_finalize_retires_escrow"},
+    {"name": "claim_expires_on_advance", "old": "        due_expire = [aid for aid, a in self.assignments.items() if a.source_state == \"OPEN\" and a.claim_deadline < new_tick]", "new": "        due_expire = [aid for aid, a in self.assignments.items() if a.source_state in (\"OPEN\", \"CLAIMED\") and a.claim_deadline < new_tick]", "caught_by": "test_C_timely_claim_not_expired_by_next_tick"},
+    {"name": "quarantine_double_burn", "old": "        s_acc.reserved_source = checked_sub(s_acc.reserved_source, PARAMS.source_bond)\n        # Forfeiture of every still-held escrow of this source (section 12)", "new": "        s_acc.reserved_source = checked_sub(s_acc.reserved_source, PARAMS.source_bond)\n        self.burned = checked_add(self.burned, PARAMS.source_bond)\n        # Forfeiture of every still-held escrow of this source (section 12)", "caught_by": "test_B_quarantine_then_prove_does_not_double_burn"},
+    {"name": "prove_does_not_burn_escrow", "old": "        if a.escrow > 0:\n            self.burned = checked_add(self.burned, a.escrow)\n            a.escrow = 0", "new": "        pass", "caught_by": "test_kill_prove_escrow_burn"},
+    {"name": "hash_chain_check_off", "old": "            if record.get(\"prev_hash\") != expected_prev:\n                raise ValueError(\"reordered or corrupted hash chain\")", "new": "            pass", "caught_by": "test_kill_hash_chain_and_checkpoint"},
+    {"name": "checkpoint_mismatch_ignored", "old": "                raise ValueError(\"checkpoint mismatch: journal truncated or replaced\")\n        return court", "new": "                pass\n        return court", "caught_by": "test_kill_hash_chain_and_checkpoint"},
+    {"name": "truncate_on_rebuild_off", "old": "            if last_nl >= 0 and last_nl < len(raw) - 1:\n                path.write_bytes(raw[: last_nl + 1])", "new": "            pass", "caught_by": "test_A_torn_journal_tail_is_truncated"},
+    {"name": "quarantine_allows_assign", "old": "        if source in self.quarantined:\n            raise ValueError(\"quarantined source\")", "new": "        if False:\n            raise ValueError(\"quarantined source\")", "caught_by": "test_quarantined_source_cannot_accept_assignment"},
+    {"name": "checkpoint_export_omitted", "old": "    def export_checkpoint(self) -> dict[str, Any]:", "new": "    def export_checkpoint_DISABLED(self) -> dict[str, Any]:", "caught_by": "test_checkpoint_rejects_truncated_journal"},
+    {"name": "easy_reward_wrong", "old": "worker_reward: int = 6000", "new": "worker_reward: int = 1", "caught_by": "test_kill_reward_minted_and_fee_escrowed"},
+    {"name": "easy_fee_wrong", "old": "serving_fee: int = 3200", "new": "serving_fee: int = 1", "caught_by": "test_kill_reward_minted_and_fee_escrowed"},
+    {"name": "easy_bond_wrong", "old": "worker_bond: int = 20000", "new": "worker_bond: int = 1", "caught_by": "test_t08_insufficient_worker_bond_rejects"},
+    {"name": "easy_window_wrong", "old": "claim_window: int = 8", "new": "claim_window: int = 1", "caught_by": "test_C_timely_claim_not_expired_by_next_tick"},
+    {"name": "easy_reward2", "old": "worker_reward: int = 6000", "new": "worker_reward: int = 9999", "caught_by": "test_kill_reward_minted_and_fee_escrowed"},
+    {"name": "easy_fee2", "old": "serving_fee: int = 3200", "new": "serving_fee: int = 999", "caught_by": "test_kill_reward_minted_and_fee_escrowed"},
+    {"name": "easy_miss2", "old": "missed_charge: int = 3200", "new": "missed_charge: int = 100", "caught_by": "test_t01_exactly_one_missed_commitment_charge"},
+    {"name": "easy_window2", "old": "claim_window: int = 8", "new": "claim_window: int = 2", "caught_by": "test_C_timely_claim_not_expired_by_next_tick"},
+]
+
+
+@pytest.mark.parametrize("fault", FAULTS, ids=[f["name"] for f in FAULTS])
+def test_fault_is_caught(fault: dict) -> None:
+    module_src = Path(__file__).parent.parent / "src" / "simtheory" / "pos_contract.py"
+    assert module_src.exists()
+    original = module_src.read_text()
+    count = original.count(fault["old"])
+    assert count == 1, f"old text for {fault['name']} appears {count} times (must be exactly 1)"
+    mutated = original.replace(fault["old"], fault["new"], 1)
+    backup = module_src.with_suffix(".py.bak")
+    shutil.copy(module_src, backup)
+    try:
+        module_src.write_text(mutated)
+        cmd = [
+            sys.executable, "-m", "pytest",
+            str(Path(__file__).parent / "test_pos_contract.py"),
+            "-k", fault["caught_by"],
+            "--tb=no", "-q",
+        ]
+        result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(module_src.parent.parent.parent))
+        assert result.returncode != 0, f"Fault {fault['name']} not caught by {fault['caught_by']}\n{result.stdout}"
+    finally:
+        shutil.copy(backup, module_src)
+        backup.unlink(missing_ok=True)

@@ -1,0 +1,39 @@
+{
+ "honest_shares": {
+  "10": 0.1665,
+  "12": 0.069,
+  "3": 0.1695,
+  "5": 0.1585,
+  "6": 0.2225,
+  "9": 0.214
+ },
+ "rows": [
+  {
+   "formula": 0.2225,
+   "mean_fail_records": 0.0,
+   "retries_allowed": 0,
+   "target_share": 0.2225
+  },
+  {
+   "formula": 0.3955,
+   "mean_fail_records": 0.777,
+   "retries_allowed": 1,
+   "target_share": 0.388
+  },
+  {
+   "formula": 0.6346,
+   "mean_fail_records": 1.861,
+   "retries_allowed": 3,
+   "target_share": 0.6465
+  },
+  {
+   "formula": 0.9372,
+   "mean_fail_records": 3.191,
+   "retries_allowed": 10,
+   "target_share": 0.9385
+  }
+ ],
+ "start_basis": 5,
+ "target": 6,
+ "trials": 2000
+}

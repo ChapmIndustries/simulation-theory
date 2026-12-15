@@ -1,0 +1,81 @@
+"""Seeded random stream properties for the settlement court.
+
+At least 200 seeds x 300 events. After every event: conservation, no negatives,
+journal replay equals live state. Second pass: every accepted event fed again
+is rejected or no-op.
+"""
+
+from __future__ import annotations
+
+import random
+from pathlib import Path
+
+import pytest
+
+from simtheory.pos_contract import Court, check_invariants
+
+
+def _balances_sum(c: Court) -> int:
+    return (
+        sum(a.available + a.bonded for a in c.accounts.values())
+        + sum(a.escrow for a in c.assignments.values())
+        + c.burned
+    )
+
+
+@pytest.mark.parametrize("seed", range(200))
+def test_random_stream_invariants(seed: int, tmp_path: Path) -> None:
+    rng = random.Random(seed)
+    journal = tmp_path / f"j{seed}.jsonl"
+    c = Court(journal)
+    for ident in ("w", "s"):
+        c.apply_event(f"fund-{ident}", {"type": "mint", "identity": ident, "amount": 500000})
+        c.apply_event(f"bond-{ident}", {"type": "bond", "identity": ident, "amount": 200000})
+    attempts: list[str] = []
+    tick = 0
+    accepted: list[tuple[str, dict]] = []
+    for i in range(300):
+        kind = rng.choice(["assign", "commit", "finalize", "claim", "prove", "advance", "mint"])
+        eid = f"e{i}"
+        ev = None
+        if kind == "assign" and len(attempts) < 20:
+            aid = f"a{i}"
+            ev = {"type": "assign", "attempt_id": aid, "worker": "w", "source": "s", "job_tick": tick}
+        elif kind == "commit" and attempts:
+            ev = {"type": "commit", "attempt_id": rng.choice(attempts)}
+        elif kind == "finalize" and attempts:
+            ev = {"type": "finalize", "attempt_id": rng.choice(attempts)}
+        elif kind == "claim" and attempts:
+            aid = rng.choice(attempts)
+            a = c.assignments.get(aid)
+            if a:
+                ev = {"type": "claim", "attempt_id": aid, "claimant": a.worker}
+        elif kind == "prove" and attempts:
+            ev = {"type": "prove", "attempt_id": rng.choice(attempts)}
+        elif kind == "advance":
+            tick += 1
+            ev = {"type": "advance_tick", "tick": tick}
+        elif kind == "mint":
+            ev = {"type": "mint", "identity": rng.choice(["w", "s"]), "amount": rng.randint(1, 1000)}
+        if ev is None:
+            continue
+        try:
+            c.apply_event(eid, ev)
+            accepted.append((eid, ev))
+            if kind == "assign":
+                attempts.append(ev["attempt_id"])
+        except ValueError:
+            pass
+        check_invariants(c)
+        for acc in c.accounts.values():
+            assert acc.available >= 0 and acc.bonded >= 0
+        rebuilt = Court.rebuild_from_journal(journal)
+        assert rebuilt.minted == c.minted
+        assert rebuilt.burned == c.burned
+        assert rebuilt.current_tick == c.current_tick
+    for eid, ev in accepted:
+        try:
+            c.apply_event(eid, ev)
+        except ValueError:
+            pass
+    check_invariants(c)

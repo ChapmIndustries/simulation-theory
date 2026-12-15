@@ -1,0 +1,40 @@
+## Glossary
+
+- **Account / wallet:** an entry in the ledger with an address and a balance. Here, each lattice cell is one.
+- **Contract:** a rule the ledger runs automatically. Here, a law of physics.
+- **Merkle root:** one short hash that fingerprints a whole data set; changing any cell changes it, and you can prove one cell's value with a short path of hashes.
+- **Light cone:** the set of places a signal could have reached by a given time.
+- **Lattice gas / lattice Boltzmann:** fluid simulations in which particles (or averaged particle counts) hop between grid cells.
+- **Fraud proof / bisection:** when two parties disagree on a long computation, they narrow the disagreement down step by step until one tiny step can be checked directly.
+- **Viscosity:** how strongly a fluid resists shearing, its "stickiness". In a lattice gas it comes out of the collision rules and can be predicted and measured.
+- **Mode coupling / long-time tail:** in a fluid, a disturbance does not die away at once; slow, large-scale motions keep a memory of it. Mode-coupling theory predicts the size of that memory. Our registered tests found less of it than the formula predicts.
+- **Propagator:** how one slow motion of the fluid fades with time. An ingredient of the mode-coupling formula, which we first took from theory and then measured.
+- **Registered (preregistered) test:** the prediction and the rule for judging it are committed to the repository before the data exist, so the result cannot be tuned afterwards. A registered failure is a prediction that lost such a test.
+- **Spot audit / duplicate:** two ways to check a worker: recompute a few of its cells picked at random, or have a second worker redo the whole region.
+- **Bond:** a deposit a worker or data source puts up and loses if caught cheating. Here always test tokens, never real money.
+- **Optimistic rollup:** a blockchain technique that accepts results first and allows a period in which anyone can prove them wrong; our challenge window is the same idea.
+- **One-time (hash) signature:** a signature built only from hashes, where each key may sign once. Simple and checkable by anyone, but large, which is why it dominates the measured costs.
+- **Region, tick, halo:** a block of cells given to one worker; one step of time; the one-cell border of neighbouring cells a worker needs as input.
+- **Total variation distance:** a number from 0 to 1 saying how different two lists of probabilities are; 0 means identical.
+- **Navier-Stokes equations:** the standard equations of fluid flow. A lattice gas obeys them on average, with known flaws.
+- **Galilean invariance:** the rule that physics looks the same from a steadily moving viewpoint. Simple lattice gases break it slightly.
+- **Reynolds number:** a number saying how turbulent a flow can become; high values need large grids.
+- **Boltzmann theory:** the textbook way to compute a gas's properties by assuming that colliding particles are uncorrelated. Our measured stickiness is about 6% above it.
+- **Green-Kubo method:** measuring stickiness from the way random stress fluctuations fade in a gas at rest.
+- **Wavelength / wavenumber (k):** the size of a ripple; wavenumber is 2π divided by wavelength, so small k means a long ripple.
+- **Staggered momenta:** three extra totals conserved by this particular grid and collision rule, which alternate in sign from row to row. An artifact of the lattice.
+- **Two-point / four-point correlation:** how the values of a quantity at two (or four) places or times vary together.
+- **CI (continuous integration):** tests that run automatically on every change to the code.
+- **Golden vectors:** stored inputs with their known correct outputs, used to check that every implementation agrees.
+- **Fixed-point numbers:** fractions stored as whole numbers with an agreed scale, so every machine rounds identically.
+- **Proof of authority:** a chain in which one trusted machine assembles the blocks. Our starting arrangement.
+- **Cartel:** workers that secretly cooperate, so that one checking another proves nothing.
+- **Eclipse attack:** feeding a worker false data from every source it listens to.
+- **EVM / gas:** Ethereum's built-in computer and its price per operation; far too expensive to run physics on directly.
+- **Loopback:** a network connection from a computer to itself; a test over loopback involves only one machine.
+- **Postselection:** keeping only the measurement results that satisfy a condition (here, total charge zero) and reporting how many were discarded.
+- **Schwinger model / Trotter step:** a small model of charged particles and their electric field on a line; a Trotter step is one tick of its evolution, built from a few quantum gates.
+- **Qubit / quantum cellular automaton:** a quantum bit; a lattice of qubits updated by local quantum gates.
+- **Selection rule (quantum block):** the procedure that turns an admitted measurement histogram into the next state of a small quantum region. Rule 1 allowed full steering; rule 2 allows up to 0.10 bias after a commit-then-reveal; rule 3 makes the histogram only a pass/fail gate and draws the successor from the exact Born weights by a public beacon. [docs/ROADMAP.md; runs/2026-12-15_qblock_chain2_select3_abort_retry.md]
+- **Abort-and-retry:** an attack in which a producer records a FAIL that leaves the quantum state unchanged and draws again. Measured to raise a 0.2225 outcome to 0.9385 with ten retries under rule 2. Closed by the chain-3 design in which a FAIL applies the same successor marked unverified. [experiments/qblock_abort_retry.py; runs/2026-12-15_qblock_abort_retry.json]
+- **Settlement court:** the accounting module for deposits, rewards and fines. Withdrawn after five faults; repaired draft (round 6) passes 48 tests and catches 34 of 36 planted bugs but is not yet in the running system. [docs/ROADMAP.md; runs/2026-12-15_qblock_chain2_select3_abort_retry.md]

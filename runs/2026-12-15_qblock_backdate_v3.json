@@ -1,0 +1,32 @@
+{
+  "honest_share": 0.2475,
+  "note": "synthetic histograms, deterministic fake beacon, not hardware",
+  "rows": [
+    {
+      "digests_tried": 1,
+      "predicted": 0.2475,
+      "share_unverified_fail": 0.235,
+      "share_verified_reveal": 0.25
+    },
+    {
+      "digests_tried": 4,
+      "predicted": 0.6794,
+      "share_unverified_fail": 0.6525,
+      "share_verified_reveal": 0.66
+    },
+    {
+      "digests_tried": 16,
+      "predicted": 0.9894,
+      "share_unverified_fail": 0.9875,
+      "share_verified_reveal": 0.9925
+    },
+    {
+      "digests_tried": 64,
+      "predicted": 1.0,
+      "share_unverified_fail": 1.0,
+      "share_verified_reveal": 1.0
+    }
+  ],
+  "target": 6,
+  "trials": 400
+}

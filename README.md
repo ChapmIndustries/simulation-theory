@@ -62,7 +62,7 @@ impl/go/                  fourth ledger implementation, written by Grok from the
 
 ## Roadmap
 
-The current plan is `docs/ROADMAP.md` (v1.1; older long-form text and change lists are in `docs/HISTORY.md`), which gives the status of every exit
+The current plan is `docs/ROADMAP.md` (v1.2, in two layers: a plain-language part and an evidence record; older long-form text and change lists are in `docs/HISTORY.md`), which gives the status of every exit
 test. In short: Phase 1, the exact 2D lattice-gas ledger with preregistered physics tests, is done apart
 from one cross-machine replay at full size; Phase 2 (lazy light-cone rendering) is done on CPU in 2D, with
 the GPU engine and 3D not started; Phase 3 (Proof of Simulation) passes its tests in simulation and has not
@@ -123,6 +123,8 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Mutation matrix: 81 validators with one consensus rule broken each; the file of tampered chains and seven command lines catch 77 (two unreachable, two equivalent programs, each listed with its reason) | `python experiments/validator_mutation_matrix.py` | `runs/2026-12-14_validator_mutation_matrix.md` | ~15 s |
 | Quantum block (synthetic histograms, no hardware): a measured histogram selects the next state of a four-site charge-conserving region; replay, ten refused forgeries, golden file | `PYTHONPATH=src python experiments/quantum_block_demo.py --check` | `runs/2026-12-14_quantum_block_and_checkpoints.md` | ~1 s |
 | Checkpoint validation with one check removed at a time: 7 of 9 faults let a forged checkpoint through, 2 are redundant checks | `PYTHONPATH=src python experiments/checkpoint_mutation_matrix.py` | `runs/2026-12-14_quantum_block_and_checkpoints.md` | ~1 s |
+| Steering the quantum block: for each of the six neutral states, an exact search finds a histogram that passes the acceptance rule and selects it; 10,000 honest draws for comparison (written by Grok, run and checked by Claude) | `PYTHONPATH=src:experiments python experiments/qblock_steering.py` | `runs/2026-12-14_qblock_steering_and_settlement_court.md` | under a minute |
+| Quantum block checked in a second language: a Go program written by ChatGPT from the Python source alone reproduces all six block hashes and refuses the ten bad records | `go build -o /tmp/qblock impl/go/qblock/main.go && /tmp/qblock verify tests/golden/quantum_block_v0_1.json` | `runs/2026-12-14_qblock_steering_and_settlement_court.md` | under a second |
 | Rollback cost after a late-detected cheat | `python experiments/rollback_cost.py` | `runs/2026-12-12_rollback_cost.md` | ~2 min |
 | Quantum walk on noisy IBM device models | `python experiments/walk_hardware_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-12_walk_hardware_plan.md` | ~5 min |
 | Pre-registered quantum-hardware run as verifiable quantum blocks (dry run on IBM snapshots) | `python experiments/walk_hardware_run.py --backend fake_fez` (needs `.[hardware-plan]`; `--backend ibm` with `QISKIT_IBM_TOKEN` for hardware) | `runs/2026-12-12_walk_hardware_run.md` | ~1 min |

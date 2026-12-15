@@ -1,0 +1,13 @@
+{
+  "circuits": {
+    "control_vacuum.qasm": "957637c8b5012d18de67333af80abb1a3435bfcabaafcbd252a89fd714f2b630",
+    "physics_basis_10.qasm": "56fd3592edf8db2d823e029e6f8004c337634a222e4a910aba47cd3dfc56b249",
+    "physics_basis_12.qasm": "e02f9d8576214c2f8aca8eee66b73286d9805b635df536babd3a316c2392879a",
+    "physics_basis_3.qasm": "26f9f352f4bd45e0729b420471fbb356f8e1d563ae6cd16e18eb8f576024e412",
+    "physics_basis_5.qasm": "30d918accf81cd593162cfb75da7bd3568d9f22a26e445f3bb4aa821c4a423d8",
+    "physics_basis_6.qasm": "57b3be1c8e55c50d0f8e5739464d49a76e5c6b1605afb37dec76981b11627b64",
+    "physics_basis_9.qasm": "57e1a4703373d1eb04126d080b08c401ed17fc473b50315524a64d5f45ca87e3"
+  },
+  "qiskit_version": "2.6.3",
+  "registration": "quantum-block-schwinger-four-site-v1"
+}

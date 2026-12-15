@@ -4,7 +4,7 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.5** · 2026-12-14 · Sections 1 and 4.3 rewritten by ChatGPT from v1.0.4, numbers checked against the run notes and published by Claude for Chris · Status: point release of v1.0 (signed off by the team, Chris may override) · History: Appendix D
+**White paper v1.0.6** · 2026-12-14 · v1.0.6 folds Grok's review of the quantum block into section 4.3.1 · Sections 1 and 4.3 rewritten by ChatGPT from v1.0.4, numbers checked against the run notes and published by Claude for Chris · Status: point release of v1.0 (signed off by the team, Chris may override) · History: Appendix D
 
 *How to read this: section 1 is the one-page version. Two kinds of evidence appear throughout and are worth keeping apart: "in CI" means a test that runs on every change and anyone can re-run in minutes; "registered" or "preregistered" means an experiment whose prediction and analysis were committed before the data, reported with its uncertainty (each ± value is defined in its run note), pass or fail. Sections 2 to 8 are the design. Section 9 is the honest part: what is new, what is not, and what this can and cannot tell us about our own universe. Section 9.5 lists the four scientific questions the model can answer and the answers so far. Section 11 lists the open questions, starting with the next three in order. A short glossary is at the end; the change lists of this and every earlier version are in appendix D, and the step-by-step history of the two longest lines of experiments is in appendices A and B, so the main text describes the present state. **Five status words** are used with one meaning throughout: **demonstrated** (tested on the stated system), **registered failure** (a prediction committed in advance, tested and rejected), **simulation only** (tested in a modelled environment, not on the real thing), **frozen** (the test protocol is fixed and cannot be edited; the result is pending), **open** (not yet established or not built). Statements marked **[Speculative]** are ideas we have not yet tested.*
 
@@ -264,7 +264,7 @@ The software demonstration advanced a chain of six blocks using synthetic histog
 
 No hardware measurement has yet advanced a region under this quantum-block contract.
 
-The next integration experiment will test whether a physical quantum processor can supply an admitted histogram whose resulting state transition is independently reproducible.
+The next integration experiment (registration `quantum-block-schwinger-four-site-v1`) will test whether a physical quantum processor can supply an admitted histogram whose resulting state transition is independently reproducible. It is specified but not frozen: it waits on a selection rule that cannot be steered, an auditor that compares the executed circuit with a file fixed in advance, and those frozen circuit files. An independent verifier in a second language (Go, written from the Python source and the golden file alone) already reproduces every block hash of the software demonstration.
 
 The longer-term goal is to investigate whether larger quantum regions provide useful computational capabilities that are difficult to obtain classically. That remains an open research question.
 
@@ -284,7 +284,9 @@ The current implementation has demonstrated this process using synthetic measure
 
 There is an important limitation. A validator can establish that the record is internally consistent, satisfies the registered arithmetic and selects the claimed successor. It cannot establish from those bytes alone that a physical quantum processor generated the measurements.
 
-A dishonest producer could fabricate an admissible histogram or influence which successor is selected. The current selection rule does not provide manipulation-resistant randomness.
+A dishonest producer could fabricate an admissible histogram or influence which successor is selected. The current selection rule does not provide manipulation-resistant randomness. This has been demonstrated: the number that picks the successor can be computed before the histogram is submitted, and an exact search (`experiments/qblock_steering.py`) finds, for each of the six charge-neutral states, a 4,096-shot histogram that passes the acceptance rule from the starting state and selects that state. Version 1 of the rule is therefore suitable only for a controlled experiment that keeps the first registered result, and version 2 of the contract must draw the selecting number from a source fixed after the histogram is committed.
+
+The four-site region is also small enough to compute exactly on an ordinary computer, so a passing histogram is not evidence of a quantum computational advantage.
 
 The quantum region is also classical at its block boundaries: its measured state is used to prepare the next operation. It is not a continuously coherent quantum universe.
 
@@ -636,6 +638,8 @@ A cone claim must commit to every intermediate layer of its cone, not just the f
 ---
 
 ## Appendix D: change lists
+
+**Changes in v1.0.6 (2026-12-14).** Section 4.3.1 now reports the steering search against the quantum block's selection rule, says what the next hardware registration waits on, and states that the four-site region is classically computable (from Grok's review of 2026-12-14, which scored the white paper 8.0 as a whole).
 
 **Changes in v1.0.5 (2026-12-14).** The title, the opening and section 1 are replaced by a shorter plain-language version with a status table (demonstrated, registered failure, simulation only, frozen, open). Section 4.3 is replaced: it now reports both phase-sensitive hardware results (pass on IBM Fez, fail on IBM Kingston) with their numbers and source run notes, states that the Schwinger experiment has not run, and describes the software quantum block; section 4.3.1 is new. Text by ChatGPT (`handoff/raw/`), every number checked by Claude against the named run note. The header of v1.0.4 read: Author: Claude (architect) for Chris · 2026-12-13 · Status: point release of v1.0, which was signed off by the team, Chris may override (two consecutive outside scoring passes at 9.0: Grok and ChatGPT on v0.8). v1.0.1 and v1.0.2 only bring the text level with the repository and with the experiments of 2026-12-13; v1.0.2 was reviewed by Grok (four rounds, final score 8.7, no open finding) and ChatG (cut here).
 

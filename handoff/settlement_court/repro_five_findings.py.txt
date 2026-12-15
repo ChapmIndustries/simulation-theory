@@ -1,0 +1,39 @@
+import tempfile, pathlib
+from simtheory.pos_contract import Court
+def mk(): return Court(pathlib.Path(tempfile.mkdtemp())/"j.jsonl")
+def setup(c, n=1):
+    c.apply_event("m1",{"type":"mint","identity":"w","amount":200000}); c.apply_event("m2",{"type":"mint","identity":"s","amount":200000})
+    c.apply_event("b1",{"type":"bond","identity":"w","amount":100000}); c.apply_event("b2",{"type":"bond","identity":"s","amount":100000})
+    for i in range(n): c.apply_event(f"a{i}",{"type":"assign","attempt_id":f"t{i}","worker":"w","source":"s","job_tick":0,"commitment_deadline":2})
+def t(name, f):
+    try: print(name, "->", f())
+    except Exception as e: print(name, "-> EXC", type(e).__name__, e)
+# 1 torn tail
+def f1():
+    c=mk(); c.apply_event("m1",{"type":"mint","identity":"w","amount":1})
+    open(c.journal_path,"a").write('{"seq":1,"ev')
+    c2=Court.rebuild_from_journal(c.journal_path); c2.apply_event("m2",{"type":"mint","identity":"w","amount":2})
+    c3=Court.rebuild_from_journal(c.journal_path); return (c2.minted, c3.minted)
+t("torn tail live/rebuilt minted", f1)
+# 5 quarantine then prove
+def f5():
+    c=mk(); setup(c); c.apply_event("q",{"type":"quarantine","source":"s"}); c.apply_event("c",{"type":"claim","attempt_id":"t0","claimant":"w"}); c.apply_event("p",{"type":"prove","attempt_id":"t0"}); return "ok"
+t("assign,quarantine,claim,prove", f5)
+# 3 claim at tick 8 then advance 9 then prove
+def f3():
+    c=mk(); setup(c); c.apply_event("k",{"type":"advance_tick","tick":8}); c.apply_event("c",{"type":"claim","attempt_id":"t0","claimant":"w"}); c.apply_event("k2",{"type":"advance_tick","tick":9}); st=c.assignments["t0"].source_state; c.apply_event("p",{"type":"prove","attempt_id":"t0"}); return st
+t("timely claim then tick 9 then prove", f3)
+# 2 two assignments, finalize both, prove one, expire other
+def f2():
+    c=mk(); setup(c,2)
+    for i in range(2): c.apply_event(f"c{i}",{"type":"commit","attempt_id":f"t{i}"}); c.apply_event(f"f{i}",{"type":"finalize","attempt_id":f"t{i}"})
+    c.apply_event("cl",{"type":"claim","attempt_id":"t0","claimant":"w"}); c.apply_event("p",{"type":"prove","attempt_id":"t0"})
+    before=c.accounts["s"].available; c.apply_event("k",{"type":"advance_tick","tick":9})
+    try: c.apply_event("e",{"type":"expire","attempt_id":"t1"})
+    except Exception as e: pass
+    return ("source paid after proven fraud:", c.accounts["s"].available-before, "escrow t1", c.assignments["t1"].escrow)
+t("escrow forfeiture", f2)
+# 4 finalize after source expired
+def f4():
+    c=mk(); setup(c); c.apply_event("c",{"type":"commit","attempt_id":"t0"}); c.apply_event("k",{"type":"advance_tick","tick":9}); c.apply_event("f",{"type":"finalize","attempt_id":"t0"}); a=c.assignments["t0"]; return (a.source_state, a.escrow)
+t("late finalize escrow", f4)

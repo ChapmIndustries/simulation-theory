@@ -56,8 +56,8 @@ MUTANTS: list[tuple[str, str, str, str]] = [
      "raise Reject(R_QUANTUM, \"mutant\")", "test_reveal_advances_basis"),
     ("m18", "quantum_height=rec.height,",
      "quantum_height=self.quantum_height,  # does not advance", "test_honest_six_block_chain"),
-    ("m19", "open_commit=None,\n            used_receipts=new_receipts,",
-     "open_commit=self.open_commit,\n            used_receipts=new_receipts,", "test_honest_chain_jobs_consumed"),
+    ("m19", "used_receipts=new_receipts,\n            open_commit=None,",
+     "used_receipts=new_receipts,\n            open_commit=self.open_commit,", "test_honest_chain_jobs_consumed"),
     ("m20", "chain_tip=crec.hash(),",
      "raise Reject(R_PARENT, \"mutant\")", "test_honest_chain_chain_tip_changes_twice_per_block"),
 ]
@@ -94,6 +94,9 @@ def _load_test_module() -> Any:
 @pytest.mark.parametrize("mid,old,new,killer", MUTANTS, ids=[m[0] for m in MUTANTS])
 def test_mutant_is_killed(mid: str, old: str, new: str, killer: str) -> None:
     """Apply the mutant and confirm the named test fails (or the mutant fails to load)."""
+    # A stale pattern is a harness fault, not a kill: check it outside the handler.
+    assert ORIGINAL.count(old) == 1, f"mutant {mid}: pattern occurs {ORIGINAL.count(old)} times"
+    assert old != new
     try:
         mutant_mod = _load_mutant(old, new)
     except Exception:

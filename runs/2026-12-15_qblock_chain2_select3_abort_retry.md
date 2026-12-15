@@ -42,3 +42,8 @@ ChatGPT's draft `CONTRACT_QuantumBlock_v0.2` (16,000 words, kept in `handoff/raw
 ## Settlement court, round 6 (not in `src/`)
 
 Grok delivered tests only; the module is byte-identical to round 5. Run here: 48 named tests pass, the property tests pass, 34 of 36 seeded faults are caught. The two survivors (`easy_reward2`, `easy_miss2`) change a constant that the named test never asserts. The harness edits the module file in place and leaves a backup beside it, which would race under parallel test runs. Files are under `handoff/settlement_court/*_round6.py.txt`.
+
+## Added after the automated review of pull request 69
+
+- The chain 2 fault harness counted a fault whose pattern was no longer in the source as caught. One of the 20 (`m19`) was in that state, so only 19 had really been applied. The pattern is corrected, the exact-once check now runs outside the exception handler, and all 20 are applied and caught.
+- Chain 2 cannot enforce its reveal window. A reveal must name pulse p + K, and the window check compares that fixed number with p + 10, so it can never fail; the chain has no independent record of when a reveal arrived. A producer can therefore leave a commit open as long as it likes and still reveal. This is left as it is in chain 2, which will not be registered, and is added to the requirements for chain 3: a FAIL or REVEAL must carry a later pulse that proves when it was made.

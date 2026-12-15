@@ -417,6 +417,9 @@ class Chain3:
                 raise Reject(R_PARENT, "wrong previous chain head")
             if self.open_commit is None or frec.commit_hash != self.open_commit.hash():
                 raise Reject(R_NO_OPEN, "fail does not match the open commit")
+            looked = self._lookup(frec.select_index)
+            if looked != frec.select_value:
+                raise Reject(R_BEACON, "selecting pulse value does not match beacon")
             return self.append_fail(frec.reason_code, frec.select_index, frec.successor_basis)
         raise Reject(R_KIND, "unknown record magic")
 

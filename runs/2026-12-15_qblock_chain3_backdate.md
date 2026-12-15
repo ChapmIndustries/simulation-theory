@@ -29,6 +29,11 @@ Grok's own break-it section names a colluding witness (gain 1.0). This measureme
 
 Also still open from the Codex review of pull request 69: no record carries an arrival pulse, so a reveal deadline cannot be enforced.
 
+## Review of pull request 70 (Codex, two findings, both real, both fixed)
+
+- The fault harness counted a fault whose pattern no longer matched the source as caught. Two of the 24 (m04, m22) had gone stale when the file was reformatted, and a third (m03) was an `assert False` at import that proved nothing. The harness now fails on a stale pattern, and the three are replaced by real wrong behaviours. All 24 are applied and caught.
+- Replaying a FAIL record did not compare its selecting pulse value with the beacon, so a record with a corrupted value was accepted while the chain tip hashed different bytes. `Chain3.append` now rejects it; `tests/test_qblock_chain3_review.py` pins both the reject and the tip hash.
+
 ## Decided by team (Chris may override)
 
 - Chain 3 is kept as the software reference for "withdrawing gains nothing". It is not frozen and not cleared for hardware.

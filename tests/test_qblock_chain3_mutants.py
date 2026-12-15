@@ -26,14 +26,14 @@ MUTANTS: list[tuple[str, str, str, str]] = [
     ("m02", "if k < 2:", "if k < 0:", "test_k_below_2_rejected"),
     (
         "m03",
-        'P_COMMIT = b"st-qb-c3-commit"',
-        'P_COMMIT = b"st-qb-c3-commit"; assert False',
+        "return H(P_COMMIT, self.to_bytes())",
+        "return self.digest",
         "test_commit_hash_domain_separated",
     ),
     (
         "m04",
-        'if select_index != self.open_commit.pulse_index + self.k:\n            raise Reject(R_SELECT_PULSE,\n                         f"selecting pulse index must be exactly commit pulse index + {self.k}")\n        sel_value = self._lookup(select_index)\n        try:',
-        'if select_index != self.open_commit.pulse_index + self.k + 1:\n            raise Reject(R_SELECT_PULSE,\n                         f"selecting pulse index must be exactly commit pulse index + {self.k}")\n        sel_value = self._lookup(select_index)\n        try:',
+        'raise Reject(R_NO_OPEN, "no open COMMIT to reveal")\n        if select_index != self.open_commit.pulse_index + self.k:',
+        'raise Reject(R_NO_OPEN, "no open COMMIT to reveal")\n        if select_index != self.open_commit.pulse_index + self.k + 1:',
         "test_reject_select_pulse_not_k",
     ),
     (
@@ -130,8 +130,8 @@ MUTANTS: list[tuple[str, str, str, str]] = [
     ("m21", "quantum_tip=rec.hash(),", "quantum_tip=self.quantum_tip,", "test_honest_chain_tips_advance"),
     (
         "m22",
-        'if select_index != self.open_commit.pulse_index + self.k:\n            raise Reject(R_SELECT_PULSE,\n                         f"selecting pulse index must be exactly commit pulse index + {self.k}")\n        sel_value = self._lookup(select_index)\n        forced = forced_successor',
-        'if select_index < 0:\n            raise Reject(R_SELECT_PULSE,\n                         f"selecting pulse index must be exactly commit pulse index + {self.k}")\n        sel_value = self._lookup(select_index)\n        forced = forced_successor',
+        'raise Reject(R_NO_OPEN, "no open COMMIT to fail")\n        if select_index != self.open_commit.pulse_index + self.k:',
+        'raise Reject(R_NO_OPEN, "no open COMMIT to fail")\n        if select_index < 0:',
         "test_fail_select_pulse_not_k_rejected",
     ),
     (
@@ -180,10 +180,12 @@ def _load_test_module() -> Any:
 @pytest.mark.parametrize("mid,old,new,killer", MUTANTS, ids=[m[0] for m in MUTANTS])
 def test_mutant_is_killed(mid: str, old: str, new: str, killer: str) -> None:
     """Apply the mutant from a temporary copy and confirm the named test fails."""
+    # A stale pattern must fail the suite, not count as a kill.
+    assert ORIGINAL.count(old) == 1, f"{mid}: pattern occurs {ORIGINAL.count(old)} times"
     try:
         mutant_mod = _load_mutant(old, new)
-    except Exception:
-        return  # mutant cannot even load: killed
+    except SyntaxError:
+        return  # mutant cannot even compile: killed
     tmod = _load_test_module()
     original = tmod.c3
     tmod.c3 = mutant_mod

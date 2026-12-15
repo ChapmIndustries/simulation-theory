@@ -202,6 +202,21 @@ class Record:
     def to_bytes(self) -> bytes:
         if len(self.counts) != 16:
             raise ValueError("counts has 16 entries")
+        # Strict encoding (amendment QB-01): struct.pack would take True as 1 and would pad or
+        # cut a digest of the wrong length, so both are refused here before packing.
+        for name in ("height", "input_basis", "shots", "neutral_shots", "particle_sum",
+                     "field_energy_sum", "tv_numerator", "reference_denominator",
+                     "successor_basis", "verdict", "circuit_index"):
+            if type(getattr(self, name)) is not int:
+                raise ValueError(f"{name} must be an integer and not a boolean")
+        for name in ("parent_hash", "region_id", "parent_state_root", "model_digest",
+                     "manifest_digest", "logical_circuit_digest", "executed_circuit_digest",
+                     "calibration_digest", "successor_state_root"):
+            value = getattr(self, name)
+            if type(value) is not bytes or len(value) != 32:
+                raise ValueError(f"{name} must be exactly 32 bytes")
+        if any(type(c) is not int for c in self.counts):
+            raise ValueError("counts must be integers and not booleans")
         try:
             return _RECORD.pack(
                 b"QBL1", 1, self.parent_hash, self.height, self.region_id, self.parent_state_root,

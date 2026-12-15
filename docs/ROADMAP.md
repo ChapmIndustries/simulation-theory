@@ -1,10 +1,32 @@
-# Roadmap v1.1: from idea to a working ledger universe
+# Roadmap v1.1.1: from idea to a working ledger universe
 
 History: docs/HISTORY.md
 
-Rewritten by Gemini from v1.0.5 (one status per item, history moved out), fact-checked and published by Claude · 2026-12-14 · Companion to SPEC_WhitePaper_v1.0.4 · Status: working roadmap brought level with repository state as of 2026-12-14 2 PM ET (signed off by team, Chris may override) · Repo: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
+Rewritten by Gemini from v1.0.5 (one status per item, history moved out), fact-checked and published by Claude · 2026-12-14 · v1.1.1 (2026-12-14 9 PM ET) adds the one-page summary and the reading guide below, and folds in the reviews of v1.1 by Grok (8.5) and by Gemini reading as a newcomer (4.5); the changes are listed at the end · Companion to SPEC_WhitePaper_v1.0.4 · Status: working roadmap brought level with repository state as of 2026-12-14 2 PM ET (signed off by team, Chris may override) · Repo: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**Project rule:** Every phase ends with a demo Chris can run and watch, and a measurable exit test. If a phase fails its exit test, we stop and rethink before moving on. Every exit test a machine can check runs automatically: cheap regression tests (automated checks run on every code change) run in CI (automated test bots checking every update), while long or quantum-hardware tests run once under a registered rule (exact test protocol committed before viewing data) whose stored records CI re-checks. Calendar time is governed by access to Chris's hardware and accounts rather than agent effort.
+**Project rule:** Every phase ends with a demo Chris can run and watch, and a measurable exit test. If a phase fails its exit test, we stop and rethink before moving on. Every exit test a machine can check runs automatically: cheap regression tests (automated checks run on every code change) run in CI (automated test bots checking every update), while long or quantum-hardware tests run once under a registered rule (exact test protocol committed before viewing data) whose stored records CI re-checks. A registration that will use a material share of the remaining free quantum-processor time must pass an adversarial review of its acceptance rule and its selection function before it is frozen. Calendar time is governed by access to Chris's hardware and accounts rather than agent effort.
+
+---
+
+## The roadmap in one page
+
+This project explores a simulated world on a grid where each cell acts like a ledger account and local rules drive the physics, with checks so that others can verify every step. (Summary written by Gemini as a first-time reader on 2026-12-14, checked against the repository and brought up to date by Claude.)
+
+**What is finished.** The design documents and the core rules are written and signed off. The basic 2D gas simulation, the replay tool and the flow around an obstacle work, and the measured sound speed and fluid thickness (viscosity) match expectations. In two dimensions, computing only the past "light cone" of cells an observer can see, and keeping only its outer layers, works in tests. A basic quantum-walk test passed on two IBM quantum chips. A browser explorer has seven lessons.
+
+**What is half finished.** The same history is reproduced bit for bit on small grids in four programming languages, but the larger 256 × 256 replay on Chris's PC is still to run. The rules that catch and fine cheating workers work in simulations on one computer; they have not run across two separate machines. A single settlement module that holds all the deposits and fines now exists and is tested, but the running system does not use it yet. A "quantum block", where a measurement on a quantum processor chooses the next state of a small region, works in software with made-up measurements only; its review found that whoever submits the measurement can steer the choice, so the rule is being redesigned before any hardware time is spent. One puzzle about slow fluid memory in 2D is unresolved.
+
+**What has not started.** 3D fluid rules, graphics-card speed tests, and most of the light and gravity work. Plain-language guides, a timed test with real newcomers, and an optional research paper.
+
+**What failed.** A harder quantum-walk test passed on one IBM chip (Fez) and failed on another (Kingston). Several tests of slow fluid memory, registered before the data was seen, came up short or stayed inconclusive. All of these are published as failures.
+
+**The three next things.**
+
+1. Run the 256 × 256 replay on Chris's PC.
+2. Run the cheat-checking system across two separate machines with the new settlement module.
+3. Fix the quantum block's selection rule, write a second independent checker for it, then run the planned four-site quantum test on IBM hardware and find out why the second chip failed the harder walk test.
+
+**How to read the tables below.** The tables are the working record for people building the project, so they name pull requests (PR numbers), files and measured numbers. "Done" means the listed work was carried out and its result is recorded; it does not mean every result was a pass, and the evidence column says which were. "Ran: mixed result" means a test with a rule fixed in advance was run and passed in one place and failed in another. "Done in simulation only" means it works on one computer and has not been tried between separate machines. A score in the last table rates the evidence that exists today for that part of the project against what a finished project would have; the column beside it says what is still missing, so a high score and a list of missing pieces can stand side by side.
 
 ---
 
@@ -87,7 +109,7 @@ Phase 3 lets untrusted computers share the simulation work by checking random sa
 | Split audit for sparse regions | Done in simulation only | Merged (the code of PR 50 reached main through PR 64); spending half of spot audits on active cells caught `9,600/9,600` (1 particle) and `16,486/16,800` (4 particles) | Test in multi-machine runs |
 | Audit overhead and region-size scaling | Done in simulation only | PR 44 (merged, 10/10 rows): at 40,000 cells (`k = 64`), tie-hash cost is `0.941%`, all-hash cost is `1.305%` (`0.922%` at 57,600 cells), total overhead with 10% duplicates is `10.6%` | Measure cone-mode audit overhead and region-size sweep |
 | Box-mode historical rollback and dispute repair | Done in simulation only | Box-mode `rollback` repairs late-caught faults at `0.04%` to `14%` of full replay cost | Build dependency-graph rollback for overlapping cone-mode claims |
-| Signed sources, settlement, and missed-commitment rule | Done in simulation only | PR 40 and PR 52 (carrying PR 41) merged: `489/489` fraud repayments, `3,034/3,034` signature catches, `600/600` attacked ticks unharmed, `150` recovered claims; missed-commitment penalty fixed at `3,200` credits | Replace PR 51 escrow with unified settlement module now being written |
+| Signed sources, settlement, and missed-commitment rule | Done in simulation only | PR 40 and PR 52 (carrying PR 41) merged: `489/489` fraud repayments, `3,034/3,034` signature catches, `600/600` attacked ticks unharmed, `150` recovered claims; missed-commitment penalty fixed at `3,200` credits | Unified settlement module (`src/simtheory/pos_contract.py`, written by Grok from the settlement contract, 30 tests plus 40 random event streams checked by Claude: money conserved after every event, a refused event changes nothing, and a court rebuilt from its journal equals the live one) replaces PR 51. It is not yet wired into the running workers, 5 of its 24 seeded faults are not caught by its tests, and the end of its journal is not anchored outside the file |
 | Auditor forced-error planting | Not started | Region-level forced errors for auditors not yet built | Implement auditor forced-error injection and slashing |
 | Two-machine stake-weighted run and dashboard | Waiting on Chris | Three OS processes ran on one machine without stake-weighted assignment (`8,517` vs. `7,500` minted credits; `9,045` with auditors; `16.6x` verified-to-bare cost ratio at 256 cells) | Provision second machine (Chris's PC + cloud container), run stake-weighted test, build dashboard |
 
@@ -134,9 +156,9 @@ Phase 5 runs small quantum rules on real IBM quantum processors and saves raw co
 | --- | --- | --- | --- |
 | Quantum contracts and tools research | Done | `RESEARCH_QuantumTools_v0.1`, `CONTRACT_QuantumWalk_v0.1`, and `CONTRACT_Schwinger_v0.1` completed | None |
 | Basic 1D quantum walk on IBM hardware | Done | `hwalk-steps-grow-L-v2` (`t = 3..7`, `8,192` shots) passed `5/5` on IBM Fez (2026-12-12) and `5/5` on IBM Kingston (2026-12-13, PR 42; `t = 5` bound `-0.011` vs. `-0.089`) | None |
-| Phase-sensitive quantum walk test on hardware | Done | Frozen test (PR 48, merged) ran on hardware: PASSED on IBM Fez and FAILED on IBM Kingston | Analyze Kingston phase-coherence failure |
+| Phase-sensitive quantum walk test on hardware | Ran: mixed result | Frozen test (PR 48, merged) ran on hardware: PASSED on IBM Fez and FAILED on IBM Kingston | Analyze Kingston phase-coherence failure |
 | Schwinger model (`schwinger-n4-v1`) on hardware | Waiting on Chris | Reviewed in 4 rounds (`8.5, 9.2, 9.5, 9.6`), frozen in PR 49 (`4` sites, ticks `2..7`, `16,384` shots, `17` integer tests); noise dry runs passed `17/17` with thin margins | Chris's approval for one ~80-second IBM Quantum job from his PC |
-| Verifiable quantum ledger records and software quantum block | Partly | Chained walk records in repo re-derived by Grok; PR 65 (merged 2026-12-14) adds software quantum block (measured histogram selects next state of 4-site charge-conserving region) using synthetic data | Second-language verifier for the quantum block; record real hardware counts in the ledger |
+| Verifiable quantum ledger records and software quantum block | Partly | Chained walk records in repo re-derived by Grok; PR 65 (merged 2026-12-14) adds software quantum block (measured histogram selects next state of 4-site charge-conserving region) using synthetic data: the golden file holds six synthetic blocks and no hardware receipt. Grok's review (2026-12-14) confirmed three P1 and four P2 findings and showed by exact search that a producer can steer the successor: from the first block, any of the six neutral states can be selected by a histogram that still passes the acceptance rule (`experiments/qblock_steering.py`, `tests/test_qblock_steering.py`). The encoder now refuses booleans and digests that are not 32 bytes, and an exact-tie fixture is tested (`tests/test_qblock_strict.py`) | Registration A (`quantum-block-schwinger-four-site-v1`) is specified but not frozen: it waits on a selection rule that cannot be steered (contract v0.2), an independent second-language verifier, an experimental auditor that rejects a self-consistent substitution of the executed circuit, and frozen circuit files. Then record real hardware counts in the ledger |
 
 **Exit tests:**
 
@@ -255,7 +277,7 @@ Phase 6 turns the simulation into a browser explorer and plain-language guides t
 
 ## Scores
 
-As of 2026-12-14 2 PM ET, the scorecard (`SCORECARD_2026-12-14_1415`) reflects reconciled and latest review ratings across ten dimensions; several dimensions remain below `9.0` due to pending hardware runs, mixed quantum replication results, engineering gaps, and documentation consistency issues.
+As of 2026-12-14 9 PM ET, the scorecard (`SCORECARD_2026-12-14_2100`) reflects reconciled and latest review ratings across ten dimensions; several dimensions remain below `9.0` due to pending hardware runs, mixed quantum replication results, engineering gaps, and documentation consistency issues.
 
 | Dimension | Score (out of 10) | Main reason / next step needed |
 | --- | --- | --- |
@@ -266,6 +288,16 @@ As of 2026-12-14 2 PM ET, the scorecard (`SCORECARD_2026-12-14_1415`) reflects r
 | Scientific value | 9.0 | Four-point stress test (`PR 60`) still left the 2D finite-box discrepancy unresolved |
 | Educational value | 8.9 | Needs outside newcomer README timing test (`< 15` min), plain-language explainers, and Grok's PR 46 fixes |
 | Engineering | 8.9 | Needs wider differential and compiler tests and a direct test of the force-impulse overflow |
-| White paper | 8.7 | Lowered by newcomer-clarity scoring (`8.6`–`8.7`); needs lower inline density and illustrated companion |
-| Quantum | 8.3 | Software quantum block (PR 65) reviewed at 8.3 by Grok and 8.5 by ChatGPT; a 9 needs a registered hardware run that advances the ledger, and `schwinger-n4-v1` is still unrun |
-| Roadmap | 7.0 | Score of v1.0.5 (stale statuses, mixed labels); this v1.1 rewrite awaits its newcomer re-score |
+| White paper | 8.0 | Grok scored v1.0.5 as a whole at 8.0 on 2026-12-14 (clarity 8.5, consistency 7.5, honesty 9.0, match to repository 7.5); needs lower inline density, an illustrated companion and the older sections brought level with sections 1 and 4.3 |
+| Quantum | 7.0 | Lowered from 8.3: Grok scored the whole dimension 7.0 on 2026-12-14 after showing the quantum block's selection can be steered. Needs a selection rule that cannot be steered, a second-language verifier, an experimental auditor and frozen circuit files; a 9 also needs a registered hardware run that advances the ledger, and `schwinger-n4-v1` is still unrun |
+| Roadmap | 6.5 | v1.1 was scored 8.5 by Grok as a technical reader and 4.5 by Gemini as a newcomer with school physics (clarity 3, consistency 4, honesty 7, usefulness 6: insider shorthand in the tables). The row sits between the two and will not rise until a newcomer reading reaches 8; v1.1.1 adds the one-page summary and the reading guide and awaits its own reading |
+
+---
+
+## Changes since v1.1
+
+- Added "The roadmap in one page" and the guide to reading the tables, after Gemini's newcomer reading scored v1.1 at 4.5 for insider shorthand and found four places where a status or a score seemed to contradict the text beside it.
+- The phase-sensitive walk row now says "Ran: mixed result" instead of "Done".
+- The quantum block row records the steering attack, the stricter encoder and why Registration A is not frozen. The project rule now requires an adversarial review before a registration that spends scarce quantum-processor time is frozen (both from Grok's review).
+- The settlement row records the unified settlement module and what it still lacks.
+- Scores: quantum 8.3 to 7.0, white paper 8.7 to 8.0, roadmap 7.0 to 6.5, each on an outside review.

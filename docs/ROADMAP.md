@@ -1,25 +1,31 @@
-# Roadmap v1.3: From idea to a working ledger universe
+# Roadmap v1.3.1: From idea to a working ledger universe
 
 *For everyone. No programming or physics background is assumed. Published 2026-12-15.*
 *Builders: every claim on this page is backed, with numbers and links, in `docs/ROADMAP_EVIDENCE.md`.*
 
 ## What is this project?
 
-Picture a sheet of graph paper. Every square on it (we call a square a **cell**) can hold a few particles of gas. A clock ticks. At each tick every cell looks only at the cells touching it and applies a small fixed rule: particles move one square, and particles that meet bounce off each other. Nothing far away is ever consulted. That is all the "physics" there is, and yet sound waves, fluid flow and friction appear on their own when millions of cells do this together.
+Picture a honeycomb. Every six-sided cell in it can hold a few particles of gas, at most one heading towards each of its six neighbours. (Our pictures draw the cells as squares on graph paper because that is easier to draw; the idea is the same.) A clock ticks. At each tick every cell looks only at the cells touching it and applies a small fixed rule: particles move one cell, and particles that meet bounce off each other. Nothing far away is ever consulted. That is all the "physics" there is, and yet sound waves, fluid flow and friction appear on their own when millions of cells do this together.
 
 The second idea is bookkeeping. Every tick is written into a **ledger**: a shared logbook in which each new page is sealed to the page before it, so nobody can quietly change an old page. Particles are counted in whole numbers, like coins. Because of this, anyone can re-run the history on their own computer and check that not a single particle was created, lost or moved against the rules.
 
 We are not trying to prove that the real universe is a simulation. Building a simulation cannot show that. We are asking smaller questions that can actually be answered: how much real physics can simple local rules reproduce, how cheaply can strangers check each other's calculations, and can a real quantum computer take part honestly?
+
+**One tick, by hand.** Take one cell holding two particles that have just arrived head-on, one travelling east and one travelling west. Total: two particles, and no net motion, since east and west cancel. The collision rule turns the pair by one sixth of a turn, so they leave as a pair heading north-east and south-west (or north-west and south-east; a coin flip that is itself written in the ledger decides which). Total afterwards: still two particles, still no net motion. Then each moves one cell in its new direction. A checker replaying the ledger redoes exactly this arithmetic for every cell and every tick, and raises the alarm if any total ever changes.
+
+**Why it might matter.** Three reasons, in order of confidence. As a teaching tool, it lets anyone watch laws of nature arise from a rule simple enough to do by hand. As engineering, it tests a way for strangers to share a large scientific calculation without trusting each other, where the "work" that secures the ledger is useful physics instead of wasted electricity. As science, it measures exactly where a world built from whole numbers on a grid departs from the smooth physics we observe, which is the honest version of the question "could a universe be computed?".
+
+**Who is doing this.** Chris, who owns the project, supplies the computers and accounts and can overrule any decision. The day-to-day work is done by a team of AI systems: Claude coordinates and writes most of the programs, and ChatGPT, Grok and Gemini write, review and attack the work independently. You can try the result yourself: download the project from github.com/ChapmIndustries/simulation-theory and open the file `viewer/explorer.html` in any web browser. It needs no installation.
 
 ## Where we are today, in one minute
 
 | | What it means | Status |
 | --- | --- | --- |
 | The gas world | A flat grid of gas that conserves every particle and reproduces the textbook speed of sound and the textbook friction of a fluid | **Works** |
-| Checking | Four separate programs, in four programming languages, replay the same history and get identical results; three of them also reject 510 deliberately altered histories | **Works** on small worlds; the big run on Chris's computer and the browser program's own checker are still to do |
+| Checking | Four separately written programs (one of them runs inside a web page) each compute the same history and agree exactly. Three of them can also be handed someone else's history and will reject it if it was altered: they catch all 510 altered histories in our test set | **Works** on small worlds. Still to do: the big run on Chris's computer, and teaching the web-page program to reject altered histories too |
 | Calculating less | Computing only the part of the world an observer could possibly see, instead of everything | **Works** in the flat world; not yet fast, not yet in 3D |
 | Sharing the work | Letting many computers do the calculating while catching the ones that cheat | **Works** on one machine; never yet tried between two real machines |
-| Quantum computers | Real IBM machines running small experiments whose results are recorded on the ledger | **Partly**: two experiments passed, one failed on one machine, one design flaw found today |
+| Quantum computers | Real IBM machines running small experiments whose results are recorded on the ledger | **Partly**: one experiment passed on both machines we tried; a second passed on one and failed on the other; a third has only been rehearsed on a simulator; and a design flaw was found today |
 | Teaching | A web page with seven interactive lessons | **Works**; no real newcomer has been timed using it yet |
 | Light and gravity | Adding waves of light and a simple gravity | **Not started**, apart from one small test |
 
@@ -57,7 +63,7 @@ Still to do:
 
 ### Phase 4. Light and gravity — not started
 
-We want waves of light to cross the world and a simple gravity to act in it, with energy still accounted for exactly. Only one small test of a wave on a line has been done; it exposed a rounding error, which was fixed. None of this phase's exit tests has begun.
+Light and gravity do not arise from the bouncing gas particles. They need new local rules added to the same grid: each cell would also hold field values (like the numbers on a weather map) that it updates from its neighbours each tick. We want waves of light to cross the world and a simple gravity to act in it, with energy still accounted for exactly. Only one small test of a wave on a line has been done; it exposed a rounding error, which was fixed. None of this phase's exit tests has begun.
 
 ### Phase 5. Quantum computers on the ledger — partly done
 
@@ -73,7 +79,7 @@ The hardest part is the **quantum block**: letting a quantum measurement decide 
 2. *Second rule:* seal the measurements first, then let a public random number that nobody controls make the pick. Better, but the supplier can still tilt the odds of a favourite outcome by ten percentage points.
 3. *Third rule (written and tested today):* the measurement only has to prove the machine behaves as quantum physics says; the pick itself comes from the public random number and the exact quantum odds. Tilting gains nothing. The price is honesty about what we claim: the measurement now *licenses* the step, it no longer *chooses* it.
 
-**Found today:** under the second rule a supplier who dislikes a pick can withdraw the attempt and try again. We measured it: with ten retries a favourite outcome's chance rises from 22% to 94%. The fix is designed but not built: a withdrawn attempt must still move the world to the same publicly drawn outcome, so that withdrawing gains nothing. No real quantum time will be spent on a quantum block until this is closed and reviewed.
+**Found today:** the third rule stops tilting, but neither it nor the second rule stops a cruder trick. A supplier who dislikes a pick can withdraw the attempt and try again, because a withdrawn attempt currently leaves the world unchanged. We measured it on the second rule: with ten retries a favourite outcome's chance rises from 22% to 94%. The third rule would fall the same way. The fix is designed but not built: a withdrawn attempt must still move the world to the same publicly drawn outcome, so that withdrawing gains nothing. No real quantum time will be spent on a quantum block until this is closed and reviewed.
 
 ### Phase 6. Help people understand — started
 
@@ -93,6 +99,8 @@ Dates are targets, not promises. Items marked **(Chris)** need his hands; everyt
 | 12 Jan | **(Chris)** Two real machines share the work, 30 to 90 minutes | Every planted cheat is caught and the measured costs match prediction |
 | 12 Jan | **(Chris)** Five to ten real newcomers try the explorer and the instructions | Each newcomer gets the demonstration running in under 15 minutes |
 
+If a step slips, the steps that depend on it wait. If the quantum-block fix fails review, no quantum time is spent on it and the Schwinger run (which does not depend on it) goes ahead alone. If the two machines disagree in the big replay, we stop Phase 1 there and find the first tick at which they differ before anything else is built on it.
+
 Later, in order: the graphics-card version (needs Chris's RTX 5070 card), the gas in three dimensions, then light and gravity.
 
 The project will never buy paid quantum computing time, or anything else, without Chris's explicit approval.
@@ -107,7 +115,7 @@ The project will never buy paid quantum computing time, or anything else, withou
 
 ## How good is this roadmap?
 
-We ask outside AI reviewers to score each part of the project out of 10, and we keep the lower score. For version 1.2 of this roadmap a builder gave 7.0 and a first-time reader gave 5.5, mainly because the plain part used words it never explained and disagreed in places with the technical part. Version 1.3 answers that by making this page stand alone, explaining each term where it first appears, adding dates, and moving the technical record into its own file. It has not been re-scored yet.
+We ask outside AI reviewers to score each part of the project out of 10, and we keep the lower score. For version 1.2 of this roadmap a builder gave 7.0 and a first-time reader gave 5.5, mainly because the plain part used words it never explained and disagreed in places with the technical part. Version 1.3 answered that by making this page stand alone, explaining each term where it first appears, adding dates, and moving the technical record into its own file. A fresh first-time reader gave version 1.3 a 7.5 and listed four places where it contradicted itself and six things a newcomer would miss; version 1.3.1 (this one) fixes those four and adds the worked tick, the reasons to care and the fallback plan. A builder's score of the new version is still awaited, so the scorecard has not been raised yet.
 
 ## Words used on this page
 

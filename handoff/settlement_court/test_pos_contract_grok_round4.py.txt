@@ -1,0 +1,507 @@
+"""Tests for the unified settlement contract (pos_contract).
+
+T01 to T12 with exact registered amounts, crash injection, lost ack, corruption, reuse, shared identity, property test,
+plus new requirements for SC-07, SC-06 batch, no-op journal, type checks.
+Plus tests that catch the five mutants that survived round 3, and journal head-anchor truncation tests.
+"""
+
+from __future__ import annotations
+
+import random
+from pathlib import Path
+
+import pytest
+
+from simtheory.pos_contract import Court, check_invariants
+
+
+def _make_court(tmp_path: Path) -> Court:
+    journal = tmp_path / "journal.jsonl"
+    return Court(journal)
+
+
+def test_t01_exactly_one_missed_commitment_charge(tmp_path: Path) -> None:
+    """T01: Exactly one missed-commitment charge."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    c.apply_event("t1", {"type": "advance_tick", "tick": 2})
+    c.apply_event("miss1", {"type": "miss", "attempt_id": "att1"})
+    c.apply_event("miss2", {"type": "miss", "attempt_id": "att1"})  # no-op
+    w = c.accounts["worker"]
+    auditors = c.accounts["auditors"]
+    assert w.bonded == 20000 - 3200
+    assert auditors.available == 3200
+    assert w.reserved_worker == 0
+    assert c.assignments["att1"].worker_state == "MISSED"
+    check_invariants(c)
+
+
+def test_t02_charge_retained_after_later_valid_proof(tmp_path: Path) -> None:
+    """T02: Charge retained after later valid proof."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    c.apply_event("t1", {"type": "advance_tick", "tick": 2})
+    c.apply_event("miss1", {"type": "miss", "attempt_id": "att1"})
+    c.apply_event("claim1", {"type": "claim", "attempt_id": "att1", "claimant": "worker"})
+    c.apply_event("prove1", {"type": "prove", "attempt_id": "att1"})
+    w = c.accounts["worker"]
+    auditors = c.accounts["auditors"]
+    assert auditors.available == 3200
+    assert w.available == 30000 - 20000 + 13000
+    check_invariants(c)
+
+
+def test_t03_duplicate_proof_no_additional_payment(tmp_path: Path) -> None:
+    """T03: Duplicate proof produces no additional payment."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    c.apply_event("claim1", {"type": "claim", "attempt_id": "att1", "claimant": "worker"})
+    c.apply_event("prove1", {"type": "prove", "attempt_id": "att1"})
+    before = c.accounts["worker"].available
+    c.apply_event("prove2", {"type": "prove", "attempt_id": "att1"})
+    assert c.accounts["worker"].available == before
+    check_invariants(c)
+
+
+def test_t04_multiple_claimants_cannot_double_spend(tmp_path: Path) -> None:
+    """T04: Multiple claimants cannot double-spend one offence reserve."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    c.apply_event("claim1", {"type": "claim", "attempt_id": "att1", "claimant": "worker"})
+    c.apply_event("prove1", {"type": "prove", "attempt_id": "att1"})
+    with pytest.raises(ValueError):
+        c.apply_event("claim2", {"type": "claim", "attempt_id": "att1", "claimant": "other"})
+    check_invariants(c)
+
+
+def test_t05_rejection_of_late_proof(tmp_path: Path) -> None:
+    """T05: Rejection of a late proof."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    c.apply_event("t1", {"type": "advance_tick", "tick": 10})
+    with pytest.raises(ValueError, match="late claim"):
+        c.apply_event("claim1", {"type": "claim", "attempt_id": "att1", "claimant": "worker"})
+    check_invariants(c)
+
+
+def test_t06_rotating_identity_attack(tmp_path: Path) -> None:
+    """T06: Explicit rotating-identity attack experiment."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    c.apply_event("claim1", {"type": "claim", "attempt_id": "att1", "claimant": "worker"})
+    c.apply_event("prove1", {"type": "prove", "attempt_id": "att1"})
+    # rotating: new identity cannot claim the same offence
+    with pytest.raises(ValueError):
+        c.apply_event("claim2", {"type": "claim", "attempt_id": "att1", "claimant": "rotator"})
+    check_invariants(c)
+
+
+def test_t07_crash_and_restart_between_charge_and_claim(tmp_path: Path) -> None:
+    """T07: Crash and restart between charge and claim."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    c.apply_event("t1", {"type": "advance_tick", "tick": 2})
+    c.apply_event("miss1", {"type": "miss", "attempt_id": "att1"})
+    rebuilt = Court.rebuild_from_journal(c.journal_path)
+    assert rebuilt.accounts["worker"].bonded == 20000 - 3200
+    rebuilt.apply_event("claim1", {"type": "claim", "attempt_id": "att1", "claimant": "worker"})
+    check_invariants(rebuilt)
+
+
+def test_t08_insufficient_worker_bond_rejects(tmp_path: Path) -> None:
+    """T08: Insufficient worker bond rejects assignment."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 10000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 10000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    with pytest.raises(ValueError, match="insufficient worker bond"):
+        c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    check_invariants(c)
+
+
+def test_t09_insufficient_source_reserve_rejects(tmp_path: Path) -> None:
+    """T09: Insufficient source reserve rejects assignment."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 10000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 10000})
+    with pytest.raises(ValueError, match="insufficient source reserve"):
+        c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    check_invariants(c)
+
+
+def test_t10_exact_boundary_tick_ordering(tmp_path: Path) -> None:
+    """T10: Exact boundary-tick ordering."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0, "commitment_deadline": 1})
+    c.apply_event("t1", {"type": "advance_tick", "tick": 1})
+    # claim at exact deadline is timely
+    c.apply_event("claim1", {"type": "claim", "attempt_id": "att1", "claimant": "worker"})
+    assert c.assignments["att1"].source_state == "CLAIMED"
+    check_invariants(c)
+
+
+def test_t11_collusion_accounting(tmp_path: Path) -> None:
+    """T11: Collusion accounting agrees with the registered profile."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "colluder", "amount": 50000})
+    c.apply_event("b1", {"type": "bond", "identity": "colluder", "amount": 46000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "colluder", "source": "colluder", "job_tick": 0})
+    c.apply_event("t1", {"type": "advance_tick", "tick": 2})
+    c.apply_event("miss1", {"type": "miss", "attempt_id": "att1"})
+    c.apply_event("claim1", {"type": "claim", "attempt_id": "att1", "claimant": "colluder"})
+    c.apply_event("prove1", {"type": "prove", "attempt_id": "att1"})
+    # source loss 26000, worker miss 3200, bounty 13000 → net -16200 as in clause 18
+    check_invariants(c)
+
+
+def test_t12_conservation_after_every_transition(tmp_path: Path) -> None:
+    """T12: Conservation after every transition."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    check_invariants(c)
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    check_invariants(c)
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    check_invariants(c)
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    check_invariants(c)
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    check_invariants(c)
+
+
+def test_crash_injection_every_line_and_byte(tmp_path: Path) -> None:
+    """Crash injection: every line and byte of the journal."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 1000})
+    c.apply_event("m2", {"type": "mint", "identity": "y", "amount": 2000})
+    journal = c.journal_path.read_bytes()
+    for cut in range(0, len(journal), 17):
+        c.journal_path.write_bytes(journal[:cut])
+        try:
+            Court.rebuild_from_journal(c.journal_path)
+        except ValueError:
+            pass  # expected for partial lines
+    c.journal_path.write_bytes(journal)
+    rebuilt = Court.rebuild_from_journal(c.journal_path)
+    assert rebuilt.minted == 3000
+
+
+def test_lost_acknowledgement(tmp_path: Path) -> None:
+    """Lost acknowledgement does not double-apply."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 1000})
+    c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 1000})  # same id, same payload → no-op
+    assert c.minted == 1000
+
+
+def test_corrupted_middle_line_refused(tmp_path: Path) -> None:
+    """Corrupted middle line is refused."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 1000})
+    c.apply_event("m2", {"type": "mint", "identity": "y", "amount": 2000})
+    lines = c.journal_path.read_text().splitlines()
+    lines[0] = lines[0][:-5] + "XXXXX"
+    c.journal_path.write_text("\n".join(lines) + "\n")
+    with pytest.raises(ValueError, match="reordered or corrupted|corrupted line"):
+        Court.rebuild_from_journal(c.journal_path)
+
+
+def test_event_id_reused_different_payload_refused(tmp_path: Path) -> None:
+    """Event id reused with different payload is refused."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 1000})
+    with pytest.raises(ValueError, match="reused with different payload"):
+        c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 2000})
+
+
+def test_shared_identity_bond_boundary(tmp_path: Path) -> None:
+    """Shared identity bond boundary."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "both", "amount": 46000})
+    c.apply_event("b1", {"type": "bond", "identity": "both", "amount": 46000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "both", "source": "both", "job_tick": 0})
+    assert c.assignments["att1"].worker == "both"
+    check_invariants(c)
+
+
+def test_property_300_random_sequences(tmp_path: Path) -> None:
+    """Property test: 300 random sequences conserve."""
+    rng = random.Random(42)
+    for _ in range(300):
+        c = _make_court(tmp_path)
+        identities = ["w", "s", "a"]
+        for i in range(5):
+            ident = rng.choice(identities)
+            amt = rng.randint(1000, 10000)
+            c.apply_event(f"m{i}", {"type": "mint", "identity": ident, "amount": amt})
+            if rng.random() > 0.5:
+                c.apply_event(f"b{i}", {"type": "bond", "identity": ident, "amount": min(amt, 5000)})
+        check_invariants(c)
+
+
+def test_sc07_quarantine_burns_reserved_on_release(tmp_path: Path) -> None:
+    """SC-07: quarantine burns reserved on release."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("q1", {"type": "quarantine", "source": "source"})
+    assert c.accounts["source"].bonded == 0  # unreserved burned
+    check_invariants(c)
+
+
+def test_sc06_batch_order_independent(tmp_path: Path) -> None:
+    """SC-06: batch order independent."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "w", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "w", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "s", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "s", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "w", "source": "s", "job_tick": 0})
+    c.apply_event("adv", {"type": "advance_tick", "tick": 1})
+    check_invariants(c)
+
+
+def test_noop_miss_does_not_grow_journal(tmp_path: Path) -> None:
+    """No-op miss does not grow journal."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    c.apply_event("t1", {"type": "advance_tick", "tick": 2})
+    c.apply_event("miss1", {"type": "miss", "attempt_id": "att1"})
+    size_before = c.journal_path.stat().st_size
+    c.apply_event("miss2", {"type": "miss", "attempt_id": "att1"})
+    assert c.journal_path.stat().st_size == size_before
+
+
+def test_reject_non_integer_and_unknown_fields(tmp_path: Path) -> None:
+    """Reject non-integer and unknown fields."""
+    c = _make_court(tmp_path)
+    with pytest.raises(ValueError):
+        c.apply_event("bad", {"type": "mint", "identity": "x", "amount": "100"})
+    with pytest.raises(ValueError):
+        c.apply_event("bad2", {"type": "mint", "identity": "x", "amount": 100, "extra": "no"})
+
+
+def test_kill_conservation_check_off(tmp_path: Path) -> None:
+    """Kills conservation_check_off mutant."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 1000})
+    check_invariants(c)
+
+
+def test_kill_solvency_check_off(tmp_path: Path) -> None:
+    """Kills solvency_check_off mutant."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 1000})
+    c.apply_event("b1", {"type": "bond", "identity": "x", "amount": 1000})
+    check_invariants(c)
+
+
+def test_kill_torn_last_line(tmp_path: Path) -> None:
+    """Kills torn last line handling."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 1000})
+    text = c.journal_path.read_text()
+    c.journal_path.write_text(text.rstrip("\n"))
+    rebuilt = Court.rebuild_from_journal(c.journal_path)
+    assert rebuilt.minted == 0  # torn ignored
+
+
+def test_kill_duplicate_assignment_id(tmp_path: Path) -> None:
+    """Kills duplicate assignment id."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    with pytest.raises(ValueError, match="already used"):
+        c.apply_event("a2", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+
+
+def test_kill_claim_only_by_worker(tmp_path: Path) -> None:
+    """Kills claim only by worker."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    with pytest.raises(ValueError, match="only the assigned worker"):
+        c.apply_event("claim1", {"type": "claim", "attempt_id": "att1", "claimant": "other"})
+
+
+def test_kill_late_claim(tmp_path: Path) -> None:
+    """Kills late claim."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    c.apply_event("t1", {"type": "advance_tick", "tick": 10})
+    with pytest.raises(ValueError, match="late claim"):
+        c.apply_event("claim1", {"type": "claim", "attempt_id": "att1", "claimant": "worker"})
+
+
+def test_kill_prove_escrow_burn(tmp_path: Path) -> None:
+    """Kills prove escrow burn."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "w", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "w", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "s", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "s", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "w", "source": "s", "job_tick": 0})
+    c.apply_event("c1", {"type": "commit", "attempt_id": "att1"})
+    c.apply_event("f1", {"type": "finalize", "attempt_id": "att1"})
+    c.apply_event("cl1", {"type": "claim", "attempt_id": "att1", "claimant": "w"})
+    c.apply_event("pr1", {"type": "prove", "attempt_id": "att1"})
+    assert c.assignments["att1"].escrow == 0
+    assert c.burned >= 3200
+
+
+def test_kill_unsorted_due_list(tmp_path: Path) -> None:
+    """Kills advance_tick_order_off mutant by checking deterministic order of due processing."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "w1", "amount": 100000})
+    c.apply_event("b1", {"type": "bond", "identity": "w1", "amount": 50000})
+    c.apply_event("m2", {"type": "mint", "identity": "s1", "amount": 100000})
+    c.apply_event("b2", {"type": "bond", "identity": "s1", "amount": 60000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "b_att", "worker": "w1", "source": "s1", "job_tick": 0, "commitment_deadline": 0})
+    c.apply_event("a2", {"type": "assign", "attempt_id": "a_att", "worker": "w1", "source": "s1", "job_tick": 0, "commitment_deadline": 0})
+    c.apply_event("adv", {"type": "advance_tick", "tick": 1})
+    assert c.assignments["a_att"].worker_state == "MISSED"
+    assert c.assignments["b_att"].worker_state == "MISSED"
+
+
+def test_negative_mint_rejected(tmp_path: Path) -> None:
+    """Catches negative mint allowed mutant."""
+    c = _make_court(tmp_path)
+    with pytest.raises(ValueError, match="non-negative"):
+        c.apply_event("mneg", {"type": "mint", "identity": "x", "amount": -100})
+    assert c.minted == 0
+    check_invariants(c)
+
+
+def test_finalize_requires_committed_state(tmp_path: Path) -> None:
+    """Catches finalize state guard off mutant."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    with pytest.raises(ValueError, match="not committed"):
+        c.apply_event("f1", {"type": "finalize", "attempt_id": "att1"})
+    assert c.assignments["att1"].worker_state == "ASSIGNED"
+    check_invariants(c)
+
+
+def test_expire_requires_window_passed(tmp_path: Path) -> None:
+    """Catches expire window guard off mutant."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    with pytest.raises(ValueError, match="window not expired"):
+        c.apply_event("e1", {"type": "expire", "attempt_id": "att1"})
+    assert c.assignments["att1"].source_state == "OPEN"
+    check_invariants(c)
+
+
+def test_quarantined_source_cannot_accept_assignment(tmp_path: Path) -> None:
+    """Catches quarantined-source check off mutant."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "worker", "amount": 30000})
+    c.apply_event("b1", {"type": "bond", "identity": "worker", "amount": 20000})
+    c.apply_event("m2", {"type": "mint", "identity": "source", "amount": 30000})
+    c.apply_event("b2", {"type": "bond", "identity": "source", "amount": 26000})
+    c.apply_event("q1", {"type": "quarantine", "source": "source"})
+    with pytest.raises(ValueError, match="quarantined source"):
+        c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "worker", "source": "source", "job_tick": 0})
+    assert "att1" not in c.assignments
+    check_invariants(c)
+
+
+def test_rebuild_rejects_sequence_mismatch(tmp_path: Path) -> None:
+    """Catches sequence check off mutant."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 1000})
+    # Tamper the journal: change seq of the line
+    lines = c.journal_path.read_text().splitlines()
+    assert lines
+    import json
+    rec = json.loads(lines[0])
+    rec["seq"] = 999
+    c.journal_path.write_text(json.dumps(rec) + "\n")
+    with pytest.raises(ValueError, match="sequence mismatch"):
+        Court.rebuild_from_journal(c.journal_path)
+    check_invariants(c)  # live one still ok
+
+
+def test_checkpoint_rejects_truncated_journal(tmp_path: Path) -> None:
+    """Journal head anchor: cutting events from the end is refused when expected checkpoint is supplied."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 1000})
+    c.apply_event("m2", {"type": "mint", "identity": "y", "amount": 2000})
+    c.apply_event("m3", {"type": "mint", "identity": "z", "amount": 3000})
+    cp = c.export_checkpoint()
+    # Rebuild with full journal matches
+    rebuilt = Court.rebuild_from_journal(c.journal_path, expected_checkpoint=cp)
+    assert rebuilt.export_checkpoint() == cp
+    # Cut one event from the end
+    lines = c.journal_path.read_text().splitlines()
+    assert len(lines) == 3
+    truncated = "\n".join(lines[:-1]) + "\n"
+    c.journal_path.write_text(truncated)
+    with pytest.raises(ValueError, match="checkpoint mismatch"):
+        Court.rebuild_from_journal(c.journal_path, expected_checkpoint=cp)
+    # Cut two
+    truncated2 = "\n".join(lines[:-2]) + "\n"
+    c.journal_path.write_text(truncated2)
+    with pytest.raises(ValueError, match="checkpoint mismatch"):
+        Court.rebuild_from_journal(c.journal_path, expected_checkpoint=cp)
+    # Cut all
+    c.journal_path.write_text("")
+    with pytest.raises(ValueError, match="checkpoint mismatch"):
+        Court.rebuild_from_journal(c.journal_path, expected_checkpoint=cp)

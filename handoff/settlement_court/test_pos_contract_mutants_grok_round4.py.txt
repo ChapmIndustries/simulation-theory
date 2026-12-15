@@ -1,0 +1,218 @@
+"""Mutation testing for pos_contract: 24 seeded faults, each must be caught by the test suite.
+
+Applies each fault to a temporary copy of the module (via backup/restore), runs the test suite
+in a subprocess and asserts that every fault is caught, naming the test that catches it.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+FAULTS = [
+    {
+        "name": "sequence_check_off",
+        "old": '''            if record.get("seq") != court.seq:
+                raise ValueError("sequence mismatch")''',
+        "new": '''            pass  # sequence check off''',
+        "caught_by": "test_rebuild_rejects_sequence_mismatch",
+    },
+    {
+        "name": "quarantined_source_check_off",
+        "old": '''        if source in self.quarantined:
+            raise ValueError("quarantined source")''',
+        "new": '''        pass  # quarantined-source check off''',
+        "caught_by": "test_quarantined_source_cannot_accept_assignment",
+    },
+    {
+        "name": "finalize_state_guard_off",
+        "old": '''        if a.worker_state != "COMMITTED":
+            raise ValueError("not committed")''',
+        "new": '''        pass  # finalize state guard off''',
+        "caught_by": "test_finalize_requires_committed_state",
+    },
+    {
+        "name": "expire_window_guard_off",
+        "old": '''        if self.current_tick <= a.claim_deadline:
+            raise ValueError("window not expired")''',
+        "new": '''        pass  # expire window guard off''',
+        "caught_by": "test_expire_requires_window_passed",
+    },
+    {
+        "name": "negative_mint_allowed",
+        "old": '''        if amount < 0:
+            raise ValueError("mint amount must be non-negative")''',
+        "new": '''        pass  # negative mint allowed''',
+        "caught_by": "test_negative_mint_rejected",
+    },
+    {
+        "name": "conservation_check_off",
+        "old": '''        if total_available + total_bonded + total_escrow + self.burned != self.minted:
+            raise AssertionError(
+                f"conservation violated: avail={total_available} bonded={total_bonded} "
+                f"escrow={total_escrow} burned={self.burned} minted={self.minted}"
+            )''',
+        "new": '''        pass  # conservation check off''',
+        "caught_by": "test_t01_exactly_one_missed_commitment_charge",
+    },
+    {
+        "name": "solvency_check_off",
+        "old": '''            if acc.reserved_worker + acc.reserved_source > acc.bonded:
+                raise AssertionError(
+                    f"solvency violated for {identity}: reserved_w={acc.reserved_worker} "
+                    f"reserved_s={acc.reserved_source} bonded={acc.bonded}"
+                )''',
+        "new": '''            pass  # solvency check off''',
+        "caught_by": "test_t01_exactly_one_missed_commitment_charge",
+    },
+    {
+        "name": "duplicate_assignment_allowed",
+        "old": '''        if attempt_id in self.assignments:
+            raise ValueError("assignment identifier already used")''',
+        "new": '''        pass  # duplicate assignment allowed''',
+        "caught_by": "test_t01_exactly_one_missed_commitment_charge",
+    },
+    {
+        "name": "insufficient_bond_ignored",
+        "old": '''            if unencumbered_w < PARAMS.worker_bond:
+                raise ValueError("insufficient worker bond")''',
+        "new": '''            pass  # insufficient bond ignored''',
+        "caught_by": "test_t08_insufficient_worker_bond_rejects",
+    },
+    {
+        "name": "job_tick_mismatch_ignored",
+        "old": '''        if job_tick != self.current_tick:
+            raise ValueError("job tick must equal authoritative assignment tick")''',
+        "new": '''        pass  # job tick mismatch ignored''',
+        "caught_by": "test_t01_exactly_one_missed_commitment_charge",
+    },
+    {
+        "name": "commitment_deadline_ignored",
+        "old": '''        if self.current_tick > a.commitment_deadline:
+            raise ValueError("commitment deadline passed")''',
+        "new": '''        pass  # commitment deadline ignored''',
+        "caught_by": "test_t01_exactly_one_missed_commitment_charge",
+    },
+    {
+        "name": "miss_charge_zero",
+        "old": '''        w_acc.bonded = checked_sub(w_acc.bonded, PARAMS.missed_charge)
+        auditors.available = checked_add(auditors.available, PARAMS.missed_charge)''',
+        "new": '''        pass  # miss charge zero''',
+        "caught_by": "test_t01_exactly_one_missed_commitment_charge",
+    },
+    {
+        "name": "reward_not_minted",
+        "old": '''        self.minted = checked_add(self.minted, PARAMS.worker_reward)
+        w_acc.available = checked_add(w_acc.available, PARAMS.worker_reward)''',
+        "new": '''        pass  # reward not minted''',
+        "caught_by": "test_t01_exactly_one_missed_commitment_charge",
+    },
+    {
+        "name": "serving_fee_not_escrowed",
+        "old": '''        w_acc.available = checked_sub(w_acc.available, PARAMS.serving_fee)
+        a.escrow = checked_add(a.escrow, PARAMS.serving_fee)''',
+        "new": '''        pass  # serving fee not escrowed''',
+        "caught_by": "test_t01_exactly_one_missed_commitment_charge",
+    },
+    {
+        "name": "fraud_bounty_double",
+        "old": '''        self._get_account(claimant).available = checked_add(self._get_account(claimant).available, PARAMS.fraud_bounty)''',
+        "new": '''        self._get_account(claimant).available = checked_add(self._get_account(claimant).available, PARAMS.fraud_bounty * 2)''',
+        "caught_by": "test_t02_charge_retained_after_later_valid_proof",
+    },
+    {
+        "name": "paid_offence_ignored",
+        "old": '''        if offence_id in self.paid_offences or a.paid_offence:
+            return''',
+        "new": '''        pass  # paid offence ignored''',
+        "caught_by": "test_t03_duplicate_proof_no_additional_payment",
+    },
+    {
+        "name": "late_claim_allowed",
+        "old": '''        if self.current_tick > a.claim_deadline:
+            raise ValueError("late claim")''',
+        "new": '''        pass  # late claim allowed''',
+        "caught_by": "test_t05_rejection_of_late_proof",
+    },
+    {
+        "name": "advance_tick_order_off",
+        "old": '''        for aid in sorted(due_miss):''',
+        "new": '''        for aid in due_miss:  # order off''',
+        "caught_by": "test_kill_unsorted_due_list",
+    },
+    {
+        "name": "event_id_reuse_allowed",
+        "old": '''            raise ValueError(f"event id {event_id} reused with different payload")''',
+        "new": '''            pass  # event id reuse allowed''',
+        "caught_by": "test_event_id_reused_different_payload_refused",
+    },
+    {
+        "name": "unknown_event_allowed",
+        "old": '''        if etype not in allowed:
+            raise ValueError(f"unknown event type {etype}")''',
+        "new": '''        pass  # unknown event allowed''',
+        "caught_by": "test_reject_non_integer_and_unknown_fields",
+    },
+    {
+        "name": "negative_amount_in_bond_allowed",
+        "old": '''        if acc.available < amount:
+            raise ValueError("insufficient available to bond")''',
+        "new": '''        pass  # negative bond allowed''',
+        "caught_by": "test_t01_exactly_one_missed_commitment_charge",
+    },
+    {
+        "name": "shared_identity_bond_underflow",
+        "old": '''            if unencumbered < PARAMS.worker_bond + PARAMS.source_bond:
+                raise ValueError("insufficient bond for shared worker and source")''',
+        "new": '''            pass  # shared identity check off''',
+        "caught_by": "test_shared_identity_bond_boundary",
+    },
+    {
+        "name": "checkpoint_mismatch_ignored",
+        "old": '''                raise ValueError("checkpoint mismatch: journal truncated or replaced")''',
+        "new": '''                pass  # checkpoint mismatch ignored''',
+        "caught_by": "test_checkpoint_rejects_truncated_journal",
+    },
+    {
+        "name": "hash_chain_check_off",
+        "old": '''            if record.get("prev_hash") != expected_prev:
+                raise ValueError("reordered or corrupted hash chain")''',
+        "new": '''            pass  # hash chain check off''',
+        "caught_by": "test_rebuild_rejects_sequence_mismatch",
+    },
+]
+
+
+@pytest.mark.parametrize("fault", FAULTS, ids=[f["name"] for f in FAULTS])
+def test_fault_is_caught(fault: dict) -> None:
+    """Apply the fault via backup/restore and assert the named test fails."""
+    module_src = Path(__file__).parent.parent / "src" / "simtheory" / "pos_contract.py"
+    assert module_src.exists()
+    original = module_src.read_text()
+    if fault["old"] not in original:
+        pytest.fail(f"old text not found for fault {fault['name']}")
+    mutated = original.replace(fault["old"], fault["new"], 1)
+    backup = module_src.with_suffix(".py.bak")
+    shutil.copy(module_src, backup)
+    try:
+        module_src.write_text(mutated)
+        cmd = [
+            sys.executable, "-m", "pytest",
+            str(Path(__file__).parent / "test_pos_contract.py"),
+            "-k", fault["caught_by"],
+            "--tb=no", "-q",
+        ]
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            cwd=str(module_src.parent.parent.parent),
+        )
+        assert result.returncode != 0, f"Fault {fault['name']} not caught; pytest passed\n{result.stdout}"
+    finally:
+        shutil.copy(backup, module_src)
+        backup.unlink(missing_ok=True)

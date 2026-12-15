@@ -1,0 +1,91 @@
+"""Extended random-event streams for the settlement court.
+
+Includes claim-then-prove sequences with real probability, mid-stream restarts
+from the journal with a torn tail, and an end-of-stream check that no escrow
+remains on an assignment whose worker and source states are both terminal.
+"""
+
+from __future__ import annotations
+
+import random
+from pathlib import Path
+
+from simtheory.pos_contract import Court, check_invariants
+
+
+def _run_stream(seed: int, n_events: int = 80, tear_at: int | None = None) -> None:
+    rng = random.Random(seed)
+    tmp = Path(f"/tmp/stream_{seed}")
+    tmp.mkdir(exist_ok=True)
+    journal = tmp / "j.jsonl"
+    if journal.exists():
+        journal.unlink()
+    c = Court(journal)
+    for ident in ("w1", "w2", "s1", "s2"):
+        c.apply_event(f"m-{ident}", {"type": "mint", "identity": ident, "amount": 200000})
+        c.apply_event(f"b-{ident}", {"type": "bond", "identity": ident, "amount": 100000})
+    attempts = []
+    tick = 0
+    for i in range(n_events):
+        kind = rng.choice(["assign", "commit", "finalize", "miss", "claim", "prove", "advance", "quarantine"])
+        if kind == "assign" and len(attempts) < 10:
+            aid = f"a{i}"
+            w = rng.choice(["w1", "w2"])
+            s = rng.choice(["s1", "s2"])
+            try:
+                c.apply_event(f"ev{i}", {"type": "assign", "attempt_id": aid, "worker": w, "source": s, "job_tick": tick, "commitment_deadline": tick + 1})
+                attempts.append(aid)
+            except ValueError:
+                pass
+        elif kind == "commit" and attempts:
+            aid = rng.choice(attempts)
+            try:
+                c.apply_event(f"ev{i}", {"type": "commit", "attempt_id": aid})
+            except ValueError:
+                pass
+        elif kind == "finalize" and attempts:
+            aid = rng.choice(attempts)
+            try:
+                c.apply_event(f"ev{i}", {"type": "finalize", "attempt_id": aid})
+            except ValueError:
+                pass
+        elif kind == "claim" and attempts:
+            aid = rng.choice(attempts)
+            a = c.assignments.get(aid)
+            if a:
+                try:
+                    c.apply_event(f"ev{i}", {"type": "claim", "attempt_id": aid, "claimant": a.worker})
+                    if rng.random() < 0.6:
+                        c.apply_event(f"ev{i}p", {"type": "prove", "attempt_id": aid})
+                except ValueError:
+                    pass
+        elif kind == "prove" and attempts:
+            aid = rng.choice(attempts)
+            try:
+                c.apply_event(f"ev{i}", {"type": "prove", "attempt_id": aid})
+            except ValueError:
+                pass
+        elif kind == "advance":
+            tick += 1
+            try:
+                c.apply_event(f"ev{i}", {"type": "advance_tick", "tick": tick})
+            except ValueError:
+                pass
+        elif kind == "quarantine":
+            try:
+                c.apply_event(f"ev{i}", {"type": "quarantine", "source": rng.choice(["s1", "s2"])})
+            except ValueError:
+                pass
+        if tear_at is not None and i == tear_at:
+            with open(journal, "a", encoding="utf-8") as f:
+                f.write('{"seq":999,"partial')
+            c = Court.rebuild_from_journal(journal)
+    for a in c.assignments.values():
+        if a.worker_state in ("FINALIZED", "MISSED", "CAUGHT") and a.source_state in ("PROVEN", "EXPIRED"):
+            assert a.escrow == 0, f"escrow left on terminal assignment {a.attempt_id}"
+    check_invariants(c)
+
+
+def test_streams_with_claim_prove_and_torn_restart() -> None:
+    for seed in (1, 42, 100, 2026):
+        _run_stream(seed, n_events=60, tear_at=30)

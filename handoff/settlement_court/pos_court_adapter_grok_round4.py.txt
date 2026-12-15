@@ -1,0 +1,80 @@
+"""Adapter that replays settlement decisions from pos_settle / pos_serve as court events.
+
+The new Court (pos_contract) is the authoritative settlement state machine per
+CONTRACT_Settlement_v0.1. This adapter translates the economic actions those older
+modules would take into the event sequence the Court expects, so that both paths
+can be compared on the same scenario.
+
+If the two rule sets cannot agree on a balance, the Court side is correct under the
+contract; the difference is reported with the deciding clause.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .pos_contract import Court
+
+
+class SettlementAdapter:
+    """Replays a sequence of settlement decisions as Court events."""
+
+    def __init__(self, journal_path: str) -> None:
+        self.court = Court(journal_path)
+        self._eid = 0
+
+    def _next_id(self, prefix: str) -> str:
+        self._eid += 1
+        return f"{prefix}-{self._eid}"
+
+    def mint(self, identity: str, amount: int) -> None:
+        self.court.apply_event(self._next_id("mint"), {"type": "mint", "identity": identity, "amount": amount})
+
+    def bond(self, identity: str, amount: int) -> None:
+        self.court.apply_event(self._next_id("bond"), {"type": "bond", "identity": identity, "amount": amount})
+
+    def assign(self, attempt_id: str, worker: str, source: str, job_tick: int, commitment_deadline: int | None = None) -> None:
+        ev: dict[str, Any] = {
+            "type": "assign",
+            "attempt_id": attempt_id,
+            "worker": worker,
+            "source": source,
+            "job_tick": job_tick,
+        }
+        if commitment_deadline is not None:
+            ev["commitment_deadline"] = commitment_deadline
+        self.court.apply_event(self._next_id("assign"), ev)
+
+    def commit(self, attempt_id: str) -> None:
+        self.court.apply_event(self._next_id("commit"), {"type": "commit", "attempt_id": attempt_id})
+
+    def miss(self, attempt_id: str) -> None:
+        self.court.apply_event(self._next_id("miss"), {"type": "miss", "attempt_id": attempt_id})
+
+    def finalize(self, attempt_id: str) -> None:
+        self.court.apply_event(self._next_id("finalize"), {"type": "finalize", "attempt_id": attempt_id})
+
+    def catch(self, attempt_id: str) -> None:
+        self.court.apply_event(self._next_id("catch"), {"type": "catch", "attempt_id": attempt_id})
+
+    def claim(self, attempt_id: str, claimant: str) -> None:
+        self.court.apply_event(self._next_id("claim"), {"type": "claim", "attempt_id": attempt_id, "claimant": claimant})
+
+    def prove(self, attempt_id: str) -> None:
+        self.court.apply_event(self._next_id("prove"), {"type": "prove", "attempt_id": attempt_id})
+
+    def expire(self, attempt_id: str) -> None:
+        self.court.apply_event(self._next_id("expire"), {"type": "expire", "attempt_id": attempt_id})
+
+    def advance(self, tick: int) -> None:
+        self.court.apply_event(self._next_id("tick"), {"type": "advance_tick", "tick": tick})
+
+    def quarantine(self, source: str) -> None:
+        self.court.apply_event(self._next_id("quar"), {"type": "quarantine", "source": source})
+
+    def balances(self) -> dict[str, dict[str, int]]:
+        """Return available/bonded for every identity."""
+        return {
+            ident: {"available": acc.available, "bonded": acc.bonded}
+            for ident, acc in self.court.accounts.items()
+        }

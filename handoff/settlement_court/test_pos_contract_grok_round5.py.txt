@@ -1,0 +1,170 @@
+"""Tests for the unified settlement contract (pos_contract).
+
+Includes T01-T12 style coverage, the five round-5 fault fixes (A-E),
+and journal checkpoint truncation tests.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from simtheory.pos_contract import Court, check_invariants
+
+
+def _make_court(tmp_path: Path) -> Court:
+    journal = tmp_path / "journal.jsonl"
+    return Court(journal)
+
+
+def _fund(c: Court, worker: str = "w", source: str = "s", amount: int = 100000) -> None:
+    c.apply_event("mw", {"type": "mint", "identity": worker, "amount": amount})
+    c.apply_event("bw", {"type": "bond", "identity": worker, "amount": amount // 2})
+    c.apply_event("ms", {"type": "mint", "identity": source, "amount": amount})
+    c.apply_event("bs", {"type": "bond", "identity": source, "amount": amount // 2})
+
+
+def test_t01_exactly_one_missed_commitment_charge(tmp_path: Path) -> None:
+    c = _make_court(tmp_path)
+    _fund(c)
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "w", "source": "s", "job_tick": 0})
+    c.apply_event("t1", {"type": "advance_tick", "tick": 2})
+    c.apply_event("miss1", {"type": "miss", "attempt_id": "att1"})
+    c.apply_event("miss2", {"type": "miss", "attempt_id": "att1"})
+    assert c.accounts["w"].bonded == 50000 - 3200
+    assert c.accounts["auditors"].available == 3200
+    check_invariants(c)
+
+
+def test_negative_mint_rejected(tmp_path: Path) -> None:
+    c = _make_court(tmp_path)
+    with pytest.raises(ValueError, match="non-negative"):
+        c.apply_event("mneg", {"type": "mint", "identity": "x", "amount": -100})
+
+
+def test_finalize_requires_committed_state(tmp_path: Path) -> None:
+    c = _make_court(tmp_path)
+    _fund(c)
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "w", "source": "s", "job_tick": 0})
+    with pytest.raises(ValueError, match="not committed"):
+        c.apply_event("f1", {"type": "finalize", "attempt_id": "att1"})
+
+
+def test_expire_requires_window_passed(tmp_path: Path) -> None:
+    c = _make_court(tmp_path)
+    _fund(c)
+    c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "w", "source": "s", "job_tick": 0})
+    with pytest.raises(ValueError, match="window not expired"):
+        c.apply_event("e1", {"type": "expire", "attempt_id": "att1"})
+
+
+def test_quarantined_source_cannot_accept_assignment(tmp_path: Path) -> None:
+    c = _make_court(tmp_path)
+    _fund(c)
+    c.apply_event("q1", {"type": "quarantine", "source": "s"})
+    with pytest.raises(ValueError, match="quarantined source"):
+        c.apply_event("a1", {"type": "assign", "attempt_id": "att1", "worker": "w", "source": "s", "job_tick": 0})
+
+
+def test_rebuild_rejects_sequence_mismatch(tmp_path: Path) -> None:
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 1000})
+    lines = c.journal_path.read_text().splitlines()
+    rec = json.loads(lines[0])
+    rec["seq"] = 999
+    c.journal_path.write_text(json.dumps(rec) + "\n")
+    with pytest.raises(ValueError, match="sequence mismatch"):
+        Court.rebuild_from_journal(c.journal_path)
+
+
+def test_checkpoint_rejects_truncated_journal(tmp_path: Path) -> None:
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "x", "amount": 1000})
+    c.apply_event("m2", {"type": "mint", "identity": "y", "amount": 2000})
+    cp = c.export_checkpoint()
+    lines = c.journal_path.read_text().splitlines()
+    c.journal_path.write_text("\n".join(lines[:-1]) + "\n")
+    with pytest.raises(ValueError, match="checkpoint mismatch"):
+        Court.rebuild_from_journal(c.journal_path, expected_checkpoint=cp)
+
+
+def test_A_torn_journal_tail_is_truncated(tmp_path: Path) -> None:
+    """A: Torn journal tail must be truncated so the next append is not lost."""
+    c = _make_court(tmp_path)
+    c.apply_event("m1", {"type": "mint", "identity": "w", "amount": 1})
+    with open(c.journal_path, "a", encoding="utf-8") as f:
+        f.write('{"seq":1,"ev')
+    c2 = Court.rebuild_from_journal(c.journal_path)
+    c2.apply_event("m2", {"type": "mint", "identity": "w", "amount": 2})
+    assert c2.minted == 3
+    c3 = Court.rebuild_from_journal(c.journal_path)
+    assert c3.minted == 3
+
+
+def test_B_quarantine_then_prove_does_not_double_burn(tmp_path: Path) -> None:
+    """B: Quarantine then prove must not burn the source reserve twice."""
+    c = _make_court(tmp_path)
+    _fund(c, amount=200000)
+    c.apply_event("a", {"type": "assign", "attempt_id": "t0", "worker": "w", "source": "s", "job_tick": 0, "commitment_deadline": 2})
+    c.apply_event("q", {"type": "quarantine", "source": "s"})
+    c.apply_event("c", {"type": "claim", "attempt_id": "t0", "claimant": "w"})
+    c.apply_event("p", {"type": "prove", "attempt_id": "t0"})
+    check_invariants(c)
+    assert c.accounts["s"].bonded == 0
+    assert c.assignments["t0"].source_state == "PROVEN"
+
+
+def test_C_timely_claim_not_expired_by_next_tick(tmp_path: Path) -> None:
+    """C: A claim accepted at the inclusive deadline (tick 8) stays CLAIMED after advance_tick(9)."""
+    c = _make_court(tmp_path)
+    _fund(c, amount=200000)
+    c.apply_event("a", {"type": "assign", "attempt_id": "t0", "worker": "w", "source": "s", "job_tick": 0, "commitment_deadline": 2})
+    c.apply_event("k", {"type": "advance_tick", "tick": 8})
+    c.apply_event("cl", {"type": "claim", "attempt_id": "t0", "claimant": "w"})
+    assert c.assignments["t0"].source_state == "CLAIMED"
+    c.apply_event("k2", {"type": "advance_tick", "tick": 9})
+    assert c.assignments["t0"].source_state == "CLAIMED"
+    c.apply_event("p", {"type": "prove", "attempt_id": "t0"})
+    assert c.assignments["t0"].source_state == "PROVEN"
+    check_invariants(c)
+
+
+def test_D_prove_forfeits_all_source_escrows(tmp_path: Path) -> None:
+    """D: Proving fraud on one assignment forfeits every still-held escrow of that source."""
+    c = _make_court(tmp_path)
+    _fund(c, amount=200000)
+    for i in range(2):
+        c.apply_event(f"a{i}", {"type": "assign", "attempt_id": f"t{i}", "worker": "w", "source": "s", "job_tick": 0, "commitment_deadline": 2})
+        c.apply_event(f"c{i}", {"type": "commit", "attempt_id": f"t{i}"})
+        c.apply_event(f"f{i}", {"type": "finalize", "attempt_id": f"t{i}"})
+    assert c.assignments["t0"].escrow == 3200
+    assert c.assignments["t1"].escrow == 3200
+    c.apply_event("cl", {"type": "claim", "attempt_id": "t0", "claimant": "w"})
+    c.apply_event("p", {"type": "prove", "attempt_id": "t0"})
+    assert c.assignments["t0"].escrow == 0
+    assert c.assignments["t1"].escrow == 0
+    before = c.accounts["s"].available
+    c.apply_event("k", {"type": "advance_tick", "tick": 9})
+    try:
+        c.apply_event("e", {"type": "expire", "attempt_id": "t1"})
+    except ValueError:
+        pass
+    assert c.accounts["s"].available == before
+    check_invariants(c)
+
+
+def test_E_late_finalize_retires_escrow(tmp_path: Path) -> None:
+    """E: Finalize after the source window closed must not leave an un-retirable escrow."""
+    c = _make_court(tmp_path)
+    _fund(c, amount=200000)
+    c.apply_event("a", {"type": "assign", "attempt_id": "t0", "worker": "w", "source": "s", "job_tick": 0, "commitment_deadline": 2})
+    c.apply_event("c", {"type": "commit", "attempt_id": "t0"})
+    c.apply_event("k", {"type": "advance_tick", "tick": 9})
+    c.apply_event("f", {"type": "finalize", "attempt_id": "t0"})
+    a = c.assignments["t0"]
+    assert a.escrow == 0
+    assert a.source_state == "EXPIRED"
+    assert c.accounts["s"].available > 0
+    check_invariants(c)

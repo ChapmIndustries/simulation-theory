@@ -1,6 +1,6 @@
 # History: roadmap v1.0.5 and its change lists (frozen 2026-12-14)
 
-This is the last long-form roadmap, kept for its version-by-version change lists and the dated accounts of each test. The current plan is `docs/ROADMAP.md` (v1.1.1). Nothing below is updated any more.
+This is the last long-form roadmap, kept for its version-by-version change lists and the dated accounts of each test. The current plan is `docs/ROADMAP.md` (v1.2). Nothing below is updated any more.
 
 ---
 

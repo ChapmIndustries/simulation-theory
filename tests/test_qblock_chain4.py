@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import importlib.util
 import sys
@@ -570,10 +571,6 @@ def test_job_label_prevents_double_claim(start: c4.Chain4) -> None:
     assert ei.value.code == c4.R_JOB
 
 
-def test_at_least_fifty() -> None:
-    assert True
-
-
 def test_receipt_wrong_length_rejected(start: c4.Chain4) -> None:
     with pytest.raises(c4.Reject) as ei:
         start.append(b"QCW4" + b"\x00" * 10)
@@ -585,3 +582,39 @@ def test_forced_successor_deterministic() -> None:
     a = c4.forced_successor(fake_pulse(42), d, 5)
     b = c4.forced_successor(fake_pulse(42), d, 5)
     assert a == b and a in qb.NEUTRAL
+
+
+def test_reject_wrong_successor_state_root(start: c4.Chain4) -> None:
+    """Right forced successor, wrong successor state root: found by the automated review of PR 71."""
+    chain = start
+    counts = qb.synthetic_counts(chain.basis, demo.SEED + bytes([0]), demo.NOISE)
+    digest = s2.commit_digest(counts)
+    chain = commit_with(chain, "job-root", digest, 1000, 1000)
+    sel = 1000 + chain.k
+    forced = c4.forced_successor(fake_pulse(sel), digest, chain.basis)
+    good = make_record(chain, counts, "job-root", forced)
+    reveal_with(chain, good, sel, sel)  # control: the honest record is accepted
+    bad = dataclasses.replace(good, successor_state_root=b"\x00" * 32)
+    with pytest.raises(c4.Reject) as ei:
+        reveal_with(chain, bad, sel, sel)
+    assert ei.value.code == c4.R_SUCCESSOR
+
+
+def test_golden_file_replays_from_its_own_bytes_without_the_witness_secret() -> None:
+    """Every block in the golden file, receipts included, goes through Chain4.append (review of PR 71)."""
+    import json
+
+    data = json.loads((ROOT / "experiments" / "golden" / "qblock_chain4_golden.json").read_text())
+    g, m = demo.setup()
+    chain = c4.Chain4.start(g, m, fake_pulse, (bytes.fromhex(data["witness_public"]),))
+    for block in data["blocks"]:
+        commit_receipt, close_receipt = (bytes.fromhex(r) for r in block["receipts"])
+        chain = chain.append(commit_receipt).append(bytes.fromhex(block["commit"]))
+        chain = chain.append(close_receipt)
+        if block["kind"] == "REVEAL":
+            chain = chain.append(bytes.fromhex(block["reveal"]), demo.side(chain.basis))
+        else:
+            chain = chain.append(bytes.fromhex(block["fail"]))
+    assert chain.basis == data["final_basis"]
+    assert chain.quantum_height == data["final_quantum_height"]
+    assert (chain.verified_blocks, chain.unverified_blocks) == (data["verified_blocks"], data["unverified_blocks"])

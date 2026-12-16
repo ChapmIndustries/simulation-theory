@@ -8,8 +8,8 @@ Grok's chain 4 (round 4 of the quantum-block chat; the first reply gave one file
 | --- | --- |
 | `src/simtheory/quantum/ed25519.py` (pure Python, no dependency) | RFC 8032 section 7.1 vectors 1 to 3 pass in a test written here (`tests/test_ed25519.py`, 12 tests); 60 random keys and messages agree with the `cryptography` library on public key, signature and verification (one-off check, not in CI) |
 | `src/simtheory/quantum/qblock_chain4.py` | ruff and mypy clean |
-| `tests/test_qblock_chain4.py` | 50 pass (one of them, `test_at_least_fifty`, is `assert True` and counts for nothing) |
-| `tests/test_qblock_chain4_mutants.py` | 33 pass; the exactly-once pattern check is outside the try block, as asked |
+| `tests/test_qblock_chain4.py` | 50 passed as received (one, `test_at_least_fifty`, was `assert True`; removed). 51 pass after the review fixes below |
+| `tests/test_qblock_chain4_mutants.py` | 33 passed as received, but see the review below: 8 of those kills were not real. 31 real mutants pass after the harness was rewritten |
 | `experiments/qblock_chain4_golden.py` | regenerates `experiments/golden/qblock_chain4_golden.json` byte for byte |
 | `experiments/qblock_backdate_v4.py` | honest witness: 200 of 200 backdated commits rejected; one colluding witness under a 1-of-1 rule: share 0.995; 2-of-3 rule: 50 of 50 rejected |
 
@@ -37,6 +37,14 @@ Grok's experiment reports "commit_timing_gain 0.0" for chain 4. The withhold col
 ## Hole 2: replay ignores the link fields stored in a record
 
 `Chain4.append` rebuilds each record from the chain's own state and never compares the `prev_head` stored in a COMMIT, REVEAL or FAIL, or the `commit_hash` stored in a REVEAL or FAIL, with what it computed. A file whose records carry wrong link fields replays to the same tips as the honest file (`tests/test_qblock_presign_v4.py`, two tests). No steering gain, but two different byte files stand for one chain, so a published file's hash does not pin its content. Same class as the FAIL-record finding the automated review made on chain 3.
+
+## Automated review of pull request 71 (three findings, all real, all fixed in this pull request)
+
+1. **A REVEAL with the right successor but any successor state root was accepted as VERIFIED.** `append_reveal` now also compares the record's `successor_state_root` with the root of the forced successor (`test_reject_wrong_successor_state_root`, mutant m33).
+2. **The mutant harness counted kills that were not kills.** It called parametrized tests without their arguments (the TypeError counted as a kill: m10, m11), and it counted a mutant that failed to import as killed (four mutants were syntax errors: m12, m15, m19, m27; two raised at import: m02, m04). The harness now runs each killer with the arguments pytest would give it, requires it to pass on the unchanged module first, and fails on a mutant that cannot be imported. Under the honest harness three more mutants survived for a real reason and were replaced or removed: the `verdict != 1` check in `append_reveal` cannot be reached, the first threshold check is covered by the second, and the successor comparison is now backed by the state-root comparison. 31 real mutants remain, all killed.
+3. **The golden file could not be replayed from its own bytes**: the two FAIL blocks lacked their receipts. They are now stored, and `test_golden_file_replays_from_its_own_bytes_without_the_witness_secret` replays all four blocks through `Chain4.append`.
+
+Lesson for chain 5 (already in Grok's brief in part): a mutant must import, the killer must pass on the unchanged module, and parametrized killers must run with their parameters.
 
 ## What this means for the design (decided by team, Chris may override)
 

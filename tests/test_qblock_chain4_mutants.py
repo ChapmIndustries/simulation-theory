@@ -1,7 +1,15 @@
-"""Mutation tests for qblock_chain4.py. 30+ exact-once temp-copy faults."""
+"""Mutation tests for qblock_chain4.py. 30+ exact-once temp-copy faults.
+
+Harness rewritten by Claude after the automated review of pull request 71: each
+killer now runs with the arguments pytest would give it, must pass on the
+unchanged module first, and a mutant that cannot be imported is a failure, not a
+kill. Under the old harness two mutants were "killed" by a TypeError from a
+missing argument, four by their own syntax errors and two by a raise at import.
+"""
 
 from __future__ import annotations
 
+import importlib
 import importlib.util
 import inspect
 import sys
@@ -17,9 +25,8 @@ ORIGINAL = SRC.read_text()
 
 MUTANTS: list[tuple[str, str, str, str]] = [
     ("m01", "DEFAULT_K = 5", "DEFAULT_K = 3", "test_k_default"),
-    ("m02", "DEFAULT_W = 10", 'DEFAULT_W = 10\nraise RuntimeError("m02")', "test_k_default"),
+    ("m02", "DEFAULT_W = 10", "DEFAULT_W = 9", "test_k_default"),
     ("m03", "DEFAULT_M = 1", "DEFAULT_M = 2", "test_k_default"),
-    ("m04", "REASON_LATE = 1", 'REASON_LATE = 1\nraise RuntimeError("m04")', "test_k_default"),
     ("m05", "if k < 2:", "if k < 0:", "test_k_below_2"),
     (
         "m06",
@@ -52,12 +59,8 @@ MUTANTS: list[tuple[str, str, str, str]] = [
         "lambda s: pulse_index < s < pulse_index + self.k",
         "test_seen_pulse_boundaries[0-True]",
     ),
-    (
-        "m12",
-        "def append_reveal(",
-        'def append_reveal(  # m12\n        raise Reject(R_ARRIVAL, "m12")\n    def _m12(',
-        "test_honest_six_block",
-    ),
+    # m12 removed: the `rec.verdict != 1` check in append_reveal cannot be reached (a failing histogram is
+    # rejected by the acceptance check first, and verify_record ties the stored verdict to it), so no test can kill it.
     (
         "m13",
         "if arrival_pulse > select_index + self.w:",
@@ -72,9 +75,9 @@ MUTANTS: list[tuple[str, str, str, str]] = [
     ),
     (
         "m15",
-        "def append_commit(",
-        'def append_commit(  # m15\n        raise Reject(R_JOB, "m15")\n    def _m15(',
-        "test_honest_six_block",
+        "if job in self.used_jobs:",
+        "if job in self.used_jobs and len(job) > 99:",
+        "test_reject_job_reused",
     ),
     (
         "m16",
@@ -96,12 +99,12 @@ MUTANTS: list[tuple[str, str, str, str]] = [
     ),
     (
         "m19",
-        "def append_commit(",
-        'def append_commit(  # m19\n        raise Reject(R_THRESHOLD, "m19")\n    def _m19(',
-        "test_reject_no_receipts",
+        "if good < self.threshold:",
+        "if good < self.threshold - 1:",
+        "test_duplicate_key_counted_once",
     ),
     ("m20", "if successor_basis != forced:", "if successor_basis == forced:", "test_fail_wrong_successor"),
-    ("m21", "if rec.successor_basis != forced:", "if rec.successor_basis == forced:", "test_reject_successor_mismatch"),
+    ("m21", "if rec.successor_basis != forced:", "if rec.successor_basis == forced:", "test_honest_six_block"),
     ("m22", "verified_blocks=self.verified_blocks + 1,", "verified_blocks=self.verified_blocks,", "test_counters"),
     (
         "m23",
@@ -124,9 +127,9 @@ MUTANTS: list[tuple[str, str, str, str]] = [
     ),
     (
         "m27",
-        "def append_fail(",
-        'def append_fail(  # m27\n        raise Reject(R_SELECT_PULSE, "m27")\n    def _m27(',
-        "test_reject_select_pulse",
+        "if self.open_commit is not None:",
+        "if self.open_commit is not None and pulse_index < 0:",
+        "test_reject_open_commit",
     ),
     (
         "m28",
@@ -152,6 +155,12 @@ MUTANTS: list[tuple[str, str, str, str]] = [
         "            w,\n            -1,\n            -1,\n            (),",
         "            w,\n            -1,\n            10**9,\n            (),",
         "test_reject_commit_before_arrival",
+    ),
+    (
+        "m33",
+        "if rec.successor_state_root != qb.state_root(self.genesis.region_id, forced):",
+        "if rec.successor_state_root != qb.state_root(self.genesis.region_id, forced) and False:",
+        "test_reject_wrong_successor_state_root",
     ),
 ]
 
@@ -179,42 +188,63 @@ def _load_tests() -> Any:
     return mod
 
 
+def _param_sets(fn: Callable[..., None]) -> list[dict[str, Any]]:
+    """The argument sets pytest would pass to a killer test (one empty set if not parametrized)."""
+    sets: list[dict[str, Any]] = [{}]
+    for mark in getattr(fn, "pytestmark", []):
+        if mark.name != "parametrize":
+            continue
+        names = [n.strip() for n in mark.args[0].split(",")] if isinstance(mark.args[0], str) else list(mark.args[0])
+        new_sets = []
+        for values in mark.args[1]:
+            row = dict(zip(names, values if len(names) > 1 else (values,), strict=True))
+            new_sets.extend({**s, **row} for s in sets)
+        sets = new_sets
+    return sets
+
+
+def _killer_passes(tmod: Any, module: Any, killer: str) -> bool:
+    """Run the named test against `module` with the arguments pytest would give it.
+
+    Returns True if every case passes. A call that does not fit the test's
+    signature is a harness bug, not a kill, so it is checked outside the try.
+    """
+    fn: Callable[..., None] = getattr(tmod, killer.split("[")[0])
+    params = inspect.signature(fn).parameters
+    tmod.c4 = module
+    try:
+        for row in _param_sets(fn):
+            kwargs = dict(row)
+            if "start" in params:
+                g, m = tmod.demo.setup()
+                try:
+                    kwargs["start"] = module.Chain4.start(g, m, tmod.fake_pulse, (tmod.PK,))
+                except Exception:
+                    return False
+            inspect.signature(fn).bind(**kwargs)  # raises TypeError here if the harness is wrong
+            try:
+                fn(**kwargs)
+            except (Exception, pytest.fail.Exception):
+                return False
+        return True
+    finally:
+        tmod.c4 = _REAL
+
+
+_REAL = importlib.import_module("simtheory.quantum.qblock_chain4")
+
+
 @pytest.mark.parametrize("mid,old,new,killer", MUTANTS, ids=[m[0] for m in MUTANTS])
 def test_mutant_killed(mid: str, old: str, new: str, killer: str) -> None:
     # Exact-once check is outside any try: a pattern that is not unique fails the test.
     count = ORIGINAL.count(old)
     assert count == 1, f"{mid} pattern occurs {count} times, not exactly once: {old!r}"
-    try:
-        mut = _load_mutant(old, new)
-    except Exception:
-        return
     tmod = _load_tests()
-    tmod.c4 = mut
-    try:
-        fn: Callable[..., None] = getattr(tmod, killer.split("[")[0])
-        g, m = tmod.demo.setup()
-        try:
-            start = mut.Chain4.start(g, m, tmod.fake_pulse, (tmod.PK,))
-        except BaseException:
-            return  # setup itself rejected: killed
-        raised = False
-        try:
-            if "start" in inspect.signature(fn).parameters:
-                fn(start)
-            else:
-                fn()
-        except BaseException:
-            raised = True
-        if not raised:
-            pytest.fail(f"{mid} survived {killer}")
-    finally:
-        tmod.c4 = c4_restore(tmod)
-
-
-def c4_restore(tmod: Any) -> Any:
-    import importlib
-
-    return importlib.import_module("simtheory.quantum.qblock_chain4")
+    # Control: the named test must pass on the unchanged module, or its failure proves nothing.
+    assert _killer_passes(tmod, _REAL, killer), f"{mid}: {killer} does not pass on the unchanged module"
+    # A mutant that cannot even be imported is not a tested fault.
+    mut = _load_mutant(old, new)
+    assert not _killer_passes(tmod, mut, killer), f"{mid} survived {killer}"
 
 
 def test_thirty_two_listed() -> None:

@@ -458,6 +458,8 @@ class Chain4:
         forced = forced_successor(sel_value, self.open_commit.digest, self.basis)
         if rec.successor_basis != forced:
             raise Reject(R_SUCCESSOR, "successor is not the forced successor")
+        if rec.successor_state_root != qb.state_root(self.genesis.region_id, forced):
+            raise Reject(R_SUCCESSOR, "successor state root does not match the forced successor")
         if rec.verdict != 1:
             raise Reject(R_VERDICT, "reveal of a failing histogram is invalid")
         if receipts is None:

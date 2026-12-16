@@ -104,7 +104,14 @@ def build() -> dict[str, object]:
     fr = c4.make_receipt(SK, PK, frec.hash(), sel)
     chain = chain.append_receipt(fr).append_fail(0, sel, forced, sel)
     blocks.append(
-        {"kind": "FAIL", "reason": 0, "commit": crec.to_bytes().hex(), "fail": frec.to_bytes().hex(), "verified": False}
+        {
+            "kind": "FAIL",
+            "reason": 0,
+            "commit": crec.to_bytes().hex(),
+            "receipts": [rc.to_bytes().hex(), fr.to_bytes().hex()],
+            "fail": frec.to_bytes().hex(),
+            "verified": False,
+        }
     )
     pulse += 30
     # one late FAIL
@@ -125,6 +132,7 @@ def build() -> dict[str, object]:
             "reason": c4.REASON_LATE,
             "late": True,
             "commit": crec.to_bytes().hex(),
+            "receipts": [rc.to_bytes().hex(), fr.to_bytes().hex()],
             "fail": frec.to_bytes().hex(),
             "verified": False,
         }

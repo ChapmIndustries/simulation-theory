@@ -5,24 +5,28 @@
       "blind_share": 0.223,
       "grinding_share": 0.223,
       "predicted": 0.2217,
+      "registered_share": null,
       "schedules": 1
     },
     {
       "blind_share": 0.2105,
       "grinding_share": 0.6335,
       "predicted": 0.633,
+      "registered_share": null,
       "schedules": 4
     },
     {
       "blind_share": 0.21,
       "grinding_share": 0.982,
       "predicted": 0.9819,
+      "registered_share": 0.221,
       "schedules": 16
     },
     {
       "blind_share": 0.195,
       "grinding_share": 1.0,
       "predicted": 1.0,
+      "registered_share": null,
       "schedules": 64
     }
   ],

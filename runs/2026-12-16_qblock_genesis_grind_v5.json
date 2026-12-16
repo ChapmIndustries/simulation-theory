@@ -1,0 +1,31 @@
+{
+  "exact_share": 0.2217,
+  "rows": [
+    {
+      "blind_share": 0.223,
+      "grinding_share": 0.223,
+      "predicted": 0.2217,
+      "schedules": 1
+    },
+    {
+      "blind_share": 0.2105,
+      "grinding_share": 0.6335,
+      "predicted": 0.633,
+      "schedules": 4
+    },
+    {
+      "blind_share": 0.21,
+      "grinding_share": 0.982,
+      "predicted": 0.9819,
+      "schedules": 16
+    },
+    {
+      "blind_share": 0.195,
+      "grinding_share": 1.0,
+      "predicted": 1.0,
+      "schedules": 64
+    }
+  ],
+  "target": 6,
+  "trials": 2000
+}

@@ -1,0 +1,32 @@
+{
+  "trials": 200,
+  "target": 6,
+  "exact_share": 0.2217,
+  "results": {
+    "presign_signs_everything": {
+      "1": 0.205,
+      "4": 0.625,
+      "16": 0.97
+    },
+    "presign_one_per_parent": {
+      "1": 0.205,
+      "4": 0.205,
+      "16": 0.205
+    },
+    "withhold_signs_everything": {
+      "1": 0.205,
+      "4": 0.65,
+      "16": 0.975
+    },
+    "withhold_one_per_parent": {
+      "1": 0.205,
+      "4": 0.205,
+      "16": 0.205
+    }
+  },
+  "bound": {
+    "1": 0.2217,
+    "4": 0.633,
+    "16": 0.9819
+  }
+}

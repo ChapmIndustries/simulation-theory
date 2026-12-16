@@ -22,143 +22,221 @@ SRC = ROOT / "src" / "simtheory" / "quantum" / "qblock_chain5.py"
 ORIGINAL = SRC.read_text()
 
 MUTANTS: list[tuple[str, str, str, str]] = [
-    ("m01", "if start_pulse < 0:", "if start_pulse < -5:", "test_start_pulse_negative_rejected"),
-    ("m02", "if stride < 1:", "if stride < 0:", "test_stride_zero_rejected"),
-    ("m03", "if rrec.height != height:", "if rrec.height == height:", "test_reveal_height_byte_rejected"),
+    (
+        "m01",
+        "if not _is_uint(start_pulse, U64_MAX):",
+        "if False:",
+        "test_start_pulse_negative_rejected",
+    ),
+    (
+        "m02",
+        "if not _is_uint(stride, U64_MAX) or stride < 1:",
+        "if not _is_uint(stride, U64_MAX):",
+        "test_stride_zero_rejected",
+    ),
+    (
+        "m03",
+        "return type(value) is int and 0 <= value <= top",
+        "return isinstance(value, int) and 0 <= value <= top",
+        "review::test_schedule_fields_are_real_unsigned_integers",
+    ),
     (
         "m04",
-        "if rrec.select_index != self.sel(height):",
-        "if rrec.select_index == self.sel(height):",
-        "test_reveal_select_index_byte_rejected",
+        "if outer.height != height:",
+        "if outer.height not in (height, height + 1):",
+        "review::test_skipped_height_is_height_even_with_a_self_consistent_record",
     ),
     (
         "m05",
-        "if looked != rrec.select_value:",
-        "if looked == rrec.select_value:",
-        "test_reveal_select_value_byte_rejected",
+        "if outer.prev_head != self.chain_tip:",
+        "if False:",
+        "test_reveal_prev_head_byte_rejected",
     ),
     (
         "m06",
-        "if rrec.prev_head != self.chain_tip:",
-        "if rrec.prev_head == self.chain_tip:",
-        "test_reveal_prev_head_byte_rejected",
-    ),
-    ("m07", "if frec.height != height:", "if frec.height == height:", "test_fail_height_byte_rejected"),
-    (
-        "m08",
-        "if frec.select_index != self.sel(height):",
-        "if frec.select_index == self.sel(height):",
-        "test_fail_select_index_byte_rejected",
+        "if outer.select_index != select_index:",
+        "if False:",
+        "test_reveal_select_index_byte_rejected",
     ),
     (
-        "m09",
-        "if looked != frec.select_value:",
-        "if looked == frec.select_value:",
+        "m07",
+        "if outer.select_value != pulse:",
+        "if False:",
         "test_fail_select_value_byte_rejected",
     ),
     (
+        "m08",
+        "pulse = self._resolve(select_index) if resolved is None else resolved",
+        "pulse = self._resolve(select_index)",
+        "review::test_typed_builders_look_up_once",
+    ),
+    (
+        "m09",
+        "if type(side) is not qb.Sidecars:",
+        "if False:",
+        "test_reject_no_sidecars",
+    ),
+    (
         "m10",
-        "if frec.prev_head != self.chain_tip:",
-        "if frec.prev_head == self.chain_tip:",
-        "test_fail_prev_head_byte_rejected",
+        "if side is not None:",
+        "if False:",
+        "review::test_fail_with_sidecars_is_rejected",
     ),
     (
         "m11",
-        "if reason_code != REASON_ORDINARY:",
+        "if rec.height != height:",
         "if False:",
-        "test_reject_reason_nonzero",
+        "review::test_wrong_embedded_height_is_height",
     ),
     (
         "m12",
-        "if frec.successor_basis != forced:",
-        "if frec.successor_basis == forced:",
-        "test_fail_successor_byte_rejected",
+        "if rec.parent_hash != self.quantum_tip:",
+        "if False:",
+        "test_reject_wrong_parent_record",
     ),
     (
         "m13",
-        "if rec.successor_basis != forced:",
-        "if rec.successor_basis == forced:",
-        "test_reveal_and_fail_same_basis",
+        "if receipt in self.used:",
+        "if False:",
+        "review::test_reused_receipt_is_job_reused_even_after_a_fail",
     ),
     (
         "m14",
-        "if rec.verdict != 1:",
-        'raise RuntimeError("m14")\n        if rec.verdict != 1:',
-        "test_honest_six_block",
+        "if not st.passed:",
+        "if False:",
+        "review::test_failing_histogram_is_acceptance_before_verdict",
     ),
     (
         "m15",
-        "if not qb.statistics(rec.counts, weights).passed:",
-        'raise RuntimeError("m15")\n        if not qb.statistics(rec.counts, weights).passed:',
-        "test_honest_six_block",
+        "if rec.verdict != 1:",
+        "if False:",
+        "review::test_passing_histogram_with_stored_verdict_zero_is_verdict",
     ),
     (
         "m16",
-        "if (rec.backend_name, rec.job_id, rec.circuit_index) in self.used:",
-        'raise RuntimeError("m16")\n        if (rec.backend_name, rec.job_id, rec.circuit_index) in self.used:',
-        "test_honest_six_block",
+        "if rec.successor_basis != forced:",
+        "if False:",
+        "review::test_wrong_successor_is_successor_before_root",
     ),
-    ("m17", "verified_blocks=self.verified_blocks + 1,", "verified_blocks=self.verified_blocks,", "test_counters"),
+    (
+        "m17",
+        "if rec.successor_state_root != qb.state_root(self.genesis.region_id, forced):",
+        "if False:",
+        "test_reject_wrong_successor_state_root",
+    ),
     (
         "m18",
+        "if outer.successor_basis != forced:",
+        "if False:",
+        "test_fail_successor_byte_rejected",
+    ),
+    (
+        "m19",
+        "history=self.history + ((height, forced, True),),",
+        "history=self.history,",
+        "test_trajectory",
+    ),
+    (
+        "m20",
+        "history=self.history + ((height, forced, False),),",
+        "history=self.history,",
+        "test_trajectory",
+    ),
+    (
+        "m21",
+        "verified_blocks=self.verified_blocks + 1,",
+        "verified_blocks=self.verified_blocks,",
+        "test_counters",
+    ),
+    (
+        "m22",
         "unverified_blocks=self.unverified_blocks + 1,",
         "unverified_blocks=self.unverified_blocks,",
         "test_counters",
     ),
     (
-        "m19",
-        "basis=forced,\n            quantum_height=height,\n            quantum_tip=rec.hash(),",
-        "basis=self.basis,\n            quantum_height=height,\n            quantum_tip=rec.hash(),",
-        "test_reveal_and_fail_same_basis",
-    ),
-    (
-        "m20",
-        "basis=forced,\n            quantum_height=height,\n            quantum_tip=frec.hash(),",
-        "basis=self.basis,\n            quantum_height=height,\n            quantum_tip=frec.hash(),",
-        "test_fail_advances_height",
-    ),
-    ("m21", "history=self.history + ((height, forced, True),),", "history=self.history,", "test_trajectory"),
-    ("m22", "history=self.history + ((height, forced, False),),", "history=self.history,", "test_trajectory"),
-    (
         "m23",
-        'd = H(P_SELECT5, pulse_value + height.to_bytes(8, "little") + basis.to_bytes(4, "little"))',
-        'd = H(P_SELECT5, pulse_value + height.to_bytes(8, "little") + basis.to_bytes(4, "little")); return 99',
-        "test_honest_six_block",
+        "return start_pulse + height * stride",
+        "return start_pulse",
+        "test_sel_formula",
     ),
-    ("m24", "return start_pulse + height * stride", "return start_pulse", "test_sel_formula"),
+    (
+        "m24",
+        "if type(value) is not bytes or len(value) != PULSE_LEN:",
+        "if len(value) != PULSE_LEN:",
+        "review::test_beacon_value_must_be_64_immutable_bytes",
+    ),
     (
         "m25",
-        'genesis.hash() + start_pulse.to_bytes(8, "little") + stride.to_bytes(8, "little")',
-        'genesis.hash() + start_pulse.to_bytes(8, "little")',
-        "test_stride_bound_into_tip",
+        "except LookupError as e:",
+        "except Exception as e:",
+        "review::test_beacon_outcomes_are_not_collapsed_into_missing",
     ),
-    ("m26", "if len(value) != PULSE_LEN:", "if len(value) != 32:", "test_reject_short_pulse"),
-    ("m27", "if reason_code != REASON_ORDINARY:", "if reason_code != 1:", "test_reject_reason_nonzero"),
+    (
+        "m26",
+        "if height > (U64_MAX - self.start_pulse) // self.stride:",
+        "if False:",
+        "review::test_schedule_that_runs_out_is_overflow_without_a_lookup",
+    ),
+    (
+        "m27",
+        "quantum_tip=rec.hash(),",
+        "quantum_tip=self.quantum_tip,",
+        "test_quantum_tip_advances",
+    ),
     (
         "m28",
-        "if manifest.digest() != genesis.manifest_digest:",
-        "if manifest.digest() == genesis.manifest_digest:",
-        "test_reject_manifest_mismatch",
+        "used=self.used | {receipt},",
+        "used=self.used,",
+        "review::test_reused_receipt_is_job_reused_even_after_a_fail",
     ),
     (
         "m29",
-        "if genesis.model_digest != qb.model_digest():",
-        "if genesis.model_digest == qb.model_digest():",
-        "test_reject_model_mismatch",
+        "if not _is_uint(reason_code, U32_MAX):",
+        "if False:",
+        "test_reject_reason_nonzero",
     ),
     (
         "m30",
-        'raise Reject(R_KIND, "unknown record magic")',
-        'raise Reject(R_PARENT, "mutant")',
-        "test_reject_unknown_kind",
+        "if not _is_uint(self.reason_code, U32_MAX) or not _is_uint(self.successor_basis, U32_MAX):",
+        "if False:",
+        "review::test_typed_fail_refuses_booleans_and_out_of_range",
     ),
-    ("m31", "if side is None:", "if side is not None:", "test_reject_no_sidecars"),
-    ("m32", "quantum_tip=rec.hash(),", "quantum_tip=self.quantum_tip,", "test_quantum_tip_advances"),
+    (
+        "m31",
+        "if not _is_uint(height, U64_MAX) or height < 1:",
+        "if height < 1:",
+        "review::test_forced_successor_refuses_bad_inputs",
+    ),
+    (
+        "m32",
+        "if type(pulse_value) is not bytes or len(pulse_value) != PULSE_LEN:",
+        "if len(pulse_value) < 8:",
+        "review::test_forced_successor_refuses_bad_inputs",
+    ),
     (
         "m33",
-        "if rec.successor_state_root != qb.state_root(self.genesis.region_id, forced):",
-        "if rec.successor_state_root == b\"\":",
-        "test_reject_wrong_successor_state_root",
+        "if manifest.digest() != genesis.manifest_digest:",
+        "if False:",
+        "test_reject_manifest_mismatch",
+    ),
+    (
+        "m34",
+        "if genesis.model_digest != qb.model_digest():",
+        "if False:",
+        "test_reject_model_mismatch",
+    ),
+    (
+        "m35",
+        "chain_tip=H(P_REVEAL5, data),",
+        "chain_tip=self.chain_tip,",
+        "review::test_reveal_bytes_one_lookup_and_original_bytes_committed",
+    ),
+    (
+        "m36",
+        "tip = H(P_FAIL5, data)",
+        "tip = H(P_REVEAL5, data)",
+        "review::test_fail_bytes_one_lookup_and_original_bytes_committed",
     ),
 ]
 
@@ -175,10 +253,13 @@ def _load_mutant(old: str, new: str) -> Any:
     return mod
 
 
-def _load_tests() -> Any:
-    name = "c5tests_loaded"
+def _load_tests(killer: str) -> Any:
+    """The test module a killer lives in: test_qblock_chain5.py, or the review file for "review::name"."""
+    review = killer.startswith("review::")
+    name = "c5tests_review_loaded" if review else "c5tests_loaded"
+    path = ROOT / "tests" / ("test_qblock_chain5_review.py" if review else "test_qblock_chain5.py")
     sys.modules.pop(name, None)
-    spec = importlib.util.spec_from_file_location(name, ROOT / "tests" / "test_qblock_chain5.py")
+    spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
@@ -207,9 +288,13 @@ def _killer_passes(tmod: Any, module: Any, killer: str) -> bool:
     Returns True if every case passes. A call that does not fit the test's
     signature is a harness bug, not a kill, so it is checked outside the try.
     """
-    fn: Callable[..., None] = getattr(tmod, killer.split("[")[0])
+    fn: Callable[..., None] = getattr(tmod, killer.removeprefix("review::").split("[")[0])
     params = inspect.signature(fn).parameters
+    # The review file borrows helpers from test_qblock_chain5: they must build records with the same module.
+    helpers = sys.modules.get(getattr(tmod.fail_bytes, "__module__", "")) if hasattr(tmod, "fail_bytes") else None
     tmod.c5 = module
+    if helpers is not None:
+        helpers.c5 = module  # type: ignore[attr-defined]
     try:
         for row in _param_sets(fn):
             kwargs = dict(row)
@@ -227,6 +312,8 @@ def _killer_passes(tmod: Any, module: Any, killer: str) -> bool:
         return True
     finally:
         tmod.c5 = _REAL
+        if helpers is not None:
+            helpers.c5 = _REAL  # type: ignore[attr-defined]
 
 
 _REAL = importlib.import_module("simtheory.quantum.qblock_chain5")
@@ -237,12 +324,20 @@ def test_mutant_killed(mid: str, old: str, new: str, killer: str) -> None:
     # Exact-once check is outside any try: a pattern that is not unique fails the test.
     count = ORIGINAL.count(old)
     assert count == 1, f"{mid} pattern occurs {count} times, not exactly once: {old!r}"
-    tmod = _load_tests()
+    tmod = _load_tests(killer)
     # Control: the named test must pass on the unchanged module, or its failure proves nothing.
     assert _killer_passes(tmod, _REAL, killer), f"{mid}: {killer} does not pass on the unchanged module"
     # A mutant that cannot even be imported is not a tested fault.
     mut = _load_mutant(old, new)
     assert not _killer_passes(tmod, mut, killer), f"{mid} survived {killer}"
+
+
+@pytest.mark.parametrize("mid,old,new,killer", MUTANTS, ids=[m[0] for m in MUTANTS])
+def test_unchanged_copy_is_not_killed(mid: str, old: str, new: str, killer: str) -> None:
+    """Harness check: a copy of the module with NO fault must pass the killer, or the kill above is an artifact
+    (found 2026-12-16: a test that built exception objects from the real module "killed" every copy)."""
+    tmod = _load_tests(killer)
+    assert _killer_passes(tmod, _load_mutant(old, old), killer), f"{mid}: {killer} fails on an unchanged copy"
 
 
 def test_thirty_listed() -> None:

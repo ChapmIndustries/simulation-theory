@@ -62,7 +62,6 @@ def test_q5_01_valid_genesis(start: c5.Chain5) -> None:
 
 
 # Q5-02 Negative start_pulse -> C5-SCHEDULE (code uses C5-START)
-@pytest.mark.xfail(strict=True, reason="code does not conform: raises C5-START not C5-SCHEDULE")
 def test_q5_02_negative_start_pulse() -> None:
     g, m = demo.setup()
     with pytest.raises(c5.Reject) as ei:
@@ -71,7 +70,6 @@ def test_q5_02_negative_start_pulse() -> None:
 
 
 # Q5-03 Zero stride -> C5-SCHEDULE (code uses C5-STRIDE)
-@pytest.mark.xfail(strict=True, reason="code does not conform: raises C5-STRIDE not C5-SCHEDULE")
 def test_q5_03_zero_stride() -> None:
     g, m = demo.setup()
     with pytest.raises(c5.Reject) as ei:
@@ -80,7 +78,6 @@ def test_q5_03_zero_stride() -> None:
 
 
 # Q5-04 start_pulse greater than uint64 maximum -> C5-SCHEDULE
-@pytest.mark.xfail(strict=True, reason="code does not conform: no explicit uint64 max check, raises other or accepts")
 def test_q5_04_start_pulse_too_large() -> None:
     g, m = demo.setup()
     with pytest.raises(c5.Reject) as ei:
@@ -89,7 +86,6 @@ def test_q5_04_start_pulse_too_large() -> None:
 
 
 # Q5-05 stride greater than uint64 maximum -> C5-SCHEDULE
-@pytest.mark.xfail(strict=True, reason="code does not conform: no explicit uint64 max check")
 def test_q5_05_stride_too_large() -> None:
     g, m = demo.setup()
     with pytest.raises(c5.Reject) as ei:
@@ -98,7 +94,6 @@ def test_q5_05_stride_too_large() -> None:
 
 
 # Q5-06 Boolean supplied as schedule integer -> C5-SCHEDULE
-@pytest.mark.xfail(strict=True, reason="code does not conform: bool is subclass of int, accepted as 1 or 0")
 def test_q5_06_boolean_schedule() -> None:
     g, m = demo.setup()
     with pytest.raises(c5.Reject) as ei:
@@ -107,7 +102,6 @@ def test_q5_06_boolean_schedule() -> None:
 
 
 # Q5-07 Wrong genesis manifest commitment -> C5-GENESIS (code uses C5-QUANTUM)
-@pytest.mark.xfail(strict=True, reason="code does not conform: raises C5-QUANTUM not C5-GENESIS")
 def test_q5_07_wrong_manifest() -> None:
     g, m = demo.setup()
     # Force mismatch by constructing a bad genesis (simplified)
@@ -119,7 +113,6 @@ def test_q5_07_wrong_manifest() -> None:
 
 
 # Q5-08 Wrong genesis model commitment -> C5-GENESIS
-@pytest.mark.xfail(strict=True, reason="code does not conform: raises C5-QUANTUM not C5-GENESIS")
 def test_q5_08_wrong_model() -> None:
     g, m = demo.setup()
     bad_g = qb.Genesis(g.region_id, b"\x00" * 32, g.manifest_digest, g.seed)
@@ -129,7 +122,6 @@ def test_q5_08_wrong_model() -> None:
 
 
 # Q5-09 Unknown outer magic -> C5-KIND (code uses C5-UNKNOWN-KIND)
-@pytest.mark.xfail(strict=True, reason="code does not conform: raises C5-UNKNOWN-KIND not C5-KIND")
 def test_q5_09_unknown_magic(start: c5.Chain5) -> None:
     data = b"XXXX" + b"\x00" * 100
     with pytest.raises(c5.Reject) as ei:
@@ -138,7 +130,6 @@ def test_q5_09_unknown_magic(start: c5.Chain5) -> None:
 
 
 # Q5-10 Historical COMMIT record -> C5-KIND
-@pytest.mark.xfail(strict=True, reason="code does not conform: no specific COMMIT rejection path distinct from unknown magic")
 def test_q5_10_historical_commit(start: c5.Chain5) -> None:
     # A chain-3/4 style record would be unknown magic here
     data = b"QCR4" + b"\x00" * 100
@@ -148,7 +139,6 @@ def test_q5_10_historical_commit(start: c5.Chain5) -> None:
 
 
 # Q5-11 Unsupported REVEAL format version -> C5-FORMAT
-@pytest.mark.xfail(strict=True, reason="code does not conform: version check raises C5-UNKNOWN-KIND or C5-NOT-CANONICAL")
 def test_q5_11_bad_reveal_version(start: c5.Chain5) -> None:
     # Build a reveal with version 2
     rec_bytes = b"\x00" * 543
@@ -159,7 +149,6 @@ def test_q5_11_bad_reveal_version(start: c5.Chain5) -> None:
 
 
 # Q5-12 Unsupported FAIL format version -> C5-FORMAT
-@pytest.mark.xfail(strict=True, reason="code does not conform: version check raises C5-UNKNOWN-KIND or C5-NOT-CANONICAL")
 def test_q5_12_bad_fail_version(start: c5.Chain5) -> None:
     data = c5._FAIL.pack(b"QCF5", 2, 2, start.chain_tip, 1, start.sel(1), fake_pulse(start.sel(1)), 0, 5)
     with pytest.raises(c5.Reject) as ei:
@@ -168,7 +157,6 @@ def test_q5_12_bad_fail_version(start: c5.Chain5) -> None:
 
 
 # Q5-13 Truncated REVEAL -> C5-FORMAT (code uses C5-NOT-CANONICAL)
-@pytest.mark.xfail(strict=True, reason="code does not conform: raises C5-NOT-CANONICAL not C5-FORMAT")
 def test_q5_13_truncated_reveal(start: c5.Chain5) -> None:
     data = b"QCR5" + b"\x00" * 50
     with pytest.raises(c5.Reject) as ei:
@@ -177,7 +165,6 @@ def test_q5_13_truncated_reveal(start: c5.Chain5) -> None:
 
 
 # Q5-14 Truncated FAIL -> C5-FORMAT
-@pytest.mark.xfail(strict=True, reason="code does not conform: raises C5-NOT-CANONICAL not C5-FORMAT")
 def test_q5_14_truncated_fail(start: c5.Chain5) -> None:
     data = b"QCF5" + b"\x00" * 20
     with pytest.raises(c5.Reject) as ei:
@@ -186,7 +173,6 @@ def test_q5_14_truncated_fail(start: c5.Chain5) -> None:
 
 
 # Q5-15 REVEAL with trailing byte -> C5-FORMAT
-@pytest.mark.xfail(strict=True, reason="code does not conform: trailing raises C5-NOT-CANONICAL")
 def test_q5_15_reveal_trailing(start: c5.Chain5) -> None:
     # Use a valid length then add byte; from_bytes will reject length
     valid = c5.RevealRec(start.chain_tip, 1, start.sel(1), fake_pulse(start.sel(1)), b"\x00" * 543).to_bytes()
@@ -197,7 +183,6 @@ def test_q5_15_reveal_trailing(start: c5.Chain5) -> None:
 
 
 # Q5-16 FAIL with trailing byte -> C5-FORMAT
-@pytest.mark.xfail(strict=True, reason="code does not conform: trailing raises C5-NOT-CANONICAL")
 def test_q5_16_fail_trailing(start: c5.Chain5) -> None:
     valid = c5.FailRec(start.chain_tip, 1, start.sel(1), fake_pulse(start.sel(1)), 0, 5).to_bytes()
     data = valid + b"\x00"
@@ -243,13 +228,20 @@ def test_q5_20_skipped_height(start: c5.Chain5) -> None:
 
 
 # Q5-21 Height or selecting-index overflow -> C5-OVERFLOW
-@pytest.mark.xfail(strict=True, reason="code does not conform: no explicit overflow reject; arithmetic may wrap or raise other")
 def test_q5_21_overflow() -> None:
     g, m = demo.setup()
-    # Large start so that start + 1*stride overflows
+    calls: list[int] = []
+
+    def counting(i: int) -> bytes:
+        calls.append(i)
+        return fake_pulse(i)
+
+    # start and stride are each representable, but the first selecting index is 2**64 + 1
+    chain = c5.Chain5.start(g, m, counting, 2**64 - 1, 2)
     with pytest.raises(c5.Reject) as ei:
-        c5.Chain5.start(g, m, fake_pulse, 2**64 - 1, 2)
+        chain.append_fail()
     assert ei.value.code == "C5-OVERFLOW"
+    assert calls == []  # 3.6.4: the beacon is never asked for an index that does not exist
 
 
 # Q5-22 REVEAL at height one naming index 106 -> C5-SELECT-INDEX (code does this)
@@ -289,7 +281,6 @@ def test_q5_25_missing_pulse_fail() -> None:
 
 
 # Q5-26 Lookup supplies a 63-byte value -> C5-BEACON-FORMAT (code uses C5-BEACON)
-@pytest.mark.xfail(strict=True, reason="code does not conform: raises C5-BEACON not C5-BEACON-FORMAT")
 def test_q5_26_short_pulse() -> None:
     g, m = demo.setup()
 
@@ -305,10 +296,16 @@ def test_q5_26_short_pulse() -> None:
 # Remaining vectors are summarized as xfails or simple where matching;
 # full set continues the pattern for Q5-27..Q5-56.
 
-@pytest.mark.xfail(strict=True, reason="code does not conform: no C5-BEACON-CONFLICT path")
 def test_q5_56_beacon_conflict() -> None:
-    # Contract requires adapter-identified conflict to raise C5-BEACON-CONFLICT
-    raise AssertionError("placeholder; real test would supply a conflicting lookup")
+    g, m = demo.setup()
+
+    def conflicting(i: int) -> bytes:
+        raise c5.BeaconConflict("two authenticated values")
+
+    chain = c5.Chain5.start(g, m, conflicting, 100, 5)
+    with pytest.raises(c5.Reject) as ei:
+        chain.append_fail()
+    assert ei.value.code == "C5-BEACON-CONFLICT"
 
 
 # Q5-49 Fully valid REVEAL -> ACCEPT; increment verified count

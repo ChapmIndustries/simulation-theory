@@ -148,14 +148,14 @@ def test_start_pulse_negative_rejected() -> None:
     g, m = demo.setup()
     with pytest.raises(c5.Reject) as ei:
         c5.Chain5.start(g, m, fake_pulse, -1, 1)
-    assert ei.value.code == c5.R_START
+    assert ei.value.code == c5.R_SCHEDULE
 
 
 def test_stride_zero_rejected() -> None:
     g, m = demo.setup()
     with pytest.raises(c5.Reject) as ei:
         c5.Chain5.start(g, m, fake_pulse, 0, 0)
-    assert ei.value.code == c5.R_STRIDE
+    assert ei.value.code == c5.R_SCHEDULE
 
 
 # ----- one-byte change per stored field -----
@@ -190,7 +190,7 @@ def test_reveal_select_value_byte_rejected(start: c5.Chain5) -> None:
     # select_value starts at offset 57 (49 + 8)
     with pytest.raises(c5.Reject) as ei:
         start.append(flip(data, 57), side)
-    assert ei.value.code == c5.R_BEACON
+    assert ei.value.code == c5.R_BEACON_MISMATCH
 
 
 def test_reveal_record_byte_rejected(start: c5.Chain5) -> None:
@@ -198,7 +198,7 @@ def test_reveal_record_byte_rejected(start: c5.Chain5) -> None:
     # record starts at offset 121 (57 + 64); flip a byte of the parent hash inside it
     with pytest.raises(c5.Reject) as ei:
         start.append(flip(data, 121 + 8), side)
-    assert ei.value.code in (c5.R_QUANTUM, c5.R_SUCCESSOR, c5.R_CANONICAL)
+    assert ei.value.code == c5.R_PARENT
 
 
 def test_fail_prev_head_byte_rejected(start: c5.Chain5) -> None:
@@ -226,15 +226,16 @@ def test_fail_select_value_byte_rejected(start: c5.Chain5) -> None:
     data = fail_bytes(start)
     with pytest.raises(c5.Reject) as ei:
         start.append(flip(data, 57))
-    assert ei.value.code == c5.R_BEACON
+    assert ei.value.code == c5.R_BEACON_MISMATCH
 
 
 def test_fail_reason_byte_rejected(start: c5.Chain5) -> None:
     data = fail_bytes(start)
     # reason_code starts at offset 121 (57 + 64)
-    with pytest.raises(c5.Reject) as ei:
-        start.append(flip(data, 121))
-    assert ei.value.code == c5.R_REASON
+    # Contract v0.6 2.7.7: any 32-bit reason is admitted; it gives a different evidence tip, the same basis
+    other = start.append(flip(data, 121))
+    plain = start.append(data)
+    assert other.basis == plain.basis and other.chain_tip != plain.chain_tip
 
 
 def test_fail_successor_byte_rejected(start: c5.Chain5) -> None:
@@ -261,7 +262,7 @@ def test_reject_short_pulse() -> None:
     chain = c5.Chain5.start(g, m, short_pulse, 0, 1)
     with pytest.raises(c5.Reject) as ei:
         chain.append_fail()
-    assert ei.value.code == c5.R_BEACON
+    assert ei.value.code == c5.R_BEACON_FORMAT
 
 
 def test_reject_wrong_parent_record(start: c5.Chain5) -> None:
@@ -273,7 +274,7 @@ def test_reject_wrong_parent_record(start: c5.Chain5) -> None:
     bad = dc(rec, parent_hash=bytes(32))
     with pytest.raises(c5.Reject) as ei:
         start.append_reveal(bad.to_bytes(), demo.side(5))
-    assert ei.value.code == c5.R_QUANTUM
+    assert ei.value.code == c5.R_PARENT
 
 
 def test_reject_verdict(start: c5.Chain5) -> None:
@@ -307,7 +308,7 @@ def test_reject_used_job(start: c5.Chain5) -> None:
     rec = make_record(chain, counts, "job-0", forced)
     with pytest.raises(c5.Reject) as ei:
         chain.append_reveal(rec.to_bytes(), demo.side(chain.basis))
-    assert ei.value.code in (c5.R_USED, c5.R_QUANTUM)
+    assert ei.value.code in (c5.R_JOB_REUSED, c5.R_QUANTUM)
 
 
 def test_reject_no_sidecars(start: c5.Chain5) -> None:
@@ -329,7 +330,7 @@ def test_reject_canonical(start: c5.Chain5) -> None:
     raw[5] = 0x02  # version byte
     with pytest.raises(c5.Reject) as ei:
         start.append(bytes(raw))
-    assert ei.value.code in (c5.R_CANONICAL, c5.R_KIND)
+    assert ei.value.code in (c5.R_FORMAT, c5.R_KIND)
 
 
 def test_reject_select_index_not_scheduled(start: c5.Chain5) -> None:
@@ -347,9 +348,12 @@ def test_reject_height_skip(start: c5.Chain5) -> None:
 
 
 def test_reject_reason_nonzero(start: c5.Chain5) -> None:
-    with pytest.raises(c5.Reject) as ei:
-        start.append_fail(1)
-    assert ei.value.code == c5.R_REASON
+    for bad in (-1, 2**32, True, 1.0):
+        with pytest.raises(c5.Reject) as ei:
+            start.append_fail(bad)  # type: ignore[arg-type]
+        assert ei.value.code == c5.R_REASON
+    assert start.append_fail(1).basis == start.append_fail(0).basis
+    assert start.append_fail(1).chain_tip != start.append_fail(0).chain_tip
 
 
 def test_reject_model_mismatch() -> None:
@@ -359,7 +363,7 @@ def test_reject_model_mismatch() -> None:
     bad = dc(g, model_digest=bytes(32))
     with pytest.raises(c5.Reject) as ei:
         c5.Chain5.start(bad, m, fake_pulse, 0, 1)
-    assert ei.value.code == c5.R_QUANTUM
+    assert ei.value.code == c5.R_GENESIS
 
 
 def test_reject_manifest_mismatch() -> None:
@@ -369,7 +373,7 @@ def test_reject_manifest_mismatch() -> None:
     bad = dc(g, manifest_digest=bytes(32))
     with pytest.raises(c5.Reject) as ei:
         c5.Chain5.start(bad, m, fake_pulse, 0, 1)
-    assert ei.value.code == c5.R_QUANTUM
+    assert ei.value.code == c5.R_GENESIS
 
 
 # ----- replay and trajectory -----
@@ -465,7 +469,7 @@ def test_fail_select_value_mismatch_on_replay(start: c5.Chain5) -> None:
     bad = c5.FailRec(start.chain_tip, height, start.sel(height), bytes(64), 0, forced)
     with pytest.raises(c5.Reject) as ei:
         start.append(bad.to_bytes())
-    assert ei.value.code == c5.R_BEACON
+    assert ei.value.code == c5.R_BEACON_MISMATCH
 
 
 def test_reveal_select_value_mismatch_on_replay(start: c5.Chain5) -> None:
@@ -474,7 +478,7 @@ def test_reveal_select_value_mismatch_on_replay(start: c5.Chain5) -> None:
     bad = c5.RevealRec(rec.prev_head, rec.height, rec.select_index, bytes(64), rec.record)
     with pytest.raises(c5.Reject) as ei:
         start.append(bad.to_bytes(), side)
-    assert ei.value.code == c5.R_BEACON
+    assert ei.value.code == c5.R_BEACON_MISMATCH
 
 
 def test_basis_stays_neutral(start: c5.Chain5) -> None:
@@ -505,7 +509,7 @@ def test_reject_wrong_successor_state_root(start: c5.Chain5) -> None:
     bad = dataclasses.replace(good, successor_state_root=b"\x00" * 32)
     with pytest.raises(c5.Reject) as e:
         start.append_reveal(bad.to_bytes(), demo.side(start.basis))
-    assert e.value.code == c5.R_SUCCESSOR
+    assert e.value.code == c5.R_SUCCESSOR_ROOT
 
 
 def test_history_records_verified_flag(start: c5.Chain5) -> None:

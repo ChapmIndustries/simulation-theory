@@ -67,8 +67,19 @@ Fixed in the core this run, each with a test in `tests/test_qblock_chain5_review
 | P1-C5R-04 (first half) | A typed REVEAL with an empty record cost a beacon lookup first | the argument is checked before any lookup |
 | P1-C5R-07 (core half) | Malformed genesis or manifest escaped as `ValueError`; any `LookupError` (an adapter bug's `IndexError`) counted as a missing pulse | `C5-GENESIS`; only `PulseMissing` and `KeyError` mean missing, anything else is `C5-BEACON-ERROR` |
 
-Still open from this review: registration format with descriptor and policy (P0-C5R-01), horizon order in the
-registered wrapper (P1-C5R-03, other half), registration strict types and order (P1-C5R-05, 06), proof that
+Registration layer (`src/simtheory/quantum/qblock_registration.py`, Grok's rewrite, checked here against ChatGPT's
+counterexamples; 88 tests including 17 mutants, each with the unchanged-copy check):
+
+| Finding | Before | Now |
+|---|---|---|
+| P1-C5R-03 (horizon half) | at the horizon an empty record or a wrong height reported the horizon | `C5-FORMAT` and `C5-HEIGHT` come first; a valid next record gets the horizon reject |
+| P0-C5R-01 (part) | the wrapper's registration could be reassigned (horizon raised after the start) | the wrapper is frozen; the registration hash is bound into the registered chain's fingerprint, so two registrations that differ only in beacon id give different fingerprints. Unregistered fingerprints and the reference file are unchanged |
+| P1-C5R-05 | only the first pulse was checked against 64 bits | a horizon whose last pulse does not fit is refused |
+| P1-C5R-06 (part) | `stride=True` and a `bytearray` anchor encoded like the real thing; an all-zero experiment id was accepted | fields are exactly `int` and `bytes`; an all-zero id is refused (Claude's addition) |
+
+Still open from this review: registration format with beacon descriptor and policy (rest of P0-C5R-01), validation
+order and an authoritative registry (rest of P1-C5R-06), a FAIL reason other than the registered one is still
+admitted under a registration, proof that
 registration came before publication and suspension after a beacon conflict (P0-C5R-08), registered policy and attempt
 accounting (P0-C5R-09), golden and mutant coverage claims (P1-C5R-10), steering (P1-C5R-11), hardware manifest gate
 (P2-C5-12). No run may be called registered until these are closed.

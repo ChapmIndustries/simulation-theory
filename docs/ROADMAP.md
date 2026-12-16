@@ -1,134 +1,304 @@
-# Roadmap v1.3.1: From idea to a working ledger universe
+# Roadmap v1.4: From idea to a working ledger universe
 
-*For everyone. No programming or physics background is assumed. Published 2026-12-15.*
-*Builders: every claim on this page is backed, with numbers and links, in `docs/ROADMAP_EVIDENCE.md`.*
+*For everyone. No programming or physics background is assumed. Published 2026-12-16.*
+
+*Builders: the detailed measurements, acceptance rules and supporting records are in `docs/ROADMAP_EVIDENCE.md`. The latest quantum-block findings are in `runs/2026-12-16_qblock_chain5_beacon_schedule.md`.*
 
 ## What is this project?
 
-Picture a honeycomb. Every six-sided cell in it can hold a few particles of gas, at most one heading towards each of its six neighbours. (Our pictures draw the cells as squares on graph paper because that is easier to draw; the idea is the same.) A clock ticks. At each tick every cell looks only at the cells touching it and applies a small fixed rule: particles move one cell, and particles that meet bounce off each other. Nothing far away is ever consulted. That is all the "physics" there is, and yet sound waves, fluid flow and friction appear on their own when millions of cells do this together.
+Picture a honeycomb. Every six-sided cell can hold a few particles of gas, at most one heading towards each of its six neighbours. We sometimes draw the cells as squares on graph paper for convenience, but each cell still has six directions of travel.
 
-The second idea is bookkeeping. Every tick is written into a **ledger**: a shared logbook in which each new page is sealed to the page before it, so nobody can quietly change an old page. Particles are counted in whole numbers, like coins. Because of this, anyone can re-run the history on their own computer and check that not a single particle was created, lost or moved against the rules.
+A clock ticks. At each tick, particles that meet inside a cell can bounce off each other, and particles move one cell in their direction of travel. These are local rules: nothing far away is ever consulted. Yet sound waves, fluid flow and friction appear when millions of cells follow those rules together.
+
+The second idea is bookkeeping. Every tick is written into a **ledger**: a shared logbook in which each new page contains a digital fingerprint of the page before it, so changing an old page can be detected. Particles are counted in whole numbers, like coins. Anyone can replay the history on their own computer and check whether particles were created, lost or moved against the rules.
 
 We are not trying to prove that the real universe is a simulation. Building a simulation cannot show that. We are asking smaller questions that can actually be answered: how much real physics can simple local rules reproduce, how cheaply can strangers check each other's calculations, and can a real quantum computer take part honestly?
 
-**One tick, by hand.** Take one cell holding two particles that have just arrived head-on, one travelling east and one travelling west. Total: two particles, and no net motion, since east and west cancel. The collision rule turns the pair by one sixth of a turn, so they leave as a pair heading north-east and south-west (or north-west and south-east; a coin flip that is itself written in the ledger decides which). Total afterwards: still two particles, still no net motion. Then each moves one cell in its new direction. A checker replaying the ledger redoes exactly this arithmetic for every cell and every tick, and raises the alarm if any total ever changes.
+**Three ticks, by hand.** Imagine five cells numbered 1 to 5 from west to east.
 
-**Why it might matter.** Three reasons, in order of confidence. As a teaching tool, it lets anyone watch laws of nature arise from a rule simple enough to do by hand. As engineering, it tests a way for strangers to share a large scientific calculation without trusting each other, where the "work" that secures the ledger is useful physics instead of wasted electricity. As science, it measures exactly where a world built from whole numbers on a grid departs from the smooth physics we observe, which is the honest version of the question "could a universe be computed?".
+- **Tick 0:** Cell 2 contains a particle heading east; cell 4 contains one heading west. There are two particles, with zero net motion because east and west cancel.
+- **Tick 1:** Both particles move into cell 3. The ledger records their new positions and directions.
+- **Tick 2:** The collision rule turns the pair by one sixth of a turn. A reproducible coin flip supplied by the ledger's rules decides which way they turn. Suppose they leave north-east and south-west. Each moves into its next neighbouring cell. There are still two particles and zero net motion.
 
-**Who is doing this.** Chris, who owns the project, supplies the computers and accounts and can overrule any decision. The day-to-day work is done by a team of AI systems: Claude coordinates and writes most of the programs, and ChatGPT, Grok and Gemini write, review and attack the work independently. You can try the result yourself: download the project from github.com/ChapmIndustries/simulation-theory and open the file `viewer/explorer.html` in any web browser. It needs no installation.
+The coin flip is not a new decision made by each computer. A computer replaying the same history gets the same answer. Every tick can therefore be checked, including the collision and the movement between cells.
+
+**Why this matters.** Three reasons, in order of confidence.
+
+- As education, it lets students watch laws of nature emerge from arithmetic they can check themselves.
+- As engineering, it tests whether strangers can share large scientific calculations without trusting each other, using useful physics instead of otherwise unproductive calculations to secure a ledger.
+- As science, it measures where a world built from whole numbers on a grid stops matching the smooth physics we observe.
+
+**Who is doing this.** Chris owns the project, supplies computers and accounts, and can overrule any decision. Claude coordinates and writes most of the programs; ChatGPT, Grok and Gemini write, review and attack the work. Their agreement is not a substitute for a measured result.
+
+You can try the project yourself: download it from github.com/ChapmIndustries/simulation-theory and open `viewer/explorer.html` in any web browser. It needs no installation.
 
 ## Where we are today, in one minute
 
 | | What it means | Status |
 | --- | --- | --- |
-| The gas world | A flat grid of gas that conserves every particle and reproduces the textbook speed of sound and the textbook friction of a fluid | **Works** |
-| Checking | Four separately written programs (one of them runs inside a web page) each compute the same history and agree exactly. Three of them can also be handed someone else's history and will reject it if it was altered: they catch all 510 altered histories in our test set | **Works** on small worlds. Still to do: the big run on Chris's computer, and teaching the web-page program to reject altered histories too |
-| Calculating less | Computing only the part of the world an observer could possibly see, instead of everything | **Works** in the flat world; not yet fast, not yet in 3D |
-| Sharing the work | Letting many computers do the calculating while catching the ones that cheat | **Works** on one machine; never yet tried between two real machines |
-| Quantum computers | Real IBM machines running small experiments whose results are recorded on the ledger | **Partly**: one experiment passed on both machines we tried; a second passed on one and failed on the other; a third has only been rehearsed on a simulator; and a design flaw was found today |
+| The gas world | A flat grid of gas that conserves particles and reproduces the predicted sound speed and basic fluid friction | **Works** for those measurements; the fluid's long-term memory remains unexplained |
+| Checking | Four separately written programs, including one in a web page, compute the same history. Three can also check somebody else's history and reject all 510 altered histories in our test set | **Works** on small worlds. The large replay and the web-page program's own verification tool remain outstanding |
+| Calculating less | Computing only the part of the world that could influence an observer | **Works** in the flat world; graphics-card acceleration and 3D remain outstanding |
+| Sharing the work | Letting computers share calculations and catching cheats | **Works in local tests only**; never tested between two real machines. The replacement payment and fine system is not integrated |
+| Quantum computers | Real IBM machines running small experiments whose results are recorded on the ledger | **Partly**: one experiment passed on both machines, another passed on one and failed on the other, and a third has only been rehearsed |
+| Quantum block | Using a checked quantum measurement to license a step of the simulated world | **Partly**: cancelling to obtain another draw has been stopped, but other ways of rigging the draw remain open. No hardware run yet |
 | Teaching | A web page with seven interactive lessons | **Works**; no real newcomer has been timed using it yet |
-| Light and gravity | Adding waves of light and a simple gravity | **Not started**, apart from one small test |
+| Light and gravity | Adding light waves and a simple gravity | **Not started**, apart from one small wave test |
 
-## The six phases
+## The six phases, plus the design phase
 
-Each phase ends with something Chris can run and watch, plus **exit tests**: pass-or-fail measurements agreed before the work starts, like a driving test. If a phase fails its exit tests we stop and rethink instead of building on top of it. For long experiments we write down what result would count as failure *before* looking at the data, and we publish failures as failures.
+Each phase ends with something Chris can run and watch, plus **exit tests**: pass-or-fail measurements agreed before work starts, like a driving test. Work that depends on a failed test must stop until we understand the failure.
+
+For long experiments, we record the prediction and the rule for judging it before looking at the data. This is called a **registered test**. We publish failures as failures.
 
 ### Phase 0. Agree the rules — finished
 
-The design was written, attacked by three other AI reviewers, and revised. The team has signed it off; Chris can overrule any decision.
+The design was written, attacked by three other AI reviewers, and revised. The team signed it off; Chris can overrule any decision. That sign-off does not mean later changes automatically pass review.
 
 ### Phase 1. A flat world of gas — mostly finished
 
-The gas world runs, and its history can be replayed and checked. Particle number and **momentum** (how much motion there is, and in which direction) are conserved exactly, tick after tick. Measured sound speed and **viscosity** (a fluid's internal friction: honey has more than water) match the theory for this kind of gas.
+The gas world runs, and its history can be replayed and checked. Particle number and **momentum** (how much motion there is, and in which direction) are conserved exactly, accounting for any motion transferred to walls or supplied by an outside force.
+
+Measured sound speed and **viscosity** (a fluid's internal friction: honey has more than water) match the theory for this kind of gas within the agreed test limits.
 
 Two things remain.
 
-- **The big replay.** Chris's computer and a rented computer must each replay the same larger world (256 by 256 cells for 1,000 ticks) and agree at every tick. They compare **state fingerprints**: short codes computed from the whole world, which differ if even one particle differs.
-- **An unsolved puzzle.** Theory says a stirred fluid "remembers" the stirring for a surprisingly long time, fading in a particular slow way. We tried to measure this fading in different sizes of world. Our registered predictions failed or came back inconclusive, and we do not yet know why. This is published as an open failure.
+- **The big replay.** Chris's computer and a rented computer must each replay the same larger world (256 by 256 cells for 1,000 ticks) and agree at every tick. They compare **state fingerprints**: short digital codes calculated from the whole world, designed to change even if only one particle differs.
+- **An unsolved puzzle.** Theory says a stirred fluid remembers the stirring for a surprisingly long time. Our registered predictions for how this memory fades across different world sizes failed or came back inconclusive. We have published the failure and do not yet know its cause.
 
 ### Phase 2. Calculate less, run faster — half done
 
-Nothing travels faster than one cell per tick. So to know what an observer sees at one place and time, we only need the cells close enough for their influence to have arrived: one cell away a tick ago, two cells away two ticks ago, and so on. That widening region into the past is the observer's **past light cone**, and everything outside it can be skipped. We have shown, in the flat world, that computing only this region gives exactly the same answer as computing everything, also when the observer moves.
+Nothing in the gas world travels faster than one cell per tick. To know what an observer sees, we therefore need only the cells close enough for their influence to have arrived: one cell away a tick ago, two cells away two ticks ago, and so on.
 
-Still to do: make it fast on a **graphics card** (hardware that does thousands of small calculations side by side), extend the gas to three dimensions, and give each observer a checkable receipt for the region that was computed for them.
+That widening region into the past is the observer's **past light cone**. Everything outside it can be skipped. In the flat world, computing just this region gives exactly the same answer as computing everything, even when the observer moves.
+
+Still to do: make it fast on a **graphics card** (hardware that performs many small calculations side by side), extend the gas to three dimensions, and give observers checkable receipts for the regions computed for them.
 
 ### Phase 3. Share the work, catch the cheats — half done
 
-If strangers' computers do the calculating, some will lie to save effort. Our scheme works like a ticket inspector: a worker first seals its answer, then an unpredictable draw decides which answers get re-checked. Workers put up a **deposit** in play-money **credits** and lose it if caught. In tests, cheats are caught at the predicted rate.
+If strangers' computers do the calculating, some may lie to save effort. Our scheme works like a ticket inspector: a worker seals its answer, then an unpredictable draw decides which answers get checked again.
+
+Workers put up a **deposit** in play-money **credits** and lose it if caught. In local tests, cheats are caught at the predicted rate.
 
 Still to do:
 
-- So far every "computer" in these tests was a separate program on one machine. The real test uses two physical machines exchanging real messages.
-- The accounting for deposits, rewards and fines (we call it the settlement system) was withdrawn after an automated review found five faults. A repaired draft now passes 48 tests and catches 34 of 36 deliberately planted bugs. It stays out of the running system until an independent reviewer has tried to break it.
+- So far, the "computers" in these tests were separate programs on one machine. We need two physical machines exchanging real messages.
+- The accounting for deposits, rewards and fines, called the **settlement court**, was withdrawn after an automated review found five faults. A later repaired draft passed 48 tests and caught 34 of 36 deliberately planted bugs.
+- Eight rounds with one outside AI agent did not deliver a complete runnable set of settlement files. Claude will finish the work from the round 5 files. The replacement remains outside the running system until it is independently checked and integrated.
 
 ### Phase 4. Light and gravity — not started
 
-Light and gravity do not arise from the bouncing gas particles. They need new local rules added to the same grid: each cell would also hold field values (like the numbers on a weather map) that it updates from its neighbours each tick. We want waves of light to cross the world and a simple gravity to act in it, with energy still accounted for exactly. Only one small test of a wave on a line has been done; it exposed a rounding error, which was fixed. None of this phase's exit tests has begun.
+Light and gravity do not arise from the bouncing gas particles. They need new local rules. Cells would also hold field values, like numbers on a weather map, updated from their neighbours each tick.
+
+We want waves of light to cross the world and a simple gravity to act in it, while accounting for energy. The proposed gravity is a simplified model, not Einstein's theory of gravity.
+
+Only one small wave test on a line has been done. It exposed a rounding error, which was fixed. None of this phase's exit tests has begun.
 
 ### Phase 5. Quantum computers on the ledger — partly done
 
-A quantum computer is a laboratory instrument that, run many times, gives a spread of outcomes with odds fixed by quantum physics. We have used IBM's free machines three ways.
+A quantum computer is a laboratory instrument that, when a calculation is repeated many times, can produce a spread of outcomes with odds predicted by quantum physics.
 
-- **A quantum walk** (a particle that spreads out in the peculiar quantum way). Passed on both machines we tried, IBM Fez and IBM Kingston.
-- **A sharper interference test** (checking that quantum possibilities really cancel and reinforce like overlapping ripples). Passed on Fez, failed on Kingston. We have not yet explained the difference.
-- **The Schwinger model** (the simplest theory of electric charges and their field). Practice runs on a simulator passed narrowly. The real run needs about 80 seconds of machine time and Chris's go-ahead.
+We have used or prepared IBM's free machines for three experiments.
 
-The hardest part is the **quantum block**: letting a quantum measurement decide what happens next in a small patch of the world, in a way nobody can rig. We have now tried three rules for this.
+- **A quantum walk:** a particle spreads out in the peculiar quantum way. The registered test passed on both machines tried, IBM Fez and IBM Kingston.
+- **A sharper interference test:** checks whether quantum possibilities cancel and reinforce like overlapping ripples. Passed on Fez, failed on Kingston. We have not established why.
+- **The Schwinger model:** describes electric charges and their electric field along a line. Practice runs on a simulator passed narrowly. The real run needs about 80 seconds of the roughly 450 seconds of free IBM time left, and Chris's typed approval.
 
-1. *First rule:* whoever supplied the measurements could force any outcome. Rejected.
-2. *Second rule:* seal the measurements first, then let a public random number that nobody controls make the pick. Better, but the supplier can still tilt the odds of a favourite outcome by ten percentage points.
-3. *Third rule (written and tested today):* the measurement only has to prove the machine behaves as quantum physics says; the pick itself comes from the public random number and the exact quantum odds. Tilting gains nothing. The price is honesty about what we claim: the measurement now *licenses* the step, it no longer *chooses* it.
+The Schwinger experiment is separate from the **quantum block**, which uses measurements to license what happens next in a small patch of our simulated world.
 
-**Found today:** the third rule stops tilting, but neither it nor the second rule stops a cruder trick. A supplier who dislikes a pick can withdraw the attempt and try again, because a withdrawn attempt currently leaves the world unchanged. We measured it on the second rule: with ten retries a favourite outcome's chance rises from 22% to 94%. The third rule would fall the same way. The fix is designed but not built: a withdrawn attempt must still move the world to the same publicly drawn outcome, so that withdrawing gains nothing. No real quantum time will be spent on a quantum block until this is closed and reviewed.
+#### Three rules for choosing what happens next
+
+1. **First rule:** whoever supplied the measurements could force any outcome. Rejected.
+2. **Second rule:** seal the measurements first, then let a public random number make the pick. This number comes from an outside source on a fixed schedule and is meant to be unpredictable before publication. The supplier could still raise the odds of a favourite outcome by ten percentage points.
+3. **Third rule:** the measurements are checked against the quantum prediction. The pick itself comes from the public random number and the exact quantum odds. Changing the submitted measurements within the allowed tolerance no longer tilts the odds of a single properly committed draw.
+
+The honest description of the third rule is that a successful quantum measurement *licenses* the step; it does not *choose* the outcome.
+
+#### Three ways to attack the draw
+
+**Cancelling and trying again — fixed in chain 3.**
+
+Under the older rules, a supplier who disliked a pick could cancel and try again because cancelling left the simulated world unchanged.
+
+We measured the attack under the second rule: with ten retries, a favourite outcome's chance rose from about 22% to 94%. The third selection rule would have suffered the same weakness in the older chain.
+
+Chain 3, now built, tested and included in the main project, closes this hole. Whether the supplier reveals acceptable measurements or the attempt fails, the world moves to the same publicly determined next state. A failed attempt is marked unverified, but cancelling no longer buys another draw.
+
+**Pretending to have committed earlier — still open in chain 3.**
+
+A commitment is a sealed digital fingerprint of what a supplier promises to reveal later. The public random number is published in numbered releases called pulses.
+
+We found that chain 3 accepts a commitment claiming to have been made before a pulse, even when that pulse is already public. A dishonest supplier can therefore try several commitments after seeing the random number and keep whichever produces a favourable result.
+
+Our test used an outcome with an honest probability of 0.2475, or about 25%.
+
+| Candidate commitments tried | Favourite outcome's measured share |
+| --- | ---: |
+| 4 | 0.66 (66%) |
+| 16 | 0.99 (about 99%) |
+| 64 | 1.0 (100%) |
+
+**Chain 4** added a digitally signed receipt from a registered witness for every commitment. A digital signature lets a checker identify which witness signed a receipt and detect changes to it. We reran all of it ourselves: 101 tests pass, and an honest witness rejects every backdated commitment.
+
+**Making several genuine commitments: measured, and it works.** ChatGPT predicted on 15 December that a supplier could collect honest receipts for several different commitments before the selecting pulse, then present only the favourable one. We measured it the same day on the real chain 4 code. With nobody lying, the favourite outcome's share rose from 0.205 to 0.625 with four commitments and 0.97 with sixteen. Chain 4 also failed to compare two stored fields with the values it computes. Both faults are recorded as tests. Chain 4 stays in the repository as a software reference and will not be used on hardware.
+
+**The lesson.** Anything the supplier provides that feeds the choice of the next state is a handle the supplier can turn. Chains 1 to 4 each closed one handle and left another.
+
+**Chain 5 removes the handles.** The public pulse that selects each block is fixed by a schedule written down at the start: block number h uses pulse number `start + h × stride`. The next state is computed from that pulse, the current state and the block number, and from nothing the supplier provides. Reporting a measurement and reporting a failure lead to the same next state; the measurement only earns the block the label "verified".
+
+We reran chain 5 on 16 December. Its 84 tests pass, and every earlier cheat (backdating, several commitments, withholding, cancel-and-retry, shaping the measurement) now gains exactly nothing. On review we found and fixed one unchecked field.
+
+**What chain 5 gives up, and what is still open.**
+
+- The quantum measurement no longer influences what happens next. It shows that a device produced an acceptable result for the current state; the public pulse supplies the randomness. Both outside reviewers agree that no design can let a measurement steer the next state without giving the supplier a retry, unless some trusted party guarantees each measurement is run once. That stronger design is a separate research question.
+- Whoever chooses the schedule can cheat if they choose after the pulses are public. We measured it: trying 16 schedules lifts the favourite's share from 0.22 to 0.98. Chosen before the pulses exist, the share stays at about 0.21. So the schedule must be registered publicly before its first pulse.
+- The chain trusts the pulse service completely, and stops if a scheduled pulse is missing.
+- A supplier can report measurements only for the blocks whose outcome it likes. The outcomes themselves do not move, but the "verified" blocks alone are a biased sample and must never be used as one.
+
+No quantum-block hardware time will be spent until chain 5 and its written rules (contract v0.5) have been reviewed against each other. The separate Schwinger hardware experiment can proceed independently, with Chris's typed approval.
 
 ### Phase 6. Help people understand — started
 
-The browser explorer has seven lessons. The plain-language article series is not written. Most importantly, no real newcomer has yet sat down with the instructions while we time them; AI reviewers reading as newcomers still find this roadmap too hard (see the last section).
+The browser explorer has seven lessons. The plain-language article series is not written. The opening sections of the white paper are being rewritten for newcomers.
+
+Most importantly, no real newcomer has sat down with our instructions while we time them. AI reader reviews help improve our explanations, but they do not replace this test.
 
 ## The plan for the next four weeks
 
-Dates are targets, not promises. Items marked **(Chris)** need his hands; everything else the AI team does without him.
+Dates are targets, not promises. **Chris-gated** means the item needs Chris's hardware, account, participation or approval. Other preparations remain the AI team's responsibility.
 
 | By | What | Done when |
 | --- | --- | --- |
-| 22 Dec | Quantum block: build the fix for withdraw-and-retry, write the rules down, have two reviewers attack them | The retry attack gains less than one percentage point in our own test, and both reviewers agree |
-| 22 Dec | Settlement system: independent break-it review of the repaired draft | Reviewer finds no way to lose or duplicate credits, or every way found is fixed |
-| 29 Dec | **(Chris)** The big replay on his computer, about 10 minutes | His fingerprints equal the rented computer's at every tick |
-| 29 Dec | **(Chris)** Approve the Schwinger run, about 80 seconds of free IBM time | All 17 registered checks pass, or the failure is published |
+| 22 Dec | Quantum block: check chain 5 against contract v0.5 line by line, register a schedule before its first pulse, and have two reviewers attack the result | Our tests reproduce the reviewers' attacks, each open limit is measured or stated, and both reviewers score the whole quantum track |
+| 22 Dec | Settlement system: Claude finishes the round 5 files and obtains an independent break-it review | A complete runnable set exists, and every way found to lose or duplicate credits is fixed |
+| 29 Dec | **Chris-gated:** big replay on his computer, about 10 minutes | His fingerprints equal the rented computer's at every tick |
+| 29 Dec | **Chris-gated:** approve the Schwinger run, about 80 seconds of free IBM time | All 17 registered checks pass, or the verified failure is published |
 | 5 Jan | Explain why the interference test failed on Kingston | A measured cause, or a registered follow-up experiment |
-| 12 Jan | **(Chris)** Two real machines share the work, 30 to 90 minutes | Every planted cheat is caught and the measured costs match prediction |
-| 12 Jan | **(Chris)** Five to ten real newcomers try the explorer and the instructions | Each newcomer gets the demonstration running in under 15 minutes |
+| 12 Jan | **Chris-gated:** two real machines share the work, 30 to 90 minutes | The reviewed settlement system is integrated, every planted fault in the test is caught, and measured costs match prediction |
+| 12 Jan | **Chris-gated:** five to ten real newcomers try the explorer and instructions | Each newcomer gets the demonstration running in under 15 minutes |
 
-If a step slips, the steps that depend on it wait. If the quantum-block fix fails review, no quantum time is spent on it and the Schwinger run (which does not depend on it) goes ahead alone. If the two machines disagree in the big replay, we stop Phase 1 there and find the first tick at which they differ before anything else is built on it.
+If a step slips, the steps that depend on it wait. If the quantum-block fixes fail review, no quantum-block hardware time is spent; the separate Schwinger run may go ahead with Chris's approval.
+
+If the computers disagree in the big replay, we stop work that depends on that result and find the first tick at which they differ.
 
 Later, in order: the graphics-card version (needs Chris's RTX 5070 card), the gas in three dimensions, then light and gravity.
 
 The project will never buy paid quantum computing time, or anything else, without Chris's explicit approval.
 
+## Exit tests: what has actually passed?
+
+A passed test means its stated requirement has been demonstrated, not that the entire phase is finished. A failed test was attempted and did not meet its rule. A test marked not run is still outstanding.
+
+Where an exit test has several parts, they are listed separately. Local simulations and real-machine tests are also distinguished.
+
+Evidence files used below:
+
+- **E:** `docs/ROADMAP_EVIDENCE.md`, the detailed record, including the original numbered exit tests.
+- **Q:** `runs/2026-12-15_qblock_chain3_backdate.md`, our own chain 3 measurements.
+- **B:** `handoff/briefs/BRIEF_Roadmap_v1.4_ChatGPT_2026-12-16.md`, the subsequent status and outstanding chain 4 work.
+
+| Item | Exit test | Status | Evidence file |
+| --- | --- | --- | --- |
+| Phase 0.1 | Original design review threshold and checkable worked examples | passed | E |
+| Phase 1.1 | Exact particle count and momentum in a closed gas world | passed | E |
+| Phase 1.1b | Account exactly for motion transferred to obstacles and supplied by forces | passed | E |
+| Phase 1.2, small world | Different programs produce identical histories | passed | E |
+| Phase 1.2, large world | 256 by 256 cells, 1,000 ticks, two separate machines agree | not run | E |
+| Phase 1.3 | Sound speed within the agreed 5% limit | passed | E |
+| Phase 1.4 | Fluid friction within the agreed limits | passed | E |
+| Phase 1.5 | Python, C and Go checkers reject altered histories | passed | E |
+| Phase 1.6 | Register further physics predictions and publish failures | passed | E |
+| Phase 2.1 | Graphics card and ordinary processor agree for 1,000 ticks | not run | E |
+| Phase 2.2 | Observer's region matches the full world, in 2D | passed | E |
+| Phase 2.3 | Both proposed 3D gas methods meet physics and numerical safety tests | not run | E |
+| Phase 2.4 | Publish graphics-card speed and meet the memory-bandwidth target | not run | E |
+| Phase 2.5 | Measure fingerprint calculation cost against its budget | not run | E |
+| Phase 2.6 | A moving observer needs only the work of its final past light cone | passed | E |
+| Phase 2.7 | Keep only the edge layers without repeating work or exceeding the storage limit | passed | E |
+| Phase 3.1 | Workers cannot predict checks before committing, in simulation | passed | E |
+| Phase 3.2 | Random checks catch cheats at predicted rates, in simulation | passed | E |
+| Phase 3.3 | Find individual damaged cells and meet detection targets, in simulation | passed | E |
+| Phase 3.4 | Measure the cost of random checks in flat-world simulation | passed | E |
+| Phase 3.5, full world | Repair an earlier discovered cheat, in simulation | passed | E |
+| Phase 3.5, observer regions | Repair overlapping observer regions | not run | E |
+| Phase 3.6 | Catch occasional cheats at predicted rates, in simulation | passed | E |
+| Phase 3.7, existing checks | Workers caught skipping the tested source checks lose deposits | passed | E |
+| Phase 3.7, two sources | Catch workers skipping checks on both sources | failed | E |
+| Phase 3.7, test faults | Catch deliberately planted regional faults with the required penalties | not run | E |
+| Phase 3.8 | Two physical machines share work under the specified deposit and assignment rules | not run | E |
+| Phase 4.1 | Light-wave speeds meet accuracy targets | not run | E |
+| Phase 4.2 | Run a light field forward and backward to recover its exact starting state | not run | E |
+| Phase 4.3 | Meet energy stability and numerical safety limits | not run | E |
+| Phase 4.4 | Balance field and particle energy and satisfy field equations | not run | E |
+| Phase 4.5 | Simplified 3D gravity matches the specified forces and slow orbits | not run | E |
+| Phase 4.6 | Gravity demonstration states its limits and shows a known failure | not run | E |
+| Phase 5.1, basic walk | Registered quantum walk on Fez and Kingston | passed | E |
+| Phase 5.1, interference | Registered interference test on Fez | passed | E |
+| Phase 5.1, interference | Registered interference test on Kingston | failed | E |
+| Phase 5.2 | Schwinger model passes all 17 checks on real hardware | not run | E |
+| Phase 5.3 | Recorded walk experiments can be independently checked | passed | E |
+| Phase 6.1, newcomers | Run the demonstration in under 15 minutes | not run | E |
+| Phase 6.1, articles | Independent accuracy review of the completed explainers | not run | E |
+
+The following are additional immediate acceptance checks for the unfinished work, not replacements for the original phase tests.
+
+| Item | Exit test | Status | Evidence file |
+| --- | --- | --- | --- |
+| Browser checker | Reject the 510 altered histories in the shared test set | not run | E |
+| Settlement replacement | Complete, independently reviewed replacement ready for integration | not run | B |
+| Quantum chain 3 | A failure applies the same next state as a reveal | passed | Q |
+| Quantum chain 3 | Reject commitments made after the selecting pulse is public | failed | Q |
+| Quantum chain 4 signatures | Pass published examples and agree with the established signature library | passed | B |
+| Quantum chain 4 | Independently rerun the reported witness and backdating tests | passed; several-commitments attack measured (0.205 to 0.97 with 16) | `runs/2026-12-15_qblock_chain4_presign.md` |
+| Quantum chain 5 | Every earlier attack gains exactly 0 on the beacon-schedule chain | passed; schedule grinding measured (0.22 to 0.98 with 16 schedules chosen late) | `runs/2026-12-16_qblock_chain5_beacon_schedule.md` |
+| Multiple commitments | Build and test the one-commitment-per-preceding-page witness rule | not run | B |
+| Quantum block | Reviewed rules and a registered real-hardware demonstration that advances the ledger | not run | B |
+
 ## What failed, in one place
 
 - The sharper interference test failed on IBM Kingston.
-- Our predictions for how a fluid's "memory" fades did not hold up across world sizes, and we cannot yet say why.
-- The first settlement system had five faults and was withdrawn.
-- The first quantum-block rule could be rigged completely, the second partly, and the second also falls to withdraw-and-retry.
-- Our own earlier estimate of the second rule's weakness was ten times too small, because we repeated a reviewer's number without checking how hard the reviewer had searched.
+- Our predictions for how a fluid's memory fades did not hold up across world sizes. We do not yet know why.
+- The first settlement system had five faults and was withdrawn. Eight rounds with one outside agent did not deliver a complete runnable set of replacement files. Claude will finish from round 5.
+- The first quantum-block selection rule could be rigged completely, the second partly. Cancelling and trying again also affected the older chain. Chain 3 closes that retry hole.
+- Our earlier estimate of the second rule's weakness was ten times too small because we repeated a reviewer's number without checking how thoroughly the reviewer had searched for loopholes.
+- Chain 3 accepts backdated commitments. Our measured attack raised a favourite outcome's probability from an honest 0.2475 to 0.66 with four candidates, about 0.99 with sixteen, and 1.0 with sixty-four.
+- Chain 4 closed backdating but let a supplier with several honestly signed commitments pick the best one: measured 0.205 to 0.97 with sixteen. It is kept as a reference only.
+- Chain 5 stops every supplier-side cheat, at a price: the quantum measurement no longer influences the next state. A schedule chosen after the pulses are public can still be rigged (measured 0.22 to 0.98 with sixteen schedules).
 
 ## How good is this roadmap?
 
-We ask outside AI reviewers to score each part of the project out of 10, and we keep the lower score. For version 1.2 of this roadmap a builder gave 7.0 and a first-time reader gave 5.5, mainly because the plain part used words it never explained and disagreed in places with the technical part. Version 1.3 answered that by making this page stand alone, explaining each term where it first appears, adding dates, and moving the technical record into its own file. A fresh first-time reader gave version 1.3 a 7.5 and listed four places where it contradicted itself and six things a newcomer would miss; version 1.3.1 (this one) fixes those four and adds the worked tick, the reasons to care and the fallback plan. A builder's score of the new version is still awaited, so the scorecard has not been raised yet.
+We ask outside AI reviewers to score project documents out of 10 and keep the lower score in our scorecard, a record of review ratings rather than completion percentages.
+
+For version 1.2 of this roadmap, a builder gave 7.0 and a first-time reader gave 5.5. The explanations used undefined words and sometimes disagreed with the technical record.
+
+Version 1.3 made this page stand alone, explaining terms, adding dates and moving the technical record into its own file. A fresh reader gave it 7.5, identifying four contradictions and six things a newcomer would miss. Version 1.3.1, published 2026-12-15, addressed those issues with corrections, a worked example, reasons to care and a fallback plan.
+
+The latest reviews give the roadmap a builder's score of 8 and a first-time reader's score of 8.5. Its recorded score is therefore **8.0 out of 10**. This is the score before the present revision, not a new review of version 1.4.
+
+The companion white paper, `docs/WHITEPAPER.md`, is at version 1.0.7. Grok gave it 8; a first-time reader gave it 6. Its sections 1 to 4 are being rewritten in plain language.
+
+**What would make this roadmap a 9?**
+
+The builder requested explicit Chris-gated flags, a concise exit-test status table and a fresh newcomer review. The first-time reader requested a consistent explanation of the six-neighbour grid, a particle followed across several ticks, and an explanation of the gas world's coin flip.
+
+This version addresses those requested changes in the text and tables. It still needs a fresh review to establish whether they worked. The timed test with real newcomers remains outstanding.
 
 ## Words used on this page
 
-- **Cell:** one square of the grid. Like one square of a chessboard.
-- **Credit:** play money used inside the project to model deposits, rewards and fines. Like arcade tokens; it is not real money.
-- **Deposit:** credits a worker puts at risk and loses if caught cheating. Like the deposit on a rented flat.
-- **Exit test:** a pass-or-fail measurement that must be met before a phase counts as finished. Like a driving test.
-- **Graphics card:** computer hardware that does thousands of small calculations at once. Like a crew painting a wall together instead of one painter.
-- **Ledger:** a shared logbook in which each page is sealed to the one before, so old pages cannot be changed unnoticed.
-- **Momentum:** how much motion something has, and in which direction. A rolling bowling ball has more than a rolling marble at the same speed.
-- **Past light cone:** everything in the past that is close enough to have affected a given place and moment. Like the earlier ripples on a pond that have had time to reach a floating leaf.
-- **Public random number:** a number published on a schedule by an outside body (the design uses the one from the US standards institute, NIST; our tests so far use a stand-in) that nobody can predict or choose.
-- **Quantum block:** a ledger page whose next step depends on a measurement made on a quantum computer.
-- **Replay:** running a recorded history again from the start to check it. Like replaying a chess game move by move on a fresh board.
-- **State fingerprint:** a short code computed from the whole world at one tick. Two worlds with the same fingerprint are the same world.
+- **Cell:** one location in the grid. In our flat gas world it has six neighbours, like a cell in a honeycomb.
+- **Commitment:** a digital fingerprint sealing a promised submission before it is revealed.
+- **Credit:** play money used to model deposits, rewards and fines. Like arcade tokens, not real money.
+- **Deposit:** credits a worker puts at risk and loses if caught cheating. Like a deposit on a rented flat.
+- **Exit test:** an agreed measurement that must be passed before a phase counts as finished.
+- **Graphics card:** hardware that does thousands of small calculations at once.
+- **Ledger:** a shared logbook whose pages are digitally sealed to the preceding pages.
+- **Momentum:** how much motion something has, and in which direction. A bowling ball has more than a marble moving at the same speed.
+- **Past light cone:** everything in the past close enough to have influenced a particular place and moment.
+- **Public random number:** a number published on a schedule by an outside body. The design uses the US standards institute, NIST; our tests so far use a stand-in.
+- **Pulse:** one numbered publication of that public random number.
+- **Quantum block:** a ledger page in which an acceptable quantum measurement licenses a publicly selected step, or an unsuccessful measurement leaves the step marked unverified.
+- **Registered test:** a test whose prediction and judging rules are recorded before its data are examined.
+- **Replay:** running a recorded history again from the start to check it, like replaying a chess game move by move.
+- **State fingerprint:** a short code calculated from the world at one tick. Matching fingerprints provide a strong check that two computers have the same state.
 - **Viscosity:** a fluid's internal friction. Honey has more than water.
+- **Witness:** a registered participant that signs a receipt for a commitment. Security depends on the rules governing witnesses and on the required witnesses acting honestly.

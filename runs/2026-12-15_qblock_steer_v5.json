@@ -1,0 +1,49 @@
+{
+  "attacks": {
+    "abort_retry_10": {
+      "attacked_share": 0.22,
+      "baseline_share": 0.22,
+      "gain": 0.0
+    },
+    "backdate": {
+      "attacked_share": 0.22,
+      "baseline_share": 0.22,
+      "gain": 0.0
+    },
+    "grind_previous_64": {
+      "attacked_share": 0.17,
+      "baseline_share": 0.17,
+      "gain": 0.0
+    },
+    "histogram_shaping": {
+      "attacked_share": 0.22,
+      "baseline_share": 0.22,
+      "gain": 0.0
+    },
+    "presign_16": {
+      "attacked_share": 0.22,
+      "baseline_share": 0.22,
+      "gain": 0.0
+    },
+    "reveal_vs_fail": {
+      "attacked_share": 0.22,
+      "baseline_share": 0.22,
+      "gain": 0.0
+    },
+    "withhold_16": {
+      "attacked_share": 0.22,
+      "baseline_share": 0.22,
+      "gain": 0.0
+    }
+  },
+  "baseline_share": 0.22,
+  "exact_share": 0.2217,
+  "selective_verification": {
+    "all_blocks_target_share": 0.22,
+    "verified_blocks": 44,
+    "verified_target_share": 1.0,
+    "warning": "the VERIFIED subset must never be used as a sample"
+  },
+  "target": 6,
+  "trials": 200
+}

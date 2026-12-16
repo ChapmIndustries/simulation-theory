@@ -4,7 +4,7 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.7** · 2026-12-15 · v1.0.7 brings sections 4.3, 6.3, 9, 11 and the glossary level with the quantum-block work of 2026-12-15 (text drafted by Grok, checked and extended by Claude) · Sections 1 and 4.3 rewritten by ChatGPT from v1.0.4, numbers checked against the run notes and published by Claude for Chris · Status: point release of v1.0 (signed off by the team, Chris may override) · History: Appendix D
+**White paper v1.0.8** · 2026-12-16 · v1.0.8 restructures sections 1 to 4 for a first-time reader (main text by Gemini; section 4.3 and Appendix C by ChatGPT; detail moved to Appendices C and E with every number and file path of v1.0.7 kept, checked by script; assembled and brought level with the chain 5 registration and code-review work of 2026-12-16 by Claude for Chris) · Status: point release of v1.0 (signed off by the team, Chris may override); the restructure has not yet had its fresh-reader and fidelity checks
 
 *How to read this: section 1 is the one-page version. Two kinds of evidence appear throughout and are worth keeping apart: "in CI" means a test that runs on every change and anyone can re-run in minutes; "registered" or "preregistered" means an experiment whose prediction and analysis were committed before the data, reported with its uncertainty (each ± value is defined in its run note), pass or fail. Sections 2 to 8 are the design. Section 9 is the honest part: what is new, what is not, and what this can and cannot tell us about our own universe. Section 9.5 lists the four scientific questions the model can answer and the answers so far. Section 11 lists the open questions, starting with the next three in order. A short glossary is at the end; the change lists of this and every earlier version are in appendix D, and the step-by-step history of the two longest lines of experiments is in appendices A and B, so the main text describes the present state. **Five status words** are used with one meaning throughout: **demonstrated** (tested on the stated system), **registered failure** (a prediction committed in advance, tested and rejected), **simulation only** (tested in a modelled environment, not on the real thing), **frozen** (the test protocol is fixed and cannot be edited; the result is pending), **open** (not yet established or not built). Statements marked **[Speculative]** are ideas we have not yet tested.*
 
@@ -12,7 +12,7 @@ Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/
 
 ## 1. The idea in one page
 
-What would happen if we built a simulated universe using some of the principles behind a blockchain?
+What would happen if we built a simulated universe using some of the principles behind a **blockchain** (a shared, tamper-evident record book where each new page links to the previous one by a cryptographic fingerprint)?
 
 Chris's starting observation was that our universe behaves locally. Information takes time to travel, and distant events cannot instantly affect what happens here. A computer simulation can reproduce this feature by allowing each part of its world to interact only with its immediate surroundings.
 
@@ -22,61 +22,62 @@ It is not a claim that our own universe is a computer simulation.
 
 ### How the universe works
 
-**Space consists of accounts.** Imagine a grid covering the simulated world. Each cell has an address and holds information about the matter inside it. Nobody owns these accounts; they are parts of the simulated universe.
+**Space consists of accounts.** Imagine a grid covering the simulated world. Each cell has an address and holds information about the matter inside it, much like an account holds a balance. Nobody owns these accounts; they are parts of the simulated universe.
 
-**Matter consists of balances.** A cell records how many particles it contains and their directions of motion. For the lattice-gas rules we have implemented, these are whole-number balances. The rules conserve mass and account exactly for changes in momentum, including momentum supplied by external forces.
+**Matter consists of balances.** A cell records how many particles it contains and which directions they are moving. For the **lattice-gas** rules we have implemented—fluid simulations where particles hop between grid cells—these are whole-number balances. The rules conserve mass and account exactly for changes in momentum, including momentum supplied by external forces.
 
-**Physical laws are local rules.** At each step, a cell's new state is determined by nearby cells and the applicable physical law. Particles travel, collide and exchange momentum according to those rules.
+**Physical laws are local rules.** At each step, a cell's new state is determined by nearby cells and the applicable physical law. Particles travel, collide, and exchange momentum according to those rules.
 
-**Time advances in steps.** In the ordinary simulation mode, a block records a step of the universe's evolution. A cryptographic fingerprint commits to the resulting state, allowing another computer to check the calculation.
+**Time advances in steps.** In the ordinary whole-grid simulation mode, a **block** (one recorded step of the simulation's history) captures a single step of the universe's evolution; in an on-demand regional mode, a block instead bundles verified claims covering a region's history. A **cryptographic fingerprint** (a short code computed from the data that changes if even one bit changes) commits to the resulting state, allowing another computer to check the calculation.
 
-**Information has a speed limit.** Because each update only reaches neighboring cells, a distant event cannot immediately affect another part of the universe. This creates a light cone: the set of earlier events that could influence a particular place and time. This computational speed limit is separate from the measured propagation speed of any simulated physical wave.
+**Information has a speed limit.** Because each update only reaches neighboring cells, a distant event cannot immediately affect another part of the universe. This creates a **light cone**: the set of earlier events that could influence a particular place and time. This computational speed limit is separate from the measured travel speed of any simulated physical wave.
 
-**The world can be computed on demand.** The initial universe is generated reproducibly from a seed. Instead of starting with a singularity or calculating every part of the world, we can calculate the region of the past light cone needed to answer an observation.
+**The world can be computed on demand.** The initial universe is generated reproducibly from a **seed** (a starting number that generates the entire initial state). Instead of starting with a **singularity** (an infinitely dense starting point, as in standard Big Bang cosmology) or calculating every part of the world at every step, we can compute backward from a chosen observation and calculate only the narrowing triangle of earlier cells (the past light cone) that could have affected it.
 
-**Computing the physics is the work.** Rather than spending computation on unrelated hash puzzles, participating computers would calculate regions of the simulation. Their results can be checked by repeating selected calculations after the workers have committed to their answers. Rewards, penalties, communication and verification all have costs, and dishonest results can sometimes escape detection.
+**Computing the physics is the work.** Rather than spending computation on unrelated hash puzzles, participating computers—called **workers**—would calculate regions of the simulation. Their results can be checked by repeating selected calculations after the workers have locked in their answers. Rewards, penalties, communication, and verification all have costs, and dishonest results can sometimes escape detection.
 
-**Quantum processors have a potential role.** Some quantum systems become increasingly difficult to simulate classically as their size grows. We are building quantum contracts that allow a quantum processor's measurements to contribute to the simulation. Our current experiments are small enough to check classically, and no quantum computational advantage has been demonstrated.
-
-![Three ideas: cells are accounts and a law is a local contract; only the past light cone of an observer is computed; workers' results are committed first and audited afterwards.](figures/overview.svg)
+**Quantum processors have a potential role.** Some quantum systems become increasingly difficult to simulate on ordinary computers as their size grows. We are building **quantum contracts**—automatic ledger rules that accept and check results from a quantum processor—so measurements can provide checkable evidence for steps of the simulation, while we investigate whether those measurements can safely determine what happens next. Our current experiments are small enough to check on ordinary computers, and no quantum computational advantage has been demonstrated.
 
 *Figure: The grid is drawn square for simplicity. The implemented fluid model uses a hexagonal arrangement of neighboring cells.*
 
+Details: Appendix E, section 1 (How the universe works)
+
 ### What has been built?
 
-We distinguish between results demonstrated on a stated system, experiments that failed their registered predictions, simulation-only evidence, frozen experiments awaiting execution, and open problems.
+We distinguish between results **demonstrated** (tested on the stated system), experiments that failed their **registered** predictions (predictions and analysis rules committed in advance before the data existed, so they cannot be tuned afterward), **simulation-only** evidence (tested in a modeled environment, not on the real thing), **frozen** experiments awaiting execution (fixed test protocols that cannot be edited while results are pending), and **open** problems (not yet established or not built).
 
-| Status                               | What we know                                                                                                                                                                                                                                                |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Demonstrated**                     | Independently written programs reproduce the classical lattice-gas ledger's block fingerprints. Conservation checks are exact. Sound propagation and its directional behavior agree with tested predictions. Driven fluid flow runs inside the ledger.      |
-| **Demonstrated**                     | The CPU implementation can calculate a requested region without evolving the entire world. Under specified conditions, its state-retention method reduces how quickly stored data grows. An interactive browser explorer demonstrates the underlying ideas. |
-| **Demonstrated on quantum hardware** | A quantum walk passed its registered position-distribution tests on IBM Fez and IBM Kingston. A phase-sensitive test passed on Fez but failed on Kingston.                                                                                                  |
-| **Registered failure**               | Predictions concerning the growth of viscosity with wavelength and the dependence of long-lived stress correlations on box size were not confirmed by their registered tests. These failures are part of the scientific record.                             |
-| **Simulation only**                  | The proposed system for rewarding useful computation and penalizing dishonest results has been tested in simulations and between processes on one machine. Its economic results depend on assumed costs and rewards.                                        |
-| **Simulation only**                  | A quantum block now uses measurement counts to advance a quantum region's state. The implementation has been exercised with synthetic counts, not measurements from a quantum processor.                                                                    |
-| **Frozen**                           | A registered experiment for charged quantum matter and its electric field, based on the Schwinger model, awaits hardware execution.                                                                                                                         |
-| **Open**                             | Large-scale GPU computation, a fully developed three-dimensional universe, realistic electromagnetic and gravitational dynamics, a network of independent participating machines, observer accounts and unresolved questions about fluid behavior.          |
+In plain words, independent programs already reproduce the classical fluid ledger's block fingerprints with exact conservation checks, sound speed and directional behavior match tested predictions, and driven fluid flow runs inside the ledger. The ordinary-processor implementation can also compute a requested region without evolving the entire world, reduces state-storage growth under specified conditions, and includes an interactive browser explorer. On real quantum processors, a basic quantum movement test passed its position-distribution checks on two machines, while a stricter wave-alignment test passed on one processor and failed on the other.
+
+At the same time, two registered fluid predictions—about how fluid stickiness grows with wave spacing and how long-lived stress memory depends on box size—were not confirmed and remain part of the scientific record. The reward-and-penalty system has run only in simulations and between processes on one machine, and the quantum block has run only with synthetic counts rather than real quantum-processor measurements. A registered 1D model of charged quantum particles is frozen awaiting hardware execution, and large-scale graphics-processor runs, a full 3D universe, realistic electromagnetism and gravity, independent multi-machine networks, observer accounts, and remaining fluid puzzles are still open.
+
+Details: Appendix E, section 1 (What has been built?)
 
 ### Why build it?
 
-The immediate goal is an understandable, reproducible physics simulator. Anyone should be able to inspect its rules, repeat its experiments and discover where its predictions succeed or fail.
+The immediate goal is an understandable, reproducible physics simulator. Anyone should be able to inspect its rules, repeat its experiments, and discover where its predictions succeed or fail.
 
 The longer-term goal is a system in which independent computers can contribute useful simulation work without requiring everyone to trust their calculations.
 
-The ledger does not make the simulated physics more accurate by itself. Its contribution is to make the calculations, their history and the rules for checking them explicit.
+The ledger does not make the simulated physics more accurate by itself. Its contribution is to make the calculations, their history, and the rules for checking them explicit.
 
 The following sections describe how the simulation works. Section 9 explains its scientific limitations, section 9.5 summarizes the questions our experiments can answer, and section 11 describes the remaining research. A glossary and technical appendices provide additional detail.
+
+Details: Appendix E, section 1 (Why build it?)
+
+---
 
 ## 2. Why a ledger at all?
 
 Physics simulations do not need blockchains. So it is fair to ask what the ledger adds. Four real things:
 
-1. **Verifiability.** Every tick has a state fingerprint. Anyone can replay from genesis and confirm the result, or check one region without trusting whoever computed it.
-2. **Distributed, untrusted compute.** A ledger with audit rules is intended to let untrusted machines contribute compute, with probabilistic detection, economic penalties and repair. So far this is tested in simulation and between processes on one machine; deployment on independent machines is unverified (section 6.2).
+1. **Verifiability.** Every **tick** (one step of simulation time) has a state fingerprint. Anyone can replay from **genesis** (the initial starting state of the simulation) and confirm the result, or check one region without trusting whoever computed it.
+2. **Distributed, untrusted compute.** A ledger with **audit** rules (checks that verify a worker's calculation) is intended to let untrusted machines contribute compute, with probabilistic detection, economic penalties, and repair. So far this is tested in simulation and between processes on one machine; deployment on independent machines is unverified (section 6.2).
 3. **Provenance.** Every experiment (seed, rule set, version) is permanently recorded, so results are reproducible.
-4. **A good teaching metaphor.** Accounts, balances, transactions and contracts are familiar to many people; mapping them to cells, particles, interactions and laws makes physics concepts concrete.
+4. **A good teaching metaphor.** Accounts, balances, transactions, and **contracts** (rules the ledger runs automatically—here, laws of physics) are familiar to many people; mapping them to cells, particles, interactions, and laws makes physics concepts concrete.
 
-What the ledger does **not** add: any extra physical accuracy. A plain simulation with checkpoints and hashes would give items 1 and 3; the ledger framing matters mainly for items 2 and 4. Everything below is chosen so the ledger costs as little as possible.
+What the ledger does **not** add: any extra physical accuracy. A plain simulation with checkpoints and **hashes** (short cryptographic fingerprints of data) would give items 1 and 3; the ledger framing matters mainly for items 2 and 4. Everything below is chosen so the ledger costs as little as possible.
+
+Details: Appendix E, section 2
 
 ---
 
@@ -85,38 +86,50 @@ What the ledger does **not** add: any extra physical accuracy. A plain simulatio
 *In plain words: space is a grid, every grid cell is an account, and time moves in steps. We can either advance the whole grid one step at a time (box mode) or work backwards from one observer and compute only what that observer could have seen (cone mode). Nothing in this section needs physics beyond "signals travel at most one cell per step".*
 
 ### 3.1 The lattice
-- A grid of cells with integer coordinates. Spacing is one unit; one tick is one unit of time; the maximum signal speed is c = 1 cell per tick.
+
+- A **lattice** (a regular grid of points or cells) with integer coordinates. Spacing is one unit; one tick is one unit of time; the maximum signal speed is c = 1 cell per tick (nothing can travel faster than one grid cell per step).
 - Prototypes use 2D first (easier to see and debug), then 3D.
-- **A grid has preferred directions; real space does not.** On a square or cubic grid a signal travels faster along some directions than along others (by a factor of up to 1.7 either way, depending on which neighbours a rule may read). The cure is to choose rules whose large-scale behaviour is the same in every direction, such as the hexagonal grid we use in 2D, and then to measure the bias that is left instead of assuming it away.
-- **The speed limit is not the speed of light.** Only one speed is exact here: nothing can travel more than one cell per tick. The speed at which simulated waves actually move is a different thing, depends on their wavelength and direction, and has to be measured (Phases 1 and 4). Nothing in this project shows that a lattice underlies real spacetime. (Technical detail: appendix C.)
+- **A grid has preferred directions; real space does not.** On a square or cubic grid, a signal travels faster along some directions than along others. A hexagonal grid in 2D reduces that directional bias far more than a square grid so large-scale behavior looks the same in every direction, and we then measure whatever small directional bias remains instead of assuming it away.
+- **The speed limit is not the speed of light.** Only one speed is exact here: nothing can travel more than one cell per tick. The speed at which simulated waves actually move is a different thing, depends on their **wavelength** (the distance between wave crests) and travel direction, and has to be measured. Nothing in this project shows that a lattice underlies real spacetime.
+
+Details: Appendix E, section 3.1
 
 ### 3.2 Cell accounts
-- Address = hash("cell", x, y, z). Deterministic and keyless. Nobody can sign for a cell; only contracts change it. This answers "how do space-time coordinates become wallets": they are **contract accounts**, not user wallets.
-- State = a small fixed record, for example occupation numbers per particle species per velocity channel, plus field values in fixed-point integers.
+
+- Each cell has a deterministic, keyless address derived from its coordinates. Nobody can sign for a cell; only contracts change it. This answers "how do space-time coordinates become wallets": they are **contract accounts** (accounts controlled solely by automatic rules rather than a person's key), not user wallets.
+- Each cell holds a small fixed record of particle counts (**occupation numbers**, meaning 0 or 1 particle moving along each allowed direction out of that cell) and field values stored as **fixed-point integers** (fractions stored as whole numbers with an agreed scale so every machine rounds identically).
+
+Details: Appendix E, section 3.2
 
 ### 3.3 Where do people's keys fit? (seed phrase vs public key)
-**Locations derive from public keys, never from seed phrases or private keys.** A seed phrase must never leave its owner, so nothing public may depend on it.
+
+**Locations derive from public keys, never from seed phrases or private keys.** A **seed phrase** (the secret recovery words for a cryptographic key) or **private key** (the secret code used to sign actions) must never leave its owner, so nothing public may depend on a **public key's** secret counterpart. (A **public key** is the shareable identifier derived from a private key.)
 
 People's keys become **observer accounts**:
-- home cell = hash(public key) mapped onto the lattice. Your observer "lives" there.
+
+- A user's **home cell** is derived from their public key mapped onto the lattice. Your observer "lives" there.
 - An observer can sign requests to render (compute) the region around their home cell, earn credit for verified work, and own the results of experiments they launched (a seed and rule set).
 - Anyone can generate keys until one lands where they like ("grinding"). That is harmless only if a home cell grants **no special power** over the cells near it. It must stay that way.
 
+Details: Appendix E, section 3.3
+
 ### 3.4 Time
-- In box mode, block n = tick n. A block records: parent hash, tick number, rule-set version, the state root after the tick, and the list of workers, commitments and audits.
+
+- In **box mode** (evolving the entire finite grid one step at a time), each block equals one tick. A block records the **parent hash** (the fingerprint of the immediately preceding block), tick number, rule-set version, the **state root** (one master fingerprint summarizing all cell states) after the tick, the list of workers, their **commitments** (fingerprints locked in before results are checked), and the outcomes of any audits performed on earlier blocks.
 - Cells that did not change are not rewritten (empty space is cheap).
 
+Details: Appendix E, section 3.4
+
 ### 3.5 Box mode and cone mode (new in v0.2)
-The ledger has two ways to run, and they answer "what is a block?" differently.
 
-| | **Box mode** | **Cone mode** |
-|---|---|---|
-| Universe | Finite box (walls or wrap-around edges) | Unbounded lattice, defined everywhere by the seed |
-| What is computed | Every cell, every tick | Only the light cone needed to answer a query "region R at tick t" |
-| What a block is | One global tick | A batch of verified **claims**: (seed, rule set, region, tick, and a Merkle root for **every tick layer** of the cone, from genesis to tick t) |
-| Used in | Phases 1 and 3 (simplest to audit) | Phase 2 onward (the "infinite cosmos") |
+The ledger has two ways to run, and they answer "what is a block?" differently:
 
-**How a cone claim is checked.** A worker that computes a cone publishes a fingerprint of every time layer on the way, not only of the final region. An auditor can then check any single cell from the layer just before it, exactly as in box mode, instead of recomputing the whole cone back to the start. To save hashing, a claim may fingerprint only every few layers. One test is built in, and for 2D it runs on every code change: a region computed through a cone must equal, bit for bit, the same region taken from a full box run. (Technical detail: appendix C.)
+- **Box mode:** The universe is a finite box (with walls or wrap-around edges), every cell is computed at every tick, and a block is one global tick (simplest to audit).
+- **Cone mode:** The universe is an unbounded lattice defined everywhere by the seed, only the past light cone needed to answer a query for a target region at a given tick is computed, and a block is a batch of verified **claims** containing the seed, rule set, region, tick, and a **Merkle root** (a single short hash that fingerprints an entire layer of cells so any single cell can be proven with a short path of hashes) for **every tick layer** of the cone, from genesis to the target tick (the "infinite cosmos").
+
+**How a cone claim is checked.** A worker that computes a cone publishes a fingerprint of every time layer on the way, not only of the final region. An auditor can then check any single cell from the layer just before it, exactly as in box mode, instead of recomputing the whole cone back to the start. To save hashing, a claim may fingerprint only every few layers. One built-in test runs on every code change in 2D: a region computed through a cone must equal, bit for bit, the same region taken from a full box run.
+
+Details: Appendix E, section 3.5
 
 ---
 
@@ -127,188 +140,113 @@ The ledger has two ways to run, and they answer "what is a block?" differently.
 Start with the simplest token physics that is known to produce real physics with **exact** conservation, then climb.
 
 ### 4.1 Level 1: lattice-gas tokens (fluid physics)
-Lattice gas automata are almost exactly "tokens moving between neighbouring wallets": each cell holds 0 or 1 particle in each of a few velocity channels. Each tick has two pure, local steps:
-1. **Collide:** inside a cell, particles swap channels by fixed rules that conserve particle count and momentum.
-2. **Stream:** each particle moves to the neighbour its channel points at.
 
-Mass and momentum are conserved exactly as integers. The history matters for choosing the right variant:
-- **HPP** (Hardy, Pomeau, de Pazzis, 1973) uses a square lattice. It conserves the right things but its large-scale flow is not isotropic and it has extra, unphysical conserved quantities. Good for teaching, wrong for fluids.
-- **FHP** (Frisch, Hasslacher, Pomeau, 1986) uses a **hexagonal** lattice with six channels. Its large-scale behaviour follows the Navier-Stokes equations, with known caveats: a density-dependent factor that breaks Galilean invariance, statistical noise that needs averaging, and modest reachable Reynolds numbers. FHP is our first contract. A hexagonal lattice is necessary but not sufficient: the contract must fix the variant (six moving channels, with or without a rest channel), every collision case, the wall rule, the random tie-breaking and the order of collide and stream, and fluid behaviour must be confirmed by measured transport coefficients (sound speed, viscosity), not by pretty vortices. The sound speed is 1/√2 lattice units per tick for the six-channel model without rest particles in the low-speed, small-amplitude limit; with a rest channel it depends on density. It is a good check only once the variant, density and measurement protocol are fixed (roadmap Phase 1). **What we measured, in plain terms** (every line is a prediction committed before its data; density 1/4; the full account with methods and references is in appendix A):
+**Lattice gas automata** (grid models where discrete particles hop between neighbouring cells and collide by local rules) work like tokens moving between neighbouring wallets. Each cell holds 0 or 1 particle in each of its allowed movement directions (called **velocity channels**). Each tick has two pure, local steps:
 
-  | Question | Answer | Numbers | Status |
-  |---|---|---|---|
-  | Does sound travel at the predicted speed, the same in every direction? | Yes | 0.7078 ± 0.0013 cells per tick against 0.7071 predicted; directions differ by 0.25% | demonstrated |
-  | Is the gas as "sticky" (viscous) as the textbook calculation says? | Nearly: it is about 6% stickier, and the excess is real | 0.692 ± 0.011 in the first test, levelling off near 0.704 at long wavelength, against 0.665 from the textbook (Boltzmann) calculation; inside the contract's tolerance | demonstrated; the excess itself is unexplained (open) |
-  | Does stickiness depend on the direction of a wave relative to the grid, as we calculated? | Yes | +0.040 ± 0.005 measured, +0.0375 predicted | demonstrated |
-  | Does a second, different method of measuring stickiness agree? | Yes, after one failed batch that stays on record | flow down a channel against decaying waves: +0.008 ± 0.014; a wider channel first gave +0.017 ± 0.015 (registered failure), its registered re-run −0.001 ± 0.010 | demonstrated |
-  | Does stickiness keep growing with wavelength at the rate we predicted? | No | growth rate 0.0072 ± 0.0025 predicted, 0.0123 ± 0.0037 measured; doubling the wavelength once more changed the viscosity by only +0.0004 ± 0.0032 | registered failure |
-  | The grid keeps three extra totals that no real fluid has. Do they behave as we predicted? | Yes | all nine registered cases within 2%; they spread nine times faster across their axis than along it (9.05 predicted, 9.00 ± 0.14 measured) | demonstrated |
-  | Does the fluid keep a slow memory of past stress, as theory says it should? | Yes | 1.14 ± 0.24 of the predicted size in a 128 × 128 box | demonstrated |
-  | Does that memory depend on the size of the box as predicted? | No: between about half and two thirds of the predicted dependence | 0.71 ± 0.29 and 0.57 ± 0.38 of the prediction; 0.64 ± 0.27 and 0.51 ± 0.36 (together p = 0.003) with the prediction rebuilt from inputs measured in the simulation | registered failure |
+1. **Collide:** inside a cell, particles swap velocity channels by fixed rules that conserve particle count and momentum.
+2. **Stream:** each particle moves to the neighbour its velocity channel points at.
 
-  *What the last failure means.* The registered conclusion, in the wording fixed before the result: the discrepancy persists after replacing the Boltzmann two-point propagators with measured ones; the retained quadratic, Gaussian mode-coupling approximation is quantitatively inadequate at these lags and box sizes. In plain terms: the standard formula for this slow memory multiplies together the fading of pairs of slow motions; we replaced its theoretical ingredients by measured ones and it still predicts too much. The result does not say which part of the formula fails (correlations it neglects, the way it reduces stress to pairs of slow motions, higher-order terms, or corrections to its coupling strengths). Limits: two box comparisons that share the small box, intervals wide enough that 0.9 is only just excluded, one gas at one density, and the last test reused the stress data of the one before. No number was fitted to the data being predicted. Any viscosity quoted for this gas must state its wavelength and direction.
-- **Forcing as a ledger rule (ruleset 3).** A constant body force is applied after streaming by a random draw that anyone can recompute from the seed, the tick and the cell; its direction and threshold are bound into the genesis commitment and repeated in every header with the cumulative firings and impulse. The validator recomputes every firing and checks momentum + obstacle impulse − force impulse = constant in every block. Four 5,136-block channel chains were built, replayed by the reference validator, and rebuilt independently by the C and Go programs to identical tip hashes; forged forcing fields were rejected at the forged block (`runs/2026-12-12_forced_channel_chain.md`, `runs/2026-12-12_forced_chain_c_replication.md`).
-- **Flow past a disc.** About 351,000 particles stream past a disc for 3,000 ticks with particle count fixed and fluid momentum plus the impulse given to the disc constant in every tick. The flow is laminar (Reynolds number about 5); a vortex street needs a disc about 9 times wider, a GPU job.
-- **3D is harder, so it gets two tracks.** The standard 3D lattice gas (FCHC, a projection of a 4D lattice with 24 velocities) keeps exact integer conservation but has very large collision tables and is noisy; it stays as the **exact-conservation teaching baseline**. The lattice Boltzmann method (for example the D3Q19 or D3Q27 velocity sets) tracks averaged populations and is far smoother, but its standard form uses real numbers. Simply rounding each population breaks exact momentum conservation and can make populations negative, so an integer version needs wide intermediate arithmetic, a rule that hands rounding leftovers back to channels without changing mass or momentum, and its own stability and viscosity tests (d'Humières et al. 2002 is the standard reference for the multiple-relaxation-time version). It is a separate **accuracy and speed track**. Neither conserves kinetic energy collision by collision, and we will not say it does. **[Open question 3]**
+When you zoom out across millions of cells, these hopping particles behave like a continuous fluid—water or air—whose large-scale traits, such as sound speed and stickiness (**viscosity**), can be measured and compared against textbook equations.
+
+Mass and momentum are conserved exactly as integers. We chose the **FHP** model (named after its creators Frisch, Hasslacher, and Pomeau) on a **hexagonal** lattice with six velocity channels rather than the earlier square-grid **HPP** model (Hardy, Pomeau, and de Pazzis). On a square grid, HPP breaks directional symmetry and creates artificial extra conserved quantities that distort how real fluids flow. FHP reproduces the standard equations of fluid motion (**Navier-Stokes equations**, which describe how fluids flow and push against surfaces) on a large scale, subject to known limits: slight departures from **Galilean invariance** (the principle that physics looks the same in any steadily moving viewpoint), statistical noise requiring averaging, and modest levels of swirling flow (measured by **Reynolds numbers**, a standard ratio comparing fluid momentum to stickiness).
+
+Every finding below was a prediction committed in advance before its data existed (full numbers and protocols are in Appendix E):
+
+#### What matched
+
+- **Sound speed and direction (demonstrated):** Sound travels at the predicted speed (about 0.707 cells per tick) and behaves identically in every direction within a quarter of a percent.
+- **Base stickiness/viscosity (demonstrated; excess open):** The gas is about 6% stickier than the textbook **Boltzmann calculation** (the standard theoretical method assuming colliding particles are uncorrelated), which sits inside the contract's tolerance, though why this simple exact-integer rule produces that 6% excess remains an open question.
+- **Directional stickiness (demonstrated):** Stickiness depends on wave direction relative to the grid as calculated.
+- **Cross-check by channel flow (demonstrated after one failed batch):** Measuring stickiness via flow down a channel agrees with decaying waves, after an initial wider-channel test failed its registered prediction and a registered re-run succeeded.
+- **Extra lattice totals (demonstrated):** Even a hexagonal grid creates three harmless grid-artifact totals (**staggered momenta**, which alternate in sign from row to row), and unlike the damaging square-grid artifacts, these behaved as predicted across all registered tests.
+- **Slow stress memory in a fixed box (demonstrated):** In a fixed box, the fluid keeps a slow memory of past stress—a **long-time tail** predicted by **mode-coupling theory** (estimating slow fluid memory from pairs of fading fluid motions)—matching the predicted size within statistical uncertainty.
+- **Forcing as a ledger rule (demonstrated):** A steady **body force** (a push throughout the fluid, like gravity) is applied via reproducible random draws and verified by exact momentum conservation; forged forcing fields were rejected at the forged block.
+- **Flow past a disc (demonstrated; turbulence open):** Smooth (**laminar**) flow past a disc keeps particle count and momentum plus obstacle impulse exact in every tick; a swirling **vortex street** requires a much wider disc on a graphics processor (GPU).
+
+#### What failed
+
+- **Growth of stickiness with wavelength (registered failure):** Stickiness did not keep growing with wavelength at the predicted rate; doubling the wavelength once more left viscosity nearly flat.
+- **How slow stress memory depends on box size (registered failure):** That memory did not scale with box size as predicted, coming in between about half and two thirds of the prediction, even after rebuilding the prediction from inputs measured directly in the simulation.
+
+#### What is still open
+
+- **3D fluid tracks and turbulence (open):** Full 3D fluid simulation (using a 24-direction lattice gas or a smoother integer-rounded fluid method) and large-scale turbulent vortex streets on a GPU have not yet been built or verified.
+
+Details: Appendix E, section 4.1
 
 #### 4.1.1 One tick, worked example (new in v0.3)
 
-*Addresses.* Each cell has integer axial coordinates (q, r); its position on screen is (q + r/2, √3 r/2), used only for display. The six neighbours are at offsets (1, 0), (0, 1), (−1, 1), (−1, 0), (0, −1), (1, −1), in that fixed channel order, so channel i + 3 (mod 6) is the opposite of channel i. The ledger address is hash(version, q, r, layer) with a fixed integer encoding; the GPU stores cells in a plain array, and the hash is only an identifier. 3D gets its own scheme rather than a z = 0 tacked onto this one.
+Each hexagonal cell uses two integer grid coordinates and six fixed neighbour directions. Because 60° angles bring in square roots if measured with standard horizontal and vertical rulers, velocities are measured along two angled grid axes aligned with the hexagon's own edges, making every direction an exact pair of whole numbers so momentum conservation can be checked without rounding.
 
-*Integer momentum on a hexagonal lattice.* The six FHP velocities point at 60° steps, so their x and y components involve √3 and cannot be stored exactly as integers. The fix is to write every vector in the lattice's own basis, e1 = (1, 0) and e2 = (1/2, √3/2). Then the six velocities are exactly e1, e2, e2 − e1, −e1, −e2 and e1 − e2, which in (e1, e2) coordinates are the integer pairs (1, 0), (0, 1), (−1, 1), (−1, 0), (0, −1), (1, −1). A cell's momentum is the sum of its occupied channels, an integer pair, and conservation can be checked exactly.
+- **Collision:** When two particles meet head-on with zero total momentum, a seeded hash picks one of the two rotated outgoing pairs with equal probability, leaving particle count and momentum unchanged.
+- **Ledger receipt:** For one cell, a block records its incoming particles, the deterministic random choice after collision, and the particles streamed in from its six neighbours at the next tick. Because a receipt separates the *after-collision* state from the *after-streaming* state, an auditor holding a cell and its six neighbours can recompute that cell in microseconds during a **spot audit** (recomputing a few randomly chosen cells to check a worker).
 
-*Collision rules, checked.* A head-on pair (1, 0) + (−1, 0) has momentum (0, 0); it may rotate to (0, 1) + (0, −1) or to (−1, 1) + (1, −1), both also (0, 0), with the choice made by the seeded hash of (seed, tick, cell). The hash must pick each option with equal probability, and a test re-runs with the lattice rotated by 60° to check that no direction is favoured. A symmetric triple (1, 0) + (−1, 1) + (0, −1) = (0, 0) rotates to (0, 1) + (−1, 0) + (1, −1) = (0, 0). Particle count and momentum are unchanged, so the conservation contract accepts both.
+Details: Appendix E, section 4.1.1
 
-*The same tick as a ledger receipt.* For one cell, a block records, in effect: "cell A at tick t held channels {0, 3}; collision rule FHP-I v1, random bit from hash(seed, t, A) = 1, gives channels {1, 4}; streaming sends channel 1 to neighbour A + e2 and channel 4 to A − e2; cell A at tick t + 1 holds whatever its six neighbours streamed into it." The receipt keeps two states apart: A *after collision* (channels {1, 4}, still at tick t) and A *after streaming* (tick t + 1, built from the neighbours' after-collision states). The contract's test fixtures include this cell with six fully specified neighbours. Anyone holding the seven input cells can recompute this in microseconds, which is exactly what a spot audit does (section 6.2).
+### 4.2 Not built yet: 3D fluids, light, and gravity
 
-### 4.2 Level 2: fields (light and gravity)
-**Status: open.** Nothing here goes beyond experiments in one dimension.
+**Status: open.** None of these tracks have been built into verified 2D or 3D ledger simulations yet. Full 3D fluid simulation is planned along two separate tracks: an exact-conservation teaching baseline (**FCHC**, a 24-velocity lattice gas) and a smoother **lattice Boltzmann method** track using wide integer arithmetic with conservative rounding leftovers (neither conserves kinetic energy collision by collision). Electromagnetism (light) has only been tested in one dimension—where switching from biased to unbiased whole-number rounding kept energy within about 0.1% over 100,000 ticks—while a simpler integer-swapping light test bed and a weak-field 3D Newtonian gravity toy remain unbuilt.
 
-| Topic | The plan | What we know so far |
-|---|---|---|
-| Light, Track A (the faithful one) | The standard grid method for light waves (the Yee scheme, 1966), done in whole-number arithmetic so every machine agrees | Whether its energy stays bounded is a test we have not yet run in 2D; it may fail. One 1D experiment found that an apparent energy drift of 14% to 46% per 10,000 ticks came from a biased rounding rule (halves always rounded up). With unbiased rounding the energy stayed within about 0.1% over 100,000 ticks. That is one pulse in one dimension: encouraging, and no proof for 2D |
-| Light, Track B (an exact baseline) | A simpler rule that only moves whole numbers between cells and swaps them | It conserves energy exactly, forever, but a pulse never spreads or interferes. It is a test bed for the ledger, not a model of light and not a fallback for Track A |
-| Gravity (a toy, 3D only) | A field that spreads at a finite speed and reproduces Newton's law for slow bodies in weak fields | It is not general relativity: it gets the bending of light and several other effects wrong, and every demo will show one known failure next to its results |
-
-If Track A fails we raise precision or change the scheme, report electromagnetism as an open problem, and say so; we never hide a drift by rescaling the fields. **[Open questions 4 and 5]** (Technical detail: appendix C.)
-
-- Charged and massive tokens source these fields; fields push tokens. Energy flows between the two must balance in the ledger.
+Details: Appendix E, section 4.2
 
 ### 4.3 Level 3: quantum tokens
 
-Ordinary particles in a classical simulation have definite states. Quantum particles behave differently: before measurement, their possible states can combine and interfere.
-
-Bell's theorem establishes that local hidden-variable theories cannot reproduce every quantum correlation under its stated assumptions, including independence of measurement settings and locality of outcomes. A classical cellular automaton with ordinary local states therefore cannot reproduce all quantum phenomena under those assumptions.
-
-This does not forbid local quantum update rules. Quantum entanglement also cannot be used to transmit information faster than light.
-
-Our approach is to describe small quantum systems using precise mathematical contracts, execute their corresponding circuits on quantum hardware, and compare the measured results with predictions committed before the experiment.
-
-#### The quantum walk: does a quantum particle spread differently?
-
-An ordinary random walker moves by randomly choosing a direction. A quantum walker can follow multiple possible paths whose amplitudes interfere. This produces a different distribution of final positions.
-
-We implemented a quantum walk whose predicted distribution can be calculated exactly, then tested whether measurements from a quantum processor were substantially closer to that prediction than to an ordinary random walk.
-
-The registered position-distribution tests passed on IBM Fez and IBM Kingston. All five circuits passed on each device. [runs/2026-12-13_walk_replication_ibm_kingston.md]
-
-The experiments used circuits ranging from three to four qubits and reaching 123 two-qubit gates. [runs/2026-12-12_walk_hardware_ibm_fez.md]
-
-On Fez, the measured total variation distance from the quantum prediction ranged from 0.029 to 0.113. On Kingston, it ranged from 0.071 to 0.149. [runs/2026-12-13_walk_replication_ibm_kingston.md]
-
-Total variation distance measures how different probability distributions are. Lower values indicate closer agreement.
-
-These experiments demonstrate that the measured position distributions agree with the registered quantum predictions under the tested conditions. They do not establish that quantum coherence was retained, because a device could reproduce those distributions after losing the relative phases between positions.
-
-#### The phase-sensitive test: does interference survive?
-
-To investigate what the position measurements could not establish, we added a different measurement that is sensitive to the relative phases of the quantum walk.
-
-The test measures an interference contrast. The ideal predicted contrast is one, whereas a state with no coherence between positions has expected contrast zero. [runs/2026-12-13_walk_momentum_plan.md]
-
-The registered test required a contrast above one-half and sufficient closeness to the complete predicted distribution, assessed using predetermined resampling bounds. [runs/2026-12-13_walk_momentum_plan.md]
-
-Both requirements had to pass at ticks two, three and four. Later ticks were measured and published but were not part of the overall verdict. [runs/2026-12-13_walk_momentum_plan.md]
-
-The results were mixed.
-
-| Device | Tick | Lower contrast bound | Upper distance bound | Distance limit | Circuit result |
-| ------ | ---- | -------------------- | -------------------- | -------------- | -------------- |
-| Fez    | 2    | 0.826                | 0.061                | 0.125          | PASS           |
-| Fez    | 3    | 0.863                | 0.057                | 0.125          | PASS           |
-| Fez    | 4    | 0.643                | 0.086                | 0.107          | PASS           |
-
-Source for all Fez measurements and limits: [runs/2026-12-14_walk_momentum_v2_ibm_fez.md].
-
-| Device   | Tick | Lower contrast bound | Upper distance bound | Distance limit | Circuit result |
-| -------- | ---- | -------------------- | -------------------- | -------------- | -------------- |
-| Kingston | 2    | 0.773                | 0.139                | 0.125          | FAIL           |
-| Kingston | 3    | 1.021                | 0.123                | 0.125          | PASS           |
-| Kingston | 4    | 0.763                | 0.097                | 0.107          | PASS           |
-
-Source for all Kingston measurements and limits: [runs/2026-12-13_walk_momentum_ibm_kingston.md].
-
-**The registered Fez experiment passed. The registered Kingston experiment failed.**
-
-Kingston showed interference contrast, but the shortest registered circuit did not establish sufficient closeness to the full prediction. Its measured distance was 0.123, while its upper resampling bound was 0.139 against an allowed limit of 0.125. [runs/2026-12-13_walk_momentum_ibm_kingston.md]
-
-The failure is not proof that the underlying device distribution exceeded the limit. It means that the registered acceptance criterion was not met.
-
-Both devices also failed the closeness test at tick five, which was outside the registered verdict. [runs/2026-12-13_walk_momentum_ibm_kingston.md; runs/2026-12-14_walk_momentum_v2_ibm_fez.md]
-
-The Fez pass is evidence of phase-sensitive behavior under the tested preparation and measurement assumptions. The Kingston failure remains part of the record. Together, the experiments establish a positive registered result on one of the two tested devices. [runs/2026-12-14_walk_momentum_v2_ibm_fez.md]
-
-These measurements are not a device-independent Bell test, complete quantum-state reconstruction or a demonstration of quantum computational advantage. The circuits remain small enough for classical computers to simulate.
-
-#### The Schwinger model: charged quantum matter
-
-Our next quantum system describes charged particles interacting with an electric field along a line. It is based on a discrete version of the Schwinger model.
-
-This is useful because it introduces a relationship between matter and its field: the electric field must remain consistent with the charge distribution. The contract uses exact rational arithmetic to calculate the ideal quantum evolution.
-
-The hardware experiment is frozen after review. Its registered procedure contains seventeen tests on a four-site system, including statistics evaluated in the charge-neutral sector. [docs/WHITEPAPER.md; runs/2026-12-14_quantum_block_and_checkpoints.md]
-
-Noise-model experiments have been performed, but the registered physical-hardware experiment has not yet run. Its outcome is therefore unknown. It is estimated to need about 80 seconds of machine time on IBM's free plan. [docs/ROADMAP.md; docs/ROADMAP_EVIDENCE.md]
-
-A successful result would establish the specified agreement with the quantum model under the registered controls and assumptions. Agreement after selecting charge-neutral measurements must not be confused with unconditional fidelity across all measurements.
-
-#### From measuring quantum physics to advancing the simulator
-
-The quantum-walk experiments test hardware against mathematical predictions. Their records are important scientific evidence, but recording an experiment is different from using its result to advance a simulated universe.
-
-A separate quantum-block contract now implements that connection.
-
-It evolves a small charge-conserving region according to the discrete Schwinger model, checks a supplied measurement histogram and uses an admitted histogram to select the region's next physical state.
-
-The software demonstration advanced a chain of six blocks using synthetic histograms. It also demonstrated that changing an admitted histogram can change the selected successor, and that the absence of an admitted measurement prevents advancement through the validator. [runs/2026-12-14_quantum_block_and_checkpoints.md]
-
-No hardware measurement has yet advanced a region under this quantum-block contract.
-
-Three successive selection rules have been written and tested for how a quantum measurement chooses (or licenses) the next state of a small region.
-
-1. The first rule allowed the supplier of the measurements to force any outcome. It was rejected. [docs/ROADMAP.md]
-
-2. The second rule seals the measurements first, then lets a public random number that nobody controls make the pick. It is better, but the supplier can still tilt the odds of a favourite outcome by up to ten percentage points (measured gain of 0.0999, for example from 0.2217 to about 0.3216). The remaining bias equals the acceptance tolerance of 0.10 and cannot be removed without tightening that tolerance below the noise of real devices. [experiments/qblock_steering_v3.py; docs/ROADMAP_EVIDENCE.md; runs/2026-12-15_qblock_chain2_select3_abort_retry.md]
-
-3. The third rule (written and tested on 2026-12-15) requires the measurement only to prove that the machine behaves as quantum physics says; the pick itself comes from the public random number and the exact quantum odds. Tilting the reported histogram gains nothing. The price is honesty about what we claim: the measurement now licenses the step; it no longer chooses it. [src/simtheory/quantum/qblock_select3.py; experiments/qblock_steering_v3.py]
-
-A further design flaw was found on the same day under the second rule: a supplier who dislikes a pick can withdraw the attempt (by recording a FAIL that leaves the state unchanged) and try again. With ten retries the chance of a favourite outcome rises from 0.2225 to 0.9385 (measured through the real chain code over 2,000 trials from the vacuum state; the analytic formula 1 - (1 - p)^(r+1) gives 0.9372). The same weakness would exist for rule 3 inside the same chain, because the retry acts on the gate. The attack is visible only as FAIL records. [experiments/qblock_abort_retry.py; runs/2026-12-15_qblock_abort_retry.json; runs/2026-12-15_qblock_chain2_select3_abort_retry.md]
-
-The team decided (Chris may override) that the next hardware registration will use rule 3 inside a chain in which withdrawing gains nothing. That chain ("chain 3") was written by Grok and run by Claude on 2026-12-15: the next state is a function of the committed digest, the selecting public random number and the current state only, and both a passing reveal and a recorded failure apply that same next state (the failure is marked unverified). Withdrawing and retrying now gains nothing (measured gain within sampling noise of zero over 500 trials; 67 tests and 24 planted faults, all caught). A producer can still stall by never closing a commit, which is a visible fault, not a steering fault. [src/simtheory/quantum/qblock_chain3.py; experiments/qblock_abort_retry_v3.py]
-
-Chain 3 is still not safe to run on hardware, and we say so plainly. Its checks do not prove *when* a commit was published. A producer who writes the commit after the selecting random number is already public can try many candidate measurements offline and keep the one that leads where they want. Claude measured this through the real chain code: the chance of a chosen outcome rises from 0.25 to 0.66 with four candidates and 0.99 with sixteen, and the steered block is still counted as verified. The design relied on an outside timestamp witness for this, but the witness's statement is not part of the bytes a verifier checks. The next version must carry a signed, checkable receipt of the commit time, and until it does no quantum processor time will be spent on a quantum block. [experiments/qblock_backdate_v3.py; runs/2026-12-15_qblock_chain3_backdate.md]
-
-The next integration experiment (registration `quantum-block-schwinger-four-site-v1`) will test whether a physical quantum processor can supply an admitted histogram whose resulting state transition is independently reproducible. It is specified but not frozen: it waits on a selection rule that cannot be steered, an auditor that compares the executed circuit with a file fixed in advance, and those frozen circuit files. An independent verifier in a second language (Go, written from the Python source and the golden file alone) already reproduces every block hash of the software demonstration.
-
-The longer-term goal is to investigate whether larger quantum regions provide useful computational capabilities that are difficult to obtain classically. That remains an open research question.
+A quantum block is a page of the simulated universe's history that advances a small region according to quantum physics. It records whether measurements supplied by a quantum processor agree with the predicted behaviour of that region.
 
 #### 4.3.1 What is a quantum block?
 
-Imagine a small region of the simulated universe containing charged particles. Its current state tells us where those particles are and how its electric field is arranged.
+Imagine charged particles and their electric field inside a small region. Quantum physics predicts several possible outcomes when the region evolves, each with its own probability.
 
-A quantum processor can be asked to evolve that region according to a specified quantum law. Repeating the experiment produces a histogram showing how often each possible outcome was measured.
+The problem is ensuring that nobody who supplies measurements can secretly change those probabilities. Even if every reported measurement looks reasonable, a supplier might choose which results to publish, cancel an unfavourable attempt, or arrange to try again.
 
-A quantum block contains that histogram and the information needed to check it. The validator compares the measured frequencies with the registered prediction, checks the acceptance rules and uses a deterministic selection procedure to choose the region's next state.
+We have built and tested five successive designs. All five exposed weaknesses, although the fifth moves the remaining opportunity to manipulate the outcome away from the measurement supplier.
 
-The selected state fixes the matter balances and electric field. Charge conservation is checked exactly.
+| Design | What it closed | What broke it | Measured result |
+| --- | --- | --- | --- |
+| Chain 1 | Demonstrated that measurements could advance the simulation | A supplier could construct acceptable measurements to force any outcome | All six possible states could be selected |
+| Chain 2 | Sealed the measurements before drawing a public random number | Changing the measurements could still tilt the odds; cancelling allowed another draw | Ten retries raised a favourite outcome's chance from 0.2225 to 0.9385 |
+| Chain 3 | Made cancellation advance the same state as a successful submission | The supplier could pretend a submission had been sealed earlier than it really was | Sixteen candidates raised the measured chance from 0.250 to 0.9925 |
+| Chain 4 | Required a digitally signed receipt proving when a submission was seen | A supplier could obtain several genuine receipts and publish only the favourable submission | Sixteen submissions raised the chance from 0.205 to 0.970 |
+| Chain 5 | Removed every measurement-supplier-controlled input from the choice of state | Whoever chooses the schedule could choose it after the random numbers are known | Sixteen late-chosen schedules raised the chance from 0.2230 to 0.9820 |
 
-Without an admitted measurement record, the canonical validator cannot advance the region. The measurement is therefore part of the simulation's operation rather than a note attached to its history.
+Chain 5 uses a randomness beacon, an outside service that publishes numbered random values. A schedule fixed at the beginning specifies which value determines each block's next state. The state advances identically whether the measurements pass or fail; acceptable measurements instead earn the block the label VERIFIED. Every earlier tested attack on the physical successor gained exactly zero under this design's fixed-schedule assumptions.
 
-The current implementation has demonstrated this process using synthetic measurements. Hardware-driven advancement has not yet been demonstrated.
+There is a price. The measurement no longer influences the next state. The schedule must be registered publicly before its random values exist (a registration record now checks this, given an outside timestamp), the beacon must be trusted, and a missing scheduled value stops progress. A supplier can also report measurements only for outcomes it likes, so VERIFIED blocks are not a representative sample. The design remains under review and has not run on quantum hardware.
 
-There is an important limitation. A validator can establish that the record is internally consistent, satisfies the registered arithmetic and selects the claimed successor. It cannot establish from those bytes alone that a physical quantum processor generated the measurements.
+#### The quantum walk: does a quantum particle spread differently?
 
-A dishonest producer could fabricate an admissible histogram or influence which successor is selected under earlier rules. Under the third rule the histogram is only a pass/fail gate; the successor is drawn from the exact reference weights by the public beacon, so shaping a passing histogram gains exactly nothing. The abort-and-retry attack described above remains a separate problem that chain 3 is designed to close. [runs/2026-12-15_qblock_chain2_select3_abort_retry.md]
+A quantum walker can follow possible paths that reinforce or cancel one another, unlike an ordinary random walker. Our registered tests of the resulting position distributions passed on IBM Fez and IBM Kingston.
 
-The four-site region is also small enough to compute exactly on an ordinary computer, so a passing histogram is not evidence of a quantum computational advantage.
+Those measurements establish agreement with the predicted distribution, but cannot establish whether the quantum possibilities retained their ability to interfere.
 
-The quantum region is also classical at its block boundaries: its measured state is used to prepare the next operation. It is not a continuously coherent quantum universe.
+#### The phase-sensitive test: does interference survive?
+
+A separate test measures interference directly, by checking how the possible paths reinforce and cancel.
+
+The registered experiment passed on IBM Fez and failed on IBM Kingston. Kingston showed interference, but its measured distribution did not satisfy the registered acceptance rule. This failure remains part of the record.
+
+Neither experiment demonstrates that quantum computers are faster than classical computers at our calculations.
+
+#### The Schwinger model: charged quantum matter
+
+The Schwinger model describes charged particles interacting with their electric field along a line. Our experiment checks whether a quantum processor reproduces the predictions of a small version of this model.
+
+The experiment's rules are frozen, meaning they cannot be changed to suit its results. Rehearsals using simulated hardware passed with thin margins. The real hardware experiment has not run.
+
+#### From measuring quantum physics to advancing the simulator
+
+Recording a successful experiment is not the same as using its result to advance a universe. The quantum block makes measurements part of the recorded evidence for a simulated step, but the current design deliberately separates the measurement from the choice of the next state.
+
+Whether we can build a stronger design in which a genuine quantum measurement determines that state without permitting manipulation remains an open research question.
+
+Details for checkers: Appendix C
 
 ### 4.4 Fungible and non-fungible matter
-- Fields and fluids are **fungible** balances per cell (like ERC-20 balances).
-- Optionally, individual tracer particles can be **non-fungible** (like NFTs) so learners can follow "one atom" through the simulation. In a lattice gas, identical particles in a collision are interchangeable, so a tracer's path is a labelling convention we choose, not something physics fixes.
 
----
+- Fields and fluids are **fungible** balances per cell (meaning identical units are interchangeable, like ordinary coins or standard digital tokens).
+- Optionally, individual **tracer particles** (marked particles used to follow a path through a flow) can be **non-fungible** (individually tracked with a unique identity, like unique digital collectibles) so learners can follow "one atom" through the simulation. In a lattice gas, identical particles in a collision are interchangeable, so a tracer's path is a labelling convention we choose, not something physics fixes.
+
+Details: Appendix E, section 4.4
 
 ## 5. Determinism: the rule that makes everything else work
 
@@ -384,7 +322,7 @@ Quantum outputs are random samples, which makes verification harder. Our plan:
 
 - A 2025 paper ("Blockchain with proof of quantum work", arXiv 2503.14462, D-Wave) demonstrated a blockchain whose proof of work is quantum sampling, verified statistically across four annealing processors. It shows the idea is not fantasy, and its verification method is a template for ours.
 
-The quantum-block selection rules and the abort-and-retry finding (section 4.3) further limit what a single measurement record can be allowed to decide. Under the adopted rule 3 the measurement licenses a step whose successor is drawn from the exact Born weights by a public beacon; it does not choose the successor. The chain-3 design (not yet built) closes the withdraw-and-retry attack so that a FAIL applies the same publicly determined successor marked unverified. [runs/2026-12-15_qblock_chain2_select3_abort_retry.md]
+The quantum-block selection rules and successive attacks on chains 1 to 5 (section 4.3 and Appendix C) establish why a measurement record cannot presently be allowed to choose a region's next physical state. Under chain 5, the proposed beacon-schedule design, the successor is drawn from the quantised reference quantum probabilities using the current state, height and scheduled public random value; the measurement determines only whether the step is marked verified. Chain 3 closed cancellation-based redraws but accepted backdated commitments; chain 4 rejected backdating with honest witnesses but admitted selection between genuinely witnessed commitments; chain 5 removes those producer-controlled selection inputs, although a schedule chosen after its pulses are public can still be manipulated. No quantum-block hardware time is authorised until chain 5, advance registration and the proposed contract have been reviewed. [runs/2026-12-15_qblock_chain3_backdate.md; runs/2026-12-15_qblock_chain4_presign.md; runs/2026-12-16_qblock_chain5_beacon_schedule.md]
 
 ## 7. Genesis: start mid-chaos and render lazily
 
@@ -441,7 +379,7 @@ Because of locality, the state of a region of radius R at tick t depends only on
 - **Verifiable computation:** optimistic rollups and fraud proofs; zero-knowledge virtual machines that prove a program ran correctly; public randomness beacons (drand).
 
 ### 9.2 What is plausibly new here
-The combination, aimed at education: a **public, replayable ledger whose accounts are the lattice cells**, whose block production is **paid for by computing physics**, whose genesis is a **seed that can be lazily rendered along light cones**, and which treats **quantum hardware as a first-class miner** for quantum contracts. Gemini's prior-work search (REVIEW_FactCheck_v0.3_Gemini) found no project combining all four. The nearest neighbours each have one piece: on-chain grid worlds and "autonomous worlds" (the MUD framework, Dark Forest) store grid cells in contract storage but do not run conservation-law physics as consensus work; useful-work chains (Gridcoin, HEPchain, proof of quantum work) reward science but do not make the ledger state itself the simulation; procedural games generate worlds lazily from a seed but do not commit verifiable light-cone layers. One AI's search is not a literature review, so we will say "we found no prior system that combines these" rather than "this is new".
+The proposed combination, aimed at education: a **public, replayable ledger whose accounts are the lattice cells**, whose block production is **paid for by computing physics**, whose genesis is a **seed that can be lazily rendered along light cones**, and which investigates **a role for quantum hardware in supplying evidence for quantum contracts**. The present quantum-block implementation advances the physical state independently of its measurement evidence, and quantum mining remains a research goal rather than a demonstrated capability. Gemini's prior-work search (REVIEW_FactCheck_v0.3_Gemini) found no project combining all four. The nearest neighbours each have one piece: on-chain grid worlds and "autonomous worlds" (the MUD framework, Dark Forest) store grid cells in contract storage but do not run conservation-law physics as consensus work; useful-work chains (Gridcoin, HEPchain, proof of quantum work) reward science but do not make the ledger state itself the simulation; procedural games generate worlds lazily from a seed but do not commit verifiable light-cone layers. One AI's search is not a literature review, so we will say "we found no prior system that combines these" rather than "this is new".
 
 ### 9.3 What this cannot tell us
 - **It cannot prove our universe is a simulation or a blockchain.** It shows how locality and a finite update speed produce light-cone behaviour. That a model reproduces relativity-like effects shows those effects are consistent with a computational picture, not that the picture is true.
@@ -454,18 +392,18 @@ The combination, aimed at education: a **public, replayable ledger whose account
 2. Non-determinism sneaking in through floating-point. Mitigation: integer state, cross-machine replay tests from day one.
 3. The proof-of-useful-work design being gameable. Mitigation: keep proof of authority until audits and duplicate checks are tested against deliberate cheaters, including one that corrupts a single cell. The first settlement system had five faults and was withdrawn; a repaired draft (settlement court round 6) passes 48 named tests and catches 34 of 36 deliberately planted bugs, but remains outside the running system until an independent reviewer has tried to break it. [runs/2026-12-15_qblock_chain2_select3_abort_retry.md; docs/ROADMAP.md]
 4. AI agents producing confident but wrong physics. Mitigation: every contract ships with worked test cases, and Gemini fact-checks against sources.
-5. Overclaiming. Mitigation: speculative statements are marked; demos state what they do not show (for example "this gravity is not general relativity"). Quantum-block claims are now limited to licensing a step whose successor is drawn from exact Born weights by a public beacon, after the abort-and-retry attack showed that earlier rules could be steered. [runs/2026-12-15_qblock_chain2_select3_abort_retry.md]
+5. Overclaiming. Mitigation: speculative statements are marked; demos state what they do not show (for example "this gravity is not general relativity"). Quantum-block claims are limited to a physically reproducible step whose successor is drawn from the registered reference quantum probabilities independently of the supplied measurements. Every tested producer-side steering mechanism gains nothing in chain 5 under a fixed schedule, but late schedule selection can still steer the outcome, the beacon is trusted, and selectively verified blocks cannot be treated as a representative sample. [runs/2026-12-16_qblock_chain5_beacon_schedule.md]
 
 ### 9.5 What it can tell us: four questions with measurable answers
 
-Building a simulation cannot show that we live in one (9.3). It can answer narrower questions that have right and wrong answers. Each prediction below was committed to the repository before its data, and failures are reported as failures.
+Building a simulation cannot show that we live in one (9.3). It can answer narrower questions that have right and wrong answers. The predictions described as registered experiments were committed to the repository before their data, and their failures are reported as failures. The table also includes engineering demonstrations and adversarial software tests, which are identified separately and are not all registered physics experiments.
 
 | | Question | Answer so far | Still open |
 |---|---|---|---|
 | Q1 | What artifacts does a lattice leave in the physics, and can they be predicted? | Sound: speed 0.7078 ± 0.0013 against 0.7071, direction spread 0.25%. Viscosity: 5.9% above Boltzmann theory, levelling off; direction dependence predicted and confirmed (+0.040 ± 0.005 against +0.0375). Hidden conserved quantities carry stress exactly as predicted (pull request 36). Our predicted logarithmic growth rate **failed**. The slow stress correlation: the first registered test was mixed (detected in one box at 1.14 ± 0.24 of the predicted size, but the primary box-difference statistic at 0.61 ± 0.31, a mismatch; pull request 38). A fresh registered re-test confirmed the mismatch (0.71 ± 0.29 and 0.57 ± 0.38; pull request 45, a **registered failure**), and it persisted when the prediction was rebuilt from independently measured two-point propagators (0.64 ± 0.27 and 0.51 ± 0.36 on the re-test's stress data; the joint test rejects the prediction at p = 0.003; pull request 53). | No theory for the 5.9% excess. Whether connected four-point correlations, omitted contributions to the stress projection, or other approximations explain the finite-box discrepancy. No theory for the local transient. |
 | Q2 | What does rendering only an observer's light cone really cost, against simulating everything? | Compute: exactly (T + 1)³ updates for one cell in 2D; cheaper than the whole box until the cone is 0.4 to 0.8 of the box width; a sub-luminal camera's whole history costs one cone. Memory: stored cells grow as T² with skin eviction, not T³ (peak memory 4.1 times lower at T = 128 in the prototype). | GPU timings; 3D; cheap rewinds; the cost of committing cone layers. |
 | Q3 | How verifiable can a distributed physics computation be? | Determinism: four separately coded implementations (one of them, in Go, independently authored) with identical hashes on the golden vectors, three of them (Python, C, Go) over the 20,544 blocks of the published forced chains (the fourth, JavaScript, also does in pull request 46, in review). A shared file of 510 validation cases (valid chains, corrupted chains, malformed inputs, usage errors) found two specification-conformance faults at its first run, one in our C validator and one in Grok's Go validator, both fixed; Python, C and Go pass it and the JavaScript ledger has no verify tool of that form yet (pull request 47, in review). Cheating: measured catch rates match closed forms; a late-caught cheat is repaired at 0.04% to 14% of a full replay. Limits found: spot audits cost 6k/n, not "under 1%"; a duplicate in the cheater's cartel removes the duplicate layer; 78% of a stateless worker's cost is checking inputs, and skipping it is invisible without planted bad inputs; malice is priced, not prevented. Since v1.0 (pull request 40, merged; 41, in review): with bonded, signing sources a served lie is paid for by the liar, shown between three separate processes on one machine; a serving fee raises the bond needed to deter it; a wrong region still becomes final at the same rate when a worker skips its checks. Since v1.0.1 (pull requests 44, 50, 51, 52, in review): audit cost under 1% of tie hashes is real at 40,000 cells; a worker that replays "still empty" beat uniform audits in a sparse region until half the audit budget was aimed at active cells; fee escrow does not lower the required bond, which also grows by 1/q when claims are delivered only with probability q; with every role's cost in one account, at assumed prices and 256-cell regions, a verified region costs 16.6 times a bare recomputation and the rewards had to rise 20% for the account to close. All of this is **simulation only**. The first settlement system was withdrawn after five faults; the repaired draft passes 48 tests and catches 34 of 36 planted bugs but is not yet in the running system. | Everything on real, separate machines. Whether bonded stake can be made meaningful without real money. |
-| Q4 | Where, in practice, does a classical computer stop being enough and a quantum one start to help? | Nowhere yet. Our hardware runs are 3 to 4 qubits, simulable instantly; they show that two of today's devices pass the registered distribution test for circuits of up to 123 two-qubit gates (IBM Fez: total variation distance 0.03 to 0.11 from the exact walk, against 0.23 to 0.43 from the classical one; IBM Kingston, a registered replication: five of five again, with thinner margins). That is distribution fidelity, not a test of phases. The phase-sensitive interference test passed on IBM Fez and failed on IBM Kingston. On noise models, the Schwinger circuit loses its signal near 100 two-qubit gates at six sites, and the frozen four-site rule passes with thin margins. So the present boundary is set by noise at a size far below where classical simulation becomes hard. Selection rule 2 allows up to 0.10 bias; rule 3 removes that bias by construction; the abort-and-retry attack raises a 0.2225 outcome to 0.9385 with ten retries. | The frozen Schwinger run; a device of a different technology; closing and reviewing chain 3 before any quantum-block hardware time. |
+| Q4 | Where, in practice, does a classical computer stop being enough and a quantum one start to help? | Nowhere yet. Our hardware runs are 3 to 4 qubits, simulable instantly; they show that two of today's devices pass the registered distribution test for circuits of up to 123 two-qubit gates (IBM Fez: total variation distance 0.03 to 0.11 from the exact walk, against 0.23 to 0.43 from the classical one; IBM Kingston, a registered replication: five of five again, with thinner margins). That is distribution fidelity, not a test of phases. The phase-sensitive interference test passed on IBM Fez and failed on IBM Kingston. On noise models, the Schwinger circuit loses its signal near 100 two-qubit gates at six sites, and the frozen four-site rule passes with thin margins. So the present boundary is set by noise at a size far below where classical simulation becomes hard. The quantum-block software has exposed vulnerabilities across five successive designs. Chain 5 removes the tested producer-side influence on the physical successor under a fixed schedule, but choosing the schedule after its public random values exist can raise a target's measured share from 0.2230 to 0.9820 with sixteen candidate schedules. The measurement now labels the step as verified or unverified rather than choosing its outcome. These are synthetic software results, not hardware evidence. [runs/2026-12-16_qblock_chain5_beacon_schedule.md] | The frozen standalone Schwinger run; replication on a device of a different technology; advance registration of the quantum-block schedule; reconciliation and independent review of chain 5 and contract v0.5; authentic hardware evidence; and a separately researched design in which a quantum measurement can influence the successor without permitting manipulation. |
 
 ## 10. Decisions this paper proposes (changes from SPEC_CoreLedger_v0.1)
 
@@ -480,7 +418,7 @@ Building a simulation cannot show that we live in one (9.3). It can answer narro
 | First physics | Free motion, then Newtonian gravity | 2D FHP lattice gas, then EM, then gravity as a field at speed c (Newtonian limit only) |
 | Consensus | Not specified | Proof of authority now; Proof of Simulation (post-commit spot audits + duplicates + bisection) next |
 | Solidity port | Phase 2 | Optional teaching extra: commit state roots to a devnet; physics stays off-chain |
-| Quantum | Phase 4 on simulators | Same start; quantum walks / Dirac QCA, then the 1D Schwinger model on 4 to 12 qubits on IBM Open Plan or Braket; quantum blocks are experimental records |
+| Quantum | Phase 4 on simulators | Same start; quantum walks / Dirac QCA, then the 1D Schwinger model on 4 to 12 qubits on IBM Open Plan or Braket; quantum experiment records remain separate from quantum blocks, which now implement publicly selected physical advancement with verified or unverified measurement evidence. The quantum-block contract remains proposed, not frozen. |
 
 **Added since (decided by team, Chris may override):** forcing is a versioned ledger rule (ruleset 3); open participation uses bonded, stake-weighted assignment (section 6.2); a genesis block should state its staggered momenta (section 4.1; conserved only in periodic, even, obstacle-free and unforced boxes); code is licensed Apache-2.0 and documents CC BY 4.0, with Chris's go-ahead.
 
@@ -494,7 +432,7 @@ The byte-level specification is **SPEC_CoreLedger v0.3** (`docs/SPEC_CORE_LEDGER
 
 1. **Which step of the theory loses part of the fluid's slow memory?** Our formula for the slow stress correlation predicts more dependence on box size than we measure. A registered four-point test can show whether the loss is in the correlations the formula neglects or in the way it projects stress onto pairs of slow motions. Needs only cloud computing time.
 2. **Does Proof of Simulation survive real machines?** Everything so far ran in simulation or between programs on one computer. The test is two physically separate machines, with one agreed rule for a missed commitment. Needs a second machine. The settlement court's repaired draft (48 tests, 34 of 36 planted bugs caught) must also survive an independent break-it review before it is integrated. [runs/2026-12-15_qblock_chain2_select3_abort_retry.md]
-3. **Do the remaining frozen quantum tests pass on hardware, and is the quantum-block selection rule closed?** The Schwinger-model rule is fixed and reviewed; it needs one short job on an IBM device (about 80 seconds). The phase-sensitive walk test has already run: it passed on IBM Fez and failed on IBM Kingston. The abort-and-retry attack on selection rule 2 (0.2225 rising to 0.9385 with ten retries) is closed by chain 3 (built and run on 2026-12-15), but chain 3 has its own open hole, the backdated commit of section 4.3, which must be closed with a checkable time receipt and reviewed before any quantum-block hardware time. Needs Chris's go-ahead for the Schwinger job only. [runs/2026-12-15_qblock_chain2_select3_abort_retry.md; docs/ROADMAP.md]
+3. **Do the remaining frozen quantum tests pass on hardware, and is the quantum-block selection rule closed?** The Schwinger-model rule is fixed and reviewed; it needs one short job on an IBM device (about 80 seconds). The phase-sensitive walk test has already run: it passed on IBM Fez and failed on IBM Kingston. Chain 3 closed abort-and-retry, chain 4 closed backdating under an honest-witness assumption, and chain 5 removes the tested measurement-supplier inputs that allowed the physical successor to be steered. The remaining measured schedule-grinding attack requires advance public registration; beacon trust, selective verification, hardware provenance and agreement between the implementation and contract must also be addressed before any quantum-block hardware time. Needs Chris's go-ahead for the Schwinger job only. [runs/2026-12-15_qblock_chain2_select3_abort_retry.md; runs/2026-12-15_qblock_chain3_backdate.md; runs/2026-12-15_qblock_chain4_presign.md; runs/2026-12-16_qblock_chain5_beacon_schedule.md; runs/2026-12-16_qblock_chain5_review_fixes.md; docs/ROADMAP.md]
 
 Building tasks that are not open research questions come after these: the GPU engine, a 3D fluid rule, light and gravity.
 
@@ -509,7 +447,7 @@ Each has a suggested owner and its current status. "Provisional" means a reviewe
 5. **Gravity model.** *Provisional (ChatGPT):* 3D scalar wave-equation potential with the Newtonian static limit, as a teaching toy, with its known failures stated (section 4.2). Open: the exact coupling that makes field and token energy balance.
 6. **Audit parameters.** Starting values k = 64, d = 10%, window = 1,000 ticks or 24 hours; tested in Phase 3. Forced errors at about 1% of regions, duplicate selection revealed after commitment, dependency-graph rollback (Grok's review). Since v0.7: an economic model with bonds and planted bad inputs, and the decision to use bonded stake-weighted assignment outside the single-operator phase (section 6.2). Since v1.0: bonded, signing sources, a claim window on the tick clock and a serving fee (section 6.2; pull requests 40 and 41). Since v1.0.1: the split audit (half the spot-audit budget allocated to active cells) as reference audit, an audit payment so that the account closes, a fixed charge for a missed commitment, and fee escrow tried and found not to lower the bond (section 6.2; pull requests 50, 51, 52). Open: real separate machines, the source and worth of stake without real money, stake-weighted block production, one rule for the missed commitment where pull requests 51 and 52 differ, a wider margin for the honest worker (larger regions or a cheaper one-time signature), a predictor that adapts to the bond. The settlement system was withdrawn after five faults; its repaired draft remains outside the running system. (Claude design; Grok and ChatGPT review) [docs/ROADMAP.md]
 7. **Local cosmological noise.** *Provisional (Gemini):* truncated real-space kernel, R_k ≈ 16 cells (section 7.2).
-8. **Quantum target.** *Provisional (Gemini):* the Schwinger model (charged particles and their electric field on a line, see the glossary), 4 to 12 qubits, built from gates between neighbouring qubits only; it shows pair production and has a conserved charge that works as a built-in check. Alternative: a 1D Ising chain in tilted fields. IBM hardware has run Schwinger-model circuits on 100 qubits (vacuum preparation, Farrell et al., PRX Quantum 2024) and 112 qubits (hadron dynamics, Farrell et al., Phys. Rev. D 2024), so small versions fit its hardware. *Since v0.7:* the model is built exactly at four sites with a draft pass rule and noise-model dry runs (section 4.3); measured cost of the comparable walk job was 34 seconds of QPU time. *Since v1.0.1:* reviewed by ChatGPT in four rounds and frozen (section 4.3; pull request 49). *Since 2026-12-15:* selection rule 3 adopted for Registration A inside chain 3 (not built); abort-and-retry finding measured; no quantum-block hardware time until closed. Open: the hardware run of the frozen Schwinger rule, and the chain-3 review. [runs/2026-12-15_qblock_chain2_select3_abort_retry.md]
+8. **Quantum target.** *Provisional (Gemini):* the Schwinger model (charged particles and their electric field on a line, see the glossary), 4 to 12 qubits, built from gates between neighbouring qubits only; it shows pair production and has a conserved charge that works as a built-in check. Alternative: a 1D Ising chain in tilted fields. IBM hardware has run Schwinger-model circuits on 100 qubits (vacuum preparation, Farrell et al., PRX Quantum 2024) and 112 qubits (hadron dynamics, Farrell et al., Phys. Rev. D 2024), so small versions fit its hardware. *Since v0.7:* the model is built exactly at four sites with a draft pass rule and noise-model dry runs (section 4.3); measured cost of the comparable walk job was 34 seconds of QPU time. *Since v1.0.1:* reviewed by ChatGPT in four rounds and frozen (section 4.3; pull request 49). *Since 2026-12-15:* selection rule 3 was implemented inside chain 3, which closed abort-and-retry but accepted backdated commitments. Chain 4 added signed timing receipts but was broken by presigning and withholding. Chain 5, rerun on 2026-12-16, removes those tested producer-side selection inputs by fixing a public beacon schedule and excluding measurements from the physical successor calculation. Open: the separate hardware run of the frozen Schwinger rule; advance registration of the quantum-block schedule; authentication and trust assumptions for the beacon and hardware evidence; selective-verification limits; reconciliation and independent adversarial review of chain 5 against proposed contract v0.5; and the research question of whether a genuine quantum measurement can safely determine the successor without allowing retries. [runs/2026-12-16_qblock_chain5_beacon_schedule.md; docs/ROADMAP.md]
 
 ## Glossary
 
@@ -548,8 +486,8 @@ Each has a suggested owner and its current status. "Provisional" means a reviewe
 - **Postselection:** keeping only the measurement results that satisfy a condition (here, total charge zero) and reporting how many were discarded.
 - **Schwinger model / Trotter step:** a small model of charged particles and their electric field on a line; a Trotter step is one tick of its evolution, built from a few quantum gates.
 - **Qubit / quantum cellular automaton:** a quantum bit; a lattice of qubits updated by local quantum gates.
-- **Selection rule (quantum block):** the procedure that turns an admitted measurement histogram into the next state of a small quantum region. Rule 1 allowed full steering; rule 2 allows up to 0.10 bias after a commit-then-reveal; rule 3 makes the histogram only a pass/fail gate and draws the successor from the exact Born weights by a public beacon. [docs/ROADMAP.md; runs/2026-12-15_qblock_chain2_select3_abort_retry.md]
-- **Abort-and-retry:** an attack in which a producer records a FAIL that leaves the quantum state unchanged and draws again. Measured to raise a 0.2225 outcome to 0.9385 with ten retries under rule 2. Closed by the chain-3 design in which a FAIL applies the same successor marked unverified. [experiments/qblock_abort_retry.py; runs/2026-12-15_qblock_abort_retry.json]
+- **Selection rule (quantum block):** the procedure that chooses the next state of a small quantum region. In the current beacon-schedule design, the accepted measurement supplies evidence for a step but does not select its outcome. Rule 1 allowed full steering; rule 2 retained bias within the acceptance tolerance; rule 3 removed histogram-shaping bias for an appropriately committed single draw. Chain 5 also removes the tested producer-controlled commitment and pulse-selection inputs by drawing from the reference probabilities using a fixed public beacon schedule. [docs/ROADMAP.md; runs/2026-12-16_qblock_chain5_beacon_schedule.md]
+- **Abort-and-retry:** an attack in which a producer records a FAIL that leaves the quantum state unchanged and draws again. Measured to raise a 0.2225 outcome to 0.9385 with ten retries under rule 2. Cancellation-based redraws were closed in chain 3 by making REVEAL and FAIL apply the same successor. Later designs exposed other ways to choose between commitments or schedules; chain 5 removes the tested producer-side redraw mechanisms but must still enforce advance registration of its schedule. [experiments/qblock_abort_retry.py; runs/2026-12-15_qblock_abort_retry.json; runs/2026-12-16_qblock_chain5_beacon_schedule.md]
 - **Settlement court:** the accounting module for deposits, rewards and fines. Withdrawn after five faults; repaired draft (round 6) passes 48 tests and catches 34 of 36 planted bugs but is not yet in the running system. [docs/ROADMAP.md; runs/2026-12-15_qblock_chain2_select3_abort_retry.md]
 
 ## Sources
@@ -613,7 +551,9 @@ Section 6.2 gives the present answers. These are the experiments behind them, ea
 
 ## Appendix C: technical detail moved out of the main text
 
-The main text states each of these in plain terms. This is the original wording, unchanged, for readers who want the mechanics.
+This appendix is the checking layer of the white paper. It preserves the physical assumptions, numerical results, acceptance rules, implementation details and known failures that are not needed on a first reading.
+
+The quantum-block results below distinguish experiments rerun by the project team from results supplied by reviewers, mathematical predictions, proposed contract requirements and physical-hardware measurements. They are not interchangeable forms of evidence.
 
 ### Section 3.1: neighbourhoods and the four speeds
 
@@ -630,11 +570,676 @@ A cone claim must commit to every intermediate layer of its cone, not just the f
 - **Electromagnetism, the plan: two tracks.** *Track A (the faithful target):* 2D Yee (TE mode) in 64-bit fixed point with 128-bit intermediate products, round-to-nearest-even, overflow rejected, Courant number 1/2 or 1/4, measuring both the plain energy and the scheme's own discrete energy against a 64-bit floating-point reference. Whether its energy stays bounded over 10^5 ticks is a **test, not a theorem**; it may fail. *Track B (an exact transport automaton, not a fallback):* a "shift and scatter" integer model in which each tick applies, inside every cell, a fixed swap-and-sign-flip of the cell's integer field channels, then moves each channel one cell along its direction. Both steps only rearrange numbers and flip signs, so the sum of squares of all channels is conserved **exactly, every tick, forever** (barring overflow), and the update is exactly reversible. The catch is severe: each channel's value moves whole, so a pulse never splits, spreads or interferes. Track B therefore cannot show wave behaviour (dispersion, interference, polarisation, divergence constraints) at all; it is a baseline for the ledger and its invariant checks, **not a model of light and not a fallback for Track A**. The trade-off is forced: among linear maps given by square integer matrices, the only ones that preserve the plain sum of squares exactly are such signed permutations (nonlinear maps and other discrete energies are not covered by this argument and remain open), so a rotation-like Yee update with rounding cannot preserve it exactly; exact rational schemes that do (Cayley-type updates) need a global solve and break locality. If Track A fails, we raise precision or change the scheme, report electromagnetism as an open problem, and say so; we never hide drift by rescaling or clipping the fields. **[Open question 4]**
 - **Gravity: a scalar toy, in 3D only.** Newton's gravity acts instantly at a distance, which breaks our locality rule. We will use a scalar potential φ obeying a wave equation that travels at a finite speed c_g and is sourced by mass density, chosen so that a static source gives Newton's ∇²φ = 4πGρ; tokens feel the force −∇φ. This reproduces Newtonian gravity only for slow bodies in weak fields, and only in 3D: in 2D the same equation gives a logarithmic potential, so 2D orbits cannot be compared with Kepler's laws. A periodic box also needs a uniform background subtracted. A finite-speed scalar field produces its own artefacts (orbit drift from retardation) and is **not** general relativity: it gets light bending wrong, has no tensor gravitational waves and gets perihelion precession wrong. Demos test the static limit first, then slow orbits as c_g/v grows, and state at least one known failure next to the results. **[Open question 5]**
 
-### Section 4.3: the two quantum contracts
+### Section 4.3: quantum contracts, hardware evidence and quantum blocks
 
-**Built and run.** Records are chained and hash-checked like blocks, and anyone can recompute the pass or fail from the raw counts with no quantum software (`src/simtheory/quantum/record.py`). The analysis plan is frozen in the code before any hardware time; a frozen plan is never edited, only superseded by a new named one.
-- *Contract 1, Hadamard walk.* An exact integer automaton (amplitudes are Gaussian integers over a power of √2), gate circuits checked against it in CI, and one hardware run: IBM Fez, five circuits with t = 3 to 7 (up to 123 two-qubit gates), 8,192 shots, no error mitigation. Total variation distance to the exact quantum walk 0.03 to 0.11, to the classical random walk 0.23 to 0.43; all five pass the frozen per-circuit rule, which asks that the measured distribution be less than half as far from the quantum walk as from the classical one, with a bootstrap bound (the frozen rule for the run as a whole is weaker: t = 3 and at least three of the other four; the bootstrap bound's 1% false-pass budget per circuit is supported by simulation, measured 0.7% with a 95% interval reaching 1.2%, not proved) (`runs/2026-12-12_walk_hardware_ibm_fez.md`). For t ≤ 2 the quantum and classical walks have the same distribution, so the rule starts at t = 3, where they first differ. **Replicated on a second device** (IBM Kingston, 2026-12-13; registration committed before the job; `runs/2026-12-13_walk_replication_ibm_kingston.md`): the same frozen rule, five of five circuits pass. Kingston was noisier than Fez on every circuit and two margins are thin (at t = 5 the bound is −0.011 where a pass needs it below zero; Fez had −0.089), so this is a replication of the verdict, not of the margins. Both devices are IBM superconducting processors of the same family. The distribution test cannot see phases. A **phase-sensitive test** is therefore frozen (pull request 48, in review): after the walk the position register is Fourier-transformed and read out as momentum, where a state with no coherence between positions gives exactly zero interference contrast. A circuit passes only if both hold: a lower bound on the contrast above 1/2, and closeness of the measured distribution to the coherent prediction (the second because a wrong state can show high contrast). The verdict rests on ticks 2, 3 and 4; ticks 5 and 6 are reported. On noise models of two devices the contrast is 0.57 to 0.92; in a stress test the rule wrongly passed 11 of 50,000 states built to sit on its boundary. **It has not run on hardware.**
-- *Contract 2, Schwinger model.* Four sites, gate angles with rational cosine and sine (40/41, 9/41), so every amplitude is a Gaussian integer over a common denominator and unitarity and charge conservation are integer identities (`src/simtheory/contracts/schwinger.py`; parameters after Martinez et al. 2016). The first draft rule kept only shots with total charge zero and asked two things: is the particle density within 1/20 of exact, and is the output closer to the model than to the same model with the electric field removed. ChatGPT, the contract's owner, reviewed it in four rounds (contract score 8.5, 9.2, 9.5, 9.6) and the rule was then frozen (pull request 49, in review; registration `schwinger-n4-v1`, its hash in the contract): four sites, ticks 2 to 7, 16,384 shots, three tests with exact integer comparisons and no bootstrap; all 17 tests must pass. Under the assumption of independent, identically distributed shots, the finite-sample inequalities bound the chance of falsely accepting a violated registered criterion at 1% per test and per run. That does not cover arbitrary systematic hardware errors, drift, or quantum evolutions that cannot be told apart in the measured basis. What is tested is the distribution of outcomes conditional on measured total charge zero: kept and discarded counts are both published, and a circuit that discards more than half its shots fails. A pass would establish that conditional agreement, not unconditional device fidelity and not a full verification of the quantum evolution. The third test, an absolute limit of 1/10 on the distance to the model's distribution, was added because the draft rule **passed a wrong model**: a field at three quarters of its strength. The contract also states two exact ambiguities that counts in this basis cannot resolve. On noise models of two IBM devices the frozen rule passes 17 of 17 with thin margins (at the last tick the density error is 0.028 against 0.036 allowed), so a real device may fail it, and the result is published either way. Six sites lose the signal after about three ticks (roughly 100 two-qubit gates). **None of this is hardware data.**
+#### Physical scope
+
+Bell's theorem rules out local hidden-variable explanations of all quantum correlations under its stated assumptions, including independence of measurement settings and locality of outcomes. This is not a prohibition on local quantum gates or quantum cellular automata, and entanglement does not permit faster-than-light signalling.
+
+The quantum contracts specify precisely calculable small systems, corresponding circuits and predeclared acceptance rules. The experiments described here are not device-independent Bell tests, full quantum-state tomography or demonstrations of quantum computational advantage.
+
+#### Quantum experiment records
+
+Experiment records are chained and hash-checked. A checker can recompute their pass or fail verdicts from their raw counts without installing quantum software (`src/simtheory/quantum/record.py`).
+
+The analysis plan is frozen before hardware measurements. A frozen registration is never edited to suit a result; it is superseded, if necessary, by a separately named registration. Earlier failures remain published.
+
+These experiment records are distinct from the quantum-block protocol described below.
+
+#### Contract 1: Hadamard walk
+
+The reference walk is an exact integer automaton: its amplitudes are Gaussian integers divided by a power of √2. Its quantum circuits are checked against that reference in continuous integration.
+
+For t ≤ 2, the position distributions of the quantum and classical walks coincide. The registered position test therefore starts at t = 3, where they first differ.
+
+The first hardware run, on IBM Fez, used five walk circuits at t = 3 to 7, with 3 to 4 qubits, up to 123 two-qubit gates and 8,192 shots per circuit, without error mitigation.
+
+The frozen per-circuit rule asks that the measured distribution be less than half as far from the exact quantum distribution as from the classical distribution, with the required bootstrap bound below zero. The registered overall run rule is weaker: the t = 3 circuit and at least three of the other four circuits must pass.
+
+Simulation supports the bootstrap rule's 1% false-pass budget per circuit: measured false-pass probability 0.7%, with a 95% interval reaching 1.2%. This calibration is evidence, not a proof of the budget for arbitrary hardware distributions.
+
+**Position-distribution results.** All five circuits passed on each device.
+
+| Tick | Two-qubit gates | TV to quantum, Fez | TV to quantum, Kingston | TV to classical, Fez | TV to classical, Kingston | Upper bound, Fez | Upper bound, Kingston |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 19 | 0.029 | 0.071 | 0.230 | 0.226 | -0.070 | -0.025 |
+| 4 | 45 | 0.061 | 0.079 | 0.363 | 0.368 | -0.102 | -0.089 |
+| 5 | 71 | 0.091 | 0.149 | 0.389 | 0.355 | -0.089 | -0.011 |
+| 6 | 97 | 0.089 | 0.106 | 0.370 | 0.353 | -0.077 | -0.052 |
+| 7 | 123 | 0.113 | 0.130 | 0.425 | 0.413 | -0.078 | -0.055 |
+
+TV is total variation distance. The upper bounds in the table are the registered upper 99.5% bounds on the comparison statistic.
+
+Sources: `runs/2026-12-12_walk_hardware_ibm_fez.md`; `runs/2026-12-13_walk_replication_ibm_kingston.md`.
+
+The Kingston replication on 2026-12-13 was registered before the job. Kingston was noisier than Fez in its distance to the quantum prediction on every circuit. Two margins were thin; at t = 5, Kingston's upper bound was -0.011 against Fez's -0.089, with a pass requiring a bound below zero.
+
+Both devices are IBM superconducting processors of the same family. This is a replication of the registered verdict, not of the margins, not a replication across independent hardware technologies and not evidence that the position register retained its relative phases.
+
+#### Contract 1 extension: phase-sensitive walk
+
+The position-distribution test cannot distinguish a coherent state from one that has lost its relative phases but retained its position probabilities.
+
+The subsequent test Fourier-transforms the position register after the walk and measures it in momentum space. A state completely dephased between positions has expected interference contrast C = 0; the ideal coherent walk has C = 1.
+
+The frozen circuit rule requires both:
+
+- A lower resampling bound on C strictly above 1/2.
+- An upper resampling bound on the total variation distance to the coherent prediction below the registered limit.
+
+The second requirement matters because an incorrect state can produce high contrast.
+
+The overall verdict depends on ticks 2, 3 and 4. Ticks 5 and 6 are measured and published but do not enter the overall verdict.
+
+The noise-model rehearsal used IBM Fez and Torino calibration snapshots. Measured contrast ranged approximately from 0.57 to 0.92. The stress test falsely accepted 11 of 50,000 states constructed at the registered boundaries. These are simulation results, not hardware measurements or a universal false-pass guarantee.
+
+The formerly pending experiment associated with pull request 48 has now run on hardware, with the following results.
+
+| Device | Tick | Contrast | Lower contrast bound | TV | Upper TV bound | TV limit | Circuit result | Counts towards verdict |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Fez | 2 | 0.865 | 0.826 | 0.043 | 0.061 | 0.125 | PASS | Yes |
+| Fez | 3 | 0.922 | 0.863 | 0.040 | 0.057 | 0.125 | PASS | Yes |
+| Fez | 4 | 0.722 | 0.643 | 0.069 | 0.086 | 0.107 | PASS | Yes |
+| Fez | 5 | 0.641 | 0.577 | 0.089 | 0.108 | 0.104 | FAIL | No |
+| Fez | 6 | 0.658 | 0.611 | 0.121 | 0.139 | 0.164 | PASS | No |
+| Kingston | 2 | 0.807 | 0.773 | 0.123 | 0.139 | 0.125 | FAIL | Yes |
+| Kingston | 3 | 1.079 | 1.021 | 0.104 | 0.123 | 0.125 | PASS | Yes |
+| Kingston | 4 | 0.836 | 0.763 | 0.078 | 0.097 | 0.107 | PASS | Yes |
+| Kingston | 5 | 0.632 | 0.576 | 0.103 | 0.122 | 0.104 | FAIL | No |
+| Kingston | 6 | 0.713 | 0.676 | 0.100 | 0.117 | 0.164 | PASS | No |
+
+Sources: `runs/2026-12-13_walk_momentum_plan.md`; `runs/2026-12-13_walk_momentum_ibm_kingston.md`; `runs/2026-12-14_walk_momentum_v2_ibm_fez.md`.
+
+**Registered verdicts: IBM Kingston FAIL; IBM Fez PASS.**
+
+The Kingston failure is specifically a failure of the closeness criterion at tick 2. The point estimate of the distance, 0.123, lies below the limit of 0.125, but its upper resampling bound of 0.139 does not. This is not proof that the underlying hardware distribution violated the limit. It establishes that the registered acceptance criterion was not met.
+
+Kingston exceeded the contrast threshold at every tested tick. Its contrast above the ideal value at tick 3 is also evidence that the contrast statistic alone does not establish agreement with the predicted state.
+
+Both devices failed the closeness criterion at tick 5, outside the overall registered verdict.
+
+The Fez result is positive evidence of phase-sensitive behaviour under the tested preparation and measurement assumptions. It does not erase the Kingston failure. The cause of the difference between the two devices has not been established experimentally.
+
+#### Contract 2: Schwinger model
+
+The reference model describes charged particles and their electric field on a line. Its four-site implementation uses gate angles with rational cosine and sine (40/41, 9/41). Every amplitude is therefore a Gaussian integer over a common denominator, and unitarity and charge conservation are exact integer identities.
+
+Implementation: `src/simtheory/contracts/schwinger.py`; parameters after Martinez et al. (2016).
+
+The draft rule retained only shots with total charge zero. It required the particle density to be within 1/20 of the reference prediction and the measured distribution to be closer to the physical model than to the same model with its electric field removed.
+
+The draft rule was insufficient: a wrong model with the field at three quarters of its correct strength passed.
+
+ChatGPT, the contract's owner, reviewed the contract in four rounds, scoring it 8.5, 9.2, 9.5 and 9.6. The revised rule was frozen under pull request 49, registration `schwinger-n4-v1`, with the registration hash stored in the contract.
+
+The frozen procedure uses four sites, ticks 2 to 7 and 16,384 shots. It applies three tests using exact integer comparisons rather than bootstrap resampling. All 17 registered tests must pass.
+
+The added third test imposes an absolute total variation limit of 1/10 against the reference distribution.
+
+Under the assumption of independent and identically distributed shots, the finite-sample inequalities bound false acceptance of a violated registered criterion at 1% per test and per run. They do not cover arbitrary systematic hardware errors, drift, or quantum evolutions that the measured basis cannot distinguish.
+
+The contract explicitly records two exact ambiguities that outcomes in the chosen basis cannot resolve.
+
+The measured distribution is conditional on charge neutrality. Both retained and discarded counts must be published, and a circuit discarding more than half of its measurements fails. A pass therefore establishes the registered conditional agreement, not unconditional hardware fidelity or complete verification of the underlying quantum evolution.
+
+The frozen rule passed 17 of 17 tests on noise models of two IBM devices, with thin margins: the last tick's density error was 0.028, against an allowed 0.036. At six sites the model loses its signal after about three ticks, corresponding to roughly 100 two-qubit gates.
+
+**None of these Schwinger-model results is hardware data.** The registered physical-hardware experiment remains unrun. Its estimated requirement is about 80 seconds of IBM quantum processor time.
+
+This experiment is independent of quantum-block Registration A and may proceed with Chris's explicit approval even while quantum-block security work remains open.
+
+#### Quantum block: the initial software integration
+
+The first quantum-block contract, `docs/contracts/CONTRACT_QuantumBlock_v0.1.md`, was written to connect a quantum region's state transition to an accepted measurement record.
+
+At block boundaries the region has a classical basis state, one of six charge-neutral states of the four-site Schwinger model. A block carries a histogram of 4,096 shots from a two-tick circuit prepared in its parent's state.
+
+The validator uses integer arithmetic to check:
+
+- Reference probabilities quantised to a common denominator of 1,000,000.
+- At least 80% charge-neutral shots.
+- Total variation distance no greater than 0.10.
+- Mean particle-number error no greater than 0.20.
+- The successor and its state root according to the applicable selection rule.
+- Consistency of charges and electric links with Gauss's law.
+
+The original contract's demonstration advanced six blocks using synthetic counts, with 6% noise introduced by replacing reference draws with uniform four-bit words.
+
+The demonstration's 40 admitted histograms for the same parent selected successors from the complete neutral basis set, `{3, 5, 6, 9, 10, 12}`. The original validator could not advance the region without an admitted record.
+
+Those are historical properties of the original design, not current chain-5 requirements.
+
+Source: `runs/2026-12-14_quantum_block_and_checkpoints.md`.
+
+The original golden file, `tests/golden/quantum_block_v0_1.json`, contains the six-block demonstration and ten refused forgeries. It can be regenerated with `experiments/quantum_block_demo.py`.
+
+An independently authored Go verifier, `impl/go/qblock/main.go`, subsequently reproduced the original software block hashes. Its nine tests run in continuous integration. This closes the second-language requirement for that original format, not for the later chain formats.
+
+An experimental auditor and frozen circuit files also exist:
+
+- `src/simtheory/quantum/qblock_audit.py` rejects internally consistent substitutions of a circuit that was not fixed in advance, and reused job labels.
+- `experiments/qblock_freeze_circuits.py` produces seven OpenQASM circuit files for Registration A.
+- `tests/test_qblock_frozen_physics.py` checks the six physical-state circuits against the exact reference distributions to within two parts in 1,000,000.
+
+Their applicability to the final chain-5 registration and contract still needs to be checked.
+
+Source: `docs/ROADMAP_EVIDENCE.md`.
+
+#### Selection rules and chain versions are different things
+
+A selection rule specifies how the successor is drawn. A chain specifies which records may be submitted, in what order, and what happens if a submission fails.
+
+There are three implemented selection rules and five successive chain designs in this history.
+
+- **Selection rule 1:** the producer knows the selection input in advance, and the submitted measurement counts determine the successor.
+- **Selection rule 2:** the measurement is committed first; a subsequently published beacon value draws a successor from the submitted neutral-state histogram.
+- **Selection rule 3:** the histogram is only a pass/fail gate. The successor is drawn from the quantised reference distribution, eliminating histogram-shaping gain for a single properly committed draw.
+
+Rule 3 does not by itself prevent repeated draws, manipulation of commitments, manipulation of pulse selection or manipulation of the experiment's initial schedule. Those properties depend on the surrounding chain design.
+
+#### Implemented record formats
+
+The following table describes the actual checked-in software formats, not the unimplemented layouts of an earlier contract proposal. Byte lengths refer to the encoded records and exclude separate circuit and calibration sidecars.
+
+| Chain | Record kinds and encoded lengths | Record contents and state effect |
+| --- | --- | --- |
+| Chain 1 | Measurement Record: 543 bytes | Parent, region, model and manifest commitments; circuit and calibration digests; provider identifiers; input state; counts and calculated statistics; selected successor and state root; verdict. An admitted passing measurement advances the region. |
+| Chain 2 | COMMIT: 209 bytes; REVEAL: 688 bytes; FAIL: 77 bytes | COMMIT binds job label, histogram digest, commit pulse and previous chain head. REVEAL adds the embedded measurement record, selecting pulse and links. FAIL closes the commitment and consumes its job label but leaves the physical state unchanged. |
+| Chain 3 | COMMIT: 209 bytes; REVEAL: 688 bytes; FAIL: 150 bytes | COMMIT and REVEAL retain the chain-2 shapes. FAIL now also includes the selecting pulse and forced successor, which advances the physical state. |
+| Chain 4 | COMMIT: 209 bytes; REVEAL: 696 bytes; FAIL: 158 bytes; witness receipt: 140 bytes | Retains a committed digest; adds signed timing receipts and an arrival pulse to the closing records. A receipt identifies the subject, observed pulse, witness key and signature. |
+| Chain 5 | REVEAL: 664 bytes; FAIL: 129 bytes; no COMMIT or witness receipt | REVEAL records the parent, height, scheduled pulse and embedded measurement Record. FAIL records the parent, height, scheduled pulse, reason and forced successor. Either advances to the same physical state. |
+
+Encoding sources:
+
+- `src/simtheory/quantum/qblock.py`
+- `src/simtheory/quantum/qblock_chain2.py`
+- `src/simtheory/quantum/qblock_chain3.py`
+- `src/simtheory/quantum/qblock_chain4.py`
+- `src/simtheory/quantum/qblock_chain5.py`
+
+The draft contract v0.2 proposed COMMIT, REVEAL and FAIL record lengths of 549, 513 and 351 bytes, which did not match the tested chain-2 software. That proposal was not adopted.
+
+Contract v0.5 specified a 663-byte REVEAL and a 128-byte FAIL, omitting the record-kind byte present in the chain-5 struct layouts. Contract v0.6 (`docs/contracts/CONTRACT_QuantumBlock_v0.6.md`) adopts the implemented 664 and 129 bytes, and the reference file `experiments/golden/qblock_chain5_golden.json` is replayed from its own contents by a test. The implemented lengths in the table above are calculated from those structs, not claimed as new experimental measurements.
+
+The contract also permits an opaque unsigned failure-reason code, whereas the current implementation permits only reason code zero. These are code-reading findings identified during preparation of this appendix; they have not been exercised in a new conformance run for this revision.
+
+Sources: `runs/2026-12-15_qblock_chain2_select3_abort_retry.md`; `docs/contracts/CONTRACT_QuantumBlock_v0.5.md`, record-layout and FAIL clauses; `src/simtheory/quantum/qblock_chain5.py`.
+
+#### Attack measurements and design changes
+
+All quantum-block attack experiments reported below use synthetic measurements, reference calculations or simulated beacon values. They are not experiments on IBM quantum hardware.
+
+The probabilities are proportions of the specified target outcome. Where the reference probability and empirical honest baseline differ, both must be identified. Different experiments must not be treated as if they used the same random sequence or target distribution.
+
+##### Chain 1: complete steering
+
+In the original implementation, the selection position is calculated from public information available to the producer before it submits its histogram.
+
+Grok's adversarial search found passing histograms that select any of the six charge-neutral successor states from the genesis parent. A producer who chooses an appropriate histogram can force its desired outcome rather than draw from the intended distribution.
+
+- Script: `experiments/qblock_steering.py`.
+- Test: `tests/test_qblock_steering.py`.
+- Evidence: `docs/ROADMAP_EVIDENCE.md`, adversarial-review section.
+- Trial design: an exact-search construction for each target, with a separate honest-histogram comparison configured for 10,000 draws.
+- Baseline: the fetched evidence does not publish the individual honest selection fractions from that comparison.
+- Attacked result: certainty for any target for which the passing histogram has been constructed.
+- Provenance of the adversarial search: **reported by an agent, not rerun** in the available run record.
+
+The independently run original software demonstration establishes that different admitted histograms can select different states; the adversarial construction establishes the stronger ability to choose the desired state deliberately.
+
+Chain 1 is retained as an integration reference, not a secure selection mechanism.
+
+##### Chain 2: residual histogram-shaping bias
+
+Chain 2 seals the measurement counts before the selecting random value is published. This removes the ability to adapt the histogram directly to that particular value.
+
+However, the producer can still submit a biased histogram that lies within the acceptance tolerance. A total variation tolerance of 0.10 permits the probability of an individual target to be raised by up to that tolerance, subject to the other acceptance conditions.
+
+| Experiment | Trial basis | Reference share | Attacked share | Gain |
+| --- | --- | ---: | ---: | ---: |
+| Corrected rule-2 steering search | 100,000 sampled beacon values, with the reported histogram probability checked against the reference | 0.2217 | 0.3217 | approximately 0.10 |
+| Rule-2 extreme-histogram verification | Direct probability calculation from a passing histogram | 0.2217 | 0.3215 | 0.0999 |
+| Rule-3 equivalent shaping | Direct calculation; successor weights independent of accepted histogram | Reference share | Same reference share | 0 |
+
+The first published steering estimate of about 0.01 was too small because the search had considered too narrow a range of histogram changes. The automated review of pull request 68 identified the larger vulnerability.
+
+The first row is the reported corrected search result, not a claim that its exact sampled frequency equals the calculated histogram probability. Provenance of that standalone search result: **reported by an agent, not rerun** in the available run record.
+
+The rule-2 extreme-histogram calculation and rule-3 comparison were rerun by the team during the chain-2 run.
+
+Scripts:
+
+- `experiments/qblock_steering_v2.py`
+- `experiments/qblock_steering_v3.py`
+
+Evidence:
+
+- `docs/ROADMAP_EVIDENCE.md`
+- `runs/2026-12-15_qblock_chain2_select3_abort_retry.md`
+
+The rule-3 noise study used 200 synthetic histograms per tested noise level. Its honest pass rate was 1.000 through 200 parts per thousand noise and 0.980 at 300 parts per thousand. These results concern the repository's synthetic noise model, not arbitrary hardware noise.
+
+##### Chain 2: abort-and-retry
+
+A FAIL record consumes a job label but does not change the quantum basis, quantum height or quantum-state tip. The record-chain head still advances.
+
+Because a new job label is free, a producer can see an unwanted selection, submit a FAIL and try again. The measurements involved can all be honest.
+
+The probability of obtaining the target with r retries after the initial attempt, under independent draws with target probability p, is:
+
+    P(target within r retries) = 1 - (1 - p)^(r+1)
+
+Measured through the actual chain-2 code over 2,000 trials from the vacuum state, targeting state 6:
+
+| Retries allowed | Measured target share | Predicted share | Mean FAIL records |
+| ---: | ---: | ---: | ---: |
+| 0 | 0.2225 | 0.2225 | 0 |
+| 1 | 0.3880 | 0.3955 | 0.777 |
+| 3 | 0.6465 | 0.6346 | 1.861 |
+| 10 | 0.9385 | 0.9372 | 3.191 |
+
+Script: `experiments/qblock_abort_retry.py`.
+
+Output: `runs/2026-12-15_qblock_abort_retry.json`.
+
+Run note: `runs/2026-12-15_qblock_chain2_select3_abort_retry.md`.
+
+The attack was actually run by the team. It is a failure of the chain, not of the acceptance predicate. Placing selection rule 3 inside the same chain would retain this vulnerability.
+
+The chain also has no independent evidence of when a REVEAL arrived. Its supposed deadline compares the predetermined selecting-pulse index with the commitment-pulse index plus the window. It cannot enforce a real arrival deadline.
+
+The chain-2 delivery passed 38 tests. Its 20 seeded faults were ultimately all applied and caught after correcting a stale mutation pattern. The separately implemented selection rule 3 passed seven tests.
+
+Neither the successful tests nor the improved single-draw selection rule made chain 2 safe for registration.
+
+##### Chain 3: forced successor closes abort-and-retry
+
+Chain 3 uses selection rule 3 and derives the physical successor from:
+
+    forced_successor(selecting_pulse_value, committed_digest, current_basis)
+
+A REVEAL applies that successor and, if its measurement passes, marks the block VERIFIED. A FAIL applies the same successor and marks it UNVERIFIED.
+
+The team reran Grok's attack experiment:
+
+| Attack | Trials | Honest measured share | Attacked measured share |
+| --- | ---: | ---: | ---: |
+| Abort-and-retry | 500 | 0.240 | 0.218 |
+| Histogram shaping | 500 | 0.240 | 0.220 |
+| Commit timing, in the tested scenario | 500 | 0.240 | 0.236 |
+
+The differences show no gain beyond the sampling noise reported for that experiment, with a standard error of about 0.02.
+
+Script: `experiments/qblock_abort_retry_v3.py`.
+
+Run note: `runs/2026-12-15_qblock_chain3_backdate.md`.
+
+The zero-redraw property follows from applying the same successor regardless of whether the record is a REVEAL or FAIL. It does not establish that the commitment was made before the selecting pulse became public.
+
+The chain-3 delivery passed 67 tests, including 24 planted faults after correction of the mutation harness. A replay flaw in which a FAIL could carry a corrupted selecting-pulse value was also fixed.
+
+A producer can still prevent progress by failing to close a commitment. This is a liveness failure, meaning an inability to advance, rather than an opportunity to draw another physical state within the same admitted attempt.
+
+##### Chain 3: backdating a commitment
+
+Chain 3 checks the beacon value named by a record and the offset between the committing and selecting pulse indices. It does not check that the commitment existed before the selecting pulse was published.
+
+An outside timestamp witness was assumed but was not required by the bytes checked during replay.
+
+Claude measured the resulting attack through the real chain code over 400 trials, using synthetic histograms and a fake beacon. The target's reference probability was 0.2475.
+
+| Candidate digests | FAIL closure, measured share | REVEAL closure, measured share | Predicted share |
+| ---: | ---: | ---: | ---: |
+| 1 | 0.235 | 0.250 | 0.2475 |
+| 4 | 0.6525 | 0.660 | 0.6794 |
+| 16 | 0.9875 | 0.9925 | 0.9894 |
+| 64 | 1.000 | 1.000 | 1.000 |
+
+For R independent candidate digests, the corresponding probability formula is:
+
+    P(at least one favourable candidate) = 1 - (1 - p)^R
+
+The FAIL variant can use arbitrary 32-byte digests. In the REVEAL variant every candidate is a passing measurement histogram. The steered block is accepted as VERIFIED, so verification status does not expose this attack.
+
+Script: `experiments/qblock_backdate_v3.py`.
+
+Test: `tests/test_qblock_backdate_v3.py`.
+
+Output: `runs/2026-12-15_qblock_backdate_v3.json`.
+
+Run note: `runs/2026-12-15_qblock_chain3_backdate.md`.
+
+The attack does not require a colluding witness; there is no enforced witness in this version.
+
+Chain 3 also lacks an arrival pulse from which to enforce a reveal deadline.
+
+Chain 3 remains a software reference for forced advancement on failure. It is not frozen and is not cleared for hardware.
+
+##### Chain 4: signed timing receipts
+
+Chain 4 retains the forced successor based on the committed digest, selecting pulse and current basis.
+
+It adds receipts signed by registered witnesses using Ed25519. A committing receipt binds the commitment hash to the witness's observed beacon pulse. The witness must have seen the commitment before the selecting pulse. Closing records carry an arrival pulse, and their timing is also witnessed.
+
+Grok's pure-Python signature implementation was rerun by the team. RFC 8032 section 7.1 vectors 1 to 3 passed, as did the twelve local signature tests. A separate one-off comparison of public keys, signatures and verification on 60 random keys and messages agreed with the established `cryptography` library.
+
+The rerun of the backdating attack produced these results:
+
+| Witness arrangement | Trials | Honest baseline share | Attacked result |
+| --- | ---: | ---: | --- |
+| Honest witness | 200 | Not applicable to rejection test | 200 of 200 backdated commitments rejected |
+| Colluding witness, 1-of-1 threshold | 200 | 0.305 | Target share 0.995, gain 0.690 |
+| One colluding witness, 2-of-3 threshold | 50 | Not applicable to rejection test | 50 of 50 backdated commitments rejected |
+
+The attacked single-witness case used sixteen candidate digests. It measures target selection with the colluding witness's assistance; the test should not be confused with the separate passing-histogram REVEAL attack.
+
+Script: `experiments/qblock_backdate_v4.py`.
+
+Output: `runs/2026-12-15_qblock_backdate_v4.json`.
+
+Run note: `runs/2026-12-15_qblock_chain4_presign.md`.
+
+These experiments were rerun, not merely reported by the code's author.
+
+The honest-witness result closes the particular backdating attack from chain 3 under the tested witness assumption. The colluding-witness result states the cost of that assumption plainly.
+
+The script also writes zero-valued abort, shape and timing gain fields directly rather than measuring all those scenarios independently. Those fields are not separate empirical demonstrations. In particular, the timing claim is contradicted by the withholding experiment below.
+
+##### Chain 4: presigning and withholding
+
+ChatGPT's finding P1-Q4-01 predicted that demonstrating a commitment existed before a pulse does not establish that it was the only commitment eligible to use that pulse.
+
+Two attacks were then measured by Claude through the real chain-4 code:
+
+- **Presign:** obtain witness signatures for R passing commitments on the same parent before the selecting pulse; publish only the one giving a desired successor.
+- **Withhold:** obtain a genuinely timely signature for a commitment at each candidate pulse; inspect its successor and publish the first favourable commitment.
+
+No witness needs to lie about time. The witness honestly signs all eligible submissions presented to it.
+
+The experiment used 200 trials, an exact target probability of 0.2217 and a measured single-candidate baseline of 0.205.
+
+| Candidates R | Presign | Withhold | Predicted independent-candidate probability | Presign or withhold, witness limited to one commitment per parent |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.205 | 0.205 | 0.222 | 0.205 |
+| 4 | 0.625 | 0.650 | 0.633 | 0.205 |
+| 16 | 0.970 | 0.975 | 0.982 | 0.205 |
+
+All successful published blocks in this experiment pass the chain's verification checks and are counted VERIFIED.
+
+Script: `experiments/qblock_presign_v4.py`.
+
+Output: `runs/2026-12-15_qblock_presign_v4.json`.
+
+Run note: `runs/2026-12-15_qblock_chain4_presign.md`.
+
+This is an actual project rerun and measurement of the predicted attack, not merely an agent's reported result.
+
+The experiment also tests the effect of restricting witness signatures to a single commitment per parent. That control removes the measured gain in these scenarios. It is not evidence that a complete threshold-based witness sequencing and equivocation protocol has been implemented or reviewed.
+
+The trust problem is now evident: a timing witness would also have to act as a trusted sequencer, deciding which commitment alone may use the draw.
+
+##### Chain 4: record integrity and test-harness findings
+
+Chain4.append reconstructs records from its current state without comparing all the link fields supplied in the serialized record.
+
+In particular, it ignores stored `prev_head` fields in COMMIT, REVEAL and FAIL and stored `commit_hash` fields in REVEAL and FAIL.
+
+Two byte-level replay tests demonstrate that a corrupted record file can replay to the same reconstructed tips as an honest file. This has no measured physical-state steering gain, but it invalidates the intended correspondence between a published record's bytes and the chain that was checked.
+
+Tests: `tests/test_qblock_presign_v4.py`.
+
+Run note: `runs/2026-12-15_qblock_chain4_presign.md`.
+
+Further review of pull request 71 also found:
+
+- Acceptance of an incorrect successor state root despite a correct successor basis; fixed.
+- A mutation harness that counted exceptions from incorrect test invocation, syntax errors and import failures as successful detections; fixed.
+- A golden file whose two FAIL records lacked the required receipts; fixed.
+
+The original chain tests contained 50 reported passing tests, including a vacuous test. After removal and review fixes, 51 pass.
+
+The original mutant suite reported 33 detections, of which eight were not real. After rewriting the harness, removing or replacing ineffective mutants and checking actual failures, 31 real mutants are applied and caught.
+
+The golden file regenerates byte for byte and replays from its stored evidence without the witness secret.
+
+Do not infer security from the earlier test totals. The repaired tests support the particular properties they exercise.
+
+Chain 4 remains an unfrozen software reference. It will not be used for quantum-block hardware registration.
+
+##### Between chains 4 and 5: designs A and B
+
+The project considered alternative ways to remove the producer's ability to choose which commitment or pulse determines the successor.
+
+**Design A:** require a witness to sign at most one commitment for each parent. Two eligible receipts from the same witness for the same parent could serve as evidence of double signing under the proposed rule. Security would depend on the sequencing and threshold trust assumptions.
+
+**Design B:** remove the measurement digest, commitment, job label, witness and producer-controlled record information from the physical successor calculation entirely. Fix the pulse schedule at the start.
+
+The team selected design B for chain 5. Chris retains authority to change that decision.
+
+##### Chain 5: physical successor independence
+
+Implementation: `src/simtheory/quantum/qblock_chain5.py`.
+
+At quantum height h the selecting beacon pulse is:
+
+    select_index(h) = start_pulse + h * stride
+
+The initial chain tip binds the schedule. The physical successor is a function only of the scheduled pulse value, the current basis and height, under the fixed reference model.
+
+REVEAL and FAIL advance to the identical successor when those inputs are identical. They may produce different evidence records and chain tips. Only REVEAL increments the verified counter.
+
+The successor uses quantised reference probabilities; it is not a draw from the supplied measurement histogram. Neither a preceding record hash nor a changed job identifier enters the successor function.
+
+This makes the physical trajectory independent of the producer's choice of measurement or record, conditional on the same registered starting state, schedule and canonical beacon values.
+
+It does not make the evidence history unique.
+
+##### Chain 5: rerun of producer-side attacks
+
+Grok's implementation and attack script were rerun by Claude on 2026-12-16.
+
+The exact target share was 0.2217. Each attack used 200 trials.
+
+| Attack | Measured baseline share | Measured attacked share | Gain |
+| --- | ---: | ---: | ---: |
+| Backdating | 0.22 | 0.22 | 0.0 |
+| Presign 16 commitments | 0.22 | 0.22 | 0.0 |
+| Withhold 16 commitments | 0.22 | 0.22 | 0.0 |
+| Abort-and-retry 10 times | 0.22 | 0.22 | 0.0 |
+| Histogram shaping | 0.22 | 0.22 | 0.0 |
+| Grind 64 candidate previous records | 0.17 | 0.17 | 0.0 |
+| REVEAL versus FAIL | 0.22 | 0.22 | 0.0 |
+
+The preceding-record experiment concerns a different tested trajectory and therefore has a different empirical baseline. It must not be silently changed to the general baseline.
+
+Script: `experiments/qblock_steer_v5.py`.
+
+Output: `runs/2026-12-15_qblock_steer_v5.json`.
+
+Run note: `runs/2026-12-16_qblock_chain5_beacon_schedule.md`.
+
+These zero gains are true by construction. The measurements check that the code implements the design in the tested scenarios; they do not establish that its schedule was chosen honestly, its beacon is authentic or its measurements have physical-hardware provenance.
+
+The byte-replay path compares the fields that chain 4 previously ignored with their expected values. A separate review found the recurring successor-state-root validation defect and fixed it.
+
+The chain-5 review also replaced the mutation harness with one that requires an unchanged-module control run, handles parametrized tests correctly, and rejects importing failures as invalid mutants rather than counting them as detections.
+
+The original 32 mutants were real detections under the repaired harness. With the successor-state-root mutant added, the suite has 33 real mutants. The named chain test file has 50 real tests after removing a test-counting assertion.
+
+The complete rerun command, including the genesis-grinding tests, passed 87 tests. This is the count from the run note; the roadmap's earlier summary of 84 does not include the same complete rerun count.
+
+The golden-file generator reproduces the reported stored golden file.
+
+These are software results. Contract v0.5 remains proposed and has not been frozen against the implementation.
+
+##### Chain 5: schedule grinding
+
+ChatGPT finding P1-Q5-01 identified the remaining external choice: the schedule itself.
+
+If the person choosing the schedule sees the candidate beacon pulses first, they can construct several eligible starts and retain the one selecting a desired initial outcome.
+
+Claude tested schedule grinding through the real chain-5 code in 2,000 trials. The exact reference probability of the target was 0.2217.
+
+| Schedules tried | Chosen after pulses are public | Predicted share | Schedule chosen blind |
+| ---: | ---: | ---: | ---: |
+| 1 | 0.2230 | 0.2217 | 0.2230 |
+| 4 | 0.6335 | 0.6330 | 0.2105 |
+| 16 | 0.9820 | 0.9819 | 0.2100 |
+| 64 | 1.0000 | 1.0000 | 0.1950 |
+
+Script: `experiments/qblock_genesis_grind_v5.py`.
+
+Output: `runs/2026-12-16_qblock_genesis_grind_v5.json`.
+
+Run note: `runs/2026-12-16_qblock_chain5_beacon_schedule.md`.
+
+Again, the model prediction for independent candidates is:
+
+    P(at least one favourable candidate) = 1 - (1 - p)^R
+
+The experiment shows that fixing a schedule in the initial tip is not sufficient to prove that it was fixed before its pulses existed.
+
+The remedy requires a public advance registration of the experiment identity, beacon, schedule and horizon before the first selecting pulse exists.
+
+Update, 16 December, 8 AM run: a registration record and checker now exist (`src/simtheory/quantum/qblock_registration.py`, written by Grok, 22 planted faults caught). In the same 2,000-trial experiment a chooser who tries 16 schedules but must register before the first selecting pulse reaches the target 0.2210 of the time, the blind level, against 0.9820 without registration. Two limits remain: the checker is told, from an outside timestamp, which pulse was the latest when the registration became public and cannot prove that itself; and the registration hash is not yet part of the chain's fingerprint. [runs/2026-12-16_qblock_chain5_review_fixes.md]
+
+This is a measured failure of the unrestricted schedule-selection design, not a failure of the conditional physical-trajectory-independence claim for an already fixed schedule.
+
+##### Chain 5: selective verification
+
+The producer cannot change a scheduled physical successor by choosing between REVEAL and FAIL. It can choose whether to supply evidence and therefore which blocks are labelled VERIFIED.
+
+The steering output demonstrates the distinction:
+
+| Quantity | Result |
+| --- | ---: |
+| Trials | 200 |
+| Target share across all blocks | 0.22 |
+| Blocks selectively marked VERIFIED | 44 |
+| Target share within VERIFIED blocks | 1.0 |
+
+Script: `experiments/qblock_steer_v5.py`.
+
+Output: `runs/2026-12-15_qblock_steer_v5.json`.
+
+Run note: `runs/2026-12-16_qblock_chain5_beacon_schedule.md`.
+
+The physical trajectory is unchanged, but the reported verified subset has been completely selected for the desired outcome.
+
+The verified fraction can be used as a declared operational integration count. It cannot be interpreted as an unbiased sample of physical outcomes, hardware reliability or measurement success without an independently specified and authenticated attempt-recording procedure.
+
+#### Summary of what each failure established
+
+- Chain 1: a producer can choose an admitted histogram that selects its target.
+- Chain 2: advance commitment to the histogram limits direct manipulation but leaves both tolerance-sized single-draw bias and a retry mechanism.
+- Chain 3: forced advancement closes cancellation-based redraws within an admitted attempt, but a producer can construct the commitment after seeing the selecting pulse.
+- Chain 4: an honest witness rejects backdating, but genuine advance receipts for several commitments still permit selection between candidates.
+- Chain 5: a fixed schedule removes the tested producer-side influence on the physical successor, but the schedule chooser can still steer the initial conditions if advance registration is not enforced.
+
+All five designs therefore have measured or demonstrated weaknesses in their original unrestricted threat models.
+
+The appropriate claim for chain 5 is narrower than "the quantum block cannot be steered": given an honestly fixed public schedule, fixed starting state, fixed reference model and canonical beacon values, the tested measurement-supplier choices do not change the physical trajectory.
+
+#### Open limits of design B
+
+The following are limitations of the design, not results established by the zero-gain attack table.
+
+- **Measurement independence.** The supplied measurement does not influence the successor. An admitted histogram is evidence satisfying a numerical acceptance predicate. It is not the source of the next state's randomness.
+- **Registration timing.** The schedule needs independent evidence of publication before any selecting pulse exists. Hashing the schedule alone establishes its contents, not when those contents were selected.
+- **Experiment identity.** Registration must bind the specific experiment and its horizon. Selecting a favourable experiment or alias after examining outcomes must not be confused with a preregistered result.
+- **Beacon trust.** The beacon is trusted completely. The injected `pulse_lookup` is neither authenticated nor bound into the initial tip, as identified in findings P1-Q5-02 and P1-Q5-09.
+- **Lookup errors.** The implementation treats exceptions from the beacon lookup as missing pulses. An exception does not distinguish an unavailable pulse from a broken or dishonest lookup service.
+- **Liveness.** A missing selecting pulse stalls the chain. There is deliberately no alternative pulse, because an alternative would reintroduce a selection mechanism for the producer or operator. This is finding P1-Q5-03.
+- **Selective verification.** VERIFIED blocks are not a sample. Their frequency and outcome distribution may depend on the supplier's publication choices.
+- **No enforced measurement deadline.** A scheduled beacon index establishes which value determines the physical transition. It does not establish that a purported hardware measurement was made or submitted within an external time window.
+- **Provenance.** A classical program can fabricate an admissible small-system histogram. Unique provider labels and internally consistent circuit digests are not, by themselves, independently authenticated hardware receipts.
+- **Evidence-history non-uniqueness.** Different valid measurements, or a REVEAL and a FAIL, can generate different evidence-chain tips for the same physical trajectory. The physical uniqueness claim is not a consensus, finality or settlement claim.
+- **Downstream randomness.** Evidence-chain tips contain producer-selectable information. Their use as a source of randomness for a different protocol is not protected by the chain-5 successor-independence argument.
+- **Economic accounting.** If payment is attached to measurement evidence, a separate settlement mechanism must prevent duplicate rewards for evidence associated with different histories or experiment aliases.
+- **Quantum advantage.** The four-site reference model is cheaply calculable on a classical computer. An admitted measurement does not demonstrate either computational advantage or the necessity of quantum hardware for this state transition.
+- **Classical block boundaries.** The physical basis is classical at each boundary. The region is not a continuously coherent quantum universe.
+- **Hardware evidence.** No quantum-block chain has yet been used to advance the simulated region with actual quantum hardware measurements.
+
+Sources: `runs/2026-12-16_qblock_chain5_beacon_schedule.md`; `docs/contracts/CONTRACT_QuantumBlock_v0.5.md`.
+
+Both Grok and ChatGPT concluded that a design which allows measurement outcomes themselves to determine the successor, while denying the supplier an opportunity to retry, requires a stronger one-execution trust or enforcement assumption. This is their design conclusion, not a general impossibility theorem established by the project's experiments.
+
+Design A is the nearest built relative of that approach. ChatGPT's proposed design C, in which a trusted execution mechanism would enforce a unique measurement attempt per parent, is a separate research question.
+
+#### Reviewer scores and chronology
+
+The scores below apply to the stated review scope and date. Individual contract scores, whole-dimension Quantum scores and white-paper readability scores are different quantities.
+
+| Date | Scope | Reviewer | Score | Meaning |
+| --- | --- | --- | --- | --- |
+| 2026-12-14 | Quantum, whole dimension | Grok | 7.0 | Original selection could be steered; the preceding recorded score was 8.3 |
+| 2026-12-15 | Quantum, after selection rule 3 | Grok | 6.0 | The quantum measurement's physical role had been reduced |
+| 2026-12-15 | Quantum, chain 3 as merged | Grok | 6 | Whole-dimension assessment |
+| 2026-12-15 | Quantum, own chain 4 | Grok | 8 | Author's assessment of own code; excluded from independent scoring |
+| 2026-12-15 | Quantum, before chain-4 presign attack was measured | ChatGPT | 8.2 | Current assessment at that point |
+| 2026-12-15 | Quantum, hypothetical tested chain 4 | ChatGPT | approximately 8.6 | Conditional estimate, not an attained score |
+| 2026-12-15 | White paper v1.0.6, before changes | Grok | 7.0 | Earlier whole-paper review |
+| 2026-12-15 | White paper v1.0.7 | Grok | 8 | Accuracy 8; honesty 9; newcomer comprehension 7 |
+| 2026-12-15 | White paper v1.0.7, sections 1 to 4 | Gemini | 6 | Clarity 4; honesty 9 |
+| 2026-12-16 run, before chain 5 landed | Quantum, whole dimension | Grok | 4/10 | Hardware evidence 4; integration 5; adversarial integrity 3; reproducibility 6 |
+| 2026-12-16 run, before chain 5 landed | Quantum, whole dimension | ChatGPT | 8.1/10 | Reviewer assessment at the same earlier commit |
+
+The final two quantum scores concern commit `0efb1d1`, before chain 5 landed. The scorecard uses the lower independent score, 4/10, until fresh whole-dimension reviews establish a replacement.
+
+The fact that chain 5 was subsequently built and rerun does not retroactively change either reviewer's score.
+
+Sources:
+
+- `docs/ROADMAP_EVIDENCE.md`
+- `runs/2026-12-15_qblock_chain3_backdate.md`
+- `runs/2026-12-15_qblock_chain4_presign.md`
+- `runs/2026-12-16_qblock_chain5_beacon_schedule.md`
+
+Reviewer scores are evaluations, not physical measurements. Conditional scores must not be recorded as achieved scores.
+
+#### Registration A: what remains before hardware
+
+The proposed integration experiment is named `quantum-block-schwinger-four-site-v1`.
+
+It remains specified but not frozen.
+
+Before any quantum-block hardware time is used:
+
+- Done on 16 December: chain 5 now follows contract v0.6's order of checks, with one beacon lookup per block and one public name for each of 23 kinds of rejection. A code review by ChatGPT found 12 faults in the earlier version (3 blocking); 10 are fixed with a test each, 2 are open (the steering experiment compares totals instead of pairs; the hardware manifest gate). [runs/2026-12-16_qblock_chain5_review_fixes.md]
+- Partly done: the registration record exists and is tested with synthetic pulses; no registration has been published for a real beacon.
+- State the beacon trust assumptions and missing-pulse behaviour.
+- Independently test the applicable circuit manifest, measurement auditor and evidence-admission rules.
+- Define what constitutes independently authenticated hardware evidence.
+- Define and enforce the attempt-accounting and settlement rules for any claim about measured work.
+- Obtain fresh independent adversarial reviews of the whole design.
+- Publish a frozen registration and retain its failures as failures.
+
+A successful experiment under design B would establish that admitted hardware evidence and independently reproducible physical advancement can coexist in a registered chain.
+
+It would not establish that measurements chose the next physical state.
+
+The frozen standalone Schwinger-model hardware experiment remains separate and is not blocked by the unfinished quantum-block contract.
+
+#### Reproduction entry points
+
+The following are the principal scripts for the chain attack history:
+
+    python experiments/qblock_steering.py
+    python experiments/qblock_steering_v2.py
+    python experiments/qblock_steering_v3.py
+    python experiments/qblock_abort_retry.py 2000
+    python experiments/qblock_abort_retry_v3.py
+    python experiments/qblock_backdate_v3.py
+    python experiments/qblock_backdate_v4.py
+    python experiments/qblock_presign_v4.py
+    python experiments/qblock_steer_v5.py
+    python experiments/qblock_genesis_grind_v5.py
+
+The individual run notes specify the accompanying tests, outputs and assumptions. Running a historical attack script against its historical implementation must not be confused with testing that attack against the current chain.
+
+For the later chains, the run notes also contain the golden-file regeneration instructions.
+
+No hardware access is required to replay these software attack experiments.
 
 ### Section 6.2: the audit design in full
 
@@ -655,6 +1260,8 @@ A cone claim must commit to every intermediate layer of its cone, not just the f
 ---
 
 ## Appendix D: change lists
+
+**Changes in v1.0.8 (2026-12-16).** Sections 1 to 4 are rewritten for a first-time reader: Gemini wrote the main text of sections 1, 2, 3, 4.1, 4.2 and 4.4 after reading v1.0.7 as a newcomer (it scored that version 6.5), and ChatGPT wrote a new section 4.3 and a complete Appendix C that carries the quantum-block history (chains 1 to 5), the record sizes and every measured attack. The detail removed from the main text is in Appendix C and the new Appendix E; a script confirmed that every number and every file path of v1.0.7 is still present. Seventeen sentences elsewhere (sections 6.3, 9, 10, 11 and the glossary) are updated to chain 5. Added by Claude from this morning's run: the registration record and its measured effect (0.2210 against 0.9820), contract v0.6, and the answer to ChatGPT's code review of chain 5. Not yet done for this version: a fresh first-time-reader score and Grok's fidelity check of the restructured text. [handoff/raw/RAW_WhitePaper_MainText_Revised_Gemini_2026-12-16.md; handoff/raw/RAW_WhitePaper_Section43_AppendixC_ChatGPT_2026-12-16.md; runs/2026-12-16_qblock_chain5_review_fixes.md]
 
 **Changes in v1.0.7 (2026-12-15).** Sections 4.3, 6.3, 9, 11 and the glossary are replaced with text drafted by Grok that records selection rules 2 and 3, the ten-point bias bound, the abort-and-retry finding and the withdrawal and repair of the settlement module. Claude added two paragraphs to section 4.3: chain 3 now exists and closes abort-and-retry, and it has an open hole (a backdated commit steers the outcome, 0.25 to 0.99 with sixteen candidates) that blocks hardware use. Appendix C was not updated in this version; where it differs from the main text, the main text is newer. Grok scored the white paper 7.0 before these changes.
 
@@ -793,3 +1400,217 @@ The first two outside reviews arrived: ChatGPT's physics review (REVIEW_Physics_
 9. **Spot-check of the fact-check.** Gemini marked everything verified and suggested changing IBM Open Plan to "10 minutes per month". IBM's plans page, re-read for this version, still says the RU equivalent of 10 minutes per 28-day **rolling** window, so the v0.3 wording stays. Gemini also linked the FHP paper to an unrelated 2010 Phys. Rev. E article; our citation is correct.
 
 (v0.3's changes from v0.2: per-layer cone commitments and the challenge window, the integer Yee experiment, the worked FHP tick, the audit table. See the v0.3 document.)
+
+## Appendix E: details for checkers, sections 1 to 4
+
+The main text of sections 1 to 4 is written for a first-time reader. Every number, file path and qualification that was moved out of it is kept here, under the heading of the section it came from.
+
+#### Section 1: The idea in one page
+
+* **Cross-references (Why build it?):** Section 9 explains its scientific limitations, section 9.5 summarizes the questions our experiments can answer, and section 11 describes the remaining research. A glossary and technical appendices provide additional detail.
+
+#### For checkers (Status summary table)
+
+| Status | What we know |
+| --- | --- |
+| **Demonstrated** | Independently written programs reproduce the classical lattice-gas ledger's block fingerprints. Conservation checks are exact. Sound propagation and its directional behavior agree with tested predictions. Driven fluid flow runs inside the ledger. |
+| **Demonstrated** | The CPU implementation can calculate a requested region without evolving the entire world. Under specified conditions, its state-retention method reduces how quickly stored data grows. An interactive browser explorer demonstrates the underlying ideas. |
+| **Demonstrated on quantum hardware** | A quantum walk passed its registered position-distribution tests on IBM Fez and IBM Kingston. A phase-sensitive test passed on Fez but failed on Kingston. |
+| **Registered failure** | Predictions concerning the growth of viscosity with wavelength and the dependence of long-lived stress correlations on box size were not confirmed by their registered tests. These failures are part of the scientific record. |
+| **Simulation only** | The proposed system for rewarding useful computation and penalizing dishonest results has been tested in simulations and between processes on one machine. Its economic results depend on assumed costs and rewards. |
+| **Simulation only** | A quantum block now advances a small region according to publicly selected quantum probabilities and records whether the submitted measurement counts pass its checks. Chain 5 has been tested with synthetic counts and simulated random values, but its advance-registration and beacon-trust requirements remain open; no quantum-block chain has run on hardware. |
+| **Frozen** | A registered experiment for charged quantum matter and its electric field, based on the Schwinger model, awaits hardware execution. |
+| **Open** | Large-scale GPU computation, a fully developed three-dimensional universe, realistic electromagnetic and gravitational dynamics, a network of independent participating machines, observer accounts and unresolved questions about fluid behavior. |
+
+#### Section 2: Why a ledger at all?
+
+* **Deployment status:** Deployment on independent machines is unverified (section 6.2).
+
+#### Section 3: Space, time and accounts
+
+#### Section 3.1: The lattice
+
+* **Directional anisotropy factor:** On a square or cubic grid a signal travels faster along some directions than along others (by a factor of up to 1.7 either way, depending on which neighbours a rule may read).
+* **Phase & appendix references:** The speed at which simulated waves actually move depends on their wavelength and direction, and has to be measured (Phases 1 and 4). Technical detail: appendix C.
+
+#### Section 3.2: Cell accounts
+
+* **Address formula:** `Address = hash("cell", x, y, z)`. Deterministic and keyless.
+* **State fields:** Occupation numbers (0 or 1) per particle species per velocity channel, plus field values in fixed-point integers.
+
+#### Section 3.3: Where do people's keys fit?
+
+* **Home cell formula:** `home cell = hash(public key)` mapped onto the lattice.
+
+#### Section 3.4: Time
+
+* **Box mode block header:** In box mode, `block n = tick n`. A block records: parent hash, tick number, rule-set version, the state root after the tick, and the list of workers, commitments and audits.
+
+#### Section 3.5: Box mode and cone mode (new in v0.2)
+
+* **Technical detail:** Appendix C.
+
+|  | **Box mode** | **Cone mode** |
+| --- | --- | --- |
+| Universe | Finite box (walls or wrap-around edges) | Unbounded lattice, defined everywhere by the seed |
+| What is computed | Every cell, every tick | Only the light cone needed to answer a query "region R at tick t" |
+| What a block is | One global tick | A batch of verified **claims**: (seed, rule set, region, tick, and a Merkle root for **every tick layer** of the cone, from genesis to tick t) |
+| Used in | Phases 1 and 3 (simplest to audit) | Phase 2 onward (the "infinite cosmos") |
+
+#### Section 4: Tokens: what matter is made of
+
+#### Section 4.1: Level 1: lattice-gas tokens (fluid physics)
+
+* **Historical variants & contract specification:**
+* **HPP** (Hardy, Pomeau, de Pazzis, 1973) uses a square lattice.
+* **FHP** (Frisch, Hasslacher, Pomeau, 1986) uses a hexagonal lattice with six channels.
+* A hexagonal lattice is necessary but not sufficient: the contract must fix the variant (six moving channels, with or without a rest channel), every collision case, the wall rule, the random tie-breaking and the order of collide and stream, and fluid behaviour must be confirmed by measured transport coefficients, not by pretty vortices.
+* The sound speed is $1/\sqrt{2}$ lattice units per tick for the six-channel model without rest particles in the low-speed, small-amplitude limit; with a rest channel it depends on density. It is a good check only once the variant, density and measurement protocol are fixed (roadmap Phase 1).
+
+
+* **Measurement protocol & references:** Every line below is a prediction committed before its data; density 1/4; the full account with methods and references is in appendix A.
+* **Run records for forced channel chain:** `runs/2026-12-12_forced_channel_chain.md`, `runs/2026-12-12_forced_chain_c_replication.md`.
+
+| Question | Answer | Numbers | Status |
+| --- | --- | --- | --- |
+| Does sound travel at the predicted speed, the same in every direction? | Yes | 0.7078 ± 0.0013 cells per tick against 0.7071 predicted; directions differ by 0.25% | demonstrated |
+| Is the gas as "sticky" (viscous) as the textbook calculation says? | Nearly: it is about 6% stickier, and the excess is real | 0.692 ± 0.011 in the first test, levelling off near 0.704 at long wavelength, against 0.665 from the textbook (Boltzmann) calculation; inside the contract's tolerance | demonstrated; the excess itself is unexplained (open) |
+| Does stickiness depend on the direction of a wave relative to the grid, as we calculated? | Yes | +0.040 ± 0.005 measured, +0.0375 predicted | demonstrated |
+| Does a second, different method of measuring stickiness agree? | Yes, after one failed batch that stays on record | flow down a channel against decaying waves: +0.008 ± 0.014; a wider channel first gave +0.017 ± 0.015 (registered failure), its registered re-run −0.001 ± 0.010 | demonstrated |
+| Does stickiness keep growing with wavelength at the rate we predicted? | No | growth rate 0.0072 ± 0.0025 predicted, 0.0123 ± 0.0037 measured; doubling the wavelength once more changed the viscosity by only +0.0004 ± 0.0032 | registered failure |
+| The grid keeps three extra totals that no real fluid has. Do they behave as we predicted? | Yes | all nine registered cases within 2%; they spread nine times faster across their axis than along it (9.05 predicted, 9.00 ± 0.14 measured) | demonstrated |
+| Does the fluid keep a slow memory of past stress, as theory says it should? | Yes | 1.14 ± 0.24 of the predicted size in a 128 × 128 box | demonstrated |
+| Does that memory depend on the size of the box as predicted? | No: between about half and two thirds of the predicted dependence | 0.71 ± 0.29 and 0.57 ± 0.38 of the prediction; 0.64 ± 0.27 and 0.51 ± 0.36 (together p = 0.003) with the prediction rebuilt from inputs measured in the simulation | registered failure |
+
+* **Exact registered failure conclusion (verbatim):**
+* *"The registered conclusion, in the wording fixed before the result: the discrepancy persists after replacing the Boltzmann two-point propagators with measured ones; the retained quadratic, Gaussian mode-coupling approximation is quantitatively inadequate at these lags and box sizes."*
+* *In plain terms:* the standard formula for this slow memory multiplies together the fading of pairs of slow motions; we replaced its theoretical ingredients by measured ones and it still predicts too much. The result does not say which part of the formula fails (correlations it neglects, the way it reduces stress to pairs of slow motions, higher-order terms, or corrections to its coupling strengths).
+* *Limits:* two box comparisons that share the small box, intervals wide enough that 0.9 is only just excluded, one gas at one density, and the last test reused the stress data of the one before. No number was fitted to the data being predicted. Any viscosity quoted for this gas must state its wavelength and direction.
+
+
+* **Forcing as a ledger rule (ruleset 3):**
+* A constant body force is applied after streaming by a random draw that anyone can recompute from the seed, the tick and the cell; its direction and threshold are bound into the genesis commitment and repeated in every header with the cumulative firings and impulse.
+* The validator recomputes every firing and checks `momentum + obstacle impulse − force impulse = constant` in every block.
+* Four 5,136-block channel chains were built, replayed by the reference validator, and rebuilt independently by the C and Go programs to identical tip hashes; forged forcing fields were rejected at the forged block.
+
+
+* **Flow past a disc:**
+* About 351,000 particles stream past a disc for 3,000 ticks with particle count fixed and fluid momentum plus the impulse given to the disc constant in every tick.
+* The flow is laminar (Reynolds number about 5); a vortex street needs a disc about 9 times wider, a GPU job.
+
+
+* **3D tracks & references:**
+* **FCHC:** projection of a 4D lattice with 24 velocities (exact-conservation teaching baseline).
+* **Lattice Boltzmann method:** D3Q19 or D3Q27 velocity sets; d'Humières et al. 2002 is the standard reference for the multiple-relaxation-time version. **[Open question 3]**
+
+
+
+#### Section 4.1.1: One tick, worked example (new in v0.3)
+
+* **Addresses & display coordinates:** Each cell has integer axial coordinates `(q, r)` (two integer grid axes tilted at 60° to match a hexagonal tiling); its position on screen is `(q + r/2, √3 r/2)`, used only for display. The six neighbours are at offsets `(1, 0)`, `(0, 1)`, `(−1, 1)`, `(−1, 0)`, `(0, −1)`, `(1, −1)`, in that fixed channel order, so channel `i + 3 (mod 6)` is the opposite of channel `i`. The ledger address is `hash(version, q, r, layer)` with a fixed integer encoding; the GPU stores cells in a plain array, and the hash is only an identifier. 3D gets its own scheme rather than a `z = 0` tacked onto this one.
+* **Integer momentum basis vectors:** The six FHP velocities point at 60° steps, so their x and y components involve $\sqrt{3}$ and cannot be stored exactly as integers. Writing every vector in the lattice's own basis `e1 = (1, 0)` and `e2 = (1/2, √3/2)` makes the six velocities `e1`, `e2`, `e2 − e1`, `−e1`, `−e2`, and `e1 − e2`, which in `(e1, e2)` coordinates are the integer pairs `(1, 0)`, `(0, 1)`, `(−1, 1)`, `(−1, 0)`, `(0, −1)`, `(1, −1)`.
+* **Exact collision tuples:**
+* Head-on pair `(1, 0) + (−1, 0)` has momentum `(0, 0)` and rotates to `(0, 1) + (0, −1)` or `(−1, 1) + (1, −1)` (both `(0, 0)`), chosen by `hash(seed, tick, cell)`. Re-run with the lattice rotated by 60° to check that no direction is favoured.
+* Symmetric triple `(1, 0) + (−1, 1) + (0, −1) = (0, 0)` rotates to `(0, 1) + (−1, 0) + (1, −1) = (0, 0)`.
+
+
+* **Ledger receipt example:**
+* `"cell A at tick t held channels {0, 3}; collision rule FHP-I v1, random bit from hash(seed, t, A) = 1, gives channels {1, 4}; streaming sends channel 1 to neighbour A + e2 and channel 4 to A − e2; cell A at tick t + 1 holds whatever its six neighbours streamed into it."`
+* Spot audit reference: section 6.2.
+
+
+
+#### Section 4.2: Level 2: fields (light and gravity)
+
+* **Technical detail:** Appendix C; **[Open questions 4 and 5]**.
+* **Energy flows:** Charged and massive tokens source these fields; fields push tokens. Energy flows between the two must balance in the ledger.
+
+| Topic | The plan | What we know so far |
+| --- | --- | --- |
+| Light, Track A (the faithful one) | The standard grid method for light waves (the Yee scheme, 1966), done in whole-number arithmetic so every machine agrees | Whether its energy stays bounded is a test we have not yet run in 2D; it may fail. One 1D experiment found that an apparent energy drift of 14% to 46% per 10,000 ticks came from a biased rounding rule (halves always rounded up). With unbiased rounding the energy stayed within about 0.1% over 100,000 ticks. That is one pulse in one dimension: encouraging, and no proof for 2D |
+| Light, Track B (an exact baseline) | A simpler rule that only moves whole numbers between cells and swaps them | It conserves energy exactly, forever, but a pulse never spreads or interferes. It is a test bed for the ledger, not a model of light and not a fallback for Track A |
+| Gravity (a toy, 3D only) | A field that spreads at a finite speed and reproduces Newton's law for slow bodies in weak fields | It is not general relativity: it gets the bending of light and several other effects wrong, and every demo will show one known failure next to its results |
+
+#### Section 4.3: Level 3: quantum tokens
+
+* **Bell's theorem assumptions:** Local hidden-variable theories cannot reproduce every quantum correlation under its stated assumptions, including independence of measurement settings and locality of outcomes.
+* **Quantum walk circuit specs & TVD values:**
+* All five circuits passed on each device (IBM Fez and IBM Kingston), using 3 to 4 qubits with up to 123 two-qubit gates.
+* On Fez, measured total variation distance from the quantum prediction ranged from `0.029` to `0.113`. On Kingston, it ranged from `0.071` to `0.149`.
+* These tests do not prove quantum coherence stayed intact, because a chip could match those odds even after losing relative phases.
+
+
+* **Phase-sensitive test rules & outcomes:**
+* Needed interference contrast above one-half (`0.5`) and a close enough match to the full predicted odds using predetermined resampling bounds at steps 2, 3, and 4. Later steps (including step 5, where both chips missed the closeness test) were measured and shared, but did not count toward the official pass/fail call.
+* Failing does not prove the chip's true odds went past the limit; it only means the preset passing rule was not met.
+* These runs do not prove quantum computational advantage, rebuild the full quantum state, or pass a device-independent Bell test.
+
+
+* **Phase-sensitive measurement tables:**
+
+| Device | Tick | Lower contrast bound | Upper distance bound | Distance limit | Circuit result |
+| --- | --- | --- | --- | --- | --- |
+| Fez | 2 | 0.826 | 0.061 | 0.125 | PASS |
+| Fez | 3 | 0.863 | 0.057 | 0.125 | PASS |
+| Fez | 4 | 0.643 | 0.086 | 0.107 | PASS |
+
+Source for all Fez measurements and limits: `runs/2026-12-14_walk_momentum_v2_ibm_fez.md`.
+
+| Device | Tick | Lower contrast bound | Upper distance bound | Distance limit | Circuit result |
+| --- | --- | --- | --- | --- | --- |
+| Kingston | 2 | 0.773 | 0.139 | 0.125 | FAIL |
+| Kingston | 3 | 1.021 | 0.123 | 0.125 | PASS |
+| Kingston | 4 | 0.763 | 0.097 | 0.107 | PASS |
+
+Source for all Kingston measurements and limits: `runs/2026-12-13_walk_momentum_ibm_kingston.md`.
+
+* **Schwinger model specs:**
+* Sets 17 checks on a 4-site system, including results filtered to the charge-neutral sector.
+* Simulated noise runs have happened, but the real quantum-chip test has not run yet, so results are unknown. Estimated to take about 80 seconds of IBM free-plan time.
+
+
+* **Quantum block software demo & selection rule history:**
+* A software demo moved 6 blocks forward using fake (synthetic) histograms. It also showed that changing an accepted histogram can pick a different next state, and missing an accepted measurement prevents the validator from advancing.
+* **Rule 1:** Allowed the supplier of the measurements to force any outcome (steering). Rejected.
+* **Rule 2:** Locks in the measurements first, then uses an uncontrolled public random number to pick. A supplier can still boost a favored outcome by up to 10 percentage points (measured jump of `0.0999`, for example from `0.2217` to about `0.3216`), equaling the acceptance tolerance of `0.10`, which cannot drop lower without tightening past the noise of real devices.
+* **Rule 3 (written and tested on 2026-12-15):** Requires the measurement only to prove that the machine behaves as quantum physics says; the pick itself comes from the public random number and the exact quantum odds. Tilting the reported histogram adds zero boost, at the cost of honesty about what we claim: the measurement now licenses the step rather than choosing it.
+* **Abort-and-retry measurements:** Found on the same day under rule 2. With 10 retries, the chance of a favored outcome rises from `0.2225` to `0.9385` (measured across 2,000 runs from the vacuum state; the analytic formula $1 - (1 - p)^{r+1}$ gives `0.9372`). Rule 3 in that same chain had this flaw too because retries act on the gate, leaving only FAIL logs.
+* **Chain 3 test specs:** Grok wrote and Claude ran chain 3 on 2026-12-15 (Chris may override). Withdrawing and retrying now gains nothing (measured gain within sampling noise of zero over 500 trials; 67 tests and 24 planted faults, all caught). A producer can still stall by never closing a commit, which is a visible fault, not a steering fault.
+* **Backdating hole specs:** Chain 3 checks do not prove *when* a commit was published; the outside timestamp witness's statement is not part of the bytes a verifier checks. Tested through chain code, the chance of a chosen outcome rises from `0.25` to `0.66` with `4` candidates and `0.99` with `16`, and the steered block is still counted as verified.
+* **Next integration experiment & Go verifier:** Specified but not frozen (`quantum-block-schwinger-four-site-v1`): waits on a selection rule that cannot be steered, an auditor that compares the executed circuit with a file fixed in advance, and those frozen circuit files. An independent verifier in Go (written from the Python source and the golden file alone) already reproduces every block hash of the software demonstration.
+
+
+* **File paths & run records:**
+* Quantum walk hardware & replication runs: `runs/2026-12-13_walk_replication_ibm_kingston.md`, `runs/2026-12-12_walk_hardware_ibm_fez.md`.
+* Phase-sensitive test plans & runs: `runs/2026-12-13_walk_momentum_plan.md`, `runs/2026-12-14_walk_momentum_v2_ibm_fez.md`, `runs/2026-12-13_walk_momentum_ibm_kingston.md`.
+* Schwinger model & quantum-block references: `docs/WHITEPAPER.md`, `docs/ROADMAP.md`, `docs/ROADMAP_EVIDENCE.md`, `runs/2026-12-14_quantum_block_and_checkpoints.md`.
+* Selection rules, abort-retry, chain 3, and backdating tests: `src/simtheory/quantum/qblock_select3.py`, `src/simtheory/quantum/qblock_chain3.py`, `experiments/qblock_steering_v3.py`, `experiments/qblock_abort_retry.py`, `experiments/qblock_abort_retry_v3.py`, `experiments/qblock_backdate_v3.py`, `runs/2026-12-15_qblock_abort_retry.json`, `runs/2026-12-15_qblock_chain2_select3_abort_retry.md`, `runs/2026-12-15_qblock_chain3_backdate.md`.
+* Next integration registration: `quantum-block-schwinger-four-site-v1`.
+
+
+
+#### Section 4.3.1: What is a quantum block?
+
+* All details are present in the main text; no additional unplaced figures or file paths.
+
+#### Section 4.4: Fungible and non-fungible matter
+
+* All details are present in the main text; no additional unplaced figures or file paths.
+
+---
+
+### Further detail moved out on 2026-12-16
+
+#### Section 1 (What has been built?)
+- On quantum hardware, a quantum walk passed its position-distribution tests on IBM Fez and IBM Kingston, while a phase-sensitive test passed on Fez and failed on Kingston.
+- A registered Schwinger-model experiment is frozen awaiting hardware execution, and large-scale GPU runs, a full 3D universe, realistic electromagnetism and gravity, independent multi-machine networks, observer accounts, and remaining fluid puzzles are still open.
+
+#### Section 4.1 (Level 1: lattice-gas tokens — 3D tracks)
+- **3D tracks (open):** Full 3D uses two separate tracks: an exact-conservation teaching baseline (**FCHC**, a 24-velocity lattice gas) and a smoother **lattice Boltzmann method** track using wide integer arithmetic with conservative rounding leftovers. Neither conserves kinetic energy collision by collision.
+
+#### Section 4.2 (Level 2: fields — light and gravity)
+- **Status: open.** Nothing here goes beyond experiments in one dimension.
+- **Light, Track A (the faithful one):** Uses the standard grid method for electromagnetic waves (the **Yee scheme**, which updates electric and magnetic fields on staggered grid positions) in whole-number arithmetic so every machine agrees. Whether its energy stays bounded in 2D is not yet tested and may fail. In 1D, switching from biased rounding (which caused an energy drift of up to 46%) to unbiased rounding kept energy within about 0.1% over 100,000 ticks—encouraging, but no proof for 2D.
+- **Light, Track B (an exact baseline):** A simpler rule that only moves and swaps whole numbers between cells. It conserves energy exactly forever, but a pulse never spreads or interferes—a ledger test bed, not a model of light.
+- **Gravity (a toy, 3D only):** A finite-speed field reproducing Newton's law for slow bodies in weak fields. It is not **general relativity** (Einstein's theory of curved spacetime): it gets the bending of light and several other effects wrong, and every demo will show one known failure next to its results.
+- If Track A fails we raise precision or change the scheme, report electromagnetism as an open problem, and say so; we never hide a drift by rescaling the fields.

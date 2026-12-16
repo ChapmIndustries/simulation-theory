@@ -1,0 +1,24 @@
+{
+  "abort_retry_gain": 0.0,
+  "colluding_witness_2of3": {
+    "note": "one colluding key cannot meet M=2",
+    "of": 50,
+    "rejected": 50
+  },
+  "colluding_witness_m1": {
+    "gain": 0.69,
+    "note": "about 1.0: one colluding witness with M=1 restores the backdate",
+    "share": 0.995
+  },
+  "commit_timing_gain": 0.0,
+  "histogram_shaping_gain": 0.0,
+  "honest_share": 0.305,
+  "honest_witness_backdate": {
+    "note": "every backdated commit rejected by the seen-pulse window",
+    "of": 200,
+    "rejected": 200
+  },
+  "note_other_attacks": "FAIL applies the forced successor; histogram and timing do not enter the draw",
+  "target": 6,
+  "trials": 200
+}

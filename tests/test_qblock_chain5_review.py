@@ -202,11 +202,14 @@ def test_reused_receipt_is_job_reused_even_after_a_fail(start: c5.Chain5) -> Non
         ("BeaconAuthError", "C5-BEACON-AUTH"),
         ("RuntimeError", "C5-BEACON-ERROR"),
         ("TypeError", "C5-BEACON-ERROR"),
+        ("IndexError", "C5-BEACON-ERROR"),
     ],
 )
 def test_beacon_outcomes_are_not_collapsed_into_missing(error: str, code: str) -> None:
     # The error class is looked up when the test runs, so the test also works on a mutated copy of the module.
-    kind = getattr(c5, error, None) or {"KeyError": KeyError, "RuntimeError": RuntimeError, "TypeError": TypeError}[error]
+    kind = getattr(c5, error, None) or {
+        "KeyError": KeyError, "RuntimeError": RuntimeError, "TypeError": TypeError, "IndexError": IndexError,
+    }[error]
 
     def lookup(index: int) -> bytes:
         raise kind("adapter says so")
@@ -312,3 +315,83 @@ def test_non_bytes_input_is_format(start: c5.Chain5) -> None:
         with pytest.raises(c5.Reject) as ei:
             start.append(data)  # type: ignore[arg-type]
         assert ei.value.code == c5.R_FORMAT
+
+
+# ----- Second review (ChatGPT, 2026-12-16b): P0-C5R-02, P1-C5R-03, P1-C5R-04, P1-C5R-07 -----
+
+def test_manifest_changed_by_the_caller_after_start_changes_nothing() -> None:
+    # P0-C5R-02: a Manifest built on a list could be edited after the start, admitting an uncommitted circuit.
+    g, m = demo.setup()
+    held = list(m.circuits)
+    loose = qb.Manifest(held)  # type: ignore[arg-type]
+    chain = c5.Chain5.start(dataclasses.replace(g, manifest_digest=loose.digest()), loose, fake_pulse, START, STRIDE)
+    committed = chain.manifest.to_bytes()
+    held[:] = [(5, 5, c5.H(qb.P_LOGICAL, b"not the committed circuit"))]
+    assert type(chain.manifest.circuits) is tuple
+    assert chain.manifest.to_bytes() == committed
+    assert chain.manifest.digest() == chain.genesis.manifest_digest
+
+
+@pytest.mark.parametrize("bad", ["bytearray-digest", "bool-index", "list-entry", "duplicate-index", "bool-shots"])
+def test_malformed_manifest_is_genesis(bad: str) -> None:
+    g, m = demo.setup()
+    first = m.circuits[0]
+    circuits: object = {
+        "bytearray-digest": ((first[0], first[1], bytearray(first[2])),) + m.circuits[1:],
+        "bool-index": ((True, first[1], first[2]),) + m.circuits[2:],
+        "list-entry": (list(first),) + m.circuits[1:],
+        "duplicate-index": (first, first),
+        "bool-shots": m.circuits,
+    }[bad]
+    shots: object = True if bad == "bool-shots" else m.shots
+    broken = qb.Manifest(circuits, shots)  # type: ignore[arg-type]
+    with pytest.raises(c5.Reject) as ei:
+        c5.Chain5.start(g, broken, fake_pulse, START, STRIDE)
+    assert ei.value.code == "C5-GENESIS"
+
+
+@pytest.mark.parametrize("field", ["seed", "manifest_digest", "region_id", "model_digest"])
+@pytest.mark.parametrize("kind", ["short", "bytearray"])
+def test_malformed_genesis_is_genesis(field: str, kind: str) -> None:
+    # P1-C5R-07: these used to escape as ValueError, or keep a value the caller could still edit.
+    g, m = demo.setup()
+    value = b"x" if kind == "short" else bytearray(getattr(g, field))
+    with pytest.raises(c5.Reject) as ei:
+        c5.Chain5.start(dataclasses.replace(g, **{field: value}), m, fake_pulse, START, STRIDE)
+    assert ei.value.code == "C5-GENESIS"
+
+
+@pytest.mark.parametrize("member", ["logical", "executed", "calibration"])
+@pytest.mark.parametrize("kind", ["str", "bytearray"])
+def test_sidecar_members_are_exact_bytes(start: c5.Chain5, member: str, kind: str) -> None:
+    # P1-C5R-03: a str member raised TypeError and a bytearray member was admitted.
+    data, side = reveal_bytes(start)
+    value: object = "x" if kind == "str" else bytearray(getattr(side, member))
+    with pytest.raises(c5.Reject) as ei:
+        start.append(data, dataclasses.replace(side, **{member: value}))
+    assert ei.value.code == "C5-SIDECAR"
+
+
+def test_malformed_sidecar_wins_over_a_wrong_verdict(start: c5.Chain5) -> None:
+    data, side = reveal_bytes(start)
+    outer = c5.RevealRec.from_bytes(data)
+    rec = dataclasses.replace(qb.Record.from_bytes(outer.record), verdict=0)
+    data = dataclasses.replace(outer, record=rec.to_bytes()).to_bytes()
+    with pytest.raises(c5.Reject) as ei:
+        start.append(data, dataclasses.replace(side, logical="x"))  # type: ignore[arg-type]
+    assert ei.value.code == "C5-SIDECAR"
+
+
+def test_typed_reveal_checks_its_argument_before_any_lookup() -> None:
+    # P1-C5R-04: an empty record used to cost a beacon lookup (and reported a missing pulse first).
+    calls: list[int] = []
+
+    def lookup(index: int) -> bytes:
+        calls.append(index)
+        raise c5.PulseMissing("not yet")
+
+    g, m = demo.setup()
+    with pytest.raises(c5.Reject) as ei:
+        on(lookup).append_reveal(b"", demo.side(qb.VACUUM))
+    assert ei.value.code == "C5-RECORD"
+    assert calls == []

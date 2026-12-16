@@ -1,14 +1,20 @@
-# Roadmap v1.4.1: From idea to a working ledger universe
+# Roadmap v1.4.2: From idea to a working ledger universe
 
 *For everyone. No programming or physics background is assumed. Published 2026-12-16.*
 
-*Builders: the detailed measurements, acceptance rules and supporting records are in `docs/ROADMAP_EVIDENCE.md`. The latest quantum-block findings are in `runs/2026-12-16_qblock_chain5_beacon_schedule.md`.*
+*Changes since v1.4.1: This revision clarifies that the gas cells sit on a triangular or honeycomb-like pattern with six neighbours per cell, explains sound waves and friction in plain paragraphs with everyday comparisons and measured results, and folds in the 16 December 2026 updates from `runs/2026-12-16_qblock_chain5_review_fixes.md`—including pre-pulse schedule registration testing (98.20% without registration vs. 22.10% with it across 2,000 trials), ChatGPT's 12-fault quantum-chain code review (10 fixed with tests; 2 open), self-contained replay of the quantum-chain reference file with a Go checker that so far decides 21 of 30 rejected records, a checker for authenticated NIST beacon values tested on 20 real ones, a second ChatGPT review (11 further faults, 5.5 out of 10), updated quantum reviewer scores (Grok 5/10, ChatGPT 5.1/10, up from 4.0 provisional), remaining missing items (a real quantum-hardware run of a quantum block, a strict registration layer, and a chain that uses the authenticated beacon), and white paper v1.0.8 (sections 1 to 4 rewritten for first-time readers).*
+
+*Builders: the detailed measurements, acceptance rules and supporting records are in `docs/ROADMAP_EVIDENCE.md`. The latest quantum-block findings are in `runs/2026-12-16_qblock_chain5_beacon_schedule.md` and `runs/2026-12-16_qblock_chain5_review_fixes.md`.*
 
 ## What is this project?
 
-Picture a honeycomb. Every six-sided **cell** can hold a few particles of gas, at most one heading towards each of its six neighbours. We sometimes draw the cells as squares on graph paper for convenience, but each cell still has six directions of travel.
+Picture a honeycomb. The cells sit on a triangular or honeycomb-like pattern where each cell has six neighbours, and each six-sided **cell** can hold a few particles of gas, at most one heading towards each of its six neighbours. We sometimes draw the cells as squares on graph paper for convenience, but the cells sit on a triangular or honeycomb-like pattern and each cell still has six directions of travel.
 
 A clock ticks. At each tick, particles that meet inside a cell can bounce off each other, and particles move one cell in their direction of travel. These are local rules: nothing far away is ever consulted. Yet sound waves, fluid flow and friction appear when millions of cells follow those rules together.
+
+Sound waves are ripples of crowding and spreading that travel from cell to cell when a push in one spot bumps neighbours into the next neighbours, much like a line of people at a crowded counter passing a nudge down the row or a tap at one end of a metal rail travelling to the other. In our flat gas world, we measured the speed of these pressure ripples and found it matches the predicted sound speed within the agreed 5% limit.
+
+Friction—specifically **viscosity**, a fluid's internal friction—happens when faster-moving layers of gas rub against slower-moving layers and exchange motion through particle collisions, like dragging a hand through thick honey versus thin water or sliding two rough boards past one another. In our flat gas world, we measured this internal friction and found it matches the theory for this kind of gas within the agreed limits.
 
 The second idea is bookkeeping. Every tick is written into a shared logbook—what we call a **ledger**—in which each new page contains a digital fingerprint of the page before it, so changing an old page can be detected. Particles are counted in whole numbers, like coins. Anyone can replay the history on their own computer and check whether particles were created, lost or moved against the rules.
 
@@ -36,12 +42,12 @@ You can try the project yourself: download it from github.com/ChapmIndustries/si
 
 | Area | What it means | Status |
 | --- | --- | --- |
-| The gas world | A flat grid of gas that conserves particles and reproduces the predicted sound speed and basic fluid friction | **Works** for those measurements; the fluid's long-term memory remains unexplained |
-| Checking | Four separately written programs—including one in a web page—compute the same history, while the three command-line programs can also check somebody else's history and reject all 510 altered histories in our test set | **Works** on small worlds. The large replay and the web-page program's own checking tool remain outstanding |
+| The gas world | A triangular or honeycomb-like grid of gas cells with six neighbours per cell that conserves particles and reproduces the predicted sound speed and basic fluid friction | **Works** for those measurements; the fluid's long-term memory remains unexplained |
+| Checking | Four separately written programs—including one in a web page—compute the same history, while the three command-line programs can also check somebody else's history and reject all 510 altered histories in our test set | **Works** on small worlds. The large replay and the web-page program's own checking tool remain outstanding. A second-language (Go) checker for the quantum chain's reference file now exists, but it decides only 21 of the file's 30 rejected records by itself |
 | Calculating less | Computing only the part of the world that could influence an observer | **Works** in the flat world; speedups using a **graphics card** (hardware that performs many small calculations side by side) and 3D remain outstanding |
 | Sharing the work | Letting computers share calculations and catching cheats | **Works in local tests only**; never tested between two real machines. The replacement payment and fine system is unfinished and not yet integrated |
 | Quantum computers | Real IBM machines running small experiments whose results are recorded on the ledger | **Partly**: one experiment passed on both machines, another passed on one and failed on the other, and a third has only been rehearsed |
-| Quantum block | Using a checked quantum measurement to approve a step of the simulated world | **Partly**: software version 5 stops supplier-side cheats in tests, but still needs code-to-contract review before any real quantum hardware run |
+| Quantum block | Using a checked quantum measurement to approve a step of the simulated world | **Partly**: software version 5 stops supplier-side cheats in tests (10 of 12 code-review faults fixed with tests; 2 open; reference file replayable on its own; schedule registration tested across 2,000 trials), but still needs code-to-contract review, a real quantum-hardware run of a quantum block, and a chain that actually uses authenticated public random values (a checker for them now exists and passed on 20 real values from the NIST beacon) |
 | Teaching | A web page with seven interactive lessons | **Works**; no real newcomer has been timed using it yet |
 | Light and gravity | Adding light waves and a simple gravity | **Not started**, apart from one small wave test |
 
@@ -131,20 +137,25 @@ Under our **first rule**, whoever supplied the measurements could force any outc
 
 **Chain 5 removes the handles.** The public pulse that selects each block is fixed by a schedule written down at the start: block number h uses pulse number `start + h × stride`. The next state is computed from that pulse, the current state and the block number, and from nothing the supplier provides. Reporting a measurement and reporting a failure lead to the same next state; the measurement only earns the block the label "verified".
 
-We reran chain 5 on 16 December. Its 84 tests pass, and every earlier cheat (backdating, several commitments, withholding, cancel-and-retry, shaping the measurement) now gains exactly nothing. On review we found and fixed one unchecked field.
+We reran chain 5 on 16 December. Its 84 tests pass, and every earlier cheat (backdating, several commitments, withholding, cancel-and-retry, shaping the measurement) now gains exactly nothing. On review we found and fixed one unchecked field. A registration record for the quantum chain now exists and is tested: the schedule of public random values must be registered before the first one is used. The quantum chain's reference file can now be replayed by another program from its own contents; a second-language (Go) checker for it now exists. It recomputes every chain fingerprint and all 72 next-state examples, but decides only 21 of the 30 rejected records by itself; the other 9 need checks of the measurement record that it does not have yet.
+
+- **2,000-trial schedule test:** A cheater who tries 16 schedules reaches the target 98.20% of the time without registration and 22.10% with it (about the honest 22% level).
+- **ChatGPT code review (12 faults found, 3 serious):** 10 faults are fixed, each with a test; 2 remain open (the steering experiment compares totals instead of pairs; a hardware check list). A paired version of the steering experiment has now been run (500 trials for each of five cheats, no paired disagreement), though its cheats are mild.
+- **Second ChatGPT review, later on 16 December (11 further faults, 4 serious):** most are in the registration layer, which is not yet strict enough to call any run registered. The parts that touch the core chain are fixed with tests: a circuit list that could be edited after the start, malformed measurement attachments, malformed starting records, and an unnecessary lookup. The rest are open.
+- **Evidence recorded in:** `runs/2026-12-16_qblock_chain5_review_fixes.md`.
 
 **What chain 5 gives up, and what is still open.**
 
 - The quantum measurement no longer influences what happens next. It shows that a device produced an acceptable result for the current state; the public pulse supplies the randomness. Both outside reviewers agree that if a measurement is allowed to steer the next state, a supplier can retry unwanted draws unless a trusted party guarantees each measurement is run only once. That stronger design is a separate research question.
-- Whoever chooses the schedule can cheat if they choose after the pulses are public. We measured it: trying 16 schedules lifts the favourite's share from 0.22 to 0.98. Chosen before the pulses exist, the share stays at about 0.21. So the schedule must be registered publicly before its first pulse.
-- The chain trusts the pulse service completely; if a scheduled pulse is missing, the chain halts and cannot advance past that block until the pulse is available.
+- Whoever chooses the schedule can cheat if they choose after the pulses are public. We measured it: trying 16 schedules lifts the favourite's share from 0.22 to 0.98 (and in 2,000 trials, 98.20% without registration vs. 22.10% with it). Chosen before the pulses exist, the share stays at about 0.21. So the schedule must be registered publicly before its first pulse.
+- The chain trusts the pulse service completely; if a scheduled pulse is missing, the chain halts and cannot advance past that block until the pulse is available. A checker for authenticated public random values now exists: it verified the digital signatures and links of 20 real values from the NIST Randomness Beacon and refused every altered copy. No chain has used it yet, and nothing so far proves that a schedule was registered before its values were published.
 - A supplier can report measurements only for the blocks whose outcome it likes. The outcomes themselves do not move, but the "verified" blocks alone are a biased sample and must never be used as one.
 
-No quantum-block hardware time will be spent until chain 5 and its written rules (contract v0.5) have been reviewed against each other. The separate Schwinger hardware experiment can proceed independently, with Chris's typed approval.
+No quantum-block hardware time will be spent until chain 5 and its written rules (contract v0.5) have been reviewed against each other. A real quantum-hardware run of a quantum block is still missing. The separate Schwinger hardware experiment can proceed independently, with Chris's typed approval.
 
 ### Phase 6. Help people understand — started
 
-The browser explorer has seven lessons. The plain-language article series is not written. The opening sections of the white paper are being rewritten for newcomers.
+The browser explorer has seven lessons. The plain-language article series is not written. White paper v1.0.8 is published with sections 1 to 4 rewritten for first-time readers.
 
 Most importantly, no real newcomer has sat down with our instructions while we time them. AI reader reviews help improve our explanations, but they do not replace this test.
 
@@ -154,7 +165,7 @@ Dates are targets, not promises. **Chris-gated** means the item needs Chris's ha
 
 | By | Owner | What | Done when |
 | --- | --- | --- | --- |
-| 22 Dec | Claude (build/verify), ChatGPT & Grok (attack/review) | Quantum block: check chain 5 against contract v0.5 line by line, register a schedule before its first pulse, and have two reviewers attack the result | Every line of contract v0.5 maps to a passing test, one schedule is publicly registered with a timestamp before its first pulse, both reviewers submit written attack logs, and both record a numeric score for the quantum track |
+| 22 Dec | Claude (build/verify), ChatGPT & Grok (attack/review) | Quantum block: check chain 5 against contract v0.5 line by line, register a schedule before its first pulse, close remaining review/checker items, and have two reviewers attack the result | Every line of contract v0.5 maps to a passing test, one schedule is publicly registered with a timestamp before its first pulse, both reviewers submit written attack logs, and both record a numeric score for the quantum track |
 | 22 Dec | Claude (build), Grok (attack/review) | Settlement system: Claude finishes the round 5 files and obtains an independent break-it review | All settlement files run end to end in a single command, and a written review confirms zero open tests where credits are lost or duplicated |
 | 29 Dec | **Chris-gated** (Chris runs; Claude prepares) | Big replay on Chris's computer, about 10 minutes | A saved log shows Chris's state fingerprints match the rented computer's at all 1,000 ticks |
 | 29 Dec | **Chris-gated** (Chris approves; Claude runs) | Approve the Schwinger run, about 80 seconds of free IBM time | Chris posts typed approval, the IBM job finishes, and either all 17 registered checks pass or the failed check IDs are published |
@@ -181,6 +192,8 @@ Evidence files used below:
 - **E:** `docs/ROADMAP_EVIDENCE.md`, the detailed record, including the original numbered exit tests.
 - **Q:** `runs/2026-12-15_qblock_chain3_backdate.md`, our own chain 3 measurements.
 - **B:** `handoff/briefs/BRIEF_Roadmap_v1.4_ChatGPT_2026-12-16.md`, the subsequent status and outstanding chain 4 work.
+- **R:** `runs/2026-12-16_qblock_chain5_review_fixes.md`, the 16 December quantum-chain review, fixes, schedule registration test, and reference-file replay record.
+- **S:** `runs/2026-12-16_qblock_beacon_go_second_review.md`, the authenticated-beacon check on real NIST values, the Go checker's real coverage, the paired steering run and the second review.
 
 ### Phase 0: Design rules
 
@@ -267,9 +280,10 @@ The basic quantum walk passed on both IBM machines and interference passed on Fe
 | Quantum chain 3 | Reject commitments made after the selecting pulse is public | failed | Q |
 | Quantum chain 4 signatures | Pass published examples and agree with the established signature library | passed | B |
 | Quantum chain 4 | Independently rerun the reported witness and backdating tests | passed; several-commitments attack measured (0.205 to 0.97 with 16) | `runs/2026-12-15_qblock_chain4_presign.md` |
-| Quantum chain 5 | Every earlier attack gains exactly 0 on the beacon-schedule chain | passed; schedule grinding measured (0.22 to 0.98 with 16 schedules chosen late) | `runs/2026-12-16_qblock_chain5_beacon_schedule.md` |
+| Quantum chain 5 | Every earlier attack gains exactly 0 on the beacon-schedule chain | passed; schedule grinding measured (0.22 to 0.98 with 16 schedules chosen late; 98.20% vs. 22.10% with/without registration over 2,000 trials) | `runs/2026-12-16_qblock_chain5_beacon_schedule.md`; R |
+| Quantum chain 5 replay & review | Reference file replayable from own contents; ChatGPT review (10 of 12 faults fixed with tests; 2 open); Go checker decides 21 of 30 rejected records | partly passed (replay & 10/12 fixes with tests); 2 review faults open, Go checker incomplete, second review's registration faults open | R; S |
 | Multiple commitments | Build and test the one-commitment-per-preceding-page witness rule | not run | B |
-| Quantum block | Reviewed rules and a registered real-hardware demonstration that advances the ledger | not run | B |
+| Quantum block | Reviewed rules and a registered real-hardware demonstration that advances the ledger | not run | B; R |
 
 ### Phase 6: Newcomer testing and explainers
 
@@ -289,7 +303,7 @@ Neither the timed newcomer test nor the independent review of completed explaine
 - Our earlier estimate of the second rule's weakness was ten times too small because we repeated a reviewer's number without checking how thoroughly the reviewer had searched for loopholes.
 - Chain 3 accepts backdated commitments. Our measured attack raised a favourite outcome's probability from an honest 0.2475 to 0.66 with four candidates, about 0.99 with sixteen, and 1.0 with sixty-four.
 - Chain 4 closed backdating but let a supplier with several honestly signed commitments pick the best one: measured 0.205 to 0.97 with sixteen. It is kept as a reference only.
-- Chain 5 stops every supplier-side cheat, at a price: the quantum measurement no longer influences the next state. A schedule chosen after the pulses are public can still be rigged (measured 0.22 to 0.98 with sixteen schedules).
+- Chain 5 stops every supplier-side cheat, at a price: the quantum measurement no longer influences the next state. A schedule chosen after the pulses are public can still be rigged (measured 0.22 to 0.98 with sixteen schedules; in 2,000 trials, a cheater trying 16 schedules hits the target 98.20% without registration vs. 22.10% with it). ChatGPT's code review also found 12 faults (3 serious), with 2 still open (steering compares totals instead of pairs; a hardware check list). A second review found 11 more (4 serious), mostly in the registration layer, and the Go checker for the reference file decides only 21 of 30 rejected records.
 
 ## How good is this roadmap?
 
@@ -301,15 +315,17 @@ Version 1.3 made this page stand alone, explaining terms, adding dates and movin
 
 Version 1.4 received a builder's score of 6 and a first-time reader's score of 6.5 (recording **6.0 out of 10**, down from the earlier 8.0 / 8.5 rating before the 1.4 review), noting undefined quantum-chain terms, unowned four-week tasks, and flat exit-test tables. Version 1.4.1 addresses those findings.
 
-The companion white paper, `docs/WHITEPAPER.md`, is at version 1.0.7. Grok gave it 8; a first-time reader gave it 6. Its sections 1 to 4 are being rewritten in plain language.
+For the Quantum dimension / track as a whole, reviewers scored Grok 5 out of 10 and ChatGPT 5.1 out of 10 (was 4.0 provisional); ChatGPT's second review gave 5.5. A real quantum-hardware run of a quantum block, a strict registration layer and a chain that uses authenticated public random values are still missing.
+
+The companion white paper, `docs/WHITEPAPER.md`, is now at version 1.0.8 (up from 1.0.7), with sections 1 to 4 rewritten for first-time readers. Grok gave 1.0.7 an 8 and a first-time reader gave it 6.
 
 **What would make this roadmap a 9?**
 
-Version 1.4.1 introduces terms before using them, condenses chains 1 to 4 into a single comparison table, assigns explicit owners and testable completion checks to the four-week plan, and groups exit tests by phase. It still needs a fresh review and the timed test with real newcomers.
+Version 1.4.1 introduces terms before using them, condenses chains 1 to 4 into a single comparison table, assigns explicit owners and testable completion checks to the four-week plan, and groups exit tests by phase. Version 1.4.2 adds the 16 December quantum-chain review, schedule-registration measurements, reference-file replay status, updated quantum reviewer scores, and white paper v1.0.8. It still needs a fresh review and the timed test with real newcomers.
 
 ## Words used on this page
 
-- **Cell:** one location in the grid. In our flat gas world it has six neighbours, like a cell in a honeycomb.
+- **Cell:** one location in the grid. In our flat gas world it sits on a triangular or honeycomb-like pattern and has six neighbours, like a cell in a honeycomb.
 - **Chain (1 to 5):** successive software versions of the quantum-block rules, each closing loopholes found in the version before it.
 - **Commitment:** a digital fingerprint sealing a promised submission before it is revealed.
 - **Credit:** play money used to model deposits, rewards and fines. Like arcade tokens, not real money.
@@ -327,3 +343,4 @@ Version 1.4.1 introduces terms before using them, condenses chains 1 to 4 into a
 - **State fingerprint:** a short code calculated from the world at one tick. Matching fingerprints provide a strong check that two computers have the same state.
 - **Viscosity:** a fluid's internal friction. Honey has more than water.
 - **Witness:** a registered participant that signs a receipt for a commitment. Security depends on the rules governing witnesses and on the required witnesses acting honestly.
+

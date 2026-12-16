@@ -168,7 +168,7 @@ MUTANTS: list[tuple[str, str, str, str]] = [
     ),
     (
         "m25",
-        "except LookupError as e:",
+        "except (PulseMissing, KeyError) as e:",
         "except Exception as e:",
         "review::test_beacon_outcomes_are_not_collapsed_into_missing",
     ),

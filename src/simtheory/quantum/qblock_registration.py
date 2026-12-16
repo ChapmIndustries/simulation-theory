@@ -143,9 +143,10 @@ def check_registration(
     if reg.anchor_pulse_index > published_before_pulse:
         raise Reject(R_ANCHOR, "anchor pulse is newer than published_before_pulse")
     # First selecting pulse must be after the published index.
+    # The WHOLE registered horizon must exist: pulse start + horizon * stride fits in 64 bits (contract 2.10.7).
+    if reg.horizon > (U64_MAX - reg.start_pulse) // reg.stride:
+        raise Reject(R_RANGE, "registered horizon leaves unsigned 64 bits")
     first = reg.first_selecting_pulse()
-    if first > U64_MAX:
-        raise Reject(R_RANGE, "first selecting pulse overflows")
     if published_before_pulse >= first:
         raise Reject(R_PUBLISHED, "published_before_pulse is not before first selecting pulse")
     # Anchor value must match the lookup.

@@ -635,3 +635,37 @@ def test_golden_rejects_are_replayable_records() -> None:
         with pytest.raises(c4.Reject) as ei:
             start.append(bytes.fromhex(r["record"]))
         assert ei.value.code == r["rule"]
+
+
+@pytest.mark.parametrize("kind", ["commit", "fail", "reveal"])
+def test_tampered_linkage_field_is_rejected_on_replay(kind: str) -> None:
+    """Automated review of PR 73: the byte path rebuilt each record and never compared it with the bytes it
+    was given, so a record with a changed prev_head (its last 32 bytes) replayed to the same tip."""
+    import json
+
+    data = json.loads((ROOT / "experiments" / "golden" / "qblock_chain4_golden.json").read_text())
+    g, m = demo.setup()
+    chain = c4.Chain4.start(g, m, fake_pulse, (bytes.fromhex(data["witness_public"]),))
+    hit = False
+    for block in data["blocks"]:
+        commit_receipt, close_receipt = (bytes.fromhex(r) for r in block["receipts"])
+        commit = bytes.fromhex(block["commit"])
+        ready = chain.append(commit_receipt)
+        if kind == "commit":
+            with pytest.raises(c4.Reject) as ei:
+                ready.append(commit[:-1] + bytes([commit[-1] ^ 1]))
+            assert ei.value.code == c4.R_CANONICAL
+            hit = True
+        chain = ready.append(commit).append(close_receipt)
+        closing = bytes.fromhex(block["reveal" if block["kind"] == "REVEAL" else "fail"])
+        side = demo.side(chain.basis) if block["kind"] == "REVEAL" else None
+        if kind == block["kind"].lower():
+            for offset in (-1, 9):  # last byte of prev_head; first byte of the stored commit hash
+                bad = bytearray(closing)
+                bad[offset] ^= 1
+                with pytest.raises(c4.Reject) as ei:
+                    chain.append(bytes(bad), side)
+                assert ei.value.code == c4.R_CANONICAL
+            hit = True
+        chain = chain.append(closing, side)
+    assert hit and chain.basis == data["final_basis"]

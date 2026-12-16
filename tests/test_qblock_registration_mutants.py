@@ -32,7 +32,7 @@ MUTANTS: list[tuple[str, str, str, str]] = [
     ("m09", "if existing.to_bytes() != reg.to_bytes():", "if False:", "test_book_conflict_raises"),
     ("m10", 'raise Reject(R_CONFLICT, "conflicting registration for experiment_id")', "return", "test_book_conflict_raises"),
     ("m11", "if not (0 <= published_before_pulse <= U64_MAX):", "if False:", "test_published_out_of_range"),
-    ("m12", "if first > U64_MAX:", "if False:", "test_first_selecting_overflow"),
+    ("m12", "if reg.horizon > (U64_MAX - reg.start_pulse) // reg.stride:", "if False:", "test_first_selecting_overflow"),
     ("m13", "return H(P_REG5, self.to_bytes())", "return H(b\"wrong\", self.to_bytes())", "test_hash_personalisation"),
     ("m14", "if reg.anchor_pulse_index > published_before_pulse:", "if reg.anchor_pulse_index >= published_before_pulse:", "test_anchor_equals_published_ok"),
     ("m15", "if published_before_pulse >= first:", "if published_before_pulse > first:", "test_published_exactly_first_selecting_rejected"),
@@ -42,7 +42,7 @@ MUTANTS: list[tuple[str, str, str, str]] = [
     ("m19", 'raise Reject(R_PUBLISHED, "published_before_pulse is not before first selecting pulse")', "return", "test_published_after_first_selecting_rejected"),
     ("m20", "if genesis.hash() != reg.genesis_hash:", "if genesis.hash() == reg.genesis_hash:", "test_open_ok"),
     ("m21", "if len(data) != _REG.size:", "if len(data) > _REG.size:", "test_truncated_rejected"),
-    ("m22", "raise Reject(R_RANGE, \"first selecting pulse overflows\")", "return", "test_first_selecting_overflow"),
+    ("m22", "if reg.horizon > (U64_MAX - reg.start_pulse) // reg.stride:", "if reg.horizon > (U64_MAX - reg.start_pulse) // reg.stride + 9:", "test_horizon_must_fit_entirely"),
 ]
 
 

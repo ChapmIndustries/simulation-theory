@@ -195,6 +195,17 @@ def test_first_selecting_overflow() -> None:
     assert ei.value.code == regmod.R_RANGE
 
 
+def test_horizon_must_fit_entirely() -> None:
+    """Automated review of PR 73: the first pulse fits but the tenth does not, so the experiment cannot finish."""
+    r = make_reg(start=2**64 - 3, stride=2, horizon=10, anchor_index=0)
+    assert r.first_selecting_pulse() <= 2**64 - 1
+    with pytest.raises(regmod.Reject) as ei:
+        regmod.check_registration(r, lookup_ok, 0)
+    assert ei.value.code == regmod.R_RANGE
+    # the largest horizon that does fit is accepted
+    regmod.check_registration(make_reg(start=2**64 - 21, stride=2, horizon=10, anchor_index=0), lookup_ok, 0)
+
+
 # ----- open_registered_chain -----
 
 

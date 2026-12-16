@@ -387,7 +387,12 @@ class Chain4:
         return receipts, base
 
     def append_commit(
-        self, job: str, digest: bytes, pulse_index: int, receipts: tuple[Receipt, ...] | None = None
+        self,
+        job: str,
+        digest: bytes,
+        pulse_index: int,
+        receipts: tuple[Receipt, ...] | None = None,
+        original: bytes | None = None,
     ) -> Chain4:
         if self.open_commit is not None:
             raise Reject(R_OPEN, "open commit blocks every other commit")
@@ -404,6 +409,8 @@ class Chain4:
             base = self.chain_tip
         crec = CommitRec(job, digest, pulse_index, value, base)
         self._check_receipts(crec.hash(), receipts, lambda s: pulse_index <= s < pulse_index + self.k)
+        if original is not None and crec.to_bytes() != original:
+            raise Reject(R_CANONICAL, "stored record differs from the record this chain computes")
         return replace(
             self,
             chain_tip=crec.hash(),
@@ -421,6 +428,7 @@ class Chain4:
         arrival_pulse: int,
         side: qb.Sidecars,
         receipts: tuple[Receipt, ...] | None = None,
+        original: bytes | None = None,
     ) -> Chain4:
         if self.open_commit is None:
             raise Reject(R_NO_OPEN, "no open COMMIT")
@@ -468,6 +476,8 @@ class Chain4:
             base = self.chain_tip
         rrec = RevealRec(self.open_commit.hash(), record_bytes, select_index, sel_value, arrival_pulse, base)
         self._check_receipts(rrec.hash(), receipts, lambda s: s == arrival_pulse)
+        if original is not None and rrec.to_bytes() != original:
+            raise Reject(R_CANONICAL, "stored record differs from the record this chain computes")
         return replace(
             self,
             basis=forced,
@@ -489,6 +499,7 @@ class Chain4:
         successor_basis: int,
         arrival_pulse: int,
         receipts: tuple[Receipt, ...] | None = None,
+        original: bytes | None = None,
     ) -> Chain4:
         if self.open_commit is None:
             raise Reject(R_NO_OPEN, "no open COMMIT")
@@ -510,6 +521,8 @@ class Chain4:
             self.open_commit.hash(), reason_code, select_index, sel_value, successor_basis, arrival_pulse, base
         )
         self._check_receipts(frec.hash(), receipts, lambda s: s == arrival_pulse)
+        if original is not None and frec.to_bytes() != original:
+            raise Reject(R_CANONICAL, "stored record differs from the record this chain computes")
         return replace(
             self,
             basis=forced,
@@ -534,7 +547,7 @@ class Chain4:
             looked = self._lookup(crec.pulse_index)
             if looked != crec.pulse_value:
                 raise Reject(R_BEACON, "commit pulse value mismatch")
-            return self.append_commit(crec.job, crec.digest, crec.pulse_index)
+            return self.append_commit(crec.job, crec.digest, crec.pulse_index, original=data)
         if magic == b"QCR4":
             if side is None:
                 raise Reject(R_QUANTUM, "sidecars required")
@@ -542,13 +555,13 @@ class Chain4:
             looked = self._lookup(rrec.select_index)
             if looked != rrec.select_value:
                 raise Reject(R_BEACON, "selecting pulse mismatch")
-            return self.append_reveal(rrec.record, rrec.select_index, rrec.arrival_pulse, side)
+            return self.append_reveal(rrec.record, rrec.select_index, rrec.arrival_pulse, side, original=data)
         if magic == b"QCF4":
             frec = FailRec.from_bytes(data)
             looked = self._lookup(frec.select_index)
             if looked != frec.select_value:
                 raise Reject(R_BEACON, "FAIL selecting pulse value mismatch")
-            return self.append_fail(frec.reason_code, frec.select_index, frec.successor_basis, frec.arrival_pulse)
+            return self.append_fail(frec.reason_code, frec.select_index, frec.successor_basis, frec.arrival_pulse, original=data)
         raise Reject(R_KIND, "unknown record magic")
 
 

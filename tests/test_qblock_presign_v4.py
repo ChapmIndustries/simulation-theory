@@ -13,6 +13,8 @@ the fix (chain 5) has to change them on purpose.
 from __future__ import annotations
 
 import dataclasses
+
+import pytest
 import importlib.util
 import sys
 from pathlib import Path
@@ -73,21 +75,26 @@ def _open_chain() -> tuple[c4.Chain4, c4.Chain4, c4.CommitRec, c4.Receipt]:
     return start, start.append(receipt.to_bytes()).append(crec.to_bytes()), crec, receipt
 
 
-def test_known_hole_commit_bytes_with_a_wrong_prev_head_replay_to_the_same_chain() -> None:
+def test_closed_hole_commit_bytes_with_a_wrong_prev_head_are_rejected() -> None:
+    """Until 2026-12-16 this replayed to the honest tip: the stored field was never compared (closed in PR 73)."""
     start, honest, crec, receipt = _open_chain()
     altered = dataclasses.replace(crec, prev_head=b"\xee" * 32)
     assert altered.to_bytes() != crec.to_bytes()
-    replayed = start.append(receipt.to_bytes()).append(altered.to_bytes())
-    assert replayed.chain_tip == honest.chain_tip  # the stored field is never compared
+    with pytest.raises(c4.Reject) as ei:
+        start.append(receipt.to_bytes()).append(altered.to_bytes())
+    assert ei.value.code == c4.R_CANONICAL
+    assert start.append(receipt.to_bytes()).append(crec.to_bytes()).chain_tip == honest.chain_tip
 
 
-def test_known_hole_fail_bytes_with_a_wrong_commit_hash_replay_to_the_same_chain() -> None:
+def test_closed_hole_fail_bytes_with_a_wrong_commit_hash_are_rejected() -> None:
     _, opened, crec, _ = _open_chain()
     sel = crec.pulse_index + opened.k
     forced = c4.forced_successor(exp.pulse_for(0, sel), crec.digest, opened.basis)
     frec = c4.FailRec(crec.hash(), 2, sel, exp.pulse_for(0, sel), forced, sel, opened.chain_tip)
     receipt = c4.make_receipt(exp.SK, exp.PK, frec.hash(), sel)
     honest = opened.append(receipt.to_bytes()).append(frec.to_bytes())
+    assert honest.basis == forced
     altered = dataclasses.replace(frec, commit_hash=b"\xaa" * 32)
-    replayed = opened.append(receipt.to_bytes()).append(altered.to_bytes())
-    assert replayed.chain_tip == honest.chain_tip and replayed.basis == honest.basis
+    with pytest.raises(c4.Reject) as ei:
+        opened.append(receipt.to_bytes()).append(altered.to_bytes())
+    assert ei.value.code == c4.R_CANONICAL

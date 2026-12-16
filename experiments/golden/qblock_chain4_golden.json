@@ -69,19 +69,19 @@
       "rule": "C4-NOT-CANONICAL"
     },
     {
-      "record": "no receipts",
+      "call": "no receipts",
       "rule": "C4-THRESHOLD"
     },
     {
-      "record": "no open reveal",
+      "call": "no open reveal",
       "rule": "C4-NO-OPEN-COMMIT"
     },
     {
-      "record": "no open fail",
+      "call": "no open fail",
       "rule": "C4-NO-OPEN-COMMIT"
     },
     {
-      "record": "select pulse",
+      "call": "select pulse",
       "rule": "C4-SELECT-PULSE"
     },
     {
@@ -103,38 +103,6 @@
     {
       "record": "5143463400000000000000000000",
       "rule": "C4-NOT-CANONICAL"
-    },
-    {
-      "record": "synthetic-reject-12",
-      "rule": "C4-RECEIPT"
-    },
-    {
-      "record": "synthetic-reject-13",
-      "rule": "C4-RECEIPT"
-    },
-    {
-      "record": "synthetic-reject-14",
-      "rule": "C4-RECEIPT"
-    },
-    {
-      "record": "synthetic-reject-15",
-      "rule": "C4-RECEIPT"
-    },
-    {
-      "record": "synthetic-reject-16",
-      "rule": "C4-RECEIPT"
-    },
-    {
-      "record": "synthetic-reject-17",
-      "rule": "C4-RECEIPT"
-    },
-    {
-      "record": "synthetic-reject-18",
-      "rule": "C4-RECEIPT"
-    },
-    {
-      "record": "synthetic-reject-19",
-      "rule": "C4-RECEIPT"
     }
   ],
   "unverified_blocks": 2,

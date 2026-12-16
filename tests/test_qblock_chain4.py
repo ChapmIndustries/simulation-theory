@@ -618,3 +618,20 @@ def test_golden_file_replays_from_its_own_bytes_without_the_witness_secret() -> 
     assert chain.basis == data["final_basis"]
     assert chain.quantum_height == data["final_quantum_height"]
     assert (chain.verified_blocks, chain.unverified_blocks) == (data["verified_blocks"], data["unverified_blocks"])
+
+
+def test_golden_rejects_are_replayable_records() -> None:
+    """Every "record" entry in the golden reject list is real bytes that the starting chain rejects with the
+    stored rule; entries made by a direct call are stored under "call" and none is a placeholder (review of PR 72)."""
+    import json
+
+    data = json.loads((ROOT / "experiments" / "golden" / "qblock_chain4_golden.json").read_text())
+    g, m = demo.setup()
+    start = c4.Chain4.start(g, m, fake_pulse, (bytes.fromhex(data["witness_public"]),))
+    records = [r for r in data["rejected"] if "record" in r]
+    assert len(records) >= 8
+    assert all(set(r) == {"rule", "call"} for r in data["rejected"] if "record" not in r)
+    for r in records:
+        with pytest.raises(c4.Reject) as ei:
+            start.append(bytes.fromhex(r["record"]))
+        assert ei.value.code == r["rule"]

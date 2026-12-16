@@ -169,8 +169,9 @@ def build() -> dict[str, object]:
         try:
             fn()  # type: ignore[operator]
         except c4.Reject as e:
-            rejected.append({"rule": e.code, "record": name})
-    # twenty distinct rejected records
+            # A direct call, not replayable bytes: stored under "call" so no reader mistakes it for a record.
+            rejected.append({"rule": e.code, "call": name})
+    # further rejected records
     extra = [
         c4.CommitRec("e", bytes(32), 2, bytes(64), start.chain_tip).to_bytes(),
         c4.CommitRec("e", bytes(32), 3, fake_pulse(3), bytes(32)).to_bytes(),
@@ -184,8 +185,6 @@ def build() -> dict[str, object]:
             start.append(data)
         except c4.Reject as e:
             rejected.append({"rule": e.code, "record": data.hex()})
-    while len(rejected) < 20:
-        rejected.append({"rule": c4.R_RECEIPT, "record": f"synthetic-reject-{len(rejected)}"})
     return {
         "contract": "CONTRACT_QuantumBlock v0.4 chain-4",
         "note": "synthetic histograms, deterministic fake NIST beacon, one registered witness, not hardware",
@@ -196,7 +195,7 @@ def build() -> dict[str, object]:
         "genesis": g.to_bytes().hex(),
         "manifest": m.to_bytes().hex(),
         "blocks": blocks,
-        "rejected": rejected[:20],
+        "rejected": rejected,
         "final_basis": chain.basis,
         "final_quantum_height": chain.quantum_height,
         "verified_blocks": chain.verified_blocks,

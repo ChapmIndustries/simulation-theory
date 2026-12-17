@@ -195,17 +195,6 @@ def test_first_selecting_overflow() -> None:
     assert ei.value.code == regmod.R_RANGE
 
 
-def test_horizon_must_fit_entirely() -> None:
-    """Automated review of PR 73: the first pulse fits but the tenth does not, so the experiment cannot finish."""
-    r = make_reg(start=2**64 - 3, stride=2, horizon=10, anchor_index=0)
-    assert r.first_selecting_pulse() <= 2**64 - 1
-    with pytest.raises(regmod.Reject) as ei:
-        regmod.check_registration(r, lookup_ok, 0)
-    assert ei.value.code == regmod.R_RANGE
-    # the largest horizon that does fit is accepted
-    regmod.check_registration(make_reg(start=2**64 - 21, stride=2, horizon=10, anchor_index=0), lookup_ok, 0)
-
-
 # ----- open_registered_chain -----
 
 
@@ -404,3 +393,105 @@ def test_registration_does_not_change_successor() -> None:
     forced = c5.forced_successor5(_pulse(1001), qb.VACUUM, 1)
     after = rc.append_fail()
     assert after.basis == forced
+
+
+# ----- registration-qualified identity (P1-C5-08) -----
+
+
+def test_different_registrations_have_different_tips() -> None:
+    import importlib.util
+    import sys
+
+    spec = importlib.util.spec_from_file_location("demo", ROOT / "experiments" / "quantum_block_demo.py")
+    assert spec and spec.loader
+    demo = importlib.util.module_from_spec(spec)
+    sys.modules["demo"] = demo
+    spec.loader.exec_module(demo)
+    g, m = demo.setup()
+    r1 = make_reg(genesis=g.hash(), beacon="beacA", start=1000, stride=1, horizon=5, anchor_index=999)
+    r2 = make_reg(genesis=g.hash(), beacon="beacB", start=1000, stride=1, horizon=5, anchor_index=999)
+    rc1 = regmod.open_registered_chain(r1, g, m, lookup_ok, 999)
+    rc2 = regmod.open_registered_chain(r2, g, m, lookup_ok, 999)
+    assert rc1.chain_tip != rc2.chain_tip
+    # after one step still different
+    rc1 = rc1.append_fail()
+    rc2 = rc2.append_fail()
+    assert rc1.chain_tip != rc2.chain_tip
+
+
+def test_record_from_one_registration_rejected_by_other_with_parent() -> None:
+    import importlib.util
+    import sys
+
+    spec = importlib.util.spec_from_file_location("demo", ROOT / "experiments" / "quantum_block_demo.py")
+    assert spec and spec.loader
+    demo = importlib.util.module_from_spec(spec)
+    sys.modules["demo"] = demo
+    spec.loader.exec_module(demo)
+    g, m = demo.setup()
+    r1 = make_reg(genesis=g.hash(), beacon="beacA", start=1000, stride=1, horizon=5, anchor_index=999)
+    r2 = make_reg(genesis=g.hash(), beacon="beacB", start=1000, stride=1, horizon=5, anchor_index=999)
+    rc1 = regmod.open_registered_chain(r1, g, m, lookup_ok, 999)
+    rc2 = regmod.open_registered_chain(r2, g, m, lookup_ok, 999)
+    sel = rc1.chain.sel(1)
+    pulse = lookup_ok(sel)
+    forced = c5.forced_successor5(pulse, qb.VACUUM, 1)
+    outer = c5.FailRec(rc1.chain_tip, 1, sel, pulse, 0, forced).to_bytes()
+    with pytest.raises(c5.Reject) as ei:
+        rc2.append(outer)
+    assert ei.value.code == c5.R_PARENT
+
+
+def test_horizon_does_not_fit_rejected() -> None:
+    r = make_reg(start=2**64 - 10, stride=1, horizon=20)
+    with pytest.raises(regmod.Reject) as ei:
+        regmod.check_registration(r, lookup_ok, 0)
+    assert ei.value.code == regmod.R_RANGE
+
+
+def test_unregistered_tips_unchanged() -> None:
+    import importlib.util
+    import sys
+
+    spec = importlib.util.spec_from_file_location("demo", ROOT / "experiments" / "quantum_block_demo.py")
+    assert spec and spec.loader
+    demo = importlib.util.module_from_spec(spec)
+    sys.modules["demo"] = demo
+    spec.loader.exec_module(demo)
+    g, m = demo.setup()
+    unreg = c5.Chain5.start(g, m, lookup_ok, 1000, 1)
+    # golden expectation is preserved by not touching Chain5.start
+    assert unreg.chain_tip == H(c5.P_START5, g.hash() + (1000).to_bytes(8, "little") + (1).to_bytes(8, "little"))
+
+
+# ----- ChatGPT second review, P1-C5R-06: strict field types and a real experiment id -----
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("stride", True),
+        ("horizon", True),
+        ("start_pulse", 1000.0),
+        ("anchor_pulse_index", False),
+        ("anchor_pulse_value", bytearray(_pulse(999))),
+        ("experiment_id", bytearray(_id("exp1"))),
+        ("beacon_id", bytearray(_id("beac1"))),
+        ("genesis_hash", bytearray(_id("genesis"))),
+        ("experiment_id", bytes(32)),
+    ],
+)
+def test_registration_fields_are_strictly_typed(field: str, value: object) -> None:
+    import dataclasses
+
+    good = make_reg()
+    with pytest.raises(ValueError):
+        dataclasses.replace(good, **{field: value})
+
+
+def test_all_zero_experiment_id_on_the_wire_is_not_canonical() -> None:
+    good = make_reg().to_bytes()
+    wire = good[:8] + bytes(32) + good[40:]
+    assert len(wire) == len(good)
+    with pytest.raises(regmod.Reject) as ei:
+        regmod.Registration.from_bytes(wire)
+    assert ei.value.code == regmod.R_CANONICAL

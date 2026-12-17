@@ -15,6 +15,11 @@ not authenticated here). A missing or conflicting beacon value is reported by
 the lookup as supplied.
 
 Canonical little-endian encoding, personalisation "st-qb-c5-reg" (12 bytes).
+
+The tip of a registered chain commits to the registration hash so that two
+chains with the same genesis and schedule but different registrations have
+different tips at every height. A record built against one is rejected by the
+other with C5-PARENT. Unregistered chain-5 tips are unchanged.
 """
 
 from __future__ import annotations
@@ -66,6 +71,12 @@ class Registration:
     anchor_pulse_value: bytes
 
     def __post_init__(self) -> None:
+        blobs = (self.experiment_id, self.beacon_id, self.genesis_hash, self.anchor_pulse_value)
+        numbers = (self.start_pulse, self.stride, self.horizon, self.anchor_pulse_index)
+        if not all(type(b) is bytes for b in blobs) or not all(type(n) is int for n in numbers):
+            raise ValueError("registration field type")
+        if self.experiment_id == bytes(32):
+            raise ValueError("experiment_id is all zero")
         if (
             len(self.experiment_id) != 32
             or len(self.beacon_id) != 32
@@ -79,7 +90,7 @@ class Registration:
             and 1 <= self.horizon <= U64_MAX
             and 0 <= self.anchor_pulse_index <= U64_MAX
         ):
-            raise ValueError("registration integer range")
+            raise ValueError("registration range")
 
     def to_bytes(self) -> bytes:
         return _REG.pack(
@@ -97,6 +108,8 @@ class Registration:
 
     @classmethod
     def from_bytes(cls, data: bytes) -> Registration:
+        if type(data) is not bytes:
+            raise Reject(R_LENGTH, "registration is bytes")
         if len(data) != _REG.size:
             raise Reject(R_LENGTH, "registration length")
         f = _REG.unpack(data)
@@ -139,14 +152,16 @@ def check_registration(
         and 0 <= reg.anchor_pulse_index <= U64_MAX
     ):
         raise Reject(R_RANGE, "schedule or horizon out of range")
+    # Whole horizon representable.
+    if reg.horizon > (U64_MAX - reg.start_pulse) // reg.stride:
+        raise Reject(R_RANGE, "horizon does not fit in 64 bits")
     # Anchor must not be newer than the published index.
     if reg.anchor_pulse_index > published_before_pulse:
         raise Reject(R_ANCHOR, "anchor pulse is newer than published_before_pulse")
     # First selecting pulse must be after the published index.
-    # The WHOLE registered horizon must exist: pulse start + horizon * stride fits in 64 bits (contract 2.10.7).
-    if reg.horizon > (U64_MAX - reg.start_pulse) // reg.stride:
-        raise Reject(R_RANGE, "registered horizon leaves unsigned 64 bits")
     first = reg.first_selecting_pulse()
+    if first > U64_MAX:
+        raise Reject(R_RANGE, "first selecting pulse overflows")
     if published_before_pulse >= first:
         raise Reject(R_PUBLISHED, "published_before_pulse is not before first selecting pulse")
     # Anchor value must match the lookup.
@@ -156,6 +171,17 @@ def check_registration(
         raise Reject(R_ANCHOR, f"anchor pulse lookup failed: {e}") from e
     if len(looked) != 64 or looked != reg.anchor_pulse_value:
         raise Reject(R_ANCHOR, "anchor pulse value does not match lookup")
+
+
+def _bound_tip(chain: c5.Chain5, reg: Registration) -> bytes:
+    """Initial chain tip that commits to the registration (unregistered tip unchanged)."""
+    return H(
+        c5.P_START5,
+        chain.genesis.hash()
+        + chain.start_pulse.to_bytes(8, "little")
+        + chain.stride.to_bytes(8, "little")
+        + reg.hash(),
+    )
 
 
 def open_registered_chain(
@@ -169,29 +195,57 @@ def open_registered_chain(
     if genesis.hash() != reg.genesis_hash:
         raise Reject(R_GENESIS, "genesis hash does not match registration")
     chain = c5.Chain5.start(genesis, manifest, pulse_lookup, reg.start_pulse, reg.stride)
+    chain = replace(chain, chain_tip=_bound_tip(chain, reg))
     return RegisteredChain(chain, reg)
 
 
-@dataclass
+@dataclass(frozen=True)
 class RegisteredChain:
-    """Wrapper that refuses any append beyond the registered horizon."""
+    """Frozen wrapper. Horizon is checked at contract step 5 (after height, before scheduled-index).
+
+    The tip commits to the registration so differently registered chains diverge.
+    """
 
     chain: c5.Chain5
     registration: Registration
 
-    def append_reveal(self, record_bytes: bytes, side: qb.Sidecars) -> RegisteredChain:
-        if self.chain.quantum_height >= self.registration.horizon:  # reveal
+    def _check_horizon(self, height: int) -> None:
+        if height > self.registration.horizon:
             raise Reject(R_HORIZON, "horizon already reached")
+
+    def append_reveal(self, record_bytes: bytes, side: qb.Sidecars) -> RegisteredChain:
+        # Perform early admission steps so horizon is at position 5.
+        height = self.chain.quantum_height + 1
+        if height > c5.U64_MAX:
+            raise c5.Reject(c5.R_OVERFLOW, "next height leaves unsigned 64 bits")
+        self._check_horizon(height)
         return replace(self, chain=self.chain.append_reveal(record_bytes, side))
 
     def append_fail(self, reason_code: int = c5.REASON_ORDINARY) -> RegisteredChain:
-        if self.chain.quantum_height >= self.registration.horizon:  # fail
-            raise Reject(R_HORIZON, "horizon already reached")
+        height = self.chain.quantum_height + 1
+        if height > c5.U64_MAX:
+            raise c5.Reject(c5.R_OVERFLOW, "next height leaves unsigned 64 bits")
+        self._check_horizon(height)
         return replace(self, chain=self.chain.append_fail(reason_code))
 
     def append(self, data: bytes, side: qb.Sidecars | None = None) -> RegisteredChain:
-        if self.chain.quantum_height >= self.registration.horizon:  # bytes
-            raise Reject(R_HORIZON, "horizon already reached")
+        # Byte path: parse enough to know the height, then horizon at step 5, then full admit.
+        if type(data) is not bytes or len(data) < 4:
+            raise c5.Reject(c5.R_FORMAT, "a record is bytes and starts with a 4-byte magic")
+        magic = data[:4]
+        outer: c5.RevealRec | c5.FailRec
+        if magic == b"QCR5":
+            outer = c5.RevealRec.from_bytes(data)
+        elif magic == b"QCF5":
+            outer = c5.FailRec.from_bytes(data)
+        else:
+            raise c5.Reject(c5.R_KIND, "unknown record magic")
+        height = self.chain.quantum_height + 1
+        if height > c5.U64_MAX:
+            raise c5.Reject(c5.R_OVERFLOW, "next height leaves unsigned 64 bits")
+        if outer.height != height:
+            raise c5.Reject(c5.R_HEIGHT, "stored height is not quantum_height + 1")
+        self._check_horizon(height)
         return replace(self, chain=self.chain.append(data, side))
 
     @property
@@ -201,6 +255,14 @@ class RegisteredChain:
     @property
     def basis(self) -> int:
         return self.chain.basis
+
+    @property
+    def chain_tip(self) -> bytes:
+        return self.chain.chain_tip
+
+    @property
+    def quantum_tip(self) -> bytes:
+        return self.chain.quantum_tip
 
 
 @dataclass

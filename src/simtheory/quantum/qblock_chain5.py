@@ -62,6 +62,31 @@ class Reject(ValueError):
         super().__init__(f"{code}: {detail}" if detail else code)
 
 
+def _canonical_inputs(genesis: qb.Genesis, manifest: qb.Manifest) -> tuple[qb.Genesis, qb.Manifest]:
+    """Strictly typed, deeply immutable copies of the two start inputs, or C5-GENESIS."""
+    if type(genesis) is not qb.Genesis or type(manifest) is not qb.Manifest:
+        raise Reject(R_GENESIS, "start needs a Genesis and a Manifest")
+    fields = (genesis.seed, genesis.manifest_digest, genesis.region_id, genesis.model_digest)
+    if not all(type(f) is bytes and len(f) == 32 for f in fields):
+        raise Reject(R_GENESIS, "genesis fields are 32 bytes each")
+    if not _is_uint(manifest.shots, U32_MAX) or type(manifest.circuits) not in (tuple, list):
+        raise Reject(R_GENESIS, "manifest shots or circuit list malformed")
+    circuits: list[tuple[int, int, bytes]] = []
+    for entry in manifest.circuits:
+        if type(entry) is not tuple or len(entry) != 3:
+            raise Reject(R_GENESIS, "manifest entry malformed")
+        index, basis, digest = entry
+        if not _is_uint(index, U32_MAX) or not _is_uint(basis, 255) or type(digest) is not bytes:
+            raise Reject(R_GENESIS, "manifest entry malformed")
+        circuits.append((index, basis, digest))
+    frozen = qb.Manifest(tuple(circuits), manifest.shots)
+    try:
+        frozen.to_bytes()
+    except ValueError as e:
+        raise Reject(R_GENESIS, str(e)) from e
+    return genesis, frozen
+
+
 class PulseMissing(LookupError):
     """The scheduled pulse does not exist (yet, or ever)."""
 
@@ -250,6 +275,9 @@ class Chain5:
             raise Reject(R_SCHEDULE, "start_pulse must be an integer from 0 to 2**64 - 1")
         if not _is_uint(stride, U64_MAX) or stride < 1:
             raise Reject(R_SCHEDULE, "stride must be an integer from 1 to 2**64 - 1")
+        # The chain keeps its own deeply immutable copies, so nothing the caller still holds
+        # (a list of circuits, a bytearray) can change what was committed after the start.
+        genesis, manifest = _canonical_inputs(genesis, manifest)
         if manifest.digest() != genesis.manifest_digest:
             raise Reject(R_GENESIS, "manifest mismatch")
         if genesis.model_digest != qb.model_digest():
@@ -290,7 +318,7 @@ class Chain5:
         """The one beacon lookup of an admission. Its outcome is typed, never guessed."""
         try:
             value = self.pulse_lookup(index)
-        except LookupError as e:
+        except (PulseMissing, KeyError) as e:
             raise Reject(R_PULSE_MISSING, f"pulse does not exist: {e}") from e
         except BeaconConflict as e:
             raise Reject(R_BEACON_CONFLICT, f"conflicting values for one pulse: {e}") from e
@@ -308,10 +336,10 @@ class Chain5:
 
     def append_reveal(self, record_bytes: bytes, side: qb.Sidecars) -> Chain5:
         """Build the outer REVEAL from ONE lookup, then admit those exact bytes."""
-        height, select_index = self._next()
-        pulse = self._resolve(select_index)
         if type(record_bytes) is not bytes or len(record_bytes) != RECORD_LEN:
             raise Reject(R_RECORD, "embedded record is not 543 bytes")
+        height, select_index = self._next()
+        pulse = self._resolve(select_index)
         outer = RevealRec(self.chain_tip, height, select_index, pulse, record_bytes).to_bytes()
         return self._admit(outer, side, pulse)
 
@@ -362,6 +390,8 @@ class Chain5:
         if isinstance(outer, RevealRec):
             if type(side) is not qb.Sidecars:
                 raise Reject(R_SIDECAR, "a REVEAL needs its three sidecars")
+            if not all(type(part) is bytes for part in (side.logical, side.executed, side.calibration)):
+                raise Reject(R_SIDECAR, "each sidecar is bytes")
             return self._admit_reveal(outer, side, pulse, data)
         if side is not None:
             raise Reject(R_SIDECAR, "a FAIL carries no measurement sidecars")

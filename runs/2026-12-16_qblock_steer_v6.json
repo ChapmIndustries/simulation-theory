@@ -1,0 +1,49 @@
+{
+  "attacks": {
+    "abort_retry_10": {
+      "alternatives_admitted": 500,
+      "alternatives_built": 5000,
+      "paired_disagreements": 0,
+      "reject_identifier_counts": {
+        "C5-HEIGHT": 4500
+      },
+      "trials": 500
+    },
+    "grind_previous_64": {
+      "alternatives_admitted": 1000,
+      "alternatives_built": 1000,
+      "paired_disagreements": 0,
+      "reject_identifier_counts": {},
+      "trials": 500
+    },
+    "histogram_shaping_8": {
+      "alternatives_admitted": 500,
+      "alternatives_built": 4000,
+      "paired_disagreements": 0,
+      "reject_identifier_counts": {
+        "C5-HEIGHT": 3500
+      },
+      "trials": 500
+    },
+    "presign_16": {
+      "alternatives_admitted": 500,
+      "alternatives_built": 8000,
+      "paired_disagreements": 0,
+      "reject_identifier_counts": {
+        "C5-HEIGHT": 7500
+      },
+      "trials": 500
+    },
+    "withhold_16": {
+      "alternatives_admitted": 0,
+      "alternatives_built": 7500,
+      "paired_disagreements": 0,
+      "reject_identifier_counts": {
+        "C5-SELECT-INDEX": 7500
+      },
+      "trials": 500
+    }
+  },
+  "selective_verification": "undefined",
+  "trials_per_attack": 500
+}

@@ -30,3 +30,19 @@ The other round-3 chat delivered no `main.go` (a comment stood in for the file) 
 
 Round 2 left 346 survivors, including all block sidecars and 9 changed reject codes; round 3 closes those.
 The remaining gaps go back to Grok as round 4.
+
+## Other agent results collected in the same run (2026-12-17, 2 PM ET)
+
+- **ChatGPT, contract v0.7 + third review** (`handoff/raw/RAW_QBlockContract_v0.7_ChatGPT_2026-12-17.md`, 127 kB):
+  reviewed commit 8eb93f4, before the strict registration layer QRG6 (PR 75). WHOLE Quantum 5.5 -> 5.9
+  (hardware 4.0, ledger 6.5, adversarial 5.5, reproducibility 7.5). Its new P0 (a mutable stand-in object
+  accepted as a registration) is in the legacy `qblock_registration.py` path; QRG6 type-checks every field
+  (`type(x) is bytes`), so the next review must be against QRG6. Contract v0.7 is a proposal, not adopted.
+- **Grok, steering v7**: the main chat looped on "Acknowledged" with no delivery. The duplicate chat's files
+  (`handoff/raw/RAW_QBlockSteer_v7b_Grok_2026-12-17.md`) are NOT used: after rejecting every bad candidate,
+  `run_attack` rebuilds the honest chain from the start and returns its bases as the "attacked" result, so
+  the gain is zero by construction.
+- **Gemini, roadmap**: first-time reader scores for v1.4.2: clarity 6.5, honesty 8.5, would keep reading 6.0,
+  plan 7.0. Its v1.4.3 wording fixes (13 lines) are adopted in `docs/ROADMAP.md`.
+- **Gemini, white paper sections 1-4 rewrite** with quiz: raw in
+  `handoff/raw/RAW_WP_Sections1-4_Gemini_2026-12-17.md`, not yet folded in (needs a fact check against the code).

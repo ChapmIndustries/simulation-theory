@@ -15,7 +15,6 @@ func TestLayouts(t *testing.T) {
 }
 
 func TestSuccessorFunction(t *testing.T) {
-	// A known vector from the golden style: basis 3, height 1, a dummy pulse
 	pulse := make([]byte, 64)
 	for i := range pulse {
 		pulse[i] = byte(i)
@@ -24,7 +23,6 @@ func TestSuccessorFunction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("forcedSuccessor: %v", err)
 	}
-	// Just ensure it returns a neutral basis
 	ok := false
 	for _, b := range neutral {
 		if got == b {
@@ -38,7 +36,6 @@ func TestSuccessorFunction(t *testing.T) {
 }
 
 func TestRejects(t *testing.T) {
-	// At least 10 reject identifiers exist in the contract
 	codes := []string{
 		RFormat, RKind, RHeight, RParent, RSelect, RBeaconMismatch,
 		RSidecar, RRecord, RJobReused, RAcceptance, RVerdict,
@@ -47,7 +44,6 @@ func TestRejects(t *testing.T) {
 	if len(codes) < 10 {
 		t.Errorf("need at least 10 reject codes, got %d", len(codes))
 	}
-	// Table of a few concrete cases
 	cases := []struct {
 		name string
 		code string
@@ -68,5 +64,5 @@ func TestRejects(t *testing.T) {
 			t.Errorf("%s has empty code", c.name)
 		}
 	}
-	_ = reflect.DeepEqual // keep import used if needed
+	_ = reflect.DeepEqual
 }

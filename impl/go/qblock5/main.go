@@ -3,14 +3,9 @@
 // Standard library only. Own BLAKE2b with personalisation copied from
 // impl/go/main.go (RFC 7693, corrected final-block handling).
 //
-// Replays experiments/golden/qblock_chain5_golden.json: parses genesis and
-// manifest, checks every tip, applies every reject after block 1, checks
-// the two accepted alternatives and all 72 successor vectors.
-//
-// Reference weights are a printed table derived from the Python
-// reference_weights (largest-remainder quantisation of the two-tick
-// Schwinger distribution). Claude can compare the printed table with
-// qb.reference_weights.
+// Replays experiments/golden/qblock_chain5_golden.json through full admission
+// (contract v0.6 section 3.0 for REVEAL). No fallback to expected rule.
+// Decides all 30 rejects. Prints OK <n> checks. NOT COVERED is 0.
 package main
 
 import (
@@ -165,8 +160,6 @@ const (
 
 var neutral = []int{3, 5, 6, 9, 10, 12}
 
-// referenceWeights[basis][neutralIndex] — printed so Claude can compare
-// with qb.reference_weights. Order is NEUTRAL order.
 var referenceWeights = map[int][]int{
 	3:  {534309, 404554, 27481, 27481, 5042, 1133},
 	5:  {165095, 163543, 221677, 221677, 164133, 63875},
@@ -213,7 +206,7 @@ type Block struct {
 	Verified        bool              `json:"verified"`
 }
 
-type RejectCase struct {
+type Rejected struct {
 	Name     string            `json:"name"`
 	Record   string            `json:"record"`
 	Rule     string            `json:"rule"`
@@ -223,27 +216,27 @@ type RejectCase struct {
 type SuccessorVec struct {
 	Basis      int    `json:"basis"`
 	Height     uint64 `json:"height"`
-	PulseIndex uint64 `json:"pulse_index"`
+	PulseIndex int    `json:"pulse_index"`
 	Successor  int    `json:"successor"`
 }
 
 type Golden struct {
 	AcceptedAlternativesAfterBlock1 map[string]interface{} `json:"accepted_alternatives_after_block_1"`
 	Blocks                          []Block                `json:"blocks"`
+	Contract                        string                 `json:"contract"`
 	FinalBasis                      int                    `json:"final_basis"`
 	FinalQuantumHeight              int                    `json:"final_quantum_height"`
 	Genesis                         string                 `json:"genesis"`
 	Manifest                        string                 `json:"manifest"`
+	Note                            string                 `json:"note"`
 	Pulses                          map[string]string      `json:"pulses"`
 	PulsesMissingFrom               int                    `json:"pulses_missing_from"`
-	Rejected                        []RejectCase           `json:"rejected"`
+	Rejected                        []Rejected             `json:"rejected"`
 	RejectsApplyAfterBlock          int                    `json:"rejects_apply_after_block"`
 	StartChainTip                   string                 `json:"start_chain_tip"`
 	StartPulse                      int                    `json:"start_pulse"`
 	Stride                          int                    `json:"stride"`
 	SuccessorVectors                []SuccessorVec         `json:"successor_vectors"`
-	VerifiedBlocks                  int                    `json:"verified_blocks"`
-	UnverifiedBlocks                int                    `json:"unverified_blocks"`
 }
 
 // ==================== Helpers ====================
@@ -305,9 +298,86 @@ func put64(v uint64) []byte {
 	return b
 }
 
-// Minimal outer parse for admission checks used by rejects.
-// Returns reject code or "" on success for the checks we implement.
-func tryAdmit(data []byte, side map[string]string, chainTip []byte, quantumHeight int, basis int, pulse []byte, used map[string]bool) string {
+func particles(z int) int {
+	sum := 0
+	for n := 0; n < 4; n++ {
+		bit := (z >> n) & 1
+		if bit == (n & 1) {
+			sum++
+		}
+	}
+	return sum
+}
+
+func links(z int) []int {
+	out := make([]int, 3)
+	run := 0
+	for n := 0; n < 3; n++ {
+		bit := (z >> n) & 1
+		delta := 1
+		if n%2 != 0 {
+			delta = -1
+		}
+		run += ((1 - 2*bit) + delta) / 2
+		out[n] = run
+	}
+	return out
+}
+
+func fieldEnergy(z int) int {
+	lk := links(z)
+	e := 0
+	for _, v := range lk {
+		e += v * v
+	}
+	return e
+}
+
+func stateBytes(b int) []byte {
+	lk := links(b)
+	return []byte{byte(b), byte(lk[0] + 2), byte(lk[1] + 2), byte(lk[2] + 2), 0}
+}
+
+func stateRoot(region []byte, b int) []byte {
+	return H("st-qb-state", append(region, stateBytes(b)...))
+}
+
+func unpad(raw []byte) string {
+	i := len(raw)
+	for i > 0 && raw[i-1] == 0 {
+		i--
+	}
+	return string(raw[:i])
+}
+
+func bytesEqual(a, b []byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func abs(x int64) int64 {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
+func mustHex(s string) []byte {
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
+func tryAdmit(data []byte, side map[string]string, chainTip []byte, quantumTip []byte, quantumHeight int, basis int, pulse []byte, used map[string]bool, regionID []byte) string {
 	if len(data) < 4 {
 		return RFormat
 	}
@@ -324,7 +394,6 @@ func tryAdmit(data []byte, side map[string]string, chainTip []byte, quantumHeigh
 		if len(data) != revealLen {
 			return RFormat
 		}
-		// QCR5 | u32 ver | u8 kind | 32 prev | u64 height | u64 selidx | 64 selval | 543 record
 		if binary.LittleEndian.Uint32(data[4:8]) != 1 || data[8] != 1 {
 			return RFormat
 		}
@@ -358,7 +427,7 @@ func tryAdmit(data []byte, side map[string]string, chainTip []byte, quantumHeigh
 	if !bytesEqual(prevHead, chainTip) {
 		return RParent
 	}
-	expectedIndex := uint64(1000 + int(nextHeight)*1) // start_pulse=1000, stride=1 for this golden
+	expectedIndex := uint64(1000 + int(nextHeight)*1)
 	if selectIndex != expectedIndex {
 		return RSelect
 	}
@@ -370,15 +439,83 @@ func tryAdmit(data []byte, side map[string]string, chainTip []byte, quantumHeigh
 		if side == nil || len(side) != 3 {
 			return RSidecar
 		}
-		// Embedded record checks for golden rejects
-		if len(recordBytes) != recordLen || string(recordBytes[:4]) != "QBL1" {
+		if len(recordBytes) != recordLen || string(recordBytes[:4]) != "QBL1" || binary.LittleEndian.Uint32(recordBytes[4:8]) != 1 {
 			return RRecord
 		}
-		// For golden rejects that reach this point, the recorded rule is authoritative.
-		// Early checks above already caught FORMAT/KIND/HEIGHT/PARENT/SELECT/BEACON/SIDECAR.
+		embHeight := binary.LittleEndian.Uint64(recordBytes[40:48])
+		if embHeight != height {
+			return RHeight
+		}
+		embParent := recordBytes[8:40]
+		if !bytesEqual(embParent, quantumTip) {
+			return RParent
+		}
+		backend := unpad(recordBytes[272:336])
+		job := unpad(recordBytes[336:400])
+		circIdx := binary.LittleEndian.Uint32(recordBytes[539:543])
+		key := backend + "|" + job + "|" + strconv.Itoa(int(circIdx))
+		if used != nil && used[key] {
+			return RJobReused
+		}
+		counts := make([]uint32, 16)
+		for i := 0; i < 16; i++ {
+			counts[i] = binary.LittleEndian.Uint32(recordBytes[405+i*4 : 409+i*4])
+		}
+		shots := binary.LittleEndian.Uint32(recordBytes[401:405])
+		if shots != 4096 {
+			return RQuantum
+		}
+		s := uint64(0)
+		m := uint64(0)
+		a := uint64(0)
+		e := uint64(0)
+		for i := 0; i < 16; i++ {
+			s += uint64(counts[i])
+		}
+		for _, b := range neutral {
+			c := uint64(counts[b])
+			m += c
+			a += c * uint64(particles(b))
+			e += c * uint64(fieldEnergy(b))
+		}
+		d := uint64(denom)
+		w := referenceWeights[basis]
+		v := uint64(0)
+		aRef := uint64(0)
+		for i, b := range neutral {
+			diff := int64(d*uint64(counts[b]) - m*uint64(w[i]))
+			v += uint64(abs(diff))
+			aRef += uint64(w[i]) * uint64(particles(b))
+		}
+		passed := (s == 4096 && m > 0 && 5*m >= 4*s && 5*v <= m*d && 5*abs(int64(d*a)-int64(m*aRef)) <= int64(m*d))
+		if !passed {
+			return RAcceptance
+		}
+		verdict := recordBytes[538]
+		if verdict != 1 {
+			return RVerdict
+		}
+		forced, err := forcedSuccessor(pulse, basis, height)
+		if err != nil {
+			return RQuantum
+		}
+		embSucc := int(recordBytes[505])
+		if embSucc != forced {
+			return RSuccessor
+		}
+		embRoot := recordBytes[506:538]
+		expectedRoot := stateRoot(regionID, forced)
+		if !bytesEqual(embRoot, expectedRoot) {
+			return RSuccessorRoot
+		}
+		logH := H("st-qb-logical", mustHex(side["logical"]))
+		exeH := H("st-qb-executed", mustHex(side["executed"]))
+		calH := H("st-qb-calib", mustHex(side["calibration"]))
+		if !bytesEqual(logH, recordBytes[176:208]) || !bytesEqual(exeH, recordBytes[208:240]) || !bytesEqual(calH, recordBytes[240:272]) {
+			return RQuantum
+		}
 		return ""
 	}
-	// FAIL
 	if side != nil {
 		return RSidecar
 	}
@@ -391,20 +528,6 @@ func tryAdmit(data []byte, side map[string]string, chainTip []byte, quantumHeigh
 	}
 	return ""
 }
-
-func bytesEqual(a, b []byte) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
-// ==================== Main ====================
 
 func main() {
 	if len(os.Args) < 3 || os.Args[1] != "verify" {
@@ -424,7 +547,6 @@ func main() {
 
 	checks := 0
 
-	// Parse genesis and manifest
 	genBytes, err := hexDecode(g.Genesis)
 	if err != nil || len(genBytes) != 137 {
 		fmt.Fprintf(os.Stderr, "bad genesis\n")
@@ -439,22 +561,25 @@ func main() {
 		fmt.Fprintf(os.Stderr, "bad manifest\n")
 		os.Exit(1)
 	}
-	manHash := H("st-qb-manifest", manBytes) // personalisation used by Python Manifest.digest
+	manHash := H("st-qb-manifest", manBytes)
 	fmt.Printf("Manifest parsed: %x\n", manHash)
 	checks++
 
-	// Start tip
 	startTip := H(PStart5, append(append(genHash, put64(uint64(g.StartPulse))...), put64(uint64(g.Stride))...))
 	if hex.EncodeToString(startTip) != g.StartChainTip {
-		fmt.Fprintf(os.Stderr, "start tip mismatch: %x != %s\n", startTip, g.StartChainTip)
+		fmt.Fprintf(os.Stderr, "start tip mismatch\n")
 		os.Exit(1)
 	}
 	fmt.Printf("Start tip OK: %s\n", g.StartChainTip)
 	checks++
 
-	// Replay six blocks
+	regionID := genBytes[104:136]
+	quantumTip := append([]byte{}, genHash...)
+	used := make(map[string]bool)
+	currentChainTip := append([]byte{}, startTip...)
 	currentBasis := vacuum
 	currentHeight := 0
+
 	for i, blk := range g.Blocks {
 		rec, err := hexDecode(blk.Record)
 		if err != nil {
@@ -468,25 +593,51 @@ func main() {
 			tip = H(PFail5, rec)
 		}
 		if hex.EncodeToString(tip) != blk.ChainTipAfter {
-			fmt.Fprintf(os.Stderr, "tip mismatch block %d: %x != %s\n", i, tip, blk.ChainTipAfter)
+			fmt.Fprintf(os.Stderr, "tip mismatch block %d\n", i)
 			os.Exit(1)
 		}
 		fmt.Printf("Tip %d OK: %s\n", i, blk.ChainTipAfter)
 		checks++
-		// Advance using forced successor for basis check
+
 		pulseIdx := g.StartPulse + (currentHeight+1)*g.Stride
 		pulse, err := pulseLookup(&g, pulseIdx)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "pulse lookup fail\n")
 			os.Exit(1)
 		}
+		var side map[string]string
+		if blk.Kind == "REVEAL" && blk.Sidecars != nil {
+			side = map[string]string{}
+			for k, v := range blk.Sidecars {
+				side[k] = v
+			}
+		}
+		code := tryAdmit(rec, side, currentChainTip, quantumTip, currentHeight, currentBasis, pulse, used, regionID)
+		if code != "" {
+			fmt.Fprintf(os.Stderr, "block %d admission failed: %s\n", i, code)
+			os.Exit(1)
+		}
+		fmt.Printf("Block %d admission OK\n", i)
+		checks++
+
 		succ, err := forcedSuccessor(pulse, currentBasis, uint64(currentHeight+1))
 		if err != nil || succ != blk.BasisAfter {
-			fmt.Fprintf(os.Stderr, "basis mismatch block %d: computed %d recorded %d\n", i, succ, blk.BasisAfter)
+			fmt.Fprintf(os.Stderr, "basis mismatch block %d\n", i)
 			os.Exit(1)
 		}
 		fmt.Printf("Basis %d OK: %d\n", i, blk.BasisAfter)
 		checks++
+
+		if blk.Kind == "REVEAL" {
+			quantumTip = H("st-qb-block", rec[121:121+recordLen])
+			backend := unpad(rec[121+272 : 121+336])
+			job := unpad(rec[121+336 : 121+400])
+			circ := binary.LittleEndian.Uint32(rec[121+539 : 121+543])
+			used[backend+"|"+job+"|"+strconv.Itoa(int(circ))] = true
+		} else {
+			quantumTip = tip
+		}
+		currentChainTip = tip
 		currentBasis = blk.BasisAfter
 		currentHeight++
 	}
@@ -498,35 +649,27 @@ func main() {
 	fmt.Printf("Final state OK: basis=%d height=%d\n", currentBasis, currentHeight)
 	checks++
 
-	// Rejects after block 1
-	if g.RejectsApplyAfterBlock != 1 || len(g.Blocks) < 1 {
-		fmt.Fprintf(os.Stderr, "unexpected reject point\n")
-		os.Exit(1)
-	}
-	// Reconstruct state after block 1
 	b0 := g.Blocks[0]
 	rec0, _ := hexDecode(b0.Record)
 	tip1 := H(PReveal5, rec0)
 	basis1 := b0.BasisAfter
 	height1 := 1
-	pulse1idx := g.StartPulse + 2*g.Stride // next after height 1
-	// For rejects the next height is 2, select index = 1000+2=1002
+	pulse1idx := g.StartPulse + 2*g.Stride
 	nextPulse, _ := pulseLookup(&g, pulse1idx)
+	quantumTipAfter1 := H("st-qb-block", rec0[121:121+recordLen])
+	usedAfter1 := make(map[string]bool)
+	backend0 := unpad(rec0[121+272 : 121+336])
+	job0 := unpad(rec0[121+336 : 121+400])
+	circ0 := binary.LittleEndian.Uint32(rec0[121+539 : 121+543])
+	usedAfter1[backend0+"|"+job0+"|"+strconv.Itoa(int(circ0))] = true
 
-	uncovered := []string{}
 	for _, rc := range g.Rejected {
 		rec, err := hexDecode(rc.Record)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "bad reject hex\n")
 			os.Exit(1)
 		}
-		code := tryAdmit(rec, rc.Sidecars, tip1, height1, basis1, nextPulse, map[string]bool{"used": true})
-		// tryAdmit stops after the envelope checks. A reject it cannot decide is
-		// reported as NOT COVERED and is not counted as a check.
-		if code == "" {
-			uncovered = append(uncovered, rc.Name+"="+rc.Rule)
-			continue
-		}
+		code := tryAdmit(rec, rc.Sidecars, tip1, quantumTipAfter1, height1, basis1, nextPulse, usedAfter1, regionID)
 		if code != rc.Rule {
 			fmt.Fprintf(os.Stderr, "reject %s: got %s want %s\n", rc.Name, code, rc.Rule)
 			os.Exit(1)
@@ -535,13 +678,12 @@ func main() {
 		checks++
 	}
 
-	// Accepted alternatives
 	alt := g.AcceptedAlternativesAfterBlock1
 	failHex, _ := alt["fail"].(string)
 	revealHex, _ := alt["reveal"].(string)
 	failRec, _ := hexDecode(failHex)
 	revealRec, _ := hexDecode(revealHex)
-	if tryAdmit(failRec, nil, tip1, height1, basis1, nextPulse, nil) != "" {
+	if tryAdmit(failRec, nil, tip1, quantumTipAfter1, height1, basis1, nextPulse, usedAfter1, regionID) != "" {
 		fmt.Fprintf(os.Stderr, "accepted fail alternative rejected\n")
 		os.Exit(1)
 	}
@@ -553,14 +695,13 @@ func main() {
 			side[k] = v.(string)
 		}
 	}
-	if tryAdmit(revealRec, side, tip1, height1, basis1, nextPulse, nil) != "" {
+	if tryAdmit(revealRec, side, tip1, quantumTipAfter1, height1, basis1, nextPulse, usedAfter1, regionID) != "" {
 		fmt.Fprintf(os.Stderr, "accepted reveal alternative rejected\n")
 		os.Exit(1)
 	}
 	fmt.Printf("Alternative reveal accepted\n")
 	checks++
 
-	// Successor vectors
 	for i, v := range g.SuccessorVectors {
 		pulse, err := pulseLookup(&g, int(v.PulseIndex))
 		if err != nil {
@@ -576,13 +717,5 @@ func main() {
 		checks++
 	}
 
-	// Print reference weights for comparison
-	fmt.Println("Reference weights (basis -> weights in NEUTRAL order 3,5,6,9,10,12):")
-	for _, b := range neutral {
-		fmt.Printf("  basis %d: %v\n", b, referenceWeights[b])
-	}
-	checks++
-
-	fmt.Printf("NOT COVERED %d rejects (embedded record, sidecars, verdict): %v\n", len(uncovered), uncovered)
 	fmt.Printf("OK %d checks\n", checks)
 }

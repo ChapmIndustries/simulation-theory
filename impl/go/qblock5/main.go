@@ -430,6 +430,24 @@ func unpad(raw []byte) string {
 	return string(raw[:i])
 }
 
+// validIdent mirrors qblock._unpad: after stripping trailing zero padding the identifier
+// must be non-empty printable ASCII (0x20-0x7E), so no zero byte inside (Codex P2 on PR 78).
+func validIdent(raw []byte) bool {
+	i := len(raw)
+	for i > 0 && raw[i-1] == 0 {
+		i--
+	}
+	if i == 0 {
+		return false
+	}
+	for _, c := range raw[:i] {
+		if c < 0x20 || c > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
 func bytesEqual(a, b []byte) bool {
 	if len(a) != len(b) {
 		return false
@@ -529,6 +547,9 @@ func tryAdmit(data []byte, side map[string]string, chainTip []byte, quantumTip [
 		embParent := recordBytes[8:40]
 		if !bytesEqual(embParent, quantumTip) {
 			return RParent
+		}
+		if !validIdent(recordBytes[272:336]) || !validIdent(recordBytes[336:400]) {
+			return RRecord
 		}
 		backend := unpad(recordBytes[272:336])
 		job := unpad(recordBytes[336:400])

@@ -1,6 +1,6 @@
-# Roadmap v1.4.4: From idea to a working ledger universe
+# Roadmap v1.4.5: From idea to a working ledger universe
 
-*For everyone. No programming or physics background is assumed. Published 2026-12-18.*
+*For everyone. No programming or physics background is assumed. Published 2026-12-18 (v1.4.5, morning).*
 
 *What changed since the last version is listed at the end of this page, under "Changes between versions".*
 
@@ -47,7 +47,7 @@ You can try the project yourself: download it from github.com/ChapmIndustries/si
 | Calculating less | Computing only the part of the world that could influence an observer | **Works** in the flat world; speedups using a **graphics card** (hardware that performs many small calculations side by side) and 3D remain outstanding |
 | Sharing the work | Letting computers share calculations and catching cheats | **Works in local tests only**; never tested between two real machines. The replacement payment and fine system is unfinished and not yet integrated |
 | Quantum computers | Real IBM machines running small experiments whose results are recorded on the ledger | **Partly**: one experiment passed on both machines, another passed on one and failed on the other, and a third has only been rehearsed |
-| Quantum block | Using a checked quantum measurement to approve a step of the simulated world | **Partly**: software version 5 stops supplier-side cheats in tests (10 of 12 code-review faults fixed with tests; 2 open; reference file replayable on its own; schedule registration tested across 2,000 trials), and a strict registration layer (QRG6) is merged, but it still needs a hardware version of the registration rules (today they accept only simulated measurements), a real quantum-hardware run of a quantum block, and a chain that actually uses authenticated public random values (a checker for them now exists and passed on 20 real values from the NIST beacon) |
+| Quantum block | Using a checked quantum measurement to approve a step of the simulated world | **Partly**: the software resists the cheats we tested, using only simulated measurements. Still needed: rules that accept a real quantum computer's result (a first draft arrived on 18 December and is being reviewed), and one real run on quantum hardware. Details in Phase 5. |
 | Teaching | A web page with seven interactive lessons | **Works**; no real newcomer has been timed using it yet |
 | Light and gravity | Adding light waves and a simple gravity | **Not started**, apart from one small wave test |
 
@@ -133,6 +133,8 @@ Under our **first rule**, whoever supplied the measurements could force any outc
 
 #### Chain 5: removing the remaining handles
 
+*Chain 5 in three steps:* (1) before anything happens, the schedule of public random numbers is written down and time-stamped; (2) each block's next state is picked from the next scheduled public random number, never from anything the quantum supplier sends; (3) a quantum measurement that passes its test only adds the label "verified" to the block. If the quantum computer is slow or offline, the block is recorded as a failure and the world still moves to the same next state.
+
 **The lesson.** Anything the supplier provides that feeds the choice of the next state is a handle the supplier can turn. Chains 1 to 4 each closed one handle and left another.
 
 **Chain 5 removes the handles.** The public pulse that selects each block is fixed by a schedule written down at the start: block number h uses pulse number `start + h × stride`. The next state is computed from that pulse, the current state and the block number, and from nothing the supplier provides. Reporting a measurement and reporting a failure lead to the same next state; the measurement only earns the block the label "verified".
@@ -140,7 +142,7 @@ Under our **first rule**, whoever supplied the measurements could force any outc
 We reran chain 5 on 16 December. Its 84 tests pass, and every earlier cheat (backdating, several commitments, withholding, cancel-and-retry, shaping the measurement) now gains exactly nothing. On review we found and fixed one unchecked field. A registration record for the quantum chain now exists and is tested: the schedule of public random values must be registered before the first one is used. The quantum-block chain's reference file can now be replayed by another program from its own contents; a checker written in a second programming language (Go) for it now exists. It recomputes every chain fingerprint and all 72 next-state examples and, since 17 December, judges all 30 rejected records by itself (150 checks). Grok reviewed it and scored correctness 9, strictness 8 and tests 9. A tamper test changes every value in the reference file once: 238 of 728 changes are still accepted, and every one of them sits inside an example of a rejected record or the next-state table, where the edited example still gets the same verdict, so none of them lets a bad block in.
 
 - **2,000-trial schedule test:** A cheater who tries 16 schedules reaches the target 98.20% of the time without registration and 22.10% with it (about the honest 22% level).
-- **ChatGPT code review (12 faults found, 3 serious):** 10 faults are fixed, each with a test; 1 remains open (a hardware check list). The steering experiment (does a cheat push the chain towards a state the cheater wants?) now compares each cheating run with an honest run that uses the same random values, instead of comparing totals: 9 cheats × 500 trials on both the plain and the registered chain, with no disagreement in any pair, so the most a cheat can gain is at most 0.6% per block at 95% confidence.
+- **ChatGPT code review (12 faults found, 3 serious):** 11 are fixed, each with a test (10 on 16 December, the steering-experiment fault on 17 December); 1 remains open: a check list for real hardware results. A draft of that check list (ChatGPT's hardware admission profile, 23 tests, runs end to end on IBM's simulated Fez processor) arrived on 18 December and is under independent review before it counts as fixed. The steering experiment (does a cheat push the chain towards a state the cheater wants?) now compares each cheating run with an honest run that uses the same random values, instead of comparing totals: 9 cheats × 500 trials on both the plain and the registered chain, with no disagreement in any pair, so the most a cheat can gain is at most 0.6% per block at 95% confidence.
 - **Second ChatGPT review, later on 16 December (11 further faults, 4 serious):** most were in the registration layer. A strict registration layer (QRG6) was then written by ChatGPT, tested here (47 tests) and merged on 17 December. It still trusts a local list of registrations rather than a public proof of when each was published, and it accepts only simulated measurements. The parts that touch the core chain are fixed with tests: a list of quantum circuits that could be edited after the start, badly formed measurement attachments, badly formed starting records, and an extra lookup that was not needed. The rest are open.
 - **Evidence recorded in:** `runs/2026-12-16_qblock_chain5_review_fixes.md`.
 
@@ -283,7 +285,7 @@ The basic quantum walk passed on both IBM machines and interference passed on Fe
 | Quantum chain 4 signatures | Pass published examples and agree with the established signature library | passed | B |
 | Quantum chain 4 | Independently rerun the reported witness and backdating tests | passed; several-commitments attack measured (0.205 to 0.97 with 16) | `runs/2026-12-15_qblock_chain4_presign.md` |
 | Quantum chain 5 | Every earlier attack gains exactly 0 on the beacon-schedule chain | passed; schedule grinding measured (0.22 to 0.98 with 16 schedules chosen late; 98.20% vs. 22.10% with/without registration over 2,000 trials) | `runs/2026-12-16_qblock_chain5_beacon_schedule.md`; R |
-| Quantum chain 5 replay & review | Reference file replayable from own contents; ChatGPT review (11 of 12 faults fixed with tests); Go checker decides all 30 rejected records; paired steering test | passed except one open fault (hardware check list); registration layer QRG6 merged but synthetic-only | R; S |
+| Quantum chain 5 replay & review | Reference file replayable from own contents; ChatGPT review (11 of 12 faults fixed with tests); Go checker decides all 30 rejected records; paired steering test | passed except one open fault (hardware check list; draft under review since 18 December); registration layer QRG6 merged but synthetic-only | R; S |
 | Multiple commitments | Build and test the one-commitment-per-preceding-page witness rule | not run | B |
 | Quantum block | Reviewed rules and a registered real-hardware demonstration that advances the ledger | not run | B; R |
 
@@ -326,6 +328,8 @@ The companion white paper, `docs/WHITEPAPER.md`, is now at version 1.0.8 (up fro
 Version 1.4.1 introduces terms before using them, condenses chains 1 to 4 into a single comparison table, assigns explicit owners and testable completion checks to the four-week plan, and groups exit tests by phase. Version 1.4.2 adds the 16 December quantum-chain review, schedule-registration measurements, reference-file replay status, updated quantum reviewer scores, and white paper v1.0.8. Version 1.4.3 had a first-time reader's scores of 7 for clarity, 9 for honesty, 7 for wanting to keep reading and 7 for the plan; that reader found the change notes at the top confusing and out of step with the body. Version 1.4.4 moves the change notes to the end and brings every quantum-chain status line up to date. It still needs a fresh review and the timed test with real newcomers.
 
 ## Changes between versions
+
+*Changes since v1.4.4 (18 December 2026, morning): from Gemini's first-time read of v1.4.4 (clarity 7.5, honesty 9.5, would keep reading 7.0, plan 7.5). The code-review fault count now reads the same everywhere (12 found, 11 fixed with tests, 1 open: the hardware check list, whose first draft arrived on 18 December); the quantum row of the one-minute table is one plain sentence; chain 5 gets a three-step summary that also answers what happens when the quantum computer is offline.*
 
 *Changes since v1.4.3 (18 December 2026): change notes moved from the top of the page to here; the status table, chain 5 section, exit tests and failure list now agree (Go checker judges all 30 rejected records with 150 checks; paired steering test with 9 cheats; QRG6 merged but simulated-only; hardware version of the registration rules named as the next step); the "two sources" exit test is explained; a paragraph answers why chain 5 still uses a quantum computer. From a first-time reader's review of v1.4.3 by Gemini.*
 

@@ -3,7 +3,7 @@
 An educational physics simulator in which space is represented by accounts, matter by balances, and time by changes that other computers can verify.
 
 **Draft:** White paper sections 1–4, v1.0.9  
-**Evidence baseline:** Simulation Theory, commit `6e757213c946fc4cd5266770b65a17a6a826f279`  
+**Evidence baseline:** Simulation Theory, commit `6e757213c946fc4cd5266770b65a17a6a826f279` (drafted); fact-checked by Grok against `8fa23c1e7dae99f25fe2d7a2c67d059a25f4acd2`; revised by Claude on 2026-12-18 from Grok's fidelity review and Gemini's first-time read  
 **Status:** Fact-checked editorial draft; not an independently executed scientific replication.
 
 ## 1. The idea in one page
@@ -118,11 +118,11 @@ Its quantum-block chain, however, has been tested with synthetic measurement evi
 
 The classical part of the project includes an integer-based lattice-gas simulator, reproducible ledger records, independent implementations, fluid experiments, local forcing rules, and a browser explorer.
 
-The project has also demonstrated that a requested region can be computed without evolving the entire simulated world.
+In two-dimensional tests checked bit for bit against full-grid runs, the project has also demonstrated that a requested region can be computed without evolving the entire simulated world. How much work this saves depends on how far ahead the observation is and how large the region is (Section 3.5).
 
 Its fluid experiments include both successes and registered failures.
 
-The measured sound speed and several directional properties agreed with predictions. Other predictions, including viscosity growth with wavelength and the dependence of long-time stress correlations on box size, failed their registered tests.
+The measured sound speed and several directional properties agreed with predictions. Two finer predictions about how the simulated fluid's friction and its memory of past stirring should behave failed their registered tests; Section 4.1 explains both.
 
 The quantum experiments include position-distribution tests that passed on two IBM processors and a more demanding interference-sensitive test that passed on one processor but failed on another.
 
@@ -173,7 +173,7 @@ If the underlying state changes, the hash will ordinarily change too.
 
 A second implementation can replay the calculation and compare its result with the recorded commitment.
 
-A Merkle tree can also provide compact evidence about a selected part of a larger committed state.
+A Merkle tree (a tree of fingerprints in which each fingerprint covers the two below it, so one top fingerprint covers everything) can also provide compact evidence about a selected part of a larger committed state.
 
 These techniques do not require cryptocurrency.
 
@@ -415,19 +415,19 @@ It is still a discrete model with statistical noise, directional artifacts, and 
 
 **Sound speed and direction — demonstrated**
 
-The measured sound speed was approximately 0.707 cells per tick.
+The measured sound speed was 0.7078 ± 0.0013 cells per tick. The theory of this lattice gas predicts 1/√2 ≈ 0.7071 cells per tick.
 
-The directional spread was approximately one quarter of one percent in the reported experiment.
+Sound speeds measured along different directions differed by about 0.25%.
 
-These results agreed with the relevant predictions within the registered acceptance criteria.
+Both results passed acceptance rules written down before the run (density 1/4; exact settings and tolerances in Appendix A).
 
 **Viscosity — demonstrated, with an unexplained excess**
 
 Viscosity describes a fluid's resistance to flow.
 
-The measured value was approximately 6% above the simple Boltzmann prediction.
+The measured value was 0.692 ± 0.011, about 6% above the 0.665 predicted by the simple Boltzmann theory (a standard approximation that treats successive collisions as unrelated).
 
-This was within the experiment's allowed tolerance.
+This was within the experiment's allowed tolerance (Appendix A).
 
 The origin of that excess remains unresolved.
 
@@ -582,13 +582,13 @@ The project has tested five successive chain designs.
 | Chain 4 | Several genuine receipts could be obtained, with only the favorable one published. | Sixteen submissions: 0.205 to 0.970 |
 | Chain 5 | A schedule could be selected after the relevant public randomness became known. | Sixteen schedules: 0.2230 to 0.9820 |
 
-These are results of adversarial software experiments, not demonstrations of attacks against a live hardware-backed production chain.
+These are results of adversarial software experiments, not demonstrations of attacks against a live hardware-backed production chain. Each range is the lowest and highest probability of a chosen outcome that the tested cheat could reach within its retry or selection budget (scripts, seeds and trial counts in Appendix C).
 
 **What changed in Chain 5?**
 
 Chain 5 separates two decisions.
 
-The next physical state is selected using the registered reference probabilities and public randomness.
+The next physical state is selected using the registered reference probabilities and public randomness. The public randomness comes from a beacon: a service, such as the one run by the US National Institute of Standards and Technology (NIST), that publishes a fresh signed random number (a pulse) every minute, which nobody can predict in advance.
 
 The supplied quantum measurements are evaluated as evidence.
 
@@ -613,6 +613,8 @@ Selective reporting can also make the set of verified blocks unrepresentative of
 The strict registration layer is intended to enforce important ordering requirements, but its guarantees depend on authentic external time and randomness evidence.
 
 **Current status: software research, not a demonstrated hardware-backed quantum block.**
+
+**Further software progress (to 18 December 2026):** An independent Go implementation replays the chain-5 reference file and rejects all 30 of its rejected records by itself (150 checks). A strict registration layer (QRG6) is merged; it accepts only simulated measurements. Paired steering tests (nine cheats, 500 trials each, on both the plain and the registered chain) found no pair where a cheat changed the outcome, which bounds the remaining gain at 0.6% per block with 95% confidence. A first draft of rules that admit a real hardware result (a hardware admission profile) arrived on 18 December and is under independent review. These are software results on simulated evidence; no hardware-attested quantum block has been demonstrated.
 
 #### Worked example: why retries matter
 

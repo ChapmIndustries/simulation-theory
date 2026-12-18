@@ -13,4 +13,10 @@ Deliverable:
    keeping Gemini's plain-language style for a newcomer, removing anything the repo does not support, and marking
    speculation as such. No new claims without a repo source.
 3. Scores for the corrected text: accuracy, clarity for a newcomer, honesty, each 1 to 10.
+4. Second, smaller task: fact-check Gemini's research note RESEARCH_QuantumAttestation_v0.1_Gemini_2026-12-17
+   (Google Drive folder "Simulation Theory – AI Collaboration" / 04_Research_Notes; you may READ Drive). Table of each
+   numbered factual claim (certified-randomness numbers, provider attestation claims for IBM/IonQ/Quantinuum/AWS,
+   NIST Beacon 2.0 certificate rotation and outage example, drand, OpenTimestamps and Sigstore time claims):
+   verdict (correct / wrong / unsupported) with a working source link. Flag citations that do not exist or do not
+   say what is claimed (check especially the silent.engineer and navigatorbuilds/elara-mesh links).
 Do not save to Google Drive; paste everything in the chat.

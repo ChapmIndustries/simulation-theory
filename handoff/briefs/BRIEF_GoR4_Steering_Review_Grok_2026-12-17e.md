@@ -24,11 +24,4 @@ golden file (successor read at `recordBytes[543:547]` on a 543-byte record), and
 3. Propose ONE attack not in the list of nine that could plausibly move the successor, implement it in the same
    harness, run 500 trials on both paths, and paste the output.
 
-## Part C: fact-check a research note
-Gemini's RESEARCH_QuantumAttestation_v0.1 is pasted below this brief in the chat (or in Drive 04_Research_Notes).
-Check every numbered factual claim with a source (Quantinuum/JPMorganChase certified randomness numbers,
-provider attestation claims for IBM/IonQ/Quantinuum/AWS, NIST Beacon 2.0 certificate rotation and outage example,
-drand threshold BLS, OpenTimestamps and Sigstore time claims). Table: claim, verdict (correct / wrong / unsupported),
-evidence link. Flag any citation that does not exist or does not say what is claimed.
-
-Deliver one reply with Parts A, B, C; any code as complete files after `FILE: path` lines.
+Deliver one reply with Parts A and B; any code as complete files after `FILE: path` lines.

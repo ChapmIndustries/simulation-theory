@@ -240,3 +240,43 @@ func TestAltRevealInheritedFieldsTamper(t *testing.T) {
 		}
 	}
 }
+
+// Codex P2 on PR 78: the Python reference refuses a record whose backend or job identifier is
+// empty, has a zero byte inside, or is not printable ASCII (C5-RECORD); Go must too.
+func TestAltRevealIdentifierTamper(t *testing.T) {
+	cases := []struct {
+		name   string
+		offset int
+		value  byte
+	}{
+		{"backend control byte", 121 + 272, 0x01},
+		{"backend zero byte inside", 121 + 272, 0x00},
+		{"backend non-ASCII", 121 + 272, 0x80},
+		{"job control byte", 121 + 336, 0x1f},
+		{"job zero byte inside", 121 + 336, 0x00},
+		{"job DEL", 121 + 336, 0x7f},
+	}
+	for _, c := range cases {
+		g := loadGolden(t)
+		alt := g["accepted_alternatives_after_block_1"].(map[string]interface{})
+		raw, err := hex.DecodeString(alt["reveal"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw[c.offset] = c.value
+		alt["reveal"] = hex.EncodeToString(raw)
+		if runVerify(t, g) {
+			t.Errorf("%s in the alternative REVEAL was accepted", c.name)
+		}
+	}
+}
+
+func TestValidIdent(t *testing.T) {
+	pad := func(s string) []byte { b := make([]byte, 64); copy(b, s); return b }
+	if !validIdent(pad("synthetic")) || !validIdent(pad("job-1|x")) {
+		t.Error("valid identifiers refused")
+	}
+	if validIdent(make([]byte, 64)) || validIdent(pad("a\x00b")) || validIdent(pad("a\tb")) || validIdent(pad("\x80")) {
+		t.Error("invalid identifier accepted")
+	}
+}

@@ -24,7 +24,7 @@ class TestQBlock5Go(unittest.TestCase):
             text=True,
         )
         self.assertIn("OK ", result.stdout)
-        self.assertIn("OK 126 checks", result.stdout)
+        self.assertIn("OK 150 checks", result.stdout)
         self.assertNotIn("NOT COVERED", result.stdout)
 
 

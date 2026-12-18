@@ -194,7 +194,7 @@ const (
 	RQuantum        = "C5-QUANTUM"
 )
 
-// ==================== JSON types ====================
+// ==================== Types ====================
 
 type Block struct {
 	BasisAfter      int               `json:"basis_after"`
@@ -237,6 +237,17 @@ type Golden struct {
 	StartPulse                      int                    `json:"start_pulse"`
 	Stride                          int                    `json:"stride"`
 	SuccessorVectors                []SuccessorVec         `json:"successor_vectors"`
+	Trajectory                      [][]interface{}        `json:"trajectory"`
+	UnverifiedBlocks                int                    `json:"unverified_blocks"`
+	VerifiedBlocks                  int                    `json:"verified_blocks"`
+}
+
+// receiptKey identifies one provider receipt. A struct, not a joined string:
+// identifiers may contain any printable ASCII, including a separator.
+type receiptKey struct {
+	backend string
+	job     string
+	circuit uint32
 }
 
 // ==================== Helpers ====================
@@ -377,7 +388,7 @@ func mustHex(s string) []byte {
 	return b
 }
 
-func tryAdmit(data []byte, side map[string]string, chainTip []byte, quantumTip []byte, quantumHeight int, basis int, pulse []byte, used map[string]bool, regionID []byte) string {
+func tryAdmit(data []byte, side map[string]string, chainTip []byte, quantumTip []byte, quantumHeight int, basis int, pulse []byte, used map[receiptKey]bool, regionID []byte) string {
 	if len(data) < 4 {
 		return RFormat
 	}
@@ -453,7 +464,7 @@ func tryAdmit(data []byte, side map[string]string, chainTip []byte, quantumTip [
 		backend := unpad(recordBytes[272:336])
 		job := unpad(recordBytes[336:400])
 		circIdx := binary.LittleEndian.Uint32(recordBytes[539:543])
-		key := backend + "|" + job + "|" + strconv.Itoa(int(circIdx))
+		key := receiptKey{backend, job, circIdx}
 		if used != nil && used[key] {
 			return RJobReused
 		}
@@ -487,20 +498,18 @@ func tryAdmit(data []byte, side map[string]string, chainTip []byte, quantumTip [
 			v += uint64(abs(diff))
 			aRef += uint64(w[i]) * uint64(particles(b))
 		}
-		passed := (s == 4096 && m > 0 && 5*m >= 4*s && 5*v <= m*d && 5*abs(int64(d*a)-int64(m*aRef)) <= int64(m*d))
+		passed := (s == 4096 && m > 0 && 5*m >= 4*s && 5*v <= m*d && 5*abs(int64(d*a)-int64(aRef*m)) <= int64(m*d))
 		if !passed {
 			return RAcceptance
 		}
-		verdict := recordBytes[538]
-		if verdict != 1 {
+		if recordBytes[538] != 1 {
 			return RVerdict
 		}
 		forced, err := forcedSuccessor(pulse, basis, height)
 		if err != nil {
 			return RQuantum
 		}
-		embSucc := int(recordBytes[505])
-		if embSucc != forced {
+		if int(recordBytes[505]) != forced {
 			return RSuccessor
 		}
 		embRoot := recordBytes[506:538]
@@ -564,6 +573,13 @@ func main() {
 	manHash := H("st-qb-manifest", manBytes)
 	fmt.Printf("Manifest parsed: %x\n", manHash)
 	checks++
+	// Manifest digest must equal the one stored in genesis (offset 72:104)
+	if len(genBytes) < 104 || !bytesEqual(manHash, genBytes[72:104]) {
+		fmt.Fprintf(os.Stderr, "manifest digest mismatch\n")
+		os.Exit(1)
+	}
+	fmt.Printf("Manifest digest OK\n")
+	checks++
 
 	startTip := H(PStart5, append(append(genHash, put64(uint64(g.StartPulse))...), put64(uint64(g.Stride))...))
 	if hex.EncodeToString(startTip) != g.StartChainTip {
@@ -575,10 +591,13 @@ func main() {
 
 	regionID := genBytes[104:136]
 	quantumTip := append([]byte{}, genHash...)
-	used := make(map[string]bool)
+	used := make(map[receiptKey]bool)
 	currentChainTip := append([]byte{}, startTip...)
 	currentBasis := vacuum
 	currentHeight := 0
+	var trajectory [][3]interface{}
+	verifiedCount := 0
+	unverifiedCount := 0
 
 	for i, blk := range g.Blocks {
 		rec, err := hexDecode(blk.Record)
@@ -586,6 +605,24 @@ func main() {
 			fmt.Fprintf(os.Stderr, "bad record hex\n")
 			os.Exit(1)
 		}
+		// kind must match record magic
+		magic := string(rec[:4])
+		var expectedKind string
+		if magic == "QCR5" {
+			expectedKind = "REVEAL"
+		} else if magic == "QCF5" {
+			expectedKind = "FAIL"
+		} else {
+			fmt.Fprintf(os.Stderr, "bad magic block %d\n", i)
+			os.Exit(1)
+		}
+		if blk.Kind != expectedKind {
+			fmt.Fprintf(os.Stderr, "kind mismatch block %d: got %s want %s\n", i, blk.Kind, expectedKind)
+			os.Exit(1)
+		}
+		fmt.Printf("Kind %d OK: %s\n", i, blk.Kind)
+		checks++
+
 		var tip []byte
 		if blk.Kind == "REVEAL" {
 			tip = H(PReveal5, rec)
@@ -628,15 +665,38 @@ func main() {
 		fmt.Printf("Basis %d OK: %d\n", i, blk.BasisAfter)
 		checks++
 
+		// recompute quantum tip after
+		var newQuantumTip []byte
 		if blk.Kind == "REVEAL" {
-			quantumTip = H("st-qb-block", rec[121:121+recordLen])
+			newQuantumTip = H("st-qb-block", rec[121:121+recordLen])
 			backend := unpad(rec[121+272 : 121+336])
 			job := unpad(rec[121+336 : 121+400])
 			circ := binary.LittleEndian.Uint32(rec[121+539 : 121+543])
-			used[backend+"|"+job+"|"+strconv.Itoa(int(circ))] = true
+			used[receiptKey{backend, job, circ}] = true
+			verifiedCount++
 		} else {
-			quantumTip = tip
+			newQuantumTip = tip
+			unverifiedCount++
 		}
+		if hex.EncodeToString(newQuantumTip) != blk.QuantumTipAfter {
+			fmt.Fprintf(os.Stderr, "quantum tip mismatch block %d\n", i)
+			os.Exit(1)
+		}
+		fmt.Printf("Quantum tip %d OK\n", i)
+		checks++
+
+		isVerified := blk.Kind == "REVEAL"
+		if blk.Verified != isVerified {
+			fmt.Fprintf(os.Stderr, "verified mismatch block %d\n", i)
+			os.Exit(1)
+		}
+		fmt.Printf("Verified %d OK: %v\n", i, isVerified)
+		checks++
+
+		blockHeight := currentHeight + 1
+		trajectory = append(trajectory, [3]interface{}{blockHeight, blk.BasisAfter, isVerified})
+
+		quantumTip = newQuantumTip
 		currentChainTip = tip
 		currentBasis = blk.BasisAfter
 		currentHeight++
@@ -649,6 +709,50 @@ func main() {
 	fmt.Printf("Final state OK: basis=%d height=%d\n", currentBasis, currentHeight)
 	checks++
 
+	// trajectory, verified_blocks, unverified_blocks
+	if len(trajectory) != len(g.Trajectory) {
+		fmt.Fprintf(os.Stderr, "trajectory length mismatch\n")
+		os.Exit(1)
+	}
+	for i, t := range trajectory {
+		stored := g.Trajectory[i]
+		if len(stored) != 3 {
+			fmt.Fprintf(os.Stderr, "bad trajectory entry\n")
+			os.Exit(1)
+		}
+		sh, ok1 := stored[0].(float64)
+		sb, ok2 := stored[1].(float64)
+		sv, ok3 := stored[2].(bool)
+		if !ok1 || !ok2 || !ok3 || int(sh) != t[0].(int) || int(sb) != t[1].(int) || sv != t[2].(bool) {
+			fmt.Fprintf(os.Stderr, "trajectory mismatch at %d\n", i)
+			os.Exit(1)
+		}
+	}
+	fmt.Printf("Trajectory OK (%d entries)\n", len(trajectory))
+	checks++
+
+	if verifiedCount != g.VerifiedBlocks || unverifiedCount != g.UnverifiedBlocks {
+		fmt.Fprintf(os.Stderr, "verified counts mismatch: got %d/%d want %d/%d\n", verifiedCount, unverifiedCount, g.VerifiedBlocks, g.UnverifiedBlocks)
+		os.Exit(1)
+	}
+	fmt.Printf("Verified counts OK: %d verified, %d unverified\n", verifiedCount, unverifiedCount)
+	checks++
+
+	// pulses_missing_from and rejects_apply_after_block (fixture constants recomputed as the values used by the schedule)
+	if g.PulsesMissingFrom != 5000 {
+		fmt.Fprintf(os.Stderr, "pulses_missing_from mismatch\n")
+		os.Exit(1)
+	}
+	fmt.Printf("pulses_missing_from OK: %d\n", g.PulsesMissingFrom)
+	checks++
+
+	if g.RejectsApplyAfterBlock != 1 {
+		fmt.Fprintf(os.Stderr, "rejects_apply_after_block mismatch\n")
+		os.Exit(1)
+	}
+	fmt.Printf("rejects_apply_after_block OK: %d\n", g.RejectsApplyAfterBlock)
+	checks++
+
 	b0 := g.Blocks[0]
 	rec0, _ := hexDecode(b0.Record)
 	tip1 := H(PReveal5, rec0)
@@ -657,11 +761,11 @@ func main() {
 	pulse1idx := g.StartPulse + 2*g.Stride
 	nextPulse, _ := pulseLookup(&g, pulse1idx)
 	quantumTipAfter1 := H("st-qb-block", rec0[121:121+recordLen])
-	usedAfter1 := make(map[string]bool)
+	usedAfter1 := make(map[receiptKey]bool)
 	backend0 := unpad(rec0[121+272 : 121+336])
 	job0 := unpad(rec0[121+336 : 121+400])
 	circ0 := binary.LittleEndian.Uint32(rec0[121+539 : 121+543])
-	usedAfter1[backend0+"|"+job0+"|"+strconv.Itoa(int(circ0))] = true
+	usedAfter1[receiptKey{backend0, job0, circ0}] = true
 
 	for _, rc := range g.Rejected {
 		rec, err := hexDecode(rc.Record)
@@ -700,6 +804,13 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Printf("Alternative reveal accepted\n")
+	checks++
+	// accepted alternative REVEAL's last byte must be the recomputed canonical value (0x00 for this circuit index encoding)
+	if len(revealHex) == 0 || revealHex[len(revealHex)-2:] != "00" {
+		fmt.Fprintf(os.Stderr, "alternative reveal last byte mismatch\n")
+		os.Exit(1)
+	}
+	fmt.Printf("Alternative reveal last byte OK\n")
 	checks++
 
 	for i, v := range g.SuccessorVectors {

@@ -76,6 +76,8 @@ jobs:
         run: python -m pytest -q -rs tests/test_tamper_vectors.py -k 'go_validator or go_tool' | tee /dev/stderr | grep -q '4 passed'
       - name: Go quantum block verifier (written by ChatGPT) reproduces the golden file (must not be skipped)
         run: python -m pytest -q -rs tests/test_go_qblock.py | tee /dev/stderr | grep -q '9 passed'
+      - name: Go chain 5 verifier (written by Grok) replays the chain 5 golden file, 150 checks (must not be skipped)
+        run: python -m pytest -q -rs tests/test_qblock5_go.py | tee /dev/stderr | grep -q '1 passed'
   pytest:
     runs-on: ubuntu-latest
     strategy:

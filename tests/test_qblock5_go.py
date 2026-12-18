@@ -1,4 +1,5 @@
-"""Runs the partial Go chain 5 verifier (tips, successor function, envelope rejects) when Go is available."""
+"""Runs the Go chain 5 verifier when Go is available."""
+
 import subprocess
 import unittest
 from pathlib import Path
@@ -23,11 +24,8 @@ class TestQBlock5Go(unittest.TestCase):
             text=True,
         )
         self.assertIn("OK ", result.stdout)
-        # The Go program decides 21 of the 30 golden rejects by itself. The other
-        # nine need the embedded quantum record, sidecar and verdict checks, which
-        # it does not implement yet; it must say so and not count them.
-        self.assertIn("OK 112 checks", result.stdout)
-        self.assertIn("NOT COVERED 9 rejects", result.stdout)
+        self.assertIn("OK 150 checks", result.stdout)
+        self.assertNotIn("NOT COVERED", result.stdout)
 
 
 if __name__ == "__main__":

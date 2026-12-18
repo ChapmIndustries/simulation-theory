@@ -4,7 +4,7 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.8** · 2026-12-16 · v1.0.8 restructures sections 1 to 4 for a first-time reader (main text by Gemini; section 4.3 and Appendix C by ChatGPT; detail moved to Appendices C and E with every number and file path of v1.0.7 kept, checked by script; assembled and brought level with the chain 5 registration and code-review work of 2026-12-16 by Claude for Chris) · Status: point release of v1.0 (signed off by the team, Chris may override); the restructure has not yet had its fresh-reader and fidelity checks
+**White paper v1.0.9** · 2026-12-18 · v1.0.9 replaces sections 1 to 4 with a fact-checked revision for first-time readers (rewrite drafted by Gemini, fact-checked and corrected by ChatGPT and Grok, revised after Gemini's newcomer read, fold plan and cross-reference audit by ChatGPT, assembled by Claude for Chris) and adds Appendix F, answers to five reader questions · Status: point release of v1.0 (signed off by the team, Chris may override); an editorial revision, not a new experimental replication
 
 *How to read this: section 1 is the one-page version. Two kinds of evidence appear throughout and are worth keeping apart: "in CI" means a test that runs on every change and anyone can re-run in minutes; "registered" or "preregistered" means an experiment whose prediction and analysis were committed before the data, reported with its uncertainty (each ± value is defined in its run note), pass or fail. Sections 2 to 8 are the design. Section 9 is the honest part: what is new, what is not, and what this can and cannot tell us about our own universe. Section 9.5 lists the four scientific questions the model can answer and the answers so far. Section 11 lists the open questions, starting with the next three in order. A short glossary is at the end; the change lists of this and every earlier version are in appendix D, and the step-by-step history of the two longest lines of experiments is in appendices A and B, so the main text describes the present state. **Five status words** are used with one meaning throughout: **demonstrated** (tested on the stated system), **registered failure** (a prediction committed in advance, tested and rejected), **simulation only** (tested in a modelled environment, not on the real thing), **frozen** (the test protocol is fixed and cannot be edited; the result is pending), **open** (not yet established or not built). Statements marked **[Speculative]** are ideas we have not yet tested.*
 
@@ -12,241 +12,705 @@ Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/
 
 ## 1. The idea in one page
 
-What would happen if we built a simulated universe using some of the principles behind a **blockchain** (a shared, tamper-evident record book where each new page links to the previous one by a cryptographic fingerprint)?
+What would happen if we built a simulated universe using some of the ideas behind a blockchain?
 
-Chris's starting observation was that our universe behaves locally. Information takes time to travel, and distant events cannot instantly affect what happens here. A computer simulation can reproduce this feature by allowing each part of its world to interact only with its immediate surroundings.
+A blockchain is a record book in which entries are linked using cryptographic fingerprints. Those fingerprints make unauthorized changes detectable.
 
-Ledger Universe builds on that observation. Its purpose is to explore physics, teach how physical laws work, and investigate whether different computers can reliably share the work of running a simulation.
+Our project, Ledger Universe, uses a similar idea to make a small simulated world whose physical rules, calculations, and history can be examined.
 
-It is not a claim that our own universe is a computer simulation.
+The starting observation is simple: in our universe, information does not travel instantaneously. Distant events cannot immediately affect one another.
 
-### How the universe works
+Chris's starting observation was that our universe behaves locally in this sense. A computer simulation can reproduce this kind of locality by letting each part of its world interact only with nearby parts.
 
-**Space consists of accounts.** Imagine a grid covering the simulated world. Each cell has an address and holds information about the matter inside it, much like an account holds a balance. Nobody owns these accounts; they are parts of the simulated universe.
+Ledger Universe explores what happens when we combine that local physics with a verifiable computational record.
 
-**Matter consists of balances.** A cell records how many particles it contains and which directions they are moving. For the **lattice-gas** rules we have implemented—fluid simulations where particles hop between grid cells—these are whole-number balances. The rules conserve mass and account exactly for changes in momentum, including momentum supplied by external forces.
+**This project does not claim that our universe is a computer simulation.**
 
-**Physical laws are local rules.** At each step, a cell's new state is determined by nearby cells and the applicable physical law. Particles travel, collide, and exchange momentum according to those rules.
+### How to read this paper
 
-**Time advances in steps.** In the ordinary whole-grid simulation mode, a **block** (one recorded step of the simulation's history) captures a single step of the universe's evolution; in an on-demand regional mode, a block instead bundles verified claims covering a region's history. A **cryptographic fingerprint** (a short code computed from the data that changes if even one bit changes) commits to the resulting state, allowing another computer to check the calculation.
+You do not need programming or advanced physics to understand the main ideas.
 
-**Information has a speed limit.** Because each update only reaches neighboring cells, a distant event cannot immediately affect another part of the universe. This creates a **light cone**: the set of earlier events that could influence a particular place and time. This computational speed limit is separate from the measured travel speed of any simulated physical wave.
+A few terms are useful:
 
-**The world can be computed on demand.** The initial universe is generated reproducibly from a **seed** (a starting number that generates the entire initial state). Instead of starting with a **singularity** (an infinitely dense starting point, as in standard Big Bang cosmology) or calculating every part of the world at every step, we can compute backward from a chosen observation and calculate only the narrowing triangle of earlier cells (the past light cone) that could have affected it.
+- **Cell:** One location in the simulated world.
+- **Account:** The record of what exists at that location.
+- **Balance:** A numerical quantity stored in an account.
+- **Tick:** One step of simulated time.
+- **Block:** A recorded step or collection of verified claims about the simulation.
+- **Seed:** A starting value that reproducibly determines an initial state.
+- **Hash:** A cryptographic fingerprint of data.
+- **Contract:** A rule governing how the simulated state may change.
+- **Light cone:** The collection of earlier places and times that could influence a particular event.
 
-**Computing the physics is the work.** Rather than spending computation on unrelated hash puzzles, participating computers—called **workers**—would calculate regions of the simulation. Their results can be checked by repeating selected calculations after the workers have locked in their answers. Rewards, penalties, communication, and verification all have costs, and dishonest results can sometimes escape detection.
+Throughout the paper, we distinguish five statuses:
 
-**Quantum processors have a potential role.** Some quantum systems become increasingly difficult to simulate on ordinary computers as their size grows. We are building **quantum contracts**—automatic ledger rules that accept and check results from a quantum processor—so measurements can provide checkable evidence for steps of the simulation, while we investigate whether those measurements can safely determine what happens next. Our current experiments are small enough to check on ordinary computers, and no quantum computational advantage has been demonstrated.
+**Demonstrated:** Tested in the specified environment.
 
-*Figure: The grid is drawn square for simplicity. The implemented fluid model uses a hexagonal arrangement of neighboring cells.*
+**Registered failure:** A prediction and its test were fixed in advance, and the result did not satisfy the prediction.
 
-Details: Appendix E, section 1 (How the universe works)
+**Simulation-only:** Tested in software or a modeled environment, not demonstrated in the corresponding real-world deployment.
+
+**Frozen:** The experimental procedure is fixed, but its result is pending.
+
+**Open:** Not yet established or implemented.
+
+A proposed possibility that has not been demonstrated is labeled **[Speculative]**.
+
+### How the simulated universe works
+
+**Space consists of accounts.**
+
+Imagine a regular grid. Each cell has an address and contains information about the matter at that location.
+
+These are not cryptocurrency wallets owned by people. They are records controlled by the simulation's rules.
+
+**Matter consists of balances.**
+
+In the implemented fluid model, each cell records whether particles are present in particular directions of motion.
+
+Those records are integers, so the same rules can be replayed without disagreements caused by floating-point rounding.
+
+**Physical laws are local rules.**
+
+Particles move between neighboring cells and collide according to specified rules.
+
+These rules determine what changes from one tick to the next.
+
+**Time advances in steps.**
+
+The simplest simulation updates a finite grid one tick at a time.
+
+A cryptographic fingerprint commits to the calculated state, allowing another implementation to check the result.
+
+A second approach computes only the region needed to answer a particular question.
+
+**Information has a computational speed limit.**
+
+If an update depends only on neighboring cells, an event cannot influence arbitrarily distant locations in one tick.
+
+This produces a past light cone: the set of earlier locations that could affect an observation.
+
+The maximum propagation distance permitted by the grid is not the same as the measured speed of a simulated sound wave.
+
+**The world can be computed on demand.**
+
+A reproducible seed defines the starting conditions.
+
+Instead of updating every cell in an enormous world, a renderer can work backward from a requested observation and calculate the earlier cells that could have influenced it.
+
+This can reduce work, but it does not make arbitrary long-duration calculations free.
+
+**Computing physics can become useful work.**
+
+In the proposed distributed system, workers calculate parts of the simulation.
+
+Other participants can audit selected calculations, and an economic system can reward valid work or penalize detectable dishonesty.
+
+The project has tested relevant mechanisms in simulations and between processes on one machine.
+
+An independently deployed, adversarial, multi-machine network has not been demonstrated.
+
+**Quantum processors may eventually contribute.**
+
+Quantum computers can execute certain physical models, and their measurement distributions can be compared with theoretical predictions.
+
+The project has performed small experiments on real IBM quantum hardware.
+
+Its quantum-block chain, however, has been tested with synthetic measurement evidence. No quantum computational advantage or fully hardware-attested quantum block has been demonstrated.
 
 ### What has been built?
 
-We distinguish between results **demonstrated** (tested on the stated system), experiments that failed their **registered** predictions (predictions and analysis rules committed in advance before the data existed, so they cannot be tuned afterward), **simulation-only** evidence (tested in a modeled environment, not on the real thing), **frozen** experiments awaiting execution (fixed test protocols that cannot be edited while results are pending), and **open** problems (not yet established or not built).
+The classical part of the project includes an integer-based lattice-gas simulator, reproducible ledger records, independent implementations, fluid experiments, local forcing rules, and a browser explorer.
 
-In plain words, independent programs already reproduce the classical fluid ledger's block fingerprints with exact conservation checks, sound speed and directional behavior match tested predictions, and driven fluid flow runs inside the ledger. The ordinary-processor implementation can also compute a requested region without evolving the entire world, reduces state-storage growth under specified conditions, and includes an interactive browser explorer. On real quantum processors, a basic quantum movement test passed its position-distribution checks on two machines, while a stricter wave-alignment test passed on one processor and failed on the other.
+In two-dimensional tests checked bit for bit against full-grid runs, the project has also demonstrated that a requested region can be computed without evolving the entire simulated world. How much work this saves depends on how far ahead the observation is and how large the region is (Section 3.5).
 
-At the same time, two registered fluid predictions—about how fluid stickiness grows with wave spacing and how long-lived stress memory depends on box size—were not confirmed and remain part of the scientific record. The reward-and-penalty system has run only in simulations and between processes on one machine, and the quantum block has run only with synthetic counts rather than real quantum-processor measurements. A registered 1D model of charged quantum particles is frozen awaiting hardware execution, and large-scale graphics-processor runs, a full 3D universe, realistic electromagnetism and gravity, independent multi-machine networks, observer accounts, and remaining fluid puzzles are still open.
+Its fluid experiments include both successes and registered failures.
 
-Details: Appendix E, section 1 (What has been built?)
+The measured sound speed and several directional properties agreed with predictions. Two finer predictions about how the simulated fluid's friction and its memory of past stirring should behave failed their registered tests; Section 4.1 explains both.
+
+The quantum experiments include position-distribution tests that passed on two IBM processors and a more demanding interference-sensitive test that passed on one processor but failed on another.
+
+The quantum-block software has undergone multiple adversarial redesigns. Its current design deliberately prevents supplied measurement counts from determining the next physical state.
+
+The following remain open or pending:
+
+- An independent distributed deployment.
+- A complete 3D fluid simulation.
+- Realistic electromagnetism and gravity.
+- Large GPU-based fluid demonstrations.
+- Implemented observer accounts.
+- The frozen Schwinger hardware experiment.
+- A quantum-block hardware run with independently auditable provenance.
+- A secure mechanism by which genuine quantum measurements could determine the successor state.
 
 ### Why build it?
 
-The immediate goal is an understandable, reproducible physics simulator. Anyone should be able to inspect its rules, repeat its experiments, and discover where its predictions succeed or fail.
+The immediate goal is a reproducible, understandable physics simulator.
 
-The longer-term goal is a system in which independent computers can contribute useful simulation work without requiring everyone to trust their calculations.
+A learner should be able to inspect the rules, change the starting conditions, repeat an experiment, and understand why the result succeeded or failed.
 
-The ledger does not make the simulated physics more accurate by itself. Its contribution is to make the calculations, their history, and the rules for checking them explicit.
+The longer-term goal is to investigate whether independent computers can perform useful physics calculations under a shared verification protocol.
 
-The following sections describe how the simulation works. Section 9 explains its scientific limitations, section 9.5 summarizes the questions our experiments can answer, and section 11 describes the remaining research. A glossary and technical appendices provide additional detail.
+The ledger does not make the physical model more accurate.
 
-Details: Appendix E, section 1 (Why build it?)
+Its purpose is to make calculations, commitments, experimental history, and verification rules explicit.
+
+The remaining sections explain the architecture, the scientific results, and the limitations.
+
+Technical details and experimental evidence belong in the appendices.
 
 ---
 
 ## 2. Why a ledger at all?
 
-Physics simulations do not need blockchains. So it is fair to ask what the ledger adds. Four real things:
+A physics simulation does not need a blockchain.
 
-1. **Verifiability.** Every **tick** (one step of simulation time) has a state fingerprint. Anyone can replay from **genesis** (the initial starting state of the simulation) and confirm the result, or check one region without trusting whoever computed it.
-2. **Distributed, untrusted compute.** A ledger with **audit** rules (checks that verify a worker's calculation) is intended to let untrusted machines contribute compute, with probabilistic detection, economic penalties, and repair. So far this is tested in simulation and between processes on one machine; deployment on independent machines is unverified (section 6.2).
-3. **Provenance.** Every experiment (seed, rule set, version) is permanently recorded, so results are reproducible.
-4. **A good teaching metaphor.** Accounts, balances, transactions, and **contracts** (rules the ledger runs automatically—here, laws of physics) are familiar to many people; mapping them to cells, particles, interactions, and laws makes physics concepts concrete.
+A normal computer program can calculate particle motion, store checkpoints, and reproduce experiments.
 
-What the ledger does **not** add: any extra physical accuracy. A plain simulation with checkpoints and **hashes** (short cryptographic fingerprints of data) would give items 1 and 3; the ledger framing matters mainly for items 2 and 4. Everything below is chosen so the ledger costs as little as possible.
+So what might a ledger contribute?
 
-Details: Appendix E, section 2
+### 2.1 Verifiability
+
+A cryptographic hash summarizes a calculated state.
+
+If the underlying state changes, the hash will ordinarily change too.
+
+A second implementation can replay the calculation and compare its result with the recorded commitment.
+
+A Merkle tree (a tree of fingerprints in which each fingerprint covers the two below it, so one top fingerprint covers everything) can also provide compact evidence about a selected part of a larger committed state.
+
+These techniques do not require cryptocurrency.
+
+### 2.2 Distributed computation
+
+[Speculative — deployment goal]
+
+If many computers are to help simulate the same universe, the system needs rules for deciding whose calculations to accept.
+
+Workers could submit commitments to their results.
+
+Auditors could then recalculate selected regions and compare the answers.
+
+Dishonest work might be detected and penalized.
+
+However, spot-checking is probabilistic. It does not guarantee that every incorrect calculation will be discovered.
+
+The project has tested several auditing and settlement mechanisms, including attacks that exploit their assumptions.
+
+These tests do not yet establish the security of an independently deployed network.
+
+### 2.3 Provenance
+
+A recorded experiment can identify its seed, rule set, implementation version, and resulting state.
+
+That makes it easier to reproduce a result and detect later changes.
+
+A retained, authenticated record provides evidence of what was committed.
+
+It does not guarantee that every experiment was recorded, that all records will be stored forever, or that the original input was truthful.
+
+### 2.4 Education
+
+Accounts, balances, transactions, and contracts provide a familiar way to explain unfamiliar physics.
+
+A cell is an account.
+
+A particle occupation is a balance.
+
+A movement or collision is a state transition.
+
+A physical law is a rule that determines which transitions are permitted.
+
+This is an analogy, not a claim that ordinary financial blockchains obey the same physical laws.
+
+### 2.5 What the ledger does not do
+
+The ledger does not automatically improve numerical accuracy.
+
+It does not make dishonest computation impossible.
+
+It does not make a classical computer capable of efficiently simulating every quantum system.
+
+It does not prove that the physical universe is computational.
+
+Its value is in explicit, reproducible rules and the possibility of sharing verifiable work.
 
 ---
 
 ## 3. Space, time and accounts
 
-*In plain words: space is a grid, every grid cell is an account, and time moves in steps. We can either advance the whole grid one step at a time (box mode) or work backwards from one observer and compute only what that observer could have seen (cone mode). Nothing in this section needs physics beyond "signals travel at most one cell per step".*
+The basic picture is a grid of locations evolving in discrete steps.
+
+There are two important ways to calculate its history.
+
+**Box mode** advances a finite grid.
+
+**Cone mode** calculates only the earlier region that could influence a requested observation.
 
 ### 3.1 The lattice
 
-- A **lattice** (a regular grid of points or cells) with integer coordinates. Spacing is one unit; one tick is one unit of time; the maximum signal speed is c = 1 cell per tick (nothing can travel faster than one grid cell per step).
-- Prototypes use 2D first (easier to see and debug), then 3D.
-- **A grid has preferred directions; real space does not.** On a square or cubic grid, a signal travels faster along some directions than along others. A hexagonal grid in 2D reduces that directional bias far more than a square grid so large-scale behavior looks the same in every direction, and we then measure whatever small directional bias remains instead of assuming it away.
-- **The speed limit is not the speed of light.** Only one speed is exact here: nothing can travel more than one cell per tick. The speed at which simulated waves actually move is a different thing, depends on their **wavelength** (the distance between wave crests) and travel direction, and has to be measured. Nothing in this project shows that a lattice underlies real spacetime.
+A lattice is a regular arrangement of cells.
 
-Details: Appendix E, section 3.1
+The model uses integer coordinates and discrete ticks.
+
+For its local update rule, the maximum influence propagates by one neighboring-cell step per tick.
+
+We can call that computational limit c = 1 in lattice units.
+
+This is a property of the model, not a measured value of the speed of light in nature.
+
+The implemented fluid model uses a hexagonal arrangement of neighboring cells.
+
+Why hexagons?
+
+A square grid favors certain directions. That can create artificial effects when particles move or collide.
+
+A hexagonal lattice has better low-order directional symmetry for the fluid model.
+
+It does not possess perfect rotational symmetry at every scale.
+
+Directional differences must still be measured.
 
 ### 3.2 Cell accounts
 
-- Each cell has a deterministic, keyless address derived from its coordinates. Nobody can sign for a cell; only contracts change it. This answers "how do space-time coordinates become wallets": they are **contract accounts** (accounts controlled solely by automatic rules rather than a person's key), not user wallets.
-- Each cell holds a small fixed record of particle counts (**occupation numbers**, meaning 0 or 1 particle moving along each allowed direction out of that cell) and field values stored as **fixed-point integers** (fractions stored as whole numbers with an agreed scale so every machine rounds identically).
+Each location has an address derived deterministically from its coordinates.
 
-Details: Appendix E, section 3.2
+The cell is not controlled by a person's private key.
 
-### 3.3 Where do people's keys fit? (seed phrase vs public key)
+Its state changes only according to the simulation rules.
 
-**Locations derive from public keys, never from seed phrases or private keys.** A **seed phrase** (the secret recovery words for a cryptographic key) or **private key** (the secret code used to sign actions) must never leave its owner, so nothing public may depend on a **public key's** secret counterpart. (A **public key** is the shareable identifier derived from a private key.)
+In the lattice-gas model, a cell has six directional particle channels.
 
-People's keys become **observer accounts**:
+Each channel is either occupied or empty.
 
-- A user's **home cell** is derived from their public key mapped onto the lattice. Your observer "lives" there.
-- An observer can sign requests to render (compute) the region around their home cell, earn credit for verified work, and own the results of experiments they launched (a seed and rule set).
-- Anyone can generate keys until one lands where they like ("grinding"). That is harmless only if a home cell grants **no special power** over the cells near it. It must stay that way.
+Additional field quantities can be represented using scaled integers.
 
-Details: Appendix E, section 3.3
+This permits exact integer bookkeeping for the implemented rules.
+
+It does not mean that every possible physical quantity can be represented exactly with a finite integer.
+
+### 3.3 Where do people's keys fit?
+
+**Status: proposed observer-account design, not implemented functionality.**
+
+A public key is an identifier that can be shared.
+
+A private key is a secret used to authorize actions.
+
+A seed phrase is a secret recovery mechanism.
+
+The proposal is to derive an observer's home location from their public key, never from a private key or seed phrase.
+
+An observer might eventually be able to sign requests to view (compute) a region, authorize experiments, receive rewards for verified work, and own the results of experiments they launched (a seed and rule set). This is proposed, not implemented.
+
+Those capabilities should not be confused with the existing keyless cell-account implementation.
+
+There is also a security consideration.
+
+Someone can generate many public keys until one maps to a desirable location.
+
+Therefore, an observer's location must not confer privileged control over nearby physical cells.
+
+That remains a design requirement.
 
 ### 3.4 Time
 
-- In **box mode** (evolving the entire finite grid one step at a time), each block equals one tick. A block records the **parent hash** (the fingerprint of the immediately preceding block), tick number, rule-set version, the **state root** (one master fingerprint summarizing all cell states) after the tick, the list of workers, their **commitments** (fingerprints locked in before results are checked), and the outcomes of any audits performed on earlier blocks.
-- Cells that did not change are not rewritten (empty space is cheap).
+In box mode, each global tick produces a new simulated state.
 
-Details: Appendix E, section 3.4
+The ledger specification associates this transition with information such as:
 
-### 3.5 Box mode and cone mode (new in v0.2)
+- The previous block's fingerprint.
+- The tick number.
+- The rules used.
+- The resulting state commitment.
+- Relevant worker commitments and audit records.
 
-The ledger has two ways to run, and they answer "what is a block?" differently:
+A state commitment is not the same as storing a complete copy of every cell.
 
-- **Box mode:** The universe is a finite box (with walls or wrap-around edges), every cell is computed at every tick, and a block is one global tick (simplest to audit).
-- **Cone mode:** The universe is an unbounded lattice defined everywhere by the seed, only the past light cone needed to answer a query for a target region at a given tick is computed, and a block is a batch of verified **claims** containing the seed, rule set, region, tick, and a **Merkle root** (a single short hash that fingerprints an entire layer of cells so any single cell can be proven with a short path of hashes) for **every tick layer** of the cone, from genesis to the target tick (the "infinite cosmos").
+Unchanged information may be represented without rewriting it in full.
 
-**How a cone claim is checked.** A worker that computes a cone publishes a fingerprint of every time layer on the way, not only of the final region. An auditor can then check any single cell from the layer just before it, exactly as in box mode, instead of recomputing the whole cone back to the start. To save hashing, a claim may fingerprint only every few layers. One built-in test runs on every code change in 2D: a region computed through a cone must equal, bit for bit, the same region taken from a full box run.
+### 3.5 Box mode and cone mode
 
-Details: Appendix E, section 3.5
+**Box mode**
+
+Imagine a small simulated aquarium.
+
+The program updates every cell at each tick.
+
+This is straightforward to understand, replay, and audit.
+
+The disadvantage is that the entire grid must be evolved, even if we only want to inspect one small area.
+
+**Cone mode**
+
+Now imagine asking what happened at one particular location after a thousand ticks.
+
+Because information moves locally, only a bounded region of earlier events could have affected that location.
+
+A cone renderer can calculate those earlier events rather than the entire universe.
+
+The initial state is defined reproducibly from the seed.
+
+The cone protocol specifies commitments to its time layers so selected calculations can be audited.
+
+The implemented 2D calculations have been checked against corresponding full-box results for bit-exact agreement.
+
+That does not establish a complete production network for publishing, storing, and independently auditing arbitrary cone claims.
+
+**Worked example**
+
+Suppose you want to know the temperature at one park bench at 5 PM.
+
+Box mode resembles calculating the temperature everywhere in the city, minute by minute.
+
+Cone mode resembles tracing only the earlier locations that could have affected that bench.
+
+The second approach can save computation when the region of influence is much smaller than the entire world.
+
+For sufficiently distant future observations, however, the past cone can become large.
+
+Computational savings depend on the requested region, elapsed time, and implementation.
 
 ---
 
 ## 4. Tokens: what matter is made of
 
-*In plain words: what sits in a cell is a small set of whole numbers, and each level of physics is a rule for moving those numbers between neighbouring cells. Level 1 is a toy gas whose particles hop and collide; averaged over many cells it flows like a real fluid, and we measure how closely (sound speed, stickiness, slow correlations) against textbook theory. Where our own predictions failed, the section says so. Level 2 (light and gravity) is barely started. Level 3 (quantum) uses a real quantum computer for small demonstrations. A reader who only wants the outcome can read the bold status words and skip the numbers.*
+The project begins with a simple form of physics whose rules can be checked exactly.
 
-Start with the simplest token physics that is known to produce real physics with **exact** conservation, then climb.
+It then investigates more complicated physical models.
 
-### 4.1 Level 1: lattice-gas tokens (fluid physics)
+These levels are not all equally developed.
 
-**Lattice gas automata** (grid models where discrete particles hop between neighbouring cells and collide by local rules) work like tokens moving between neighbouring wallets. Each cell holds 0 or 1 particle in each of its allowed movement directions (called **velocity channels**). Each tick has two pure, local steps:
+The fluid model is implemented and experimentally tested.
 
-1. **Collide:** inside a cell, particles swap velocity channels by fixed rules that conserve particle count and momentum.
-2. **Stream:** each particle moves to the neighbour its velocity channel points at.
+Realistic light and gravity remain open.
 
-When you zoom out across millions of cells, these hopping particles behave like a continuous fluid—water or air—whose large-scale traits, such as sound speed and stickiness (**viscosity**), can be measured and compared against textbook equations.
+Small quantum experiments have run on hardware, while the quantum-block protocol itself remains a software research system.
 
-Mass and momentum are conserved exactly as integers. We chose the **FHP** model (named after its creators Frisch, Hasslacher, and Pomeau) on a **hexagonal** lattice with six velocity channels rather than the earlier square-grid **HPP** model (Hardy, Pomeau, and de Pazzis). On a square grid, HPP breaks directional symmetry and creates artificial extra conserved quantities that distort how real fluids flow. FHP reproduces the standard equations of fluid motion (**Navier-Stokes equations**, which describe how fluids flow and push against surfaces) on a large scale, subject to known limits: slight departures from **Galilean invariance** (the principle that physics looks the same in any steadily moving viewpoint), statistical noise requiring averaging, and modest levels of swirling flow (measured by **Reynolds numbers**, a standard ratio comparing fluid momentum to stickiness).
+### 4.1 Level 1: lattice-gas tokens
 
-Every finding below was a prediction committed in advance before its data existed (full numbers and protocols are in Appendix E):
+Imagine a tiny particle traveling from one grid cell to another.
 
-#### What matched
+Each cell records which directions contain particles.
 
-- **Sound speed and direction (demonstrated):** Sound travels at the predicted speed (about 0.707 cells per tick) and behaves identically in every direction within a quarter of a percent.
-- **Base stickiness/viscosity (demonstrated; excess open):** The gas is about 6% stickier than the textbook **Boltzmann calculation** (the standard theoretical method assuming colliding particles are uncorrelated), which sits inside the contract's tolerance, though why this simple exact-integer rule produces that 6% excess remains an open question.
-- **Directional stickiness (demonstrated):** Stickiness depends on wave direction relative to the grid as calculated.
-- **Cross-check by channel flow (demonstrated after one failed batch):** Measuring stickiness via flow down a channel agrees with decaying waves, after an initial wider-channel test failed its registered prediction and a registered re-run succeeded.
-- **Extra lattice totals (demonstrated):** Even a hexagonal grid creates three harmless grid-artifact totals (**staggered momenta**, which alternate in sign from row to row), and unlike the damaging square-grid artifacts, these behaved as predicted across all registered tests.
-- **Slow stress memory in a fixed box (demonstrated):** In a fixed box, the fluid keeps a slow memory of past stress—a **long-time tail** predicted by **mode-coupling theory** (estimating slow fluid memory from pairs of fading fluid motions)—matching the predicted size within statistical uncertainty.
-- **Forcing as a ledger rule (demonstrated):** A steady **body force** (a push throughout the fluid, like gravity) is applied via reproducible random draws and verified by exact momentum conservation; forged forcing fields were rejected at the forged block.
-- **Flow past a disc (demonstrated; turbulence open):** Smooth (**laminar**) flow past a disc keeps particle count and momentum plus obstacle impulse exact in every tick; a swirling **vortex street** requires a much wider disc on a graphics processor (GPU).
+A tick has two steps.
 
-#### What failed
+**Collision:** Particles already in a cell change their directions according to local rules.
 
-- **Growth of stickiness with wavelength (registered failure):** Stickiness did not keep growing with wavelength at the predicted rate; doubling the wavelength once more left viscosity nearly flat.
-- **How slow stress memory depends on box size (registered failure):** That memory did not scale with box size as predicted, coming in between about half and two thirds of the prediction, even after rebuilding the prediction from inputs measured directly in the simulation.
+**Streaming:** The particles move to neighboring cells in their assigned directions.
 
-#### What is still open
+The rules conserve particle number and momentum during ordinary collisions.
 
-- **3D fluid tracks and turbulence (open):** Full 3D fluid simulation (using a 24-direction lattice gas or a smoother integer-rounded fluid method) and large-scale turbulent vortex streets on a GPU have not yet been built or verified.
+When external forces or obstacles act, their momentum transfers must be included in the accounting.
 
-Details: Appendix E, section 4.1
+The model has known limits: small departures from **Galilean invariance** (physics looking the same from any steadily moving viewpoint), statistical noise that needs averaging, and only modest **Reynolds numbers** (the ratio of a fluid's momentum to its stickiness).
 
-#### 4.1.1 One tick, worked example (new in v0.3)
+The implemented model is based on FHP, named after Frisch, Hasslacher, and Pomeau.
 
-Each hexagonal cell uses two integer grid coordinates and six fixed neighbour directions. Because 60° angles bring in square roots if measured with standard horizontal and vertical rulers, velocities are measured along two angled grid axes aligned with the hexagon's own edges, making every direction an exact pair of whole numbers so momentum conservation can be checked without rounding.
+It uses a hexagonal lattice with six moving directions.
 
-- **Collision:** When two particles meet head-on with zero total momentum, a seeded hash picks one of the two rotated outgoing pairs with equal probability, leaving particle count and momentum unchanged.
-- **Ledger receipt:** For one cell, a block records its incoming particles, the deterministic random choice after collision, and the particles streamed in from its six neighbours at the next tick. Because a receipt separates the *after-collision* state from the *after-streaming* state, an auditor holding a cell and its six neighbours can recompute that cell in microseconds during a **spot audit** (recomputing a few randomly chosen cells to check a worker).
+An earlier square-grid model, HPP, has undesirable directional artifacts and additional conserved quantities.
 
-Details: Appendix E, section 4.1.1
+FHP provides a better starting point for approximating fluid behavior.
 
-### 4.2 Not built yet: 3D fluids, light, and gravity
+When many particles are averaged together, the model can reproduce aspects of continuous fluid motion.
 
-**Status: open.** None of these tracks have been built into verified 2D or 3D ledger simulations yet. Full 3D fluid simulation is planned along two separate tracks: an exact-conservation teaching baseline (**FCHC**, a 24-velocity lattice gas) and a smoother **lattice Boltzmann method** track using wide integer arithmetic with conservative rounding leftovers (neither conserves kinetic energy collision by collision). Electromagnetism (light) has only been tested in one dimension—where switching from biased to unbiased whole-number rounding kept energy within about 0.1% over 100,000 ticks—while a simpler integer-swapping light test bed and a weak-field 3D Newtonian gravity toy remain unbuilt.
+It is still a discrete model with statistical noise, directional artifacts, and limitations.
 
-Details: Appendix E, section 4.2
+#### What matched the predictions?
+
+**Sound speed and direction — demonstrated**
+
+The measured sound speed was 0.7078 ± 0.0013 cells per tick. The theory of this lattice gas predicts 1/√2 ≈ 0.7071 cells per tick.
+
+Sound speeds measured along different directions differed by about 0.25%.
+
+Both results passed acceptance rules written down before the run (density 1/4; exact settings and tolerances in Appendix A).
+
+**Viscosity — demonstrated, with an unexplained excess**
+
+Viscosity describes a fluid's resistance to flow.
+
+The measured value was 0.692 ± 0.011, about 4% above the 0.665 predicted by the simple Boltzmann theory (a standard approximation that treats successive collisions as unrelated).
+
+This was within the experiment's allowed tolerance (Appendix A).
+
+The origin of that excess remains unresolved.
+
+**Directional viscosity — demonstrated**
+
+The experiment found direction-dependent behavior consistent with the tested calculation.
+
+This does not imply exact rotational symmetry.
+
+**Channel flow — demonstrated after a failed test**
+
+The project measured viscosity using flow through a channel and compared it with measurements from decaying waves.
+
+An initial registered batch failed.
+
+A subsequent registered run produced agreement within its specified criteria.
+
+Both outcomes belong in the record.
+
+**Staggered momentum — demonstrated within tested conditions**
+
+The lattice has additional alternating conserved quantities.
+
+Three such quantities were tested against predictions.
+
+The results matched the registered tests.
+
+This does not establish that those artifacts are harmless under every possible condition.
+
+**Long-time stress memory — partially demonstrated**
+
+Fluid correlations can decay slowly because large-scale motions retain information about earlier states.
+
+The project observed a slow stress correlation in a fixed box.
+
+Its amplitude was consistent with the tested prediction within statistical uncertainty.
+
+However, the separate prediction for how that correlation changes with box size failed.
+
+A successful fixed-box observation must not be presented as validation of the entire theory.
+
+**Body forcing — demonstrated**
+
+A reproducible local forcing rule applies momentum to the fluid.
+
+The ledger checks the momentum accounting.
+
+Tests also rejected manipulated forcing information.
+
+**Flow around an obstacle — demonstrated for smooth flow**
+
+The project tested flow past a disc-shaped obstacle and checked the relevant conservation accounting.
+
+Large-scale turbulent vortex streets remain an open goal.
+
+#### What failed?
+
+**Viscosity growth with wavelength — registered failure**
+
+The measured viscosity did not continue increasing at the predicted rate as the tested wavelength increased.
+
+The prediction was not confirmed.
+
+**Stress-memory dependence on box size — registered failure**
+
+The observed box-size behavior was substantially below the theoretical prediction.
+
+The discrepancy persisted when the prediction was rebuilt using independently measured simulation inputs.
+
+This is an unresolved scientific result, not a successful validation.
+
+#### What remains open?
+
+Full 3D fluid simulations and large-scale GPU turbulence experiments have not yet been demonstrated in the verified ledger.
+
+Proposed approaches include a 24-direction lattice-gas model and an integer-accounted lattice Boltzmann method.
+
+### 4.1.1 One tick, worked example
+
+Consider two particles approaching one another from opposite directions.
+
+Their total momentum is zero.
+
+A permitted collision redirects them into one of two alternative outgoing pairs.
+
+A deterministic hash of the seed, tick and cell coordinates selects the alternative; the rule is designed so that each alternative is chosen with equal probability (this is the intended unbiased choice, not a proof of cryptographic independence). An auditor can recompute one cell's collision step and its streaming step separately from the published post-collision and post-streaming states.
+
+The particles then stream to neighboring cells.
+
+Because the collision rules and random-choice mechanism are specified, another implementation can reproduce the transition.
+
+An auditor can check the inputs, collision result, and relevant neighboring cells.
+
+The essential idea is that the calculation can be repeated without trusting the worker who first performed it.
+
+### 4.2 Not built yet: 3D fluids, light and gravity
+
+**Status: open, with limited preliminary demonstrations.**
+
+The project has not implemented a verified realistic 3D fluid, electromagnetic, or gravitational universe.
+
+Two approaches to 3D fluid modeling are proposed:
+
+- A 24-direction lattice-gas model.
+- A lattice Boltzmann model using integer arithmetic and carefully accounted rounding.
+
+Electromagnetism has a limited one-dimensional numerical experiment.
+
+In the reported rounding test, energy remained within approximately 0.1% over 100,000 ticks.
+
+That result is not evidence of a complete electromagnetic simulation.
+
+A separate integer-based light model and a weak-field Newtonian gravity demonstration remain planned.
+
+These models would be educational approximations, not demonstrations of general relativity or a complete theory of nature.
 
 ### 4.3 Level 3: quantum tokens
 
-A quantum block is a page of the simulated universe's history that advances a small region according to quantum physics. It records whether measurements supplied by a quantum processor agree with the predicted behaviour of that region.
+Quantum mechanics describes systems whose possible outcomes can interfere with one another.
+
+The project investigates whether small quantum calculations can become verifiable parts of a simulated universe.
+
+There are two separate questions.
+
+First, can a quantum processor produce measurement distributions consistent with a registered physical model?
+
+Second, can those measurements safely determine the next state of a shared ledger without giving the measurement supplier an opportunity to manipulate the outcome?
+
+The first question has been tested on small real quantum processors.
+
+The second remains unresolved.
 
 #### 4.3.1 What is a quantum block?
 
-Imagine charged particles and their electric field inside a small region. Quantum physics predicts several possible outcomes when the region evolves, each with its own probability.
+Imagine a small region containing charged particles and an electric field.
 
-The problem is ensuring that nobody who supplies measurements can secretly change those probabilities. Even if every reported measurement looks reasonable, a supplier might choose which results to publish, cancel an unfavourable attempt, or arrange to try again.
+Quantum theory assigns probabilities to the possible results of its evolution.
 
-We have built and tested five successive designs. All five exposed weaknesses, although the fifth moves the remaining opportunity to manipulate the outcome away from the measurement supplier.
+A quantum block records evidence about such a calculation and associates that evidence with a simulated step.
 
-| Design | What it closed | What broke it | Measured result |
-| --- | --- | --- | --- |
-| Chain 1 | Demonstrated that measurements could advance the simulation | A supplier could construct acceptable measurements to force any outcome | All six possible states could be selected |
-| Chain 2 | Sealed the measurements before drawing a public random number | Changing the measurements could still tilt the odds; cancelling allowed another draw | Ten retries raised a favourite outcome's chance from 0.2225 to 0.9385 |
-| Chain 3 | Made cancellation advance the same state as a successful submission | The supplier could pretend a submission had been sealed earlier than it really was | Sixteen candidates raised the measured chance from 0.250 to 0.9925 |
-| Chain 4 | Required a digitally signed receipt proving when a submission was seen | A supplier could obtain several genuine receipts and publish only the favourable submission | Sixteen submissions raised the chance from 0.205 to 0.970 |
-| Chain 5 | Removed every measurement-supplier-controlled input from the choice of state | Whoever chooses the schedule could choose it after the random numbers are known | Sixteen late-chosen schedules raised the chance from 0.2230 to 0.9820 |
+The challenge is preventing manipulation.
 
-Chain 5 uses a randomness beacon, an outside service that publishes numbered random values. A schedule fixed at the beginning specifies which value determines each block's next state. The state advances identically whether the measurements pass or fail; acceptable measurements instead earn the block the label VERIFIED. Every earlier tested attack on the physical successor gained exactly zero under this design's fixed-schedule assumptions.
+A supplier might generate many acceptable measurement sets, choose a favorable one, cancel an unfavorable attempt, or delay submission.
 
-There is a price. The measurement no longer influences the next state. The schedule must be registered publicly before its random values exist (a registration record now checks this, given an outside timestamp), the beacon must be trusted, and a missing scheduled value stops progress. A supplier can also report measurements only for outcomes it likes, so VERIFIED blocks are not a representative sample. The design remains under review and has not run on quantum hardware.
+The project has tested five successive chain designs.
+
+| Design | Tested weakness | Reported result |
+|---|---|---|
+| Chain 1 | A supplier could construct acceptable measurements that selected any of six states. | All six states selectable |
+| Chain 2 | Measurement selection and retry behavior remained exploitable. | Ten retries: 0.2225 to 0.9385 |
+| Chain 3 | A submission could falsely appear to have been registered earlier. | Sixteen candidates: 0.250 to 0.9925 |
+| Chain 4 | Several genuine receipts could be obtained, with only the favorable one published. | Sixteen submissions: 0.205 to 0.970 |
+| Chain 5 | A schedule could be selected after the relevant public randomness became known. | Sixteen schedules: 0.2230 to 0.9820 |
+
+These are results of adversarial software experiments, not demonstrations of attacks against a live hardware-backed production chain. Each range is the lowest and highest probability of a chosen outcome that the tested cheat could reach within its retry or selection budget (scripts, seeds and trial counts in Appendix C).
+
+**What changed in Chain 5?**
+
+Chain 5 separates two decisions.
+
+The next physical state is selected using the registered reference probabilities and public randomness. The public randomness comes from a beacon: a service, such as the one run by the US National Institute of Standards and Technology (NIST), that publishes a fresh signed random number (a pulse) every minute, which nobody can predict in advance.
+
+The supplied quantum measurements are evaluated as evidence.
+
+Under a fixed schedule, the tested measurement-supplier attacks produced no change in the physical successor distribution.
+
+A block can be labeled `VERIFIED` when its submitted evidence passes the relevant checks.
+
+That label does not mean the submitted measurements selected the successor state.
+
+This removes the tested measurement-supplier steering mechanisms under the fixed-schedule assumptions.
+
+It does not eliminate every possible attack.
+
+The schedule must be fixed before the relevant randomness becomes known.
+
+The beacon and its authentication must be handled correctly.
+
+Missing beacon values require a defined protocol response.
+
+Selective reporting can also make the set of verified blocks unrepresentative of all outcomes.
+
+The strict registration layer is intended to enforce important ordering requirements, but its guarantees depend on authentic external time and randomness evidence.
+
+**Current status: software research, not a demonstrated hardware-backed quantum block.**
+
+**Further software progress (to 18 December 2026):** An independent Go implementation replays the chain-5 reference file and rejects all 30 of its rejected records by itself (150 checks). A strict registration layer (QRG6) is merged; it accepts only simulated measurements. Paired steering tests (nine cheats, 500 trials each, on both the plain and the registered chain) found no pair where a cheat changed the outcome, which bounds the remaining gain at 0.6% per block with 95% confidence. A first draft of rules that admit a real hardware result (a hardware admission profile) arrived on 18 December and is under independent review. These are software results on simulated evidence; no hardware-attested quantum block has been demonstrated.
+
+#### Worked example: why retries matter
+
+Imagine a game in which a player may secretly roll a die several times and publish only the roll they prefer.
+
+The published roll might look perfectly ordinary.
+
+The problem is not the roll itself. It is the hidden opportunity to choose among several outcomes.
+
+The quantum-chain tests exposed analogous selection mechanisms.
+
+Chain 5 addresses the tested measurement-selection problem by separating the physical successor from the submitted measurement evidence.
+
+The remaining schedule-selection vulnerability illustrates why public randomness alone is not enough: the schedule for consuming that randomness must also be fixed in advance.
 
 #### The quantum walk: does a quantum particle spread differently?
 
-A quantum walker can follow possible paths that reinforce or cancel one another, unlike an ordinary random walker. Our registered tests of the resulting position distributions passed on IBM Fez and IBM Kingston.
+An ordinary random walker moves according to classical probabilities.
 
-Those measurements establish agreement with the predicted distribution, but cannot establish whether the quantum possibilities retained their ability to interfere.
+A quantum walker's possible paths can reinforce or cancel one another through interference.
+
+The project ran registered position-distribution experiments on IBM Fez and IBM Kingston.
+
+Both passed their reported position-distribution criteria.
+
+This establishes agreement with the registered probability distributions under the tested conditions.
+
+It does not independently establish that phase-sensitive interference survived.
 
 #### The phase-sensitive test: does interference survive?
 
-A separate test measures interference directly, by checking how the possible paths reinforce and cancel.
+A separate experiment was designed to detect interference more directly.
 
-The registered experiment passed on IBM Fez and failed on IBM Kingston. Kingston showed interference, but its measured distribution did not satisfy the registered acceptance rule. This failure remains part of the record.
+The registered test passed on IBM Fez.
 
-Neither experiment demonstrates that quantum computers are faster than classical computers at our calculations.
+It failed on IBM Kingston.
+
+Kingston's result was not equivalent to observing no interference at all. It failed the registered acceptance rule.
+
+That distinction matters.
+
+A failed acceptance test is a scientific result and must remain visible.
+
+Neither experiment demonstrates quantum computational advantage.
 
 #### The Schwinger model: charged quantum matter
 
-The Schwinger model describes charged particles interacting with their electric field along a line. Our experiment checks whether a quantum processor reproduces the predictions of a small version of this model.
+The Schwinger model describes charged particles interacting with an electric field in one spatial dimension.
 
-The experiment's rules are frozen, meaning they cannot be changed to suit its results. Rehearsals using simulated hardware passed with thin margins. The real hardware experiment has not run.
+The project has a registered small-system experiment intended for real quantum hardware.
 
-#### From measuring quantum physics to advancing the simulator
+Its procedure is frozen.
 
-Recording a successful experiment is not the same as using its result to advance a universe. The quantum block makes measurements part of the recorded evidence for a simulated step, but the current design deliberately separates the measurement from the choice of the next state.
+Simulated-hardware rehearsals passed with narrow margins.
 
-Whether we can build a stronger design in which a genuine quantum measurement determines that state without permitting manipulation remains an open research question.
+At the pinned repository state, the real hardware execution remains pending.
 
-Details for checkers: Appendix C
+A simulated rehearsal cannot be reported as a successful hardware experiment.
+
+#### From quantum evidence to quantum state selection
+
+The current quantum-block design records quantum measurement evidence while selecting the physical successor independently.
+
+This is a deliberate security compromise.
+
+It protects against the tested measurement-supplier steering mechanisms under the specified assumptions, but the measurement itself no longer chooses what happens next.
+
+**[Speculative]** A future design might allow genuine quantum measurements to determine the next physical state while retaining resistance to selective reporting, retries, and other manipulation.
+
+That capability has not been demonstrated.
+
+For the detailed attack history, registration requirements, and technical limitations, see Appendix C.
 
 ### 4.4 Fungible and non-fungible matter
 
-- Fields and fluids are **fungible** balances per cell (meaning identical units are interchangeable, like ordinary coins or standard digital tokens).
-- Optionally, individual **tracer particles** (marked particles used to follow a path through a flow) can be **non-fungible** (individually tracked with a unique identity, like unique digital collectibles) so learners can follow "one atom" through the simulation. In a lattice gas, identical particles in a collision are interchangeable, so a tracer's path is a labelling convention we choose, not something physics fixes.
+A fungible quantity consists of interchangeable units.
 
-Details: Appendix E, section 4.4
+In the fluid model, the occupation balances represent identical particles governed by the same rules.
+
+An optional tracer particle would be different.
+
+A tracer is a label attached to a particle or trajectory so a learner can follow its apparent movement through the simulation.
+
+It might be assigned a unique identity, making it non-fungible as a software record.
+
+However, identical physical particles are interchangeable in the underlying model.
+
+The tracer's identity is a bookkeeping convention, not a new physical law.
+
+---
 
 ## 5. Determinism: the rule that makes everything else work
 
@@ -526,7 +990,7 @@ Each has a suggested owner and its current status. "Provisional" means a reviewe
 
 ## Appendix A: the fluid measurements in detail
 
-Section 4.1 gives the present results as a table. This is the full account, for readers who know the field: first the measurements, then the three stress-tail tests in the order they were run.
+Section 4.1 summarises the current results in plain language; Appendix E, section 4.1, keeps the detailed measurement table. This is the full account, for readers who know the field: first the measurements, then the three stress-tail tests in the order they were run.
 
 **Measured (preregistered; density 1/4):** c_s = 0.7078 ± 0.0013 (direction spread 0.25%) and ν = 0.692 ± 0.011 against the Boltzmann-level 0.665, both inside the contract's tolerances. The viscosity excess was then chased through six further registered tests, two of which failed:
 - *It is not mainly a long-time tail.* Two-dimensional fluids are expected to show a viscosity that grows logarithmically with wavelength (mode-coupling theory; measured in lattice gases by Kadanoff, McNamara and Zanetti, 1989). We predicted the growth rate from an equilibrium Green-Kubo measurement and tested it on fresh shear waves: 0.0072 ± 0.0025 predicted, 0.0123 ± 0.0037 measured, a registered failure. The Green-Kubo sum reaches about 0.700 within 64 ticks and is flat to 512 ticks, so most of the excess is short-time correlation beyond Boltzmann theory. Doubling the wavelength again (L = 1024) changed the viscosity by +0.0004 ± 0.0032: it levels off near 0.704, 5.9% above Boltzmann. A tail below about 0.005 per e-fold is not excluded; our own estimate including the staggered modes is 0.0021. **The slow part, measured directly.** A finite periodic box has no 1/t tail but a discrete set of slow modes, and mode-coupling theory predicts their contribution to the stress correlation with no free parameter. Present state: the slow correlation is **demonstrated** (1.14 ± 0.24 of the predicted size in a 128 × 128 box, nine standard errors from zero). Its predicted dependence on box size is a **registered failure**: on fresh seeds with a window fixed in advance, the difference between boxes came out at 0.71 ± 0.29 and 0.57 ± 0.38 of the prediction, and at 0.64 ± 0.27 and 0.51 ± 0.36 (together p = 0.003) when the prediction was rebuilt from two-point propagators measured in the simulation instead of Boltzmann ones. The registered conclusion, in the wording fixed before the result: the discrepancy persists after replacing the Boltzmann two-point propagators with measured ones; the retained quadratic, Gaussian mode-coupling approximation is quantitatively inadequate at these lags and box sizes. In plain terms the box dependence is between about half and two thirds of the predicted one, with wide intervals. The result does not say which part of the approximation fails: neglected connected four-point correlations, limits of projecting the stress onto pairs of slow modes, higher-order terms and dynamical corrections to the couplings all remain possible. Limits: two box differences that share the small box, intervals wide enough that 0.9 is only just excluded, one lattice gas at one density, and the measured-input test reused the re-test's stress data. No parameter was fitted to the target data. The three registered tests behind this, including the explanation we proposed and then had to withdraw, are told in order below. We have no theory for the 5.9% itself, nor for the transient.
@@ -1261,6 +1725,8 @@ No hardware access is required to replay these software attack experiments.
 
 ## Appendix D: change lists
 
+**Changes in v1.0.9 (2026-12-18).** Sections 1 to 4 are replaced by a fact-checked revision for first-time readers: Gemini drafted it, ChatGPT fact-checked and corrected it, Grok checked it against the repository (accuracy 8.5, clarity 9, honesty 9), and it was revised after Gemini's newcomer read asked for exact numbers. ChatGPT's fold audit supplied the replacement boundaries, the cross-reference fixes and five omitted details, which are restored: the credit for Chris's locality observation, signed observer requests and result ownership (proposed), the equal-probability tie-bit choice, the two-stage audit receipt, and the model's Galilean, noise and Reynolds-number limits. It also caught one wrong figure in the draft (0.692 is 4%, not 6%, above 0.665; the 6% belongs to the longer-wavelength 0.7024), corrected here. New Appendix F answers the five questions Gemini raised as a newcomer. No experiment was re-run for this release.
+
 **Changes in v1.0.8 (2026-12-16).** Sections 1 to 4 are rewritten for a first-time reader: Gemini wrote the main text of sections 1, 2, 3, 4.1, 4.2 and 4.4 after reading v1.0.7 as a newcomer (it scored that version 6.5), and ChatGPT wrote a new section 4.3 and a complete Appendix C that carries the quantum-block history (chains 1 to 5), the record sizes and every measured attack. The detail removed from the main text is in Appendix C and the new Appendix E; a script confirmed that every number and every file path of v1.0.7 is still present. Seventeen sentences elsewhere (sections 6.3, 9, 10, 11 and the glossary) are updated to chain 5. Added by Claude from this morning's run: the registration record and its measured effect (0.2210 against 0.9820), contract v0.6, and the answer to ChatGPT's code review of chain 5. Not yet done for this version: a fresh first-time-reader score and Grok's fidelity check of the restructured text. [handoff/raw/RAW_WhitePaper_MainText_Revised_Gemini_2026-12-16.md; handoff/raw/RAW_WhitePaper_Section43_AppendixC_ChatGPT_2026-12-16.md; runs/2026-12-16_qblock_chain5_review_fixes.md]
 
 **Changes in v1.0.7 (2026-12-15).** Sections 4.3, 6.3, 9, 11 and the glossary are replaced with text drafted by Grok that records selection rules 2 and 3, the ten-point bias bound, the abort-and-retry finding and the withdrawal and repair of the settlement module. Claude added two paragraphs to section 4.3: chain 3 now exists and closes abort-and-retry, and it has an open hole (a backdated commit steers the outcome, 0.25 to 0.99 with sixteen candidates) that blocks hardware use. Appendix C was not updated in this version; where it differs from the main text, the main text is newer. Grok scored the white paper 7.0 before these changes.
@@ -1403,7 +1869,7 @@ The first two outside reviews arrived: ChatGPT's physics review (REVIEW_Physics_
 
 ## Appendix E: details for checkers, sections 1 to 4
 
-The main text of sections 1 to 4 is written for a first-time reader. Every number, file path and qualification that was moved out of it is kept here, under the heading of the section it came from.
+The main text of sections 1 to 4 is written for a first-time reader. This appendix keeps the technical detail moved out of it in the v1.0.8 restructure, under the heading of the section it came from; Appendices A to C and the run notes hold the fuller experimental record, and this appendix does not repeat every figure of the v1.0.9 main text.
 
 #### Section 1: The idea in one page
 
@@ -1446,7 +1912,7 @@ The main text of sections 1 to 4 is written for a first-time reader. Every numbe
 
 * **Box mode block header:** In box mode, `block n = tick n`. A block records: parent hash, tick number, rule-set version, the state root after the tick, and the list of workers, commitments and audits.
 
-#### Section 3.5: Box mode and cone mode (new in v0.2)
+#### Section 3.5: Box mode and cone mode
 
 * **Technical detail:** Appendix C.
 
@@ -1459,7 +1925,7 @@ The main text of sections 1 to 4 is written for a first-time reader. Every numbe
 
 #### Section 4: Tokens: what matter is made of
 
-#### Section 4.1: Level 1: lattice-gas tokens (fluid physics)
+#### Section 4.1: Level 1: lattice-gas tokens
 
 * **Historical variants & contract specification:**
 * **HPP** (Hardy, Pomeau, de Pazzis, 1973) uses a square lattice.
@@ -1505,7 +1971,7 @@ The main text of sections 1 to 4 is written for a first-time reader. Every numbe
 
 
 
-#### Section 4.1.1: One tick, worked example (new in v0.3)
+#### Section 4.1.1: One tick, worked example 
 
 * **Addresses & display coordinates:** Each cell has integer axial coordinates `(q, r)` (two integer grid axes tilted at 60° to match a hexagonal tiling); its position on screen is `(q + r/2, √3 r/2)`, used only for display. The six neighbours are at offsets `(1, 0)`, `(0, 1)`, `(−1, 1)`, `(−1, 0)`, `(0, −1)`, `(1, −1)`, in that fixed channel order, so channel `i + 3 (mod 6)` is the opposite of channel `i`. The ledger address is `hash(version, q, r, layer)` with a fixed integer encoding; the GPU stores cells in a plain array, and the hash is only an identifier. 3D gets its own scheme rather than a `z = 0` tacked onto this one.
 * **Integer momentum basis vectors:** The six FHP velocities point at 60° steps, so their x and y components involve $\sqrt{3}$ and cannot be stored exactly as integers. Writing every vector in the lattice's own basis `e1 = (1, 0)` and `e2 = (1/2, √3/2)` makes the six velocities `e1`, `e2`, `e2 − e1`, `−e1`, `−e2`, and `e1 − e2`, which in `(e1, e2)` coordinates are the integer pairs `(1, 0)`, `(0, 1)`, `(−1, 1)`, `(−1, 0)`, `(0, −1)`, `(1, −1)`.
@@ -1520,7 +1986,7 @@ The main text of sections 1 to 4 is written for a first-time reader. Every numbe
 
 
 
-#### Section 4.2: Level 2: fields (light and gravity)
+#### Section 4.2: Not built yet: 3D fluids, light and gravity
 
 * **Technical detail:** Appendix C; **[Open questions 4 and 5]**.
 * **Energy flows:** Charged and massive tokens source these fields; fields push tokens. Energy flows between the two must balance in the ledger.
@@ -1605,12 +2071,26 @@ Source for all Kingston measurements and limits: `runs/2026-12-13_walk_momentum_
 - On quantum hardware, a quantum walk passed its position-distribution tests on IBM Fez and IBM Kingston, while a phase-sensitive test passed on Fez and failed on Kingston.
 - A registered Schwinger-model experiment is frozen awaiting hardware execution, and large-scale GPU runs, a full 3D universe, realistic electromagnetism and gravity, independent multi-machine networks, observer accounts, and remaining fluid puzzles are still open.
 
-#### Section 4.1 (Level 1: lattice-gas tokens — 3D tracks)
+#### Section 4.1 (3D fluid tracks)
 - **3D tracks (open):** Full 3D uses two separate tracks: an exact-conservation teaching baseline (**FCHC**, a 24-velocity lattice gas) and a smoother **lattice Boltzmann method** track using wide integer arithmetic with conservative rounding leftovers. Neither conserves kinetic energy collision by collision.
 
-#### Section 4.2 (Level 2: fields — light and gravity)
+#### Section 4.2 (light and gravity, additional detail)
 - **Status: open.** Nothing here goes beyond experiments in one dimension.
 - **Light, Track A (the faithful one):** Uses the standard grid method for electromagnetic waves (the **Yee scheme**, which updates electric and magnetic fields on staggered grid positions) in whole-number arithmetic so every machine agrees. Whether its energy stays bounded in 2D is not yet tested and may fail. In 1D, switching from biased rounding (which caused an energy drift of up to 46%) to unbiased rounding kept energy within about 0.1% over 100,000 ticks—encouraging, but no proof for 2D.
 - **Light, Track B (an exact baseline):** A simpler rule that only moves and swaps whole numbers between cells. It conserves energy exactly forever, but a pulse never spreads or interferes—a ledger test bed, not a model of light.
 - **Gravity (a toy, 3D only):** A finite-speed field reproducing Newton's law for slow bodies in weak fields. It is not **general relativity** (Einstein's theory of curved spacetime): it gets the bending of light and several other effects wrong, and every demo will show one known failure next to its results.
 - If Track A fails we raise precision or change the scheme, report electromagnetism as an open problem, and say so; we never hide a drift by rescaling the fields.
+
+## Appendix F: five questions first-time readers ask
+
+These answers were drafted by ChatGPT from the repository at commit `7386f69` in reply to Gemini's newcomer reading, and checked against the run notes by Claude. No new experiments were run for them; where something is not yet measured, the answer says so and names the smallest test that would measure it.
+
+**1. When does cone mode become more expensive than running the whole box?** By count of cell updates, one observed cell after T ticks needs (T+1)^3 updates in two dimensions, against L^2(T+1) for a box of side L, so the two cross near T = L. Measured time differs because generating the initial cells is expensive: on the vectorised CPU code a one-cell cone became slower than the whole box at 65 ticks for a 128-wide box and at 396 ticks for a 512-wide box, between 0.41 and 0.77 of the box width across the sizes tested. Checkpoints change the answer again: storing the box every 16 ticks answers a random one-cell query in 0.37 ms against 7.8 s to re-run from genesis. These are two-dimensional CPU results; GPU and three-dimensional crossovers are not measured. (`runs/2026-12-12_cone_crossover.md`)
+
+**2. Why is the fluid about 4 to 6% more viscous than predicted, and why did the box-size stress-memory prediction fail?** The first registered measurement gave 0.6918 ± 0.0114 against the Boltzmann value 0.665123, 4.0% high; a longer-wavelength measurement gave 0.7024 ± 0.0113, about 5.6% high. A plausible cause is correlated re-collisions, which the simple theory ignores and which are long-lived in two-dimensional fluids, but the project's own quantitative prediction of logarithmic growth failed, so the cause is open. Separately, a registered retest of how stress memory differs between box sizes measured 0.705 ± 0.285 and 0.570 ± 0.384 of the predicted differences, and replacing theoretical inputs with measured ones did not close the gap. The four-point factorisation of the retained modes agrees with its prediction, so the shortfall lies in another part of the stress projection, not yet identified. The smallest next test extends `experiments/fhp_tail_fourpoint.py` to measure the residual-stress cross-correlation and autocorrelation separately on the existing boxes (roughly an hour on four cores for a pilot). (`runs/2026-12-12_fhp_viscosity_prereg.md`, `runs/2026-12-12_fhp_viscosity_sources.md`, `runs/2026-12-12_fhp_tail_box3.md`, `runs/2026-12-13_fhp_tail_measured.md`, `runs/2026-12-13_fhp_tail_fourpoint.md`)
+
+**3. Why use a quantum processor if chain 5 no longer lets its measurements choose the next state?** Chain 5 separates what happens next from whether a quantum experiment was done acceptably. The next state comes from the agreed theoretical probabilities and a scheduled public random value, so whoever supplies the measurements cannot steer it by submitting favourable counts; passing counts only earn the block a VERIFIED label. The hardware's value is evidence that a real device ran the agreed circuit for the stated state, reproducible records, and accountable providers, not a source of randomness. Small quantum-walk tests passed their registered distribution checks on two IBM devices; a stricter interference test passed on one and failed on the other. None of this shows quantum advantage. A hardware-attested chain 5 block has not been run yet: the planned first step is one height through `experiments/qblock_hardware_run.py`, after independent review of the hardware admission profile, with an estimated 27.6 s of QPU time for the six registered circuits (`runs/2026-12-18_qrg6_hardware_profile.md`).
+
+**4. Is the random collision choice computed separately for every cell and tick, and has its effect been tested?** Yes. The tie bit is BLAKE2b of the seed, tick and cell coordinates, and decides which of two permitted rotations happens when a cell holds a head-on pair; anyone with the same inputs gets the same choice. The fast code hashes only cells where the bit matters, about 5.97% of a 256 by 256 box, cutting a tick from 44.3 ms to 3.3 ms with bit-identical results (`runs/2026-12-12_lazy_tiebits.md`). An early registered comparison with a faster pseudorandom source reported a difference; a separately registered replication on fresh seeds found none, with a pooled viscosity difference of -0.0001 ± 0.0023, and both results stay on the record (`runs/2026-12-12_fhp_tie_source.md`). A full spatial and temporal correlation battery for the hash bits is not measured yet; the smallest test would add a correlation-map mode to `experiments/tiebit_prf.py`.
+
+**5. How expensive is the ledger compared with running the same physics without it?** There is no single measured percentage, because several costs are involved. Generating every tie bit by hash took 42.1 ms per tick against 0.33 ms for the NumPy collide-and-stream step, before lazy hashing cut it (`docs/PROPOSAL_TieBitPRF_v0.1.md`). Auditing adds work: in the first small-region pilot auditors did 49.6% as many hash operations as workers (`runs/2026-12-12_pos_audit.md`); in a later larger-region test spot auditing cost about 1.2% of wall-clock time, and about 10.6% with 10% duplicate computation. Counting authentication, bandwidth, storage, duplicate work and settlement in a small job, one modelled account came to 8,517 credits per verified region against 512 for a bare recomputation, 16.6 times, in synthetic credits rather than dollars or seconds (`runs/2026-12-13_pos_settle.md`). The wall-clock cost of state-root commitments alone is not measured yet: the smallest test would replay one 256 by 256 state for 100 ticks and time physics alone, physics with tie bits, and physics with commitments, five repeats each.

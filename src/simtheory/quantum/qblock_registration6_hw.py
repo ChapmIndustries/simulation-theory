@@ -291,10 +291,15 @@ def check_attempts(
     results: dict[int, dict[str, object]] = {}
     close: dict[str, object] | None = None
     prior_closed: set[int] = set()
+    seen_jobs: set[str] = set()
     for event in events[1:]:
         kind = event.get("kind")
         h = cast(int, event.get("height"))
         need(type(h) is int and 1 <= h <= policy.horizon, JOURNAL)
+        # Heights close in order, and no event may name a height other than the lowest open one
+        # (Grok N5/N9, 2026-12-18: foreign-height SUBMITTED/CLOSE before height 1 were tolerated).
+        need(h in prior_closed or h == len(prior_closed) + 1, JOURNAL,
+             "journal event for a height that is neither closed nor the open one")
         n = cast(int, event.get("attempt"))
         if kind == "INTENT":
             need(h not in prior_closed and type(n) is int and 1 <= n <= policy.max_attempts, ATTEMPT)
@@ -311,6 +316,8 @@ def check_attempts(
             need(type(n) is int and type(event.get("job_id")) is str, JOURNAL)
             job = cast(str, event["job_id"])
             need(_JOB.fullmatch(job) is not None, JOB)
+            need(job not in seen_jobs, ATTEMPT, "job ID already used in this journal")
+            seen_jobs.add(job)
             need(h not in prior_closed, ATTEMPT)
             if h == height:
                 need(n in intents and n not in submitted and job not in submitted.values(), ATTEMPT)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -205,4 +206,37 @@ func tail(b []byte, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, " / ")
+}
+
+// Codex P2 on PR 77: inherited record checks. Each change to the accepted alternative
+// REVEAL's embedded record must make the verifier refuse it, as the Python reference does
+// (C5-QUANTUM). Offsets are inside the outer REVEAL (embedded record starts at 121).
+func TestAltRevealInheritedFieldsTamper(t *testing.T) {
+	cases := []struct {
+		name   string
+		offset int
+	}{
+		{"region_id", 121 + 48},
+		{"model_digest", 121 + 112},
+		{"parent_state_root", 121 + 80},
+		{"input_basis", 121 + 400},
+		{"neutral_shots", 121 + 469},
+		{"particle_sum", 121 + 473},
+		{"field_energy_sum", 121 + 481},
+		{"tv_numerator", 121 + 489},
+		{"reference_denominator", 121 + 497},
+	}
+	for _, c := range cases {
+		g := loadGolden(t)
+		alt := g["accepted_alternatives_after_block_1"].(map[string]interface{})
+		raw, err := hex.DecodeString(alt["reveal"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw[c.offset] ^= 1
+		alt["reveal"] = hex.EncodeToString(raw)
+		if runVerify(t, g) {
+			t.Errorf("changed %s in the alternative REVEAL was accepted", c.name)
+		}
+	}
 }

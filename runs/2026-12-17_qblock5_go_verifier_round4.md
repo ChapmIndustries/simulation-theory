@@ -42,3 +42,14 @@ CI now runs `tests/test_qblock5_go.py` in the `go-implementation` job and fails 
 Fixture pins: `pulses_missing_from == 5000`, `rejects_apply_after_block == 1` and the alternative
 reveal's last byte are compared with fixed values, not derived. That is honest for this one golden file
 and noted here so nobody reads them as recomputed.
+
+## Codex review of PR 77: inherited record checks (fixed)
+
+Codex found that REVEAL admission skipped the checks chain 5 inherits from `qblock.Chain.verify_record`:
+a changed `input_basis`, `region_id` or `neutral_shots` in the accepted alternative REVEAL still gave
+`OK 150 checks`, while Python refuses each with C5-QUANTUM. Confirmed, then fixed: `inheritedChecks` in
+`main.go` now compares region, model and manifest digests with genesis, the parent state root and input
+basis with the chain state, the circuit with the manifest entry, shots and denominator, and the four stored
+statistics with recomputed ones. `TestAltRevealInheritedFieldsTamper` flips one bit in each of nine fields:
+all nine were accepted by the previous `main.go` and all nine are refused now. Golden file: still
+`OK 150 checks`; tamper sweep unchanged at 238 (it edits JSON values, not bytes inside records).

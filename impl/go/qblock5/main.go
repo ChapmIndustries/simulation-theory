@@ -250,6 +250,75 @@ type receiptKey struct {
 	circuit uint32
 }
 
+// Genesis and manifest facts the inherited record checks need; set once in main.
+var (
+	genesisModel    []byte
+	genesisManifest []byte
+	manifestShots   uint32
+	manifestEntries = map[uint32]manifestEntry{}
+)
+
+type manifestEntry struct {
+	basis  byte
+	digest []byte
+}
+
+// parseManifest reads QBM1, u32 shots, u32 count, then per circuit u32 index, u8 basis, 32-byte digest.
+func parseManifest(b []byte) bool {
+	if len(b) < 12 || string(b[:4]) != "QBM1" {
+		return false
+	}
+	manifestShots = binary.LittleEndian.Uint32(b[4:8])
+	n := int(binary.LittleEndian.Uint32(b[8:12]))
+	if len(b) != 12+n*37 {
+		return false
+	}
+	for i := 0; i < n; i++ {
+		e := b[12+i*37 : 12+(i+1)*37]
+		idx := binary.LittleEndian.Uint32(e[0:4])
+		if _, dup := manifestEntries[idx]; dup {
+			return false
+		}
+		manifestEntries[idx] = manifestEntry{e[4], append([]byte{}, e[5:37]...)}
+	}
+	return true
+}
+
+// inheritedChecks mirrors the parts of qblock.Chain.verify_record that chain 5 inherits
+// (all C5-QUANTUM in the reference): region, model and manifest digests, parent state root,
+// input basis, registered circuit, shots and denominator, stored statistics equal recomputed.
+func inheritedChecks(r []byte, basis int, regionID []byte) bool {
+	if !bytesEqual(r[48:80], regionID) || !bytesEqual(r[112:144], genesisModel) || !bytesEqual(r[144:176], genesisManifest) {
+		return false
+	}
+	if !bytesEqual(r[80:112], stateRoot(regionID, basis)) || int(r[400]) != basis {
+		return false
+	}
+	entry, ok := manifestEntries[binary.LittleEndian.Uint32(r[539:543])]
+	if !ok || int(entry.basis) != basis || !bytesEqual(entry.digest, r[176:208]) {
+		return false
+	}
+	if binary.LittleEndian.Uint32(r[401:405]) != manifestShots || binary.LittleEndian.Uint64(r[497:505]) != denom {
+		return false
+	}
+	var m, a, e, v uint64
+	w := referenceWeights[basis]
+	for _, b := range neutral {
+		c := uint64(binary.LittleEndian.Uint32(r[405+4*b : 409+4*b]))
+		m += c
+		a += c * uint64(particles(b))
+		e += c * uint64(fieldEnergy(b))
+	}
+	for i, b := range neutral {
+		c := uint64(binary.LittleEndian.Uint32(r[405+4*b : 409+4*b]))
+		v += uint64(abs(int64(denom*c) - int64(m*uint64(w[i]))))
+	}
+	return uint64(binary.LittleEndian.Uint32(r[469:473])) == m &&
+		binary.LittleEndian.Uint64(r[473:481]) == a &&
+		binary.LittleEndian.Uint64(r[481:489]) == e &&
+		binary.LittleEndian.Uint64(r[489:497]) == v
+}
+
 // ==================== Helpers ====================
 
 func hexDecode(s string) ([]byte, error) {
@@ -523,6 +592,9 @@ func tryAdmit(data []byte, side map[string]string, chainTip []byte, quantumTip [
 		if !bytesEqual(logH, recordBytes[176:208]) || !bytesEqual(exeH, recordBytes[208:240]) || !bytesEqual(calH, recordBytes[240:272]) {
 			return RQuantum
 		}
+		if !inheritedChecks(recordBytes, basis, regionID) {
+			return RQuantum
+		}
 		return ""
 	}
 	if side != nil {
@@ -589,6 +661,12 @@ func main() {
 	fmt.Printf("Start tip OK: %s\n", g.StartChainTip)
 	checks++
 
+	genesisModel = genBytes[40:72]
+	genesisManifest = genBytes[72:104]
+	if !parseManifest(manBytes) {
+		fmt.Fprintf(os.Stderr, "bad manifest layout\n")
+		os.Exit(1)
+	}
 	regionID := genBytes[104:136]
 	quantumTip := append([]byte{}, genHash...)
 	used := make(map[receiptKey]bool)

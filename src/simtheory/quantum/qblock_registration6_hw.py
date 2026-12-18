@@ -322,7 +322,10 @@ def check_attempts(
             if h == height:
                 need(n in submitted and n not in results, ATTEMPT)
                 results[n] = event
-                need(cast(int, event["at"]) - cast(int, intents[n]["at"]) <= policy.timeout_seconds
+                elapsed = cast(int, event["at"]) - cast(int, intents[n]["at"])
+                # A RESULT stamped before its INTENT is impossible for an honest runner (Codex P2, PR 79).
+                need(elapsed >= 0, TIMEOUT, "RESULT time precedes INTENT time")
+                need(elapsed <= policy.timeout_seconds
                      or event.get("outcome") in ("TIMEOUT", "ERROR"), TIMEOUT)
         elif kind == "CLOSE":
             need(type(event.get("jobs")) is list and type(event.get("outer_sha256")) is str, JOURNAL)

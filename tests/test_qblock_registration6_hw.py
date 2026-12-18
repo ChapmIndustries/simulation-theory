@@ -238,3 +238,87 @@ def test_policy_decode_mutant_and_control() -> None:
     with pytest.raises(c.Reject) as error:
         hw.HardwarePolicy.from_bytes(wire[:-1])
     assert error.value.code == hw.POLICY
+
+
+def test_result_stamped_before_intent_refused_with_control() -> None:
+    """Codex P2 on PR 79: a RESULT earlier than its INTENT must not pass the timeout rule."""
+    control = specimen()
+    assert admission(copy.deepcopy(control)).denominator == (1, 0, 1)
+    mutant = copy.deepcopy(control)
+    mutant["events"][3]["at"] = mutant["events"][1]["at"] - 1   # PASS, elapsed = -1
+    with pytest.raises(c.Reject) as error:
+        admission(mutant)
+    assert error.value.code == hw.TIMEOUT
+
+
+def _runner_state(case: dict[str, Any], pending: bool) -> hw.HardwareChain:
+    def lookup(index: int) -> bytes:
+        if pending and index == 1001:
+            raise c.PulseMissing("pulse not yet published")
+        return pulse(index)
+    book = hw.HardwareRegistry(case["descriptor"], lookup, clock,
+                               lambda index: "PENDING" if pending else "AVAILABLE",
+                               case["verifier"], test_mode=True)
+    return book.open(case["reg"].to_bytes(), case["genesis"].to_bytes(), case["manifest"].to_bytes(),
+                     case["descriptor"], case["policy"].to_bytes(), case["policy"], case["proof"])
+
+
+def _paid_attempt(case: dict[str, Any], outdir: Path) -> tuple[dict[str, object], tuple[int, ...]]:
+    """Journal and saved result exactly as the runner leaves them after a paid job, before the pulse."""
+    from experiments import qblock_hardware_run as run
+    journal = hw.JournalFile(outdir / "attempts.jsonl", case["reg"].hash())
+    for event in case["events"][1:4]:
+        journal.append(event)
+    counts = q.Record.from_bytes(c.RevealRec.from_bytes(case["outer"]).record).counts
+    basis = case["events"][1]["basis"]
+    run._save_result(outdir, {"height": 1, "basis": basis, "job_id": JOB_ID, "outcome": "PASS",
+                              "counts": list(counts), "hardware": False})
+    bundle: dict[str, object] = {
+        "logical_qpy": {str(b): bytes([b]).hex() for b in q.NEUTRAL},
+        "transpiled_qpy": {str(b): (b"executed-" + bytes([b])).hex() for b in q.NEUTRAL},
+    }
+    return bundle, tuple(counts)
+
+
+def test_pending_pulse_keeps_paid_result_then_resume_admits(tmp_path: Path) -> None:
+    """Codex P2 on PR 79: a PENDING pulse must not lose a paid result; --resume closes it, no resubmit."""
+    from experiments import qblock_hardware_run as run
+    case = specimen()
+    bundle, counts = _paid_attempt(case, tmp_path)
+    with pytest.raises(c.Reject) as error:
+        run._resume(_runner_state(case, pending=True), bundle, tmp_path, hardware=False)
+    assert error.value.code == hw.PENDING
+    saved = json.loads((tmp_path / run.RESULT_FILE).read_text(encoding="utf-8"))
+    assert saved["counts"] == list(counts) and saved["job_id"] == JOB_ID
+    assert b'"kind":"CLOSE"' not in (tmp_path / "attempts.jsonl").read_bytes()
+    state = run._resume(_runner_state(case, pending=False), bundle, tmp_path, hardware=False)
+    assert state.denominator == (1, 0, 1)
+    journal = (tmp_path / "attempts.jsonl").read_bytes()
+    assert journal.count(b'"kind":"SUBMITTED"') == 1 and journal.count(b'"kind":"CLOSE"') == 1
+    assert json.loads((tmp_path / "admission.json").read_text(encoding="utf-8"))["kind"] == "REVEAL"
+    with pytest.raises(c.Reject) as again:                       # closed height: nothing to resume
+        run._resume(_runner_state(case, pending=False), bundle, tmp_path, hardware=False)
+    assert again.value.code == hw.CLOSE
+
+
+@pytest.mark.parametrize("field,value", [("job_id", "FAKEFEZ0000000002"), ("outcome", "FAIL")])
+def test_resume_refuses_saved_result_that_disagrees_with_journal(tmp_path: Path, field: str,
+                                                                  value: str) -> None:
+    from experiments import qblock_hardware_run as run
+    case = specimen()
+    bundle, _ = _paid_attempt(case, tmp_path)
+    path = tmp_path / run.RESULT_FILE
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data[field] = value
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(c.Reject) as error:
+        run._resume(_runner_state(case, pending=False), bundle, tmp_path, hardware=False)
+    assert error.value.code == hw.JOURNAL
+
+
+def test_saved_result_never_overwritten(tmp_path: Path) -> None:
+    from experiments import qblock_hardware_run as run
+    _paid_attempt(specimen(), tmp_path)
+    with pytest.raises(c.Reject) as error:
+        run._save_result(tmp_path, {"x": 1})
+    assert error.value.code == hw.ATTEMPT

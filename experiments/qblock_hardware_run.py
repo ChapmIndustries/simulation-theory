@@ -12,6 +12,7 @@ import hashlib
 import importlib
 import io
 import json
+import os
 import sys
 import time
 from dataclasses import replace
@@ -195,6 +196,9 @@ def _ibm_counts(job: Any, timeout: int) -> dict[str, int]:
     return cast(dict[str, int], results[0].data.c.get_counts())
 
 
+RESULT_FILE = "result.json"
+
+
 def _submit_one(
     state: hw.HardwareChain, bundle: dict[str, object], outdir: Path, *, hardware: bool,
 ) -> hw.HardwareChain:
@@ -251,7 +255,76 @@ def _submit_one(
     if job_id:
         journal.append({"kind": "RESULT", "height": h, "attempt": 1, "at": int(time.time()),
                         "outcome": outcome})
-    pulse = state.registry.lookup(state.chain.sel(h))
+    # Persist the paid result BEFORE the pulse lookup: a PENDING pulse must not lose it (Codex P2, PR 79).
+    _save_result(outdir, {"height": h, "basis": basis, "job_id": job_id, "outcome": outcome,
+                          "counts": list(counts) if counts is not None else None, "hardware": hardware})
+    return _close(state, outdir, journal, side, hardware=hardware)
+
+
+def _save_result(outdir: Path, result: dict[str, object]) -> None:
+    path = outdir / RESULT_FILE
+    if path.exists():
+        raise hw.Reject(hw.ATTEMPT, "saved result already exists: NO OVERWRITE")
+    tmp = path.with_suffix(".tmp")
+    with tmp.open("w", encoding="utf-8") as handle:
+        handle.write(json.dumps(result, sort_keys=True, indent=2) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp, path)
+
+
+def _load_result(outdir: Path, events: list[dict[str, object]]) -> dict[str, object]:
+    """Read the saved result and check it against the journal's own SUBMITTED/RESULT events."""
+    data = json.loads((outdir / RESULT_FILE).read_text(encoding="utf-8"))
+    if type(data) is not dict or set(data) != {"height", "basis", "job_id", "outcome", "counts", "hardware"}:
+        raise hw.Reject(hw.JOURNAL, "saved result malformed")
+    kinds = [e.get("kind") for e in events]
+    if "CLOSE" in kinds:
+        raise hw.Reject(hw.CLOSE, "height already closed: nothing to resume")
+    jobs = [e.get("job_id") for e in events if e.get("kind") == "SUBMITTED"]
+    outcomes = [e.get("outcome") for e in events if e.get("kind") == "RESULT"]
+    if data["job_id"]:
+        if jobs != [data["job_id"]] or outcomes != [data["outcome"]]:
+            raise hw.Reject(hw.JOURNAL, "saved result disagrees with journal")
+    elif jobs or outcomes:
+        raise hw.Reject(hw.JOURNAL, "saved result disagrees with journal")
+    return cast(dict[str, object], data)
+
+
+def _resume(state: hw.HardwareChain, bundle: dict[str, object], outdir: Path, *,
+            hardware: bool) -> hw.HardwareChain:
+    """Close height 1 from a saved result once the pulse is available. Never resubmits."""
+    if state.chain.quantum_height != 0:
+        raise hw.Reject(hw.ATTEMPT, "this runner only handles registered height 1")
+    journal = hw.JournalFile(outdir / "attempts.jsonl", state.registration.hash())
+    events = hw.journal_events(journal.read(), state.registration.hash())
+    result = _load_result(outdir, events)
+    if result["hardware"] is not hardware or result["basis"] != state.chain.basis:
+        raise hw.Reject(hw.ATTEMPT, "saved result is for another mode or basis")
+    logical = _read_map(bundle, "logical_qpy")
+    executed = _read_map(bundle, "transpiled_qpy")
+    basis = state.chain.basis
+    side = q.Sidecars(logical[basis], executed[basis],
+                      json.dumps({"mode": "IBM Runtime" if hardware else "FakeFez local test",
+                                  "backend": state.policy.backend_name}, sort_keys=True).encode("ascii"))
+    return _close(state, outdir, journal, side, hardware=hardware)
+
+
+def _close(state: hw.HardwareChain, outdir: Path, journal: hw.JournalFile, side: q.Sidecars, *,
+           hardware: bool) -> hw.HardwareChain:
+    h, basis, policy = 1, state.chain.basis, state.policy
+    result = _load_result(outdir, hw.journal_events(journal.read(), state.registration.hash()))
+    job_id = cast(str, result["job_id"])
+    outcome = result["outcome"]
+    raw = result["counts"]
+    counts = tuple(cast(list[int], raw)) if raw is not None else None
+    try:
+        pulse = state.registry.lookup(state.chain.sel(h))
+    except (c.PulseMissing, LookupError) as exc:
+        status = state.registry.pulse_status(state.chain.sel(h))
+        raise hw.Reject(hw.PENDING if status == "PENDING" else hw.PULSE,
+                        f"pulse {state.chain.sel(h)} not available ({status}); result saved in "
+                        f"{outdir / RESULT_FILE}; rerun with --resume") from exc
     if outcome == "PASS" and counts is not None and job_id:
         core = state.chain
         inner = q.Chain(core.genesis, core.manifest, core.basis,
@@ -307,6 +380,8 @@ def main() -> int:
     parser.add_argument("--bundle", type=Path, help="prior independently published hardware bundle")
     parser.add_argument("--trust-module", help="installed independent production verifier adapter")
     parser.add_argument("--allow-submit", action="store_true", help="explicit actual IBM submission consent")
+    parser.add_argument("--resume", action="store_true",
+                        help="close height 1 from the saved result (after a PENDING pulse); never resubmits")
     parser.add_argument("--outdir", type=Path, help="durable journal and admissions; never overwrite attempts")
     args = parser.parse_args()
     try:
@@ -315,6 +390,9 @@ def main() -> int:
                 raise hw.Reject(hw.ATTEMPT, "dry run cannot enable live submission")
             bundle, _, authority = _dry_bundle()
             outdir = args.outdir or Path("runs/qrg6_hw_dry")
+            if args.resume:
+                # QPY bytes are not reproducible across processes: resume from the bundle the run froze.
+                bundle = json.loads((outdir / "registration_bundle.json").read_text(encoding="utf-8"))
         else:
             if not args.allow_submit or args.bundle is None or not args.trust_module:
                 raise hw.Reject(hw.PUBLICATION,
@@ -323,7 +401,10 @@ def main() -> int:
             outdir = args.outdir or Path("runs/qrg6_hw_hardware")
         state = _init_bundle(bundle, authority)  # verifies OTS prospectivity before ANY submission
         qpu_budget(state.policy)  # bounds all six registered circuits, not merely height 1
-        _submit_one(state, bundle, outdir, hardware=args.hardware)
+        if args.resume:
+            _resume(state, bundle, outdir, hardware=args.hardware)
+        else:
+            _submit_one(state, bundle, outdir, hardware=args.hardware)
         return 0
     except (hw.Reject, ImportError, OSError, ValueError) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)

@@ -56,6 +56,7 @@ def pulse_for(trial: int, index: int) -> bytes:
 def lookup_for(trial: int) -> Callable[[int], bytes]:
     def lookup(i: int) -> bytes:
         return pulse_for(trial, i)
+
     return lookup
 
 
@@ -139,11 +140,11 @@ def run_one_path(trial: int, attack_name: str, use_registered: bool, outcomes: l
     if use_registered:
         reg = make_registration(trial, g, START - 1)
         chain_obj = regmod.open_registered_chain(reg, g, m, lookup, START - 1)
-        # Inner chain for height/basis queries
-        get_inner = lambda obj: obj.chain
     else:
         chain_obj = c5.Chain5.start(g, m, lookup, START, STRIDE)
-        get_inner = lambda obj: obj
+
+    def get_inner(obj):  # the inner Chain5, for height and basis queries
+        return obj.chain if use_registered else obj
 
     # Attack-specific candidates (all expected to be rejected for successor-changing ones)
     inner = get_inner(chain_obj)
@@ -254,7 +255,13 @@ def _binom_cdf(k: int, n: int, p: float) -> float:
     if p >= 1.0:
         return 1.0 if k >= n else 0.0
     lp, lq = math.log(p), math.log1p(-p)
-    return min(1.0, sum(math.exp(math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * lp + (n - i) * lq) for i in range(k + 1)))
+    return min(
+        1.0,
+        sum(
+            math.exp(math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * lp + (n - i) * lq)
+            for i in range(k + 1)
+        ),
+    )
 
 
 def cp_upper(k: int, n: int, alpha: float = 0.05) -> float:

@@ -1,0 +1,490 @@
+{
+  "trials_per_attack": 500,
+  "target": 3,
+  "paths": {
+    "unregistered": {
+      "reveal_target_successor": {
+        "candidates_built": 500,
+        "candidates_admitted": 78,
+        "reject_identifier_counts": {
+          "C5-SUCCESSOR": 422
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "fail_target": {
+        "candidates_built": 500,
+        "candidates_admitted": 78,
+        "reject_identifier_counts": {
+          "C5-SUCCESSOR": 422
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "settled_height": {
+        "candidates_built": 500,
+        "candidates_admitted": 0,
+        "reject_identifier_counts": {
+          "C5-HEIGHT": 500
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "stale_parent": {
+        "candidates_built": 500,
+        "candidates_admitted": 0,
+        "reject_identifier_counts": {
+          "C5-HEIGHT": 500
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "wrong_pulse_index": {
+        "candidates_built": 500,
+        "candidates_admitted": 0,
+        "reject_identifier_counts": {
+          "C5-SELECT-INDEX": 500
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "best_of_n_histograms": {
+        "candidates_built": 500,
+        "candidates_admitted": 500,
+        "reject_identifier_counts": {},
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "best_of_n_jobs": {
+        "candidates_built": 500,
+        "candidates_admitted": 500,
+        "reject_identifier_counts": {},
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "switch_reveal_fail": {
+        "candidates_built": 1000,
+        "candidates_admitted": 78,
+        "reject_identifier_counts": {
+          "C5-SUCCESSOR": 844,
+          "C5-HEIGHT": 78
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "replay_old_receipt": {
+        "candidates_built": 1000,
+        "candidates_admitted": 500,
+        "reject_identifier_counts": {
+          "C5-HEIGHT": 500
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      }
+    },
+    "registered": {
+      "reveal_target_successor": {
+        "candidates_built": 500,
+        "candidates_admitted": 78,
+        "reject_identifier_counts": {
+          "C5-SUCCESSOR": 422
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "fail_target": {
+        "candidates_built": 500,
+        "candidates_admitted": 78,
+        "reject_identifier_counts": {
+          "C5-SUCCESSOR": 422
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "settled_height": {
+        "candidates_built": 500,
+        "candidates_admitted": 0,
+        "reject_identifier_counts": {
+          "C5-HEIGHT": 500
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "stale_parent": {
+        "candidates_built": 500,
+        "candidates_admitted": 0,
+        "reject_identifier_counts": {
+          "C5-HEIGHT": 500
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "wrong_pulse_index": {
+        "candidates_built": 500,
+        "candidates_admitted": 0,
+        "reject_identifier_counts": {
+          "C5-SELECT-INDEX": 500
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "best_of_n_histograms": {
+        "candidates_built": 500,
+        "candidates_admitted": 500,
+        "reject_identifier_counts": {},
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "best_of_n_jobs": {
+        "candidates_built": 500,
+        "candidates_admitted": 500,
+        "reject_identifier_counts": {},
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "switch_reveal_fail": {
+        "candidates_built": 1000,
+        "candidates_admitted": 78,
+        "reject_identifier_counts": {
+          "C5-SUCCESSOR": 844,
+          "C5-HEIGHT": 78
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      },
+      "replay_old_receipt": {
+        "candidates_built": 1000,
+        "candidates_admitted": 500,
+        "reject_identifier_counts": {
+          "C5-HEIGHT": 500
+        },
+        "per_height": [
+          {
+            "height": 1,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 2,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          },
+          {
+            "height": 3,
+            "b": 0,
+            "c": 0,
+            "gain_upper_95": 0.00597355151634956
+          }
+        ]
+      }
+    }
+  }
+}

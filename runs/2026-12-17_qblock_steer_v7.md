@@ -13,7 +13,11 @@ Two paths were run separately:
 
 ## Result
 
-For every attack and every height, b = 0 and c = 0 (no paired disagreements). The one-sided 95 % exact upper bound on (b - c)/n is therefore 0.0.
+For every attack and every height, b = 0 and c = 0 (no paired disagreements in 500 trials). The exact one-sided
+95 % upper bound on the gain (b - c)/n at each height is **0.0060** (= 1 - 0.05^(1/500)), not 0: zero observed
+discordance in 500 pairs bounds the gain, it does not prove it is zero. (Grok's first version printed 0.0; Claude
+replaced the bound, see below, and re-ran the whole experiment here: 9 attacks x 500 trials x 2 paths, the numbers
+in `runs/2026-12-17_qblock_steer_v7.json` are from that run.)
 
 The two paths agree to every digit. The reason is that the registered wrapper performs the same admission checks as the bare `Chain5` (horizon is checked early, then the inner chain's byte admission runs). The checks that rejected each candidate are identical:
 
@@ -33,11 +37,19 @@ Because the successor is a pure function of the scheduled pulse, the current bas
 
 ## Gain bound
 
-b is the number of trials in which the attacked chain hits the target at a given height and the honest chain does not; c is the reverse. The quantity of interest is (b - c)/n.
+b counts trials where the attacked chain hits the target at a height and the honest chain does not; c the reverse.
+The true gain is p_b - p_c <= p_b, and b ~ Binomial(n, p_b), so the exact Clopper-Pearson upper bound on p_b is a
+valid, conservative upper bound on the gain (`mcnemar_upper_bound` in the script; tested against the binomial
+CDF in `tests/test_qblock_steer_v7.py`). With b = 0 it is 1 - alpha^(1/n), about 3/n.
 
-When b + c = 0 there are no discordant pairs, so the gain is exactly zero and the upper bound is 0.0.
+The bound is the statistical side. The structural reason the gain is zero is above: the successor is a pure
+function of the scheduled pulse, basis and height. The experiment checks that the implementation keeps that
+promise under these nine attacks; it is not evidence about attacks that are not in the list.
 
-(The formula used is the McNemar-type conversion: let d = b + c. Conditional on a discordant pair the type is Bernoulli(1/2) under the null. An upper bound p̂ on the probability that a discordant pair is of type b is obtained; the bound on the difference is then (2p̂ - 1) · (d/n). With d = 0 the bound collapses to 0.)
+Limits (Claude's review): `stale_parent` and `replay_old_receipt` are refused at the height check (C5-HEIGHT), so
+they never reach the parent and receipt-reuse checks they are named after; those checks are covered by the golden
+reject vectors (C5-PARENT, C5-JOB-REUSED) instead. The registered path is the legacy `qblock_registration`
+wrapper named in the brief, not the strict layer QRG6.
 
 ## Console output (excerpt)
 

@@ -1,5 +1,7 @@
 # Quantum chain 4 collected and run; two new holes measured (15 December 2026, 8 PM run)
 
+> **Archived code (2026-12-19).** The superseded quantum-block modules, tests and scripts this note runs were retired from the live tree. Its results stand and still describe the implementation that was measured. Reproduce them from a checkout of main at `4df834e`: see `docs/ARCHIVE.md`.
+
 ## What landed
 
 Grok's chain 4 (round 4 of the quantum-block chat; the first reply gave one file and seven hashes, the files arrived after a second ask, in three parts). Run unchanged at our end:
@@ -7,11 +9,11 @@ Grok's chain 4 (round 4 of the quantum-block chat; the first reply gave one file
 | File | Result here |
 | --- | --- |
 | `src/simtheory/quantum/ed25519.py` (pure Python, no dependency) | RFC 8032 section 7.1 vectors 1 to 3 pass in a test written here (`tests/test_ed25519.py`, 12 tests); 60 random keys and messages agree with the `cryptography` library on public key, signature and verification (one-off check, not in CI) |
-| `src/simtheory/quantum/qblock_chain4.py` | ruff and mypy clean |
-| `tests/test_qblock_chain4.py` | 50 passed as received (one, `test_at_least_fifty`, was `assert True`; removed). 51 pass after the review fixes below |
-| `tests/test_qblock_chain4_mutants.py` | 33 passed as received, but see the review below: 8 of those kills were not real. 31 real mutants pass after the harness was rewritten |
-| `experiments/qblock_chain4_golden.py` | regenerates `experiments/golden/qblock_chain4_golden.json` byte for byte |
-| `experiments/qblock_backdate_v4.py` | honest witness: 200 of 200 backdated commits rejected; one colluding witness under a 1-of-1 rule: share 0.995; 2-of-3 rule: 50 of 50 rejected |
+| [`archived: src/simtheory/quantum/qblock_chain4.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_chain4.py) | ruff and mypy clean |
+| [`archived: tests/test_qblock_chain4.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_chain4.py) | 50 passed as received (one, `test_at_least_fifty`, was `assert True`; removed). 51 pass after the review fixes below |
+| [`archived: tests/test_qblock_chain4_mutants.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_chain4_mutants.py) | 33 passed as received, but see the review below: 8 of those kills were not real. 31 real mutants pass after the harness was rewritten |
+| [`archived: experiments/qblock_chain4_golden.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_chain4_golden.py) | regenerates [`archived: experiments/golden/qblock_chain4_golden.json`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/golden/qblock_chain4_golden.json) byte for byte |
+| [`archived: experiments/qblock_backdate_v4.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_backdate_v4.py) | honest witness: 200 of 200 backdated commits rejected; one colluding witness under a 1-of-1 rule: share 0.995; 2-of-3 rule: 50 of 50 rejected |
 
 So chain 4 does what it was asked to do: with an honest witness, the backdated commit that broke chain 3 (`runs/2026-12-15_qblock_chain3_backdate.md`) is rejected.
 
@@ -19,7 +21,7 @@ Grok's own replacement `tests/test_ed25519.py` was not used; the test file in th
 
 ## Hole 1: commits signed in advance (predicted by ChatGPT, measured here)
 
-ChatGPT's review of the chain 4 design (`handoff/raw/RAW_ContractQuantumBlock_v0.4_ChatGPT_2026-12-15.md`, finding P1-Q4-01) said that proving a commit existed before the random draw is not the same as proving it was the only commit that could have used that draw. `experiments/qblock_presign_v4.py` measures it. The witness is honest in the sense chain 4 asks for: it signs whatever it is shown, with the pulse it has really seen. Nobody lies about time.
+ChatGPT's review of the chain 4 design (`handoff/raw/RAW_ContractQuantumBlock_v0.4_ChatGPT_2026-12-15.md`, finding P1-Q4-01) said that proving a commit existed before the random draw is not the same as proving it was the only commit that could have used that draw. [`archived: experiments/qblock_presign_v4.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_presign_v4.py) measures it. The witness is honest in the sense chain 4 asks for: it signs whatever it is shown, with the pulse it has really seen. Nobody lies about time.
 
 - **presign**: before the selecting pulse, show the witness R commits on the same parent block (R passing histograms). After the pulse is published, append only the one whose forced successor is the wanted state.
 - **withhold**: one commit per pulse, each witnessed on time, none appended; look at each outcome as its selecting pulse appears and append the first favourable one.
@@ -36,7 +38,7 @@ Grok's experiment reports "commit_timing_gain 0.0" for chain 4. The withhold col
 
 ## Hole 2: replay ignores the link fields stored in a record
 
-`Chain4.append` rebuilds each record from the chain's own state and never compares the `prev_head` stored in a COMMIT, REVEAL or FAIL, or the `commit_hash` stored in a REVEAL or FAIL, with what it computed. A file whose records carry wrong link fields replays to the same tips as the honest file (`tests/test_qblock_presign_v4.py`, two tests). No steering gain, but two different byte files stand for one chain, so a published file's hash does not pin its content. Same class as the FAIL-record finding the automated review made on chain 3.
+`Chain4.append` rebuilds each record from the chain's own state and never compares the `prev_head` stored in a COMMIT, REVEAL or FAIL, or the `commit_hash` stored in a REVEAL or FAIL, with what it computed. A file whose records carry wrong link fields replays to the same tips as the honest file ([`archived: tests/test_qblock_presign_v4.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_presign_v4.py), two tests). No steering gain, but two different byte files stand for one chain, so a published file's hash does not pin its content. Same class as the FAIL-record finding the automated review made on chain 3.
 
 ## Automated review of pull request 71 (three findings, all real, all fixed in this pull request)
 

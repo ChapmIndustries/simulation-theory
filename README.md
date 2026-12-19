@@ -23,7 +23,8 @@ Open [`viewer/explorer.html`](viewer/explorer.html) in any modern browser (downl
 or clone the repo, then double-click the file; no install, no server, no network). It runs the same ledger
 in JavaScript, block hashes identical to the Python reference, with seven short lessons: accounts, tokens,
 laws as contracts, blocks, *cheat and get caught* (forge a block three ways and watch which rule rejects
-it), light cones, and driven flow (a channel pushed by a body force that is part of the chain). `tests/test_js_viewer.py`
+it), light cones, and driven flow (a channel pushed by a body force that is part of the chain), plus a closing
+summary and a 24-question quiz drawn from the white paper (`viewer/quiz_v0.1.json`, checked by `tests/test_explorer_quiz.py`). `tests/test_js_viewer.py`
 checks the JavaScript against the Python golden vectors in CI, including 1,000 blocks on a 32 x 32 box, and
 `viewer/check_forced_chains.js` rebuilds the four published 5,136-block forced chains to their published hashes.
 The driven-flow lesson explains why the flow is a parabola, draws a prediction with nothing fitted, and shows a

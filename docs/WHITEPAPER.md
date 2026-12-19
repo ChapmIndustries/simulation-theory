@@ -4,9 +4,16 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.11** · 2026-12-19 · v1.0.11 adds a glossary and clarifies the evidence · v1.0.10 adds the measured state-root overhead to Appendix F; v1.0.9 replaced sections 1 to 4 with a fact-checked revision for first-time readers (rewrite drafted by Gemini, fact-checked and corrected by ChatGPT and Grok, revised after Gemini's newcomer read, fold plan and cross-reference audit by ChatGPT, assembled by Claude for Chris) and adds Appendix F, answers to five reader questions · Status: point release of v1.0 (signed off by the team, Chris may override); an editorial revision, not a new experimental replication
+**White paper v1.0.12** · 2026-12-19 · v1.0.12 clarifies test limits and adds incremental root timings · v1.0.11 adds a glossary and clarifies the evidence · v1.0.10 adds the measured state-root overhead to Appendix F; v1.0.9 replaced sections 1 to 4 with a fact-checked revision for first-time readers (rewrite drafted by Gemini, fact-checked and corrected by ChatGPT and Grok, revised after Gemini's newcomer read, fold plan and cross-reference audit by ChatGPT, assembled by Claude for Chris) and adds Appendix F, answers to five reader questions · Status: point release of v1.0 (signed off by the team, Chris may override); an editorial revision, not a new experimental replication
 
-*How to read this: section 1 is the one-page version. Two kinds of evidence appear throughout and are worth keeping apart: "in continuous integration (CI)" means a test that runs on every change and anyone can re-run in minutes; "registered" or "preregistered" means an experiment whose prediction and analysis were committed before the data, reported with its uncertainty (each ± value is defined in its run note), pass or fail. Sections 2 to 8 are the design. Section 9 is the honest part: what is new, what is not, and what this can and cannot tell us about our own universe. Section 9.5 lists the four scientific questions the model can answer and the answers so far. Section 11 lists the open questions, starting with the next three in order. Section 1 defines the status labels, Section 4 opens with a quick glossary, and a longer glossary follows Section 11; the change lists of this and every earlier version are in appendix D, and the step-by-step history of the two longest lines of experiments is in appendices A and B, so the main text describes the present state.*
+**How to read this**
+
+Start with Section 1 for the one-page overview and status labels. Look for two kinds of evidence.
+
+- **Continuous integration (CI)** runs automated software checks on every change. Anyone can rerun them in minutes.
+- **Registered** or **preregistered** means we recorded the prediction and analysis before collecting data. We report the result and its uncertainty whether the test passes or fails. Each experiment's **run note** is a separate Markdown file in the repository that explains the experiment and what its ± values mean.
+
+Sections 2 to 8 explain the design. Section 4 opens with a quick glossary. Section 9 discusses novelty, limitations and what we can infer about our universe. Section 9.5 answers four scientific questions. Section 11 starts with the next three open questions. A longer glossary follows. Appendices A and B trace the two longest experimental programs. Appendix D lists changes by version.
 
 ---
 
@@ -116,7 +123,7 @@ Quantum computers can execute certain physical models, and their measurement dis
 
 The project has performed small experiments on real IBM quantum hardware.
 
-The quantum-block chain links records of quantum experiments to successive simulation steps. Tests used simulated counts of measurement outcomes. No quantum computational advantage has been demonstrated.
+A **quantum block** links a simulation step to a record of a quantum calculation. The quantum-block chain joins these records in order. Chain tests used simulated counts of measurement outcomes. No quantum computational advantage has been demonstrated.
 
 ### What has been built?
 
@@ -124,13 +131,13 @@ The classical part of the project includes an integer-based lattice-gas simulato
 
 In two-dimensional tests, computing only the cells needed for the requested region gave the same answer as evolving the entire grid, bit for bit (every binary digit matched). How much work this saves depends on how far ahead the observation is and how large the region is (Section 3.5).
 
-Sound speed and several directional properties matched predictions. An initial channel-flow batch failed its registered test and a registered rerun passed.
+Sound speed and several directional properties matched predictions. An initial **channel-flow batch** (a group of runs simulating fluid flowing between parallel walls) failed its registered test. A registered rerun passed.
 
-Two predictions failed their registered tests. Viscosity (resistance to flow) grew at a different rate than predicted as waves got longer. Stress memory (how strongly past stresses still show up later) changed less than predicted as the box grew. Section 4.1 explains both.
+Separately, two fluid predictions failed their registered tests. This counts predictions, not individual failed runs. Viscosity (resistance to flow) grew at a different rate than predicted as waves got longer. As the simulated box grew, **stress memory** changed less than predicted. This measures how closely internal forces in the fluid at one moment track those at a later moment. Section 4.1 explains both failures.
 
-The quantum experiments include position-distribution tests that passed on two IBM processors and a more demanding interference-sensitive test that passed on one processor but failed on another.
+The **position-distribution test** asks how often a particle ends up at each location. It passed on two IBM processors. A stricter **interference-sensitive test** checks for a pattern produced when quantum paths reinforce or cancel each other. It passed on one processor and failed on the other.
 
-The team repeatedly tested how a supplier could manipulate the outcome and redesigned the software in response. Counts can help a block earn a `VERIFIED` label, but they cannot choose the next physical state.
+The team repeatedly tested how a supplier could manipulate the outcome and redesigned the software in response. In the current design, `VERIFIED` means the submitted evidence passed the applicable checks. Measurement counts can help earn that label but cannot choose the next physical state.
 
 The following remain open or pending:
 
@@ -253,7 +260,7 @@ Why hexagons?
 
 A square grid favors certain directions. That can create artificial effects when particles move or collide.
 
-A hexagonal lattice has better low-order directional symmetry for the fluid model.
+On a hexagonal grid, the simplest averages of particle motion depend less on direction than on a square grid. This is what **low-order directional symmetry** means here.
 
 It does not possess perfect rotational symmetry at every scale.
 
@@ -271,7 +278,7 @@ In the lattice-gas model, a cell has six directional particle channels.
 
 Each channel is either occupied or empty.
 
-Additional field quantities can be represented using scaled integers.
+Additional field quantities can use **scaled integers** (fixed-point numbers). Each whole number counts units of a fixed size, so it can represent a fractional amount.
 
 This permits exact integer bookkeeping for the implemented rules.
 
@@ -384,7 +391,12 @@ It then investigates more complicated physical models.
 > - **Reynolds number** compares the effects of inertia and viscosity in a flow.
 > - **Schwinger model** describes charged particles interacting with an electric field along a line.
 > - **QRG6** is the project's name for its strict quantum-block registration format and checks.
-> - **Hardware admission profile** means the rules for accepting evidence from a real device.
+> - **Hardware admission profile** sets the rules for accepting a real device's job receipts and measurement records as evidence for a quantum block.
+> - **Public randomness** comes from a **beacon**, a service that publishes random values for everyone to use. A **pulse** is one such release. A **schedule** specifies the starting pulse and spacing that assign a pulse to each quantum step.
+> - **Tie bit** means the binary digit that chooses between two allowed collision outcomes.
+> - **Vectorised CPU code** applies an operation to batches of values on the computer's main processor.
+> - **Autocorrelation** measures how a quantity tracks itself over time. **Cross-correlation** measures how two different quantities track each other, possibly with a time delay.
+> - **Synthetic credits** are make-believe money used to compare costs in the economic simulator.
 > - **QPU** means quantum processing unit, the device that runs a quantum circuit.
 
 ### 4.1 Level 1: lattice-gas tokens
@@ -403,7 +415,7 @@ The rules conserve particle number and momentum during ordinary collisions.
 
 When external forces or obstacles act, their momentum transfers must be included in the accounting.
 
-The model departs slightly from Galilean invariance, needs averaging to reduce statistical noise and reaches only modest Reynolds numbers.
+Observers moving steadily relative to each other see slightly different fluid behavior in this model. That small departure from Galilean invariance is one limitation. We also need to average measurements to reduce noise. The model reaches only modest Reynolds numbers, which limits its use for strongly turbulent flows.
 
 The implemented model is based on FHP, named after Frisch, Hasslacher, and Pomeau.
 
@@ -423,7 +435,7 @@ The grid still leaves some directional effects in the results.
 
 The measured sound speed was 0.7078 ± 0.0013 cells per tick. The theory of this lattice gas predicts 1/√2 ≈ 0.7071 cells per tick.
 
-Sound speeds measured along different directions differed by about 0.25%.
+The speed estimates along the tested grid directions (q, r and q+r) differed by about 0.25%. The ± value above describes uncertainty in the pooled speed. The run note gives no separate uncertainty for the directional spread (`runs/2026-12-12_fhp_sound_prereg.md`).
 
 Both results passed acceptance rules written down before the run (density 1/4; exact settings and tolerances in Appendix A).
 
@@ -453,7 +465,7 @@ A subsequent registered run produced agreement within its specified criteria.
 
 Both outcomes belong in the record.
 
-**Staggered momentum — demonstrated within tested conditions**
+**Staggered momentum — conserved in even-sided periodic boxes without obstacles or forcing**
 
 The grid creates three extra momentum totals that real fluids lack. For each grid direction tested, count momentum with opposite signs on alternating rows.
 
@@ -513,7 +525,7 @@ Their total momentum is zero.
 
 A permitted collision redirects them into one of two alternative outgoing pairs.
 
-A deterministic hash of the seed, tick and cell coordinates selects the alternative; the rule is designed so that each alternative is chosen with equal probability (this is the intended unbiased choice, not a proof of cryptographic independence). An auditor can recompute one cell's collision step and its streaming step separately from the published post-collision and post-streaming states.
+The program hashes the starting seed, tick and cell coordinates. One bit of that repeatable fingerprint picks the outcome. The rule aims to give each choice equal probability. That design goal does not prove cryptographic independence. An auditor can recompute one cell's collision step and its streaming step separately from the published post-collision and post-streaming states.
 
 The particles then stream to neighboring cells.
 
@@ -608,7 +620,13 @@ Selective reporting can also make the set of verified blocks unrepresentative of
 
 The strict quantum-block registration layer (QRG6) checks the order of events. Its guarantees depend on authentic external evidence of timing and randomness.
 
-**Further software progress (to 18 December 2026):** An independent Go implementation replays the chain-5 reference file and rejects all 30 of its rejected records by itself (150 checks). The project has merged QRG6 into the codebase. Its current rules accept only simulated measurements. Paired steering tests (nine cheats, 500 trials each, on both the plain and the registered chain) found no pair where a cheat changed the outcome, which bounds the remaining gain at 0.6% per block with 95% confidence. A first draft of rules that admit a real hardware result (a hardware admission profile) arrived on 18 December and is under independent review.
+**Further software progress (to 19 December 2026)**
+
+- An independent Go implementation replays the chain-5 reference file and independently rejects all 30 rejected records (150 checks).
+- The project merged QRG6. Its current rules accept only simulated measurements. A draft hardware admission profile arrived on 18 December and is under independent review.
+- With simulated evidence and a fixed schedule, we tested nine cheats on both the plain and registered chains. Each cheat had 500 paired trials per chain, with identical pulses for the honest and manipulated runs. No pair differed in outcome. For each tested cheat at each tested block height, the one-sided 95% upper confidence bound on the gain was 0.6% per block. This does not cover other cheats or live hardware (`runs/2026-12-17_qblock_steer_v7.md`).
+- The hardware runner now records a provider job ending in `ERROR` or `CANCELLED` as an `ERROR` outcome. Each journal event type accepts exactly its specified fields (`experiments/qblock_hardware_run.py`, `src/simtheory/quantum/qblock_registration6_hw.py`).
+- The IBM read-only rehearsal tool compares measurements retrieved under two IBM identities for the same finished, non-private job. **Offline tests only.** No live job was created or read. Matching copies alone cannot establish independent retrieval or prove execution (`runs/2026-12-19_ibm_readonly_rehearsal.md`).
 
 #### Worked example: why retries matter
 
@@ -910,7 +928,7 @@ Each has a suggested owner and its current status. "Provisional" means a reviewe
 - **Navier-Stokes equations:** the standard equations of fluid flow. A lattice gas obeys them on average, with known flaws.
 - **Galilean invariance:** the rule that physics looks the same from a steadily moving viewpoint. Simple lattice gases break it slightly.
 - **Reynolds number:** a number saying how turbulent a flow can become; high values need large grids.
-- **Boltzmann theory:** the textbook way to compute a gas's properties by assuming that colliding particles are uncorrelated. Our measured stickiness is about 6% above it.
+- **Boltzmann theory:** the textbook way to compute a gas's properties by assuming that colliding particles are uncorrelated. Our measured stickiness is 4.0% above that prediction in the first test and about 5.6% above it at longer wavelengths (Appendix F, question 2).
 - **Green-Kubo method:** measuring stickiness from the way random stress fluctuations fade in a gas at rest.
 - **Wavelength / wavenumber (k):** the size of a ripple; wavenumber is 2π divided by wavelength, so small k means a long ripple.
 - **Staggered momenta:** three extra totals conserved by this particular grid and collision rule, which alternate in sign from row to row. An artifact of the lattice.
@@ -1701,6 +1719,8 @@ No hardware access is required to replay these software attack experiments.
 
 ## Appendix D: change lists
 
+**Changes since v1.0.11 (2026-12-19).** Defined terms earlier, separated failed runs from failed predictions and clarified the limits of the fluid, steering and checkpoint results. Section 4.3.1 updates hardware error handling and the offline IBM rehearsal (`runs/2026-12-19_ibm_readonly_rehearsal.md`). Appendix F distinguishes the Python reference timings from the fast rebuild and adds the registered dense and sparse updates (`runs/2026-12-19_incremental_root.md`).
+
 **Changes in v1.0.11 (2026-12-19).** Sections 1 to 4 introduce terms earlier, group repeated cautions and distinguish failed predictions from failed runs. Appendix F explains initialization cost, the stress-memory test, the purpose of hardware verification, collision hashing and settlement costs. The cost table and experimental results are unchanged.
 
 **Changes in v1.0.10 (2026-12-18).** Appendix F, question 5 now reports the registered state-root overhead measurement (`runs/2026-12-19_ledger_overhead.md`; all three registered predictions held) and adds the summary table of cost layers that Gemini's newcomer read asked for. No other text changed.
@@ -2065,15 +2085,35 @@ Source for all Kingston measurements and limits: `runs/2026-12-13_walk_momentum_
 
 These answers were drafted by ChatGPT from the repository at commit `7386f69` in reply to Gemini's newcomer reading, and checked against the run notes by Claude. No new experiments were run for them; where something is not yet measured, the answer says so and names the smallest test that would measure it.
 
-**1. When does cone mode become more expensive than running the whole box?** By count of cell updates, one observed cell after T ticks needs (T+1)^3 updates in two dimensions, against L^2(T+1) for a box of side L, so the two cross near T = L. This CPU implementation computes six BLAKE2b hashes to initialize each cell from the seed. That costs about as much per cell as 97 ordinary box ticks. So the timing crossover can come earlier than the update count suggests. On the vectorised CPU code a one-cell cone became slower than the whole box at 65 ticks for a 128-wide box and at 396 ticks for a 512-wide box, between 0.41 and 0.77 of the box width across the sizes tested. Checkpoints change the answer again: storing the box every 16 ticks answers a random one-cell query in 0.37 ms against 7.8 s to re-run from genesis. These are two-dimensional CPU results; GPU and three-dimensional crossovers are not measured. (`runs/2026-12-12_cone_crossover.md`)
+**1. When does cone mode become more expensive than running the whole box?** By count of cell updates, one observed cell after T ticks needs (T+1)^3 updates in two dimensions, against L^2(T+1) for a box of side L, so the two cross near T = L. This CPU implementation computes six BLAKE2b hashes to initialize each cell from the seed. That costs about as much per cell as 97 ordinary box ticks. So the timing crossover can come earlier than the update count suggests. On the vectorised CPU code a one-cell cone became slower than the whole box at 65 ticks for a 128-wide box and at 396 ticks for a 512-wide box, between 0.41 and 0.77 of the box width across the sizes tested.
 
-**2. Why is the fluid about 4 to 6% more viscous than predicted, and why did the box-size stress-memory prediction fail?** The first registered measurement gave 0.6918 ± 0.0114 against the Boltzmann value 0.665123, 4.0% high; a longer-wavelength measurement gave 0.7024 ± 0.0113, about 5.6% high. A plausible cause is correlated re-collisions, which the simple theory ignores and which are long-lived in two-dimensional fluids, but the project's own quantitative prediction of logarithmic growth failed, so the cause is open. The registered stress-memory retest compared each larger box with the same small box. For side lengths 128 versus 64, the measured difference was 0.705 ± 0.285 of the prediction. For 192 versus 64, it was 0.570 ± 0.384. Substituting measured inputs into the theory left the gap in place. The theory estimates stress from selected slow motions of the fluid. It simplifies a calculation involving four motion measurements by combining correlations between pairs. That shortcut matched the tested size of the effect for those motions, boxes and time delays. It cannot explain the full shortfall there. We still do not know which other part of the stress estimate falls short. The smallest next test extends `experiments/fhp_tail_fourpoint.py` to measure the residual-stress cross-correlation and autocorrelation separately on the existing boxes (roughly an hour on four cores for a pilot). (`runs/2026-12-12_fhp_viscosity_prereg.md`, `runs/2026-12-12_fhp_viscosity_sources.md`, `runs/2026-12-12_fhp_tail_box3.md`, `runs/2026-12-13_fhp_tail_measured.md`, `runs/2026-12-13_fhp_tail_fourpoint.md`)
+On a 512 by 512 two-dimensional grid running on a CPU, we saved the box every 16 ticks. A random one-cell query took 0.37 ms with these checkpoints, compared with 7.8 s to rerun from genesis. We have yet to measure GPU or three-dimensional crossovers. (`runs/2026-12-12_cone_crossover.md`)
+
+**2. Why is the fluid about 4 to 6% more viscous than predicted, and why did the box-size stress-memory prediction fail?** The first registered measurement gave 0.6918 ± 0.0114 against the Boltzmann value 0.665123, 4.0% high; a longer-wavelength measurement gave 0.7024 ± 0.0113, about 5.6% high.
+
+A plausible cause is correlated re-collisions, which the simple theory ignores and which are long-lived in two-dimensional fluids, but the project's own quantitative prediction of logarithmic growth failed, so the cause is open.
+
+The registered stress-memory retest compared each larger box with the same small box. For side lengths 128 versus 64, the measured difference was 0.705 ± 0.285 of the prediction. For 192 versus 64, it was 0.570 ± 0.384. Substituting measured inputs into the theory left the gap in place. The theory estimates stress from selected slow motions of the fluid. It simplifies a calculation involving four motion measurements by combining correlations between pairs. That shortcut matched the tested size of the effect for those motions, boxes and time delays. It cannot explain the full shortfall there. We still do not know which other part of the stress estimate falls short.
+
+Next we could extend `experiments/fhp_tail_fourpoint.py` on the existing boxes. Does the stress left unexplained track itself over time (autocorrelation)? Does it track the part we modeled (cross-correlation)? A pilot would take roughly an hour on four cores. (`runs/2026-12-12_fhp_viscosity_prereg.md`, `runs/2026-12-12_fhp_viscosity_sources.md`, `runs/2026-12-12_fhp_tail_box3.md`, `runs/2026-12-13_fhp_tail_measured.md`, `runs/2026-12-13_fhp_tail_fourpoint.md`)
 
 **3. Why use a quantum processor if chain 5 no longer lets its measurements choose the next state?** Chain 5 separates what happens next from whether a quantum experiment was done acceptably. The next state comes from the agreed theoretical probabilities and a scheduled public random value, so whoever supplies the measurements cannot steer it by submitting favourable counts; passing counts only earn the block a VERIFIED label. A hardware `VERIFIED` label would let a reader distinguish a block with device records that passed the published checks from one backed only by a rehearsal. The hardware's value is evidence that a real device ran the agreed circuit for the stated state, reproducible records, and accountable providers, not a source of randomness. Small quantum-walk tests passed their registered distribution checks on two IBM devices; a stricter interference test passed on one and failed on the other. None of this shows quantum advantage. A hardware-attested chain 5 block has not been run yet: the planned first step is one height through `experiments/qblock_hardware_run.py`, after independent review of the hardware admission profile, with a planning estimate of 27.6 s of quantum processing unit (QPU) time for the six registered circuits (`runs/2026-12-18_qrg6_hardware_profile.md`).
 
-**4. Is the random collision choice computed separately for every cell and tick, and has its effect been tested?** Yes. The rule applies BLAKE2b, a cryptographic hash function, to the seed, tick and cell coordinates. One bit of the result decides which of two permitted rotations happens when a cell holds a head-on pair; anyone with the same inputs gets the same choice. The fast code hashes only cells where the bit matters, about 5.97% of a 256 by 256 box, cutting a tick from 44.3 ms to 3.3 ms with bit-identical results (`runs/2026-12-12_lazy_tiebits.md`). An early registered comparison with a faster pseudorandom source reported a difference; a separately registered replication on fresh seeds found none, with a pooled viscosity difference of -0.0001 ± 0.0023, and both results stay on the record (`runs/2026-12-12_fhp_tie_source.md`). A full spatial and temporal correlation battery for the hash bits is not measured yet; the smallest test would add a correlation-map mode to `experiments/tiebit_prf.py`.
+**4. Is the random collision choice computed separately for every cell and tick, and has its effect been tested?** Yes. The rule applies BLAKE2b, a cryptographic hash function, to the seed, tick and cell coordinates. One bit of the result decides which of two permitted rotations happens when a cell holds a head-on pair; anyone with the same inputs gets the same choice. The fast code hashes only cells where the bit matters, about 5.97% of a 256 by 256 box, cutting a tick from 44.3 ms to 3.3 ms with bit-identical results (`runs/2026-12-12_lazy_tiebits.md`). An early registered comparison with a faster pseudorandom source reported a difference; a separately registered replication on fresh seeds found none, with a pooled viscosity difference of -0.0001 ± 0.0023, and both results stay on the record (`runs/2026-12-12_fhp_tie_source.md`).
 
-**5. How expensive is the ledger compared with running the same physics without it?** There is no single measured percentage, because several costs are involved. Generating every tie bit by hash took 42.1 ms per tick against 0.33 ms for the NumPy collide-and-stream step, before lazy hashing cut it (`docs/PROPOSAL_TieBitPRF_v0.1.md`). Auditing adds work: in the first small-region pilot auditors did 49.6% as many hash operations as workers (`runs/2026-12-12_pos_audit.md`); in a later larger-region test spot auditing cost about 1.2% of wall-clock time, and about 10.6% with 10% duplicate computation. In a small modelled job, simply recomputing a region cost 512 credits. Verifying it cost 8,517 credits per region, or 16.6 times as much, including authentication, bandwidth, storage, duplicate work and settlement. These are synthetic credits, not dollars or seconds (`runs/2026-12-13_pos_settle.md`). The wall-clock cost of state-root commitments was measured on 2026-12-18 in a registered experiment: on one 256 by 256 box over 100 ticks, five repeats, the physics with hash-based tie bits took 4.56 ms per tick, and adding a full state root (the Merkle fingerprint of every cell) after every tick raised it to 95.7 ms, 21 times as long (+1,998%, inside the registered +1,500% to +3,000%); a root every sixteenth tick added 118% (registered +90% to +180%). So in the current reference code the scalar Merkle tree, not the physics, is the dominant cost; a faster tree that reproduces the same roots is the next test (`runs/2026-12-19_ledger_overhead.md`).
+We have yet to check systematically for patterns in the hash bits across neighboring cells and successive ticks. The smallest next test would add a mode to `experiments/tiebit_prf.py` that maps those correlations.
+
+**5. How expensive is the ledger compared with running the same physics without it?** There is no single measured percentage, because several costs are involved. Generating every tie bit by hash took 42.1 ms per tick against 0.33 ms for the NumPy collide-and-stream step, before lazy hashing cut it (`docs/PROPOSAL_TieBitPRF_v0.1.md`).
+
+Auditing adds work. In the first small-region pilot auditors did 49.6% as many hash operations as workers (`runs/2026-12-12_pos_audit.md`); in a later larger-region test spot auditing cost about 1.2% of wall-clock time, and about 10.6% with 10% duplicate computation.
+
+In a small modelled job, simply recomputing a region cost 512 credits. Verifying it cost 8,517 credits per region, or 16.6 times as much, including authentication, bandwidth, storage, duplicate work and settlement. These are synthetic credits, not dollars or seconds (`runs/2026-12-13_pos_settle.md`).
+
+**Python reference code.** On 2026-12-18 we timed a 256 by 256 box for 100 ticks with five repeats. Physics with hash-based tie bits took 4.56 ms per tick. Computing a full state root (a Merkle fingerprint covering every cell) after each tick raised the total to 95.7 ms per tick, 21 times as long. The scalar Python tree dominated this timing. A faster rebuild cuts that cost, and incremental updates help further on sparse grids.
+
+The increase of +1,998% fell inside the registered range of +1,500% to +3,000%. Computing a root every sixteenth tick added 118% (registered +90% to +180%). See `runs/2026-12-19_ledger_overhead.md`.
+
+**Incremental updates.** The program scans every cell for changes and rebuilds only affected branches. Every root matched the reference byte for byte. All four registered predictions passed, including the dense case where updating was slightly slower. The ratios below divide fast rebuild time by update time. Compare timings within each experiment because the code paths and machines differ (`runs/2026-12-19_incremental_root.md`).
 
 | Cost layer | Measured | Unit | Source |
 |---|---|---|---|
@@ -2081,5 +2121,7 @@ These answers were drafted by ChatGPT from the repository at commit `7386f69` in
 | State root after every tick | +1,998% over the physics step | wall-clock | `runs/2026-12-19_ledger_overhead.md` |
 | State root every 16 ticks | +118% over the physics step | wall-clock | same |
 | Faster exact state root (same bytes, Python overhead removed) | 1.79 times faster than the reference root; still about 69 physics steps per tick | wall-clock | `runs/2026-12-19_fast_state_root.md` (registered; both predictions passed) |
+| Incremental root, dense (98.4% changed per tick) | 0.96×, no gain. Update cost 87.4 physics steps | wall-clock | `runs/2026-12-19_incremental_root.md` |
+| Incremental root, sparse (about 6% changed per tick) | 3.6× faster. About 23 physics steps instead of about 85 | wall-clock | `runs/2026-12-19_incremental_root.md` |
 | Spot auditing | about 1.2% (10.6% with 10% duplicate work) | wall-clock | `runs/2026-12-12_pos_audit.md` and later audit runs |
 | Full settlement of a small job | 16.6 times a bare recomputation | synthetic credits | `runs/2026-12-13_pos_settle.md` |

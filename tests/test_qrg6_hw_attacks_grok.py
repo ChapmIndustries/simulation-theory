@@ -143,8 +143,6 @@ def test_a8_job_id_replay_from_same_height():
     expect_reject(mut, hw.ATTEMPT)
 
 
-@pytest.mark.xfail(strict=True, reason="SURVIVES: histogram content is not checked against any provider "
-                   "receipt (needs provider attestation; QRG6-HW v0.2)")
 def test_a9_post_run_histogram_editing():
     """A9: alter the counts after the job (histogram editing). SURVIVES if chain-level stats are rebuilt."""
     def mutator(case):
@@ -167,10 +165,12 @@ def test_a9_post_run_histogram_editing():
                           successor_state_root=rec.successor_state_root)
         case["outer"] = replace(outer, record=new_rec.to_bytes()).to_bytes()
         case["events"][-1] = hw.close_event(1, "REVEAL", case["outer"], [JOB_ID])
-    _, mut = control_and_mutate(mutator)
-    # The HW profile does not check histogram content against a provider receipt.
-    with pytest.raises(c.Reject):
-        admission(mut)
+    from tests.test_qrg6_hw_provenance import specimen as hw2_specimen
+    case = hw2_specimen()
+    assert admission(copy.deepcopy(case)).denominator == (1, 0, 1)
+    mut = copy.deepcopy(case)
+    mutator(mut)
+    expect_reject(mut, hw.PROVIDER)
 
 
 def test_a10_extra_attempts_outside_max():

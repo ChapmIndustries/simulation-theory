@@ -1,0 +1,16 @@
+--- a/tests/test_qrg6_hw_attacks_grok.py
++++ b/tests/test_qrg6_hw_attacks_grok.py
+@@ -146,2 +145,0 @@
+-@pytest.mark.xfail(strict=True, reason="SURVIVES: histogram content is not checked against any provider "
+-                   "receipt (needs provider attestation; QRG6-HW v0.2)")
+@@ -170,4 +168,6 @@
+-    _, mut = control_and_mutate(mutator)
+-    # The HW profile does not check histogram content against a provider receipt.
+-    with pytest.raises(c.Reject):
+-        admission(mut)
++    from tests.test_qrg6_hw_provenance import specimen as hw2_specimen
++    case = hw2_specimen()
++    assert admission(copy.deepcopy(case)).denominator == (1, 0, 1)
++    mut = copy.deepcopy(case)
++    mutator(mut)
++    expect_reject(mut, hw.PROVIDER)

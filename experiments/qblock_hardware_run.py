@@ -159,12 +159,29 @@ def submit(executed: bytes, p: hw.HardwarePolicy, out: Path) -> tuple[str, Any]:
     return str(job), service
 
 
+class ProviderTerminal(Exception):
+    """The provider reports the job ended without results (ERROR or CANCELLED).
+
+    Not a Reject: the runner must record RESULT outcome ERROR and save result.json so that the
+    attempt is closed honestly and --resume can finish it (Codex P2 on PR 82)."""
+
+
+TERMINAL_FAILURE = ("ERROR", "CANCELLED")
+
+
+def _status_name(status: Any) -> str:
+    return str(getattr(status, "name", status)).upper()
+
+
 def fetch(service: Any, job_id: str, p: hw.HardwarePolicy, out: Path, start: int) -> tuple[bytes, hw.Event]:
     job = service.job(job_id)
     job.wait_for_final_state(timeout=max(1, start + p.timeout_seconds - time.time()))
     job = service.job(job_id)
+    status = _status_name(job.status())
+    if status in TERMINAL_FAILURE:
+        raise ProviderTerminal(status)
     hw.need(job.job_id() == job_id and job.backend().name == p.backend_name and job.private is False
-            and job.status() == "DONE", hw.PROVIDER)
+            and status == "DONE", hw.PROVIDER)
     info = job._api_client.job_get(job_id, exclude_params=True)
     hw.need(info["id"] == job_id and info["backend"] == p.backend_name
             and info.get("private", False) is False, hw.PROVIDER)
@@ -221,8 +238,8 @@ def _submit_one(state: hw.HardwareChain, bundle: hw.Event, outdir: Path, *, hard
                             created=stamp, running=stamp, finished=stamp, quantum_seconds=1)
         except hw.Reject:
             raise
-        except Exception as exc:
-            print("Provider evidence unavailable", type(exc).__name__, file=sys.stderr)
+        except Exception as exc:  # includes ProviderTerminal: recorded as ERROR (or TIMEOUT), never dropped
+            print("Provider evidence unavailable", type(exc).__name__, exc, file=sys.stderr)
             at = int(time.time())
             if at - start > p.timeout_seconds:
                 outcome = "TIMEOUT"

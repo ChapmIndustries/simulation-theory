@@ -1,20 +1,18 @@
-"""QRG6-HW/0.1: offline hardware-shaped admission, not provider attestation.
-
-QRG6 synthetic admission and chain-5 wire formats are deliberately untouched.
-The verifier and beacon/clock callbacks are trust inputs, not producer claims.
-"""
+"""Offline QRG6-HW/0.2. QHW1 is reserved for legacy test vectors."""
 from __future__ import annotations
 
-import hashlib
 import json
+import math
 import os
 import re
 import struct
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 from threading import RLock
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 from simtheory.ledger import H
 from simtheory.quantum import qblock as q
@@ -38,11 +36,17 @@ TIMEOUT = "C6H-TIMEOUT"
 PENDING = "C6H-PENDING"
 UNRESOLVED = "C6H-UNRESOLVED"
 PULSE = "C6H-PULSE"
+PROVIDER = "C6H-PROVIDER-RECORD"
+DUAL = "C6H-DUAL-ANCHOR"
+AUDITOR = "C6H-AUDITOR"
+NOISE = "C6H-NOISE-GATE"
 Reject = c.Reject
-_ZERO = "00" * 32
-_JOB = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
-_BACKEND = re.compile(r"[a-z][a-z0-9_]{2,63}\Z")
-_PREFIX = b"st-qb-c6h-log"
+Event = dict[str, Any]
+Clock = Callable[[int], int]
+VerifyLog = Callable[[bytes, bytes, bytes], int]
+VerifyAudit = Callable[[bytes, bytes], bool]
+JOB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+HEADER = struct.Struct("<4s32sQIHIB")
 
 
 def need(ok: bool, code: str, detail: str = "") -> None:
@@ -50,30 +54,31 @@ def need(ok: bool, code: str, detail: str = "") -> None:
         raise Reject(code, detail)
 
 
-def _u(x: object, maximum: int) -> bool:
-    return type(x) is int and 0 <= x <= maximum
+def uint(x: object, limit: int = c.U64_MAX) -> bool:
+    return type(x) is int and 0 <= x <= limit
 
 
-def _hex32(value: object) -> bool:
-    return type(value) is str and re.fullmatch("[0-9a-f]{64}", value) is not None
+def encode(x: object) -> bytes:
+    return json.dumps(x, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
 
 
-def _json(data: object) -> bytes:
-    return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("ascii")
+def parse(raw: bytes, code: str) -> Event:
+    def unique(pairs: list[tuple[str, object]]) -> Event:
+        result = dict(pairs)
+        need(len(result) == len(pairs), code)
+        return result
 
-
-def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    out: dict[str, object] = {}
-    for key, value in pairs:
-        need(key not in out, JOURNAL, "duplicate JSON member")
-        out[key] = value
-    return out
+    try:
+        obj = json.loads(raw.decode("utf8"), object_pairs_hook=unique)
+        need(type(obj) is dict, code)
+        encode(obj)
+        return cast(Event, obj)
+    except (ValueError, RecursionError, TypeError) as exc:
+        raise Reject(code, "invalid JSON") from exc
 
 
 @dataclass(frozen=True, slots=True)
 class HardwarePolicy:
-    """Canonical policy bytes committed by the *original* QRG6 Registration.policy_digest."""
-
     experiment_id: bytes
     horizon: int
     backend_name: str
@@ -81,70 +86,60 @@ class HardwarePolicy:
     shots: int = q.SHOTS
     max_attempts: int = 1
     timeout_seconds: int = 1800
+    version: int = 1
 
     def to_bytes(self) -> bytes:
-        need(type(self.experiment_id) is bytes and len(self.experiment_id) == 32 and any(self.experiment_id), POLICY)
-        need(_u(self.horizon, c.U64_MAX) and self.horizon > 0, POLICY)
-        need(type(self.backend_name) is str and _BACKEND.fullmatch(self.backend_name) is not None
-             and self.backend_name != "synthetic", POLICY)
-        need(_u(self.shots, c.U32_MAX) and self.shots == q.SHOTS, POLICY, "chain-5 fixes shots=4096")
-        need(_u(self.max_attempts, 255) and self.max_attempts > 0, POLICY)
-        need(_u(self.timeout_seconds, c.U32_MAX) and self.timeout_seconds > 0, POLICY)
-        need(type(self.transpiled_sha256) is tuple and len(self.transpiled_sha256) == len(q.NEUTRAL), POLICY)
-        basis_seen: list[int] = []
-        raw = bytearray(b"QHW1" + struct.pack("<32sQIHI", self.experiment_id, self.horizon,
-                                              self.shots, self.max_attempts, self.timeout_seconds))
-        backend = self.backend_name.encode("ascii")
-        raw += bytes([len(backend)]) + backend
-        for entry in self.transpiled_sha256:
-            need(type(entry) is tuple and len(entry) == 2, POLICY)
-            basis, digest = entry
-            need(type(basis) is int and type(digest) is bytes and len(digest) == 32, POLICY)
-            basis_seen.append(basis)
-            raw += bytes([basis]) + digest
-        need(tuple(basis_seen) == q.NEUTRAL, POLICY, "all six neutral bases in canonical order")
-        return bytes(raw)
+        eid, name = self.experiment_id, self.backend_name
+        need(type(eid) is bytes and len(eid) == 32 and any(eid), POLICY)
+        need(uint(self.version, 2) and self.version > 0, POLICY)
+        need(uint(self.horizon) and self.horizon > 0, POLICY)
+        need(type(name) is str and re.fullmatch("[a-z][a-z0-9_]{2,63}", name) is not None
+             and name != "synthetic", POLICY)
+        need(uint(self.shots) and self.shots == q.SHOTS, POLICY)
+        need(uint(self.max_attempts, 255) and self.max_attempts > 0, POLICY)
+        need(uint(self.timeout_seconds, c.U32_MAX) and self.timeout_seconds > 0, POLICY)
+        entries = self.transpiled_sha256
+        need(type(entries) is tuple and len(entries) == len(q.NEUTRAL), POLICY)
+        raw = HEADER.pack(f"QHW{self.version}".encode(), eid, self.horizon, self.shots,
+                          self.max_attempts, self.timeout_seconds, len(name)) + name.encode()
+        for b, pair in zip(q.NEUTRAL, entries, strict=True):
+            need(type(pair) is tuple and len(pair) == 2, POLICY)
+            k, digest = pair
+            need(type(k) is int and k == b and type(digest) is bytes and len(digest) == 32, POLICY)
+            raw += bytes([b]) + digest
+        return raw
 
     @classmethod
     def from_bytes(cls, raw: bytes) -> HardwarePolicy:
-        need(type(raw) is bytes and raw.startswith(b"QHW1") and len(raw) >= 55, POLICY)
-        try:
-            eid, horizon, shots, maximum, timeout = struct.unpack_from("<32sQIHI", raw, 4)
-            length = raw[54]
-            need(3 <= length <= 64 and len(raw) == 55 + length + 33 * len(q.NEUTRAL), POLICY)
-            backend = raw[55:55 + length].decode("ascii")
-            offset = 55 + length
-            entries = tuple((raw[offset + 33 * i], raw[offset + 33 * i + 1:offset + 33 * (i + 1)])
-                            for i in range(len(q.NEUTRAL)))
-            policy = cls(eid, horizon, backend, entries, shots, maximum, timeout)
-            need(policy.to_bytes() == raw, POLICY)
-            return policy
-        except (UnicodeError, struct.error, IndexError) as exc:
-            raise Reject(POLICY, "invalid hardware policy encoding") from exc
+        need(type(raw) is bytes and len(raw) >= HEADER.size, POLICY)
+        magic, eid, h, s, n, t, size = HEADER.unpack_from(raw)
+        end = HEADER.size + size
+        need(magic in (b"QHW1", b"QHW2") and len(raw) == end + 33 * len(q.NEUTRAL), POLICY)
+        need(raw[HEADER.size:end].isascii(), POLICY)
+        entries = tuple(struct.iter_unpack("<B32s", raw[end:]))
+        p = cls(eid, h, raw[HEADER.size:end].decode(), entries, s, n, t, int(magic[-1:]))
+        need(p.to_bytes() == raw, POLICY)
+        return p
 
     def digest(self) -> bytes:
         return H(b"st-qb-c6-policy", self.to_bytes())
 
 
 class OtsVerifier(Protocol):
-    """Trusted offline Bitcoin/OTS verifier. Return conservative inclusion upper-bound Unix seconds.
-
-    Implementation must verify exact 32-byte *source file* payload, .ots operation chain,
-    Bitcoin Merkle inclusion, header chain/PoW and independently pinned chain tip.
-    """
-
-    def verify(self, registration_hash: bytes, ots: bytes, headers: bytes) -> int: ...
+    def verify(self, registration_hash: bytes, ots: bytes, headers: bytes) -> int:
+        raise NotImplementedError
 
 
 @dataclass(frozen=True, slots=True)
 class TestOtsVerifier:
-    """Deterministic, clearly non-Bitcoin test double. Refused in hardware mode."""
-
     upper_bound: int
 
     def verify(self, registration_hash: bytes, ots: bytes, headers: bytes) -> int:
         need(ots == b"TEST-OTS/1:" + registration_hash and headers == b"TEST-HEADERS/1", PUBLICATION)
-        need(_u(self.upper_bound, c.U64_MAX), PUBLICATION)
+        return self.upper_bound
+
+    def log(self, digest: bytes, entry: bytes, token: bytes) -> int:
+        need(entry == b"TEST-REKOR2:" + digest and token == b"TEST-TSA:" + entry, DUAL)
         return self.upper_bound
 
 
@@ -153,273 +148,314 @@ class PublicationBundle:
     ots: bytes
     block_header_path: bytes
     pub6: bytes
+    rekor: bytes = b""
+    tsa: bytes = b""
 
 
-def publication_event(
-    registration: r.Registration,
-    policy: HardwarePolicy,
-    proof: PublicationBundle,
-    verifier: OtsVerifier,
-    pulse_time: Callable[[int], int],
-) -> bytes:
-    need(type(proof.ots) is bytes and type(proof.block_header_path) is bytes and type(proof.pub6) is bytes,
-         PUBLICATION)
-    need(bool(proof.ots) and bool(proof.block_header_path), PUBLICATION)
+def verify_publication(reg: r.Registration, p: HardwarePolicy, proof: PublicationBundle,
+                verifier: OtsVerifier, clock: Clock, log: VerifyLog | None) -> tuple[bytes, int]:
+    digest = reg.hash()
+    parts = [proof.ots, proof.block_header_path]
+    need(all(type(x) is bytes and x for x in parts), PUBLICATION)
     try:
-        upper = verifier.verify(registration.hash(), proof.ots, proof.block_header_path)
-    except Reject:
-        raise
+        t = verifier.verify(digest, *parts)
+        start = clock(reg.anchor_index)
+        first = clock(reg.start_pulse + reg.stride)
+        last = clock(reg.start_pulse + reg.stride * p.horizon)
     except Exception as exc:
-        raise Reject(PUBLICATION, "offline verifier failure") from exc
-    need(_u(upper, c.U64_MAX), PUBLICATION)
-    try:
-        before = pulse_time(registration.anchor_index)
-        first = pulse_time(registration.start_pulse + registration.stride)
-        last = pulse_time(registration.start_pulse + registration.stride * policy.horizon)
-    except Exception as exc:
-        raise Reject(PUBLICATION, "trusted pulse clock unavailable") from exc
-    need(all(_u(t, c.U64_MAX) for t in (before, first, last)), PUBLICATION)
-    need(before <= upper < first <= last, PROSPECTIVE, "Bitcoin inclusion bound must precede first pulse")
-    log_id = H(b"st-qb-c6h-ots", registration.hash() + hashlib.sha256(proof.ots).digest()
-               + hashlib.sha256(proof.block_header_path).digest())
-    expected = r.PublicationEvidence(log_id, (upper, upper, upper, upper, first, last)).to_bytes(registration)
-    need(proof.pub6 == expected, PUBLICATION, "PUB6 bytes disagree with verified OTS evidence")
-    r.check_publication(registration, proof.pub6, frozenset({expected}))
-    return expected
-
-
-def make_test_publication(
-    reg: r.Registration, policy: HardwarePolicy, upper_bound: int, clock: Callable[[int], int]
-) -> PublicationBundle:
-    """Test bundles must never be used for --hardware."""
-    ots = b"TEST-OTS/1:" + reg.hash()
-    headers = b"TEST-HEADERS/1"
-    stub = PublicationBundle(ots, headers, b"")
-    log_id = H(b"st-qb-c6h-ots", reg.hash() + hashlib.sha256(ots).digest() + hashlib.sha256(headers).digest())
-    first = clock(reg.start_pulse + reg.stride)
-    last = clock(reg.start_pulse + reg.stride * policy.horizon)
-    pub = r.PublicationEvidence(log_id, (upper_bound,) * 4 + (first, last)).to_bytes(reg)
-    result = PublicationBundle(stub.ots, stub.block_header_path, pub)
-    publication_event(reg, policy, result, TestOtsVerifier(upper_bound), clock)
-    return result
-
-
-def journal_events(blob: bytes, registration_hash: bytes) -> list[dict[str, object]]:
-    """Validate *entire* canonical newline-delimited, locally hash-chained event journal."""
-    need(type(blob) is bytes and blob.endswith(b"\n") and bool(blob), JOURNAL)
-    need(type(registration_hash) is bytes and len(registration_hash) == 32, JOURNAL)
-    previous = _ZERO
-    events: list[dict[str, object]] = []
-    for line_number, line in enumerate(blob.splitlines()):
+        raise Reject(PUBLICATION) from exc
+    need(all(uint(x) for x in (start, first, last, t)), PUBLICATION)
+    need(start <= t < first <= last, PROSPECTIVE)
+    domain = b"st-qb-c6h-ots"
+    if p.version == 2:
+        if log is None:
+            raise Reject(DUAL)
+        parts.extend((proof.rekor, proof.tsa))
+        need(all(type(x) is bytes and x for x in parts), DUAL)
         try:
-            parsed = json.loads(line, object_pairs_hook=_unique)
-        except (ValueError, UnicodeError, TypeError) as exc:
-            raise Reject(JOURNAL, f"bad JSON at {line_number}") from exc
-        need(type(parsed) is dict, JOURNAL)
-        obj = cast(dict[str, object], parsed)
-        need(set(obj) == {"seq", "prev", "hash", "event"}, JOURNAL)
-        need(obj["seq"] == line_number and type(obj["seq"]) is int, JOURNAL)
-        need(obj["prev"] == previous and _hex32(obj["hash"]), JOURNAL)
-        need(type(obj["event"]) is dict, JOURNAL)
-        payload = cast(dict[str, object], obj["event"])
-        digest = H(_PREFIX, bytes.fromhex(previous) + _json(payload)).hex()
-        need(obj["hash"] == digest and line == _json(obj), JOURNAL, "hash or canonical serialization")
-        previous = digest
-        events.append(payload)
-    need(bool(events) and events[0] == {"kind": "BEGIN", "registration": registration_hash.hex()}, JOURNAL)
+            u = log(digest, proof.rekor, proof.tsa)
+        except Exception as exc:
+            raise Reject(DUAL) from exc
+        need(uint(u) and start <= u < first, DUAL)
+        t = max(t, u)
+        domain = b"st-qb-c6h-dual"
+    log_id = H(domain, digest + b"".join(sha256(x).digest() for x in parts))
+    return r.PublicationEvidence(log_id, (t, t, t, t, first, last)).to_bytes(reg), t
+
+
+def make_test_publication(reg: r.Registration, policy: HardwarePolicy, upper_bound: int,
+                          clock: Clock) -> PublicationBundle:
+    v = TestOtsVerifier(upper_bound)
+    entry = b"TEST-REKOR2:" + reg.hash()
+    proof = PublicationBundle(b"TEST-OTS/1:" + reg.hash(), b"TEST-HEADERS/1", b"", entry, b"TEST-TSA:" + entry)
+    return replace(proof, pub6=verify_publication(reg, policy, proof, v, clock, v.log)[0])
+
+
+def derive_counts(raw: bytes) -> tuple[int, ...]:
+    """IBM plain Sampler JSON, one scalar PUB, register c, unsigned four-bit words."""
+    need(type(raw) is bytes and 0 < len(raw) <= 4194304, PROVIDER)
+    pubs: Any = parse(raw, PROVIDER).get("results")
+    need(type(pubs) is list and len(pubs) == 1 and type(pubs[0]) is dict, PROVIDER)
+    data = pubs[0].get("data")
+    need(type(data) is dict and set(data) == {"c"} and type(data["c"]) is dict, PROVIDER)
+    reg = data["c"]
+    samples = reg.get("samples")
+    need(type(samples) is list and len(samples) == q.SHOTS, PROVIDER)
+    need(type(reg.get("num_bits", 4)) is int and reg.get("num_bits", 4) == 4, PROVIDER)
+    bins = [0] * 16
+    for x in samples:
+        need(type(x) is str and re.fullmatch("0x0?[0-9a-fA-F]", x) is not None, PROVIDER)
+        bins[int(x, 16)] += 1
+    return tuple(bins)
+
+
+def instant(x: object) -> int:
+    if type(x) is not str:
+        raise Reject(PROVIDER)
+    m = re.fullmatch(r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{1,9}))?(?:Z|\+00:00)", x)
+    if not m:
+        raise Reject(PROVIDER)
+    try:
+        dt = datetime.fromisoformat(m[1] + "+00:00")
+        return int(dt.timestamp()) * 10**9 + int((m[2] or "").ljust(9, "0"))
+    except (ValueError, OverflowError, OSError) as exc:
+        raise Reject(PROVIDER) from exc
+
+
+def provider(event: Event, job: str, p: HardwarePolicy, begin: int, end: int) -> tuple[int, ...]:
+    meta: Any = event.get("record")
+    need(type(meta) is dict and set(meta) == {
+        "job_id", "backend", "private", "calibration_id", "created", "running", "finished",
+        "quantum_seconds", "raw_sha256", "parser"
+    }, PROVIDER)
+    need(meta["job_id"] == job and meta["backend"] == p.backend_name and meta["private"] is False, PROVIDER)
+    cal = meta["calibration_id"]
+    need(type(cal) is str and 0 < len(cal) <= 256 and cal.strip() == cal and cal.isprintable(), PROVIDER)
+    seconds = meta["quantum_seconds"]
+    need(type(seconds) in (int, float) and 0 < seconds < math.inf, PROVIDER)
+    a, b, d = (instant(meta[k]) for k in ("created", "running", "finished"))
+    need(begin * 10**9 <= a <= b <= d < (end + 1) * 10**9, PROVIDER)
+    wire: Any = event.get("raw_hex")
+    need(type(wire) is str and len(wire) <= 8388608, PROVIDER)
+    try:
+        raw = bytes.fromhex(wire)
+    except ValueError as exc:
+        raise Reject(PROVIDER) from exc
+    need(raw.hex() == wire and meta["parser"] == "ibm-c/1"
+         and sha256(raw).hexdigest() == meta["raw_sha256"], PROVIDER)
+    return derive_counts(raw)
+
+
+def noise_flag(counts: tuple[int, ...], basis: int, calibration: str,
+               model: tuple[str, tuple[int, ...]] | None) -> str:
+    if model is None:
+        return "UNASSESSED"
+    label, expected = model
+    if label != calibration or len(expected) != 16 or not all(uint(x) for x in expected) or not sum(expected):
+        return NOISE
+    weights = q.reference_weights(basis)
+
+    def distance(w: tuple[int, ...]) -> float:
+        return sum(abs(counts[i] / q.SHOTS - n / sum(w)) for i, n in enumerate(w)) / 2
+
+    ideal = distance(tuple(weights.get(i, 0) for i in range(16)))
+    noisy = distance(expected)
+    return NOISE if noisy > 0.10 or noisy > ideal + 0.03 else "CLEAR"
+
+
+def line(seq: int, prev: str, event: Event) -> bytes:
+    digest = H(b"st-qb-c6h-log", bytes.fromhex(prev) + encode(event)).hex()
+    return encode(dict(seq=seq, prev=prev, hash=digest, event=event)) + b"\n"
+
+
+def journal_events(blob: bytes, registration_hash: bytes) -> list[Event]:
+    need(type(blob) is bytes and blob.endswith(b"\n"), JOURNAL)
+    need(type(registration_hash) is bytes and len(registration_hash) == 32, JOURNAL)
+    events: list[Event] = []
+    prev = "00" * 32
+    for i, raw in enumerate(blob.split(b"\n")[:-1]):
+        obj = parse(raw, JOURNAL)
+        event: Any = obj.get("event")
+        need(type(event) is dict and line(i, prev, event) == raw + b"\n", JOURNAL)
+        events.append(event)
+        prev = obj["hash"]
+    need(events[0] == dict(kind="BEGIN", registration=registration_hash.hex()), JOURNAL)
     return events
 
 
-def journal_add(blob: bytes, registration_hash: bytes, payload: dict[str, object]) -> bytes:
-    """Pure journal append used by JournalFile and reproducible adversarial tests."""
-    if blob:
-        previous_events = journal_events(blob, registration_hash)
-        seq = len(previous_events)
-        last = cast(dict[str, object], json.loads(blob.splitlines()[-1]))
-        previous = cast(str, last["hash"])
-    else:
-        need(payload == {"kind": "BEGIN", "registration": registration_hash.hex()}, JOURNAL)
-        seq, previous = 0, _ZERO
-    obj: dict[str, object] = {
-        "seq": seq, "prev": previous,
-        "hash": H(_PREFIX, bytes.fromhex(previous) + _json(payload)).hex(), "event": payload,
-    }
-    return blob + _json(obj) + b"\n"
+def journal_add(blob: bytes, registration_hash: bytes, payload: Event) -> bytes:
+    if not blob:
+        need(payload == dict(kind="BEGIN", registration=registration_hash.hex()), JOURNAL)
+        return line(0, "00" * 32, payload)
+    events = journal_events(blob, registration_hash)
+    return blob + line(len(events), parse(blob.splitlines()[-1], JOURNAL)["hash"], payload)
 
 
 class JournalFile:
-    """One-writer durable append. Caller MUST provide external single-writer exclusion."""
-
     def __init__(self, path: Path, registration_hash: bytes) -> None:
-        self.path = path
-        self.registration_hash = registration_hash
+        self.path, self.registration_hash = path, registration_hash
         if path.exists():
-            journal_events(path.read_bytes(), registration_hash)
+            journal_events(self.read(), registration_hash)
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
-            self.append({"kind": "BEGIN", "registration": registration_hash.hex()})
+            self.append(dict(kind="BEGIN", registration=registration_hash.hex()))
 
     def read(self) -> bytes:
         return self.path.read_bytes() if self.path.exists() else b""
 
-    def append(self, payload: dict[str, object]) -> None:
-        previous = self.read()
-        new_blob = journal_add(previous, self.registration_hash, payload)
-        # This code never silently overwrites existing bytes. The first fsync before
-        # network submission is mandatory; a crash before receipt forbids retry.
-        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
-        fd = os.open(self.path, flags, 0o600)
+    def append(self, payload: Event) -> None:
+        old = self.read()
+        tail = journal_add(old, self.registration_hash, payload)[len(old):]
+        fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600)
         try:
-            need(os.fstat(fd).st_size == len(previous), JOURNAL, "concurrent journal write")
-            pending = memoryview(new_blob)[len(previous):]
-            while pending:
-                wrote = os.write(fd, pending)
-                need(wrote > 0, JOURNAL, "short journal write")
-                pending = pending[wrote:]
+            need(os.fstat(fd).st_size == len(old), JOURNAL)
+            while tail:
+                n = os.write(fd, tail)
+                need(n > 0, JOURNAL)
+                tail = tail[n:]
             os.fsync(fd)
         finally:
             os.close(fd)
 
 
-def check_attempts(
-    events: list[dict[str, object]], height: int, policy: HardwarePolicy,
-    outer: bytes, rec: q.Record | None,
-) -> None:
-    """Every receipt on journal is exposed in CLOSE; no silent replacement or select-best."""
-    intents: dict[int, dict[str, object]] = {}
-    submitted: dict[int, str] = {}
-    results: dict[int, dict[str, object]] = {}
-    close: dict[str, object] | None = None
-    prior_closed: set[int] = set()
-    for event in events[1:]:
-        kind = event.get("kind")
-        h = cast(int, event.get("height"))
-        need(type(h) is int and 1 <= h <= policy.horizon, JOURNAL)
-        n = cast(int, event.get("attempt"))
-        if kind == "INTENT":
-            need(h not in prior_closed and type(n) is int and 1 <= n <= policy.max_attempts, ATTEMPT)
-            need(n not in intents if h == height else True, ATTEMPT)
-            need(type(event.get("at")) is int and cast(int, event["at"]) >= 0, JOURNAL)
+def close_event(height: int, result: str, outer: bytes, jobs: list[str]) -> Event:
+    need(result in ("REVEAL", "FAIL"), CLOSE)
+    return dict(kind="CLOSE", height=height, result=result, outer_sha256=sha256(outer).hexdigest(), jobs=jobs)
+
+
+def check_attempts(events: list[Event], height: int, p: HardwarePolicy, outer: bytes,
+                   rec: q.Record | None, basis: int, bound: int) -> int:
+    closed = 0
+    seen: set[str] = set()
+    intents: dict[int, Event] = {}
+    jobs: dict[int, str] = {}
+    evidence: dict[int, Event] = {}
+    outcomes: dict[int, str] = {}
+    end = 0
+    for i, e in enumerate(events[1:], 1):
+        k, h = e.get("kind"), cast(int, e.get("height"))
+        n = cast(int, e.get("attempt"))
+        need(type(h) is int and 1 <= h <= min(closed + 1, p.horizon), JOURNAL)
+        need(k in ("INTENT", "SUBMITTED", "PROVIDER", "RESULT", "CLOSE"), JOURNAL)
+        need(h > closed, CLOSE if k == "CLOSE" else ATTEMPT)
+        if k == "CLOSE":
+            closed += 1
+            need(type(e.get("jobs")) is list and type(e.get("outer_sha256")) is str, JOURNAL)
+            need(set(e) == {"kind", "height", "jobs", "outer_sha256", "result"}, CLOSE)
             if h == height:
-                need(event.get("backend") == policy.backend_name and event.get("shots") == policy.shots, ATTEMPT)
-                need(event.get("basis") in q.NEUTRAL, ATTEMPT)
-                basis = cast(int, event["basis"])
-                expected_digest = dict(policy.transpiled_sha256)[basis].hex()
-                need(event.get("circuit_sha256") == expected_digest, ATTEMPT)
-                intents[n] = event
-        elif kind == "SUBMITTED":
-            need(type(n) is int and type(event.get("job_id")) is str, JOURNAL)
-            job = cast(str, event["job_id"])
-            need(_JOB.fullmatch(job) is not None, JOB)
-            need(h not in prior_closed, ATTEMPT)
-            if h == height:
-                need(n in intents and n not in submitted and job not in submitted.values(), ATTEMPT)
-                submitted[n] = job
-        elif kind == "RESULT":
-            need(type(n) is int and event.get("outcome") in ("PASS", "FAIL", "TIMEOUT", "ERROR"), JOURNAL)
-            need(type(event.get("at")) is int and cast(int, event["at"]) >= 0, JOURNAL)
-            need(h not in prior_closed, ATTEMPT)
-            if h == height:
-                need(n in submitted and n not in results, ATTEMPT)
-                results[n] = event
-                need(cast(int, event["at"]) - cast(int, intents[n]["at"]) <= policy.timeout_seconds
-                     or event.get("outcome") in ("TIMEOUT", "ERROR"), TIMEOUT)
-        elif kind == "CLOSE":
-            need(type(event.get("jobs")) is list and type(event.get("outer_sha256")) is str, JOURNAL)
-            need(h not in prior_closed and set(event) == {"kind", "height", "jobs", "outer_sha256", "result"}, CLOSE)
-            prior_closed.add(h)
-            if h == height:
-                need(close is None, CLOSE)
-                close = event
+                kind = "FAIL" if rec is None else "REVEAL"
+                need(e == close_event(h, kind, outer, [jobs[j] for j in sorted(jobs)]), CLOSE)
+                end = i + 1
+            continue
+        need(type(n) is int and 1 <= n <= p.max_attempts, ATTEMPT)
+        if k in ("INTENT", "RESULT"):
+            need(uint(e.get("at")), JOURNAL)
+        if k == "SUBMITTED":
+            job: Any = e.get("job_id")
+            need(type(job) is str, JOURNAL)
+            need(JOB_ID.fullmatch(job) is not None and job != "synthetic", JOB)
+            need(job not in seen, ATTEMPT)
+            seen.add(job)
+        if h != height:
+            continue
+        if k == "INTENT":
+            need(n == len(intents) + 1 and e.get("backend") == p.backend_name, ATTEMPT)
+            need(type(e.get("shots")) is int and e["shots"] == p.shots, ATTEMPT)
+            need(type(e.get("basis")) is int and e["basis"] == basis, ATTEMPT)
+            need(e.get("circuit_sha256") == dict(p.transpiled_sha256)[basis].hex(), ATTEMPT)
+            need(p.version == 1 or e["at"] >= bound, PROVIDER)
+            intents[n] = e
+        elif k == "SUBMITTED":
+            need(n in intents and n not in jobs, ATTEMPT)
+            jobs[n] = e["job_id"]
+        elif k == "PROVIDER":
+            need(p.version == 2 and n in jobs and n not in evidence and n not in outcomes, PROVIDER)
+            evidence[n] = e
         else:
-            raise Reject(JOURNAL, "unknown journal event")
-    need(close is not None, CLOSE, "no closure of this height")
-    assert close is not None  # narrowed for mypy; need() above already refused None
-    kind = "REVEAL" if rec is not None else "FAIL"
-    need(close["result"] == kind and close["outer_sha256"] == hashlib.sha256(outer).hexdigest(), CLOSE)
-    need(close["jobs"] == [submitted[n] for n in sorted(submitted)], CLOSE, "every job ID must be disclosed")
-    need(len(intents) <= policy.max_attempts and list(sorted(intents)) == list(range(1, len(intents) + 1)), ATTEMPT)
-    need(set(submitted).issubset(intents) and set(results).issubset(submitted), ATTEMPT)
+            need(n in jobs and n not in outcomes, ATTEMPT)
+            result = e.get("outcome")
+            need(result in ("PASS", "FAIL", "TIMEOUT", "ERROR"), JOURNAL)
+            start = intents[n]["at"]
+            elapsed = e["at"] - start
+            need(elapsed >= 0 and (elapsed <= p.timeout_seconds or result in ("TIMEOUT", "ERROR")), TIMEOUT)
+            if p.version == 2 and (result in ("PASS", "FAIL") or n in evidence):
+                need(n in evidence, PROVIDER)
+                counts = provider(evidence[n], jobs[n], p, start, e["at"])
+                if rec is not None:
+                    need(rec.counts == counts and rec.calibration_digest ==
+                         H(q.P_CALIB, encode(evidence[n]["record"])), PROVIDER)
+                passed = q.statistics(counts, q.reference_weights(basis)).passed
+                expected = "TIMEOUT" if elapsed > p.timeout_seconds else ("PASS" if passed else "FAIL")
+                need(result == expected, PROVIDER)
+            outcomes[n] = e["outcome"]
+    need(end > 0, CLOSE)
+    if p.version == 2:
+        need(set(jobs) == set(outcomes), ATTEMPT)
     if rec is not None:
-        need(len(intents) == len(submitted) == len(results) == 1, ATTEMPT,
-             "v0.1 REVEAL requires exactly one completed first attempt; multi-attempt results are FAIL")
-        need(results[1]["outcome"] == "PASS", ATTEMPT)
-        need(rec.job_id == submitted[1], JOB, "provider receipt must match the persisted submission")
-        need(rec.input_basis == intents[1]["basis"], ATTEMPT)
+        need(len(intents) == len(jobs) == 1 and outcomes == {1: "PASS"}, ATTEMPT)
+        need(rec.job_id == jobs[1], JOB)
+        need(rec.input_basis == basis, ATTEMPT)
     else:
-        need(all(e["outcome"] != "PASS" for e in results.values()), ATTEMPT,
-             "cannot discard a passing result and choose FAIL")
+        need("PASS" not in outcomes.values(), ATTEMPT)
+    return end
 
 
 class HardwareRegistry:
-    """Trusted verifier environment. Does NOT use QRG6's synthetic-only MemoryRegistry."""
-
-    def __init__(
-        self, descriptor: bytes, lookup: Callable[[int], bytes],
-        clock: Callable[[int], int], pulse_status: Callable[[int], str],
-        ots_verifier: OtsVerifier, *, test_mode: bool = False,
-    ) -> None:
-        self.descriptor = descriptor
-        self.lookup = lookup
-        self.clock = clock
-        self.pulse_status = pulse_status
-        self.ots_verifier = ots_verifier
-        self.test_mode = test_mode
+    def __init__(self, descriptor: bytes, lookup: Callable[[int], bytes], clock: Clock,
+                 pulse_status: Callable[[int], str], ots_verifier: OtsVerifier, *,
+                 test_mode: bool = False, rekor: VerifyLog | None = None,
+                 audit: VerifyAudit | None = None) -> None:
+        self.descriptor, self.lookup, self.clock = descriptor, lookup, clock
+        self.pulse_status, self.ots_verifier = pulse_status, ots_verifier
+        self.test_mode, self.rekor, self.audit = test_mode, rekor, audit
+        if test_mode and rekor is None and isinstance(ots_verifier, TestOtsVerifier):
+            self.rekor = ots_verifier.log
         self._ids: dict[bytes, bytes] = {}
-        self._log: dict[tuple[bytes, int], bytes] = {}
+        self._log: dict[tuple[bytes, int], tuple[bytes, bytes]] = {}
         self._blocked: set[bytes] = set()
         self._lock = RLock()
 
-    def open(
-        self, raw: bytes, genesis: bytes, manifest: bytes,
-        descriptor: bytes, policy_bytes: bytes, policy: HardwarePolicy,
-        publication: PublicationBundle,
-    ) -> HardwareChain:
+    def open(self, raw: bytes, genesis: bytes, manifest: bytes, descriptor: bytes,
+             policy_bytes: bytes, policy: HardwarePolicy, publication: PublicationBundle) -> HardwareChain:
         reg = r.Registration.from_bytes(raw)
-        need(type(policy_bytes) is bytes and policy_bytes == policy.to_bytes()
-             and policy.digest() == reg.policy_digest, POLICY)
+        need(type(policy) is HardwarePolicy and type(policy_bytes) is bytes
+             and policy.to_bytes() == policy_bytes and policy.digest() == reg.policy_digest, POLICY)
         need(policy.horizon == reg.horizon and policy.experiment_id == reg.experiment_id, POLICY)
-        need(reg.stride > 0 and 0 < reg.horizon <= (c.U64_MAX - reg.start_pulse) // reg.stride,
-             REGISTRATION)
+        need(reg.stride > 0 and reg.horizon <= (c.U64_MAX - reg.start_pulse) // reg.stride
+             and reg.anchor_index < reg.start_pulse + reg.stride, REGISTRATION)
         g, m = r.inputs(genesis, manifest)
         need(g.hash() == reg.genesis_hash, REGISTRATION)
         need(m.shots == q.SHOTS and sorted(b for _, b, _ in m.circuits) == list(q.NEUTRAL), POLICY)
-        need(type(descriptor) is bytes and descriptor == self.descriptor and
-             H(b"st-qb-c6-beacon", descriptor) == reg.beacon_id, BEACON)
-        try:
-            BeaconDescriptor.from_bytes(descriptor)
-        except c.BeaconAuthError as exc:
-            raise Reject(BEACON) from exc
-        need(reg.anchor_index < reg.start_pulse + reg.stride, REGISTRATION)
+        need(type(descriptor) is bytes and descriptor == self.descriptor
+             and H(b"st-qb-c6-beacon", descriptor) == reg.beacon_id, BEACON)
         core = c.Chain5.start(g, m, self.lookup, reg.start_pulse, reg.stride)
         try:
+            BeaconDescriptor.from_bytes(descriptor)
             need(core._resolve(reg.anchor_index) == reg.anchor_value, BEACON)
-        except Reject as exc:
-            if exc.code == c.R_BEACON_CONFLICT:
+        except (Reject, c.BeaconAuthError) as exc:
+            if isinstance(exc, Reject) and exc.code == c.R_BEACON_CONFLICT:
                 self._blocked.add(reg.hash())
             raise Reject(BEACON) from exc
-        need(self.test_mode or not isinstance(self.ots_verifier, TestOtsVerifier), PUBLICATION,
-             "test OTS cannot authorize real hardware")
-        need(self.test_mode or not policy.backend_name.startswith("fake_"), BACKEND,
-             "fake backend cannot be admitted as IBM hardware")
-        publication_event(reg, policy, publication, self.ots_verifier, self.clock)
+        proof = publication
+        need(type(proof) is PublicationBundle and type(proof.pub6) is bytes, PUBLICATION)
+        if not self.test_mode:
+            need(not isinstance(self.ots_verifier, TestOtsVerifier) and policy.version == 2, PUBLICATION)
+            need(policy.backend_name.startswith("ibm_"), BACKEND)
+            need(not isinstance(getattr(self.rekor, "__self__", None), TestOtsVerifier), DUAL)
+            need(all(type(x) is bytes and not x.startswith(b"TEST-")
+                     for x in (proof.ots, proof.block_header_path, proof.rekor, proof.tsa)), PUBLICATION)
+        expected, bound = verify_publication(reg, policy, proof, self.ots_verifier, self.clock, self.rekor)
+        need(expected == proof.pub6, PUBLICATION)
+        r.check_publication(reg, proof.pub6, frozenset({expected}))
         with self._lock:
-            need(reg.hash() not in self._blocked, BEACON)
             self._ids.setdefault(reg.experiment_id, reg.hash())
-            need(self._ids[reg.experiment_id] == reg.hash(), REGISTRATION, "experiment_id reused")
-        return HardwareChain(self, reg, policy, core)
+            self.check(reg)
+        return HardwareChain(self, reg, policy, core, bound)
 
     def check(self, reg: r.Registration) -> None:
         with self._lock:
             need(self._ids.get(reg.experiment_id) == reg.hash(), REGISTRATION)
             need(reg.hash() not in self._blocked, BEACON)
-
-    def close(self, reg: r.Registration, height: int, data: bytes) -> None:
-        with self._lock:
-            self.check(reg)
-            key = (reg.hash(), height)
-            self._log.setdefault(key, data)
-            need(self._log[key] == data, CLOSE, "conflicting closure")
 
 
 @dataclass(frozen=True, slots=True)
@@ -428,6 +464,8 @@ class HardwareChain:
     registration: r.Registration
     policy: HardwarePolicy
     chain: c.Chain5
+    bound: int
+    prefix: bytes = b""
 
     @property
     def denominator(self) -> tuple[int, int, int]:
@@ -438,54 +476,62 @@ class HardwareChain:
     def identity(self) -> tuple[bytes, bytes]:
         return self.registration.hash(), self.chain.chain_tip
 
-    def append(self, data: bytes, side: q.Sidecars | None, journal: bytes) -> HardwareChain:
-        self.registry.check(self.registration)
-        h = self.chain.quantum_height + 1
-        need(h <= self.registration.horizon, REGISTRATION, "horizon exceeded")
+    def pulse_error(self, exc: c.Reject) -> c.Reject:
+        book = self.registry
+        if exc.code == c.R_BEACON_CONFLICT:
+            book._blocked.add(self.registration.hash())
+        if exc.code == c.R_PULSE_MISSING:
+            status = book.pulse_status(self.chain.sel(self.chain.quantum_height + 1))
+            if status == "UNRESOLVED":
+                book._blocked.add(self.registration.hash())
+                return Reject(UNRESOLVED)
+            return Reject(PENDING if status == "PENDING" else PULSE)
+        return exc
+
+    def append(self, data: bytes, side: q.Sidecars | None, journal: bytes,
+               audit: bytes | None = None) -> HardwareChain:
+        book, p, reg = self.registry, self.policy, self.registration
+        book.check(reg)
+        h, b = self.chain.quantum_height + 1, self.chain.basis
+        need(h <= reg.horizon, REGISTRATION)
         need(type(data) is bytes and len(data) >= 4, c.R_FORMAT)
+        rec: q.Record | None = None
         outer: c.RevealRec | c.FailRec
-        rec: q.Record | None
         if data[:4] == b"QCR5":
             outer = c.RevealRec.from_bytes(data)
-            if not isinstance(side, q.Sidecars) or type(side) is not q.Sidecars:
+            if type(side) is not q.Sidecars:
                 raise Reject(c.R_SIDECAR)
             rec = q.Record.from_bytes(outer.record)
-            need(rec.backend_name == self.policy.backend_name, BACKEND)
-            need(_JOB.fullmatch(rec.job_id) is not None, JOB)
-            need(rec.shots == self.policy.shots and sum(rec.counts) == self.policy.shots, SHOTS)
-            need(rec.circuit_index == self.chain.basis, CIRCUIT, "circuit must match parent basis")
-            digest = hashlib.sha256(side.executed).digest()
-            need(digest == dict(self.policy.transpiled_sha256)[self.chain.basis], CIRCUIT)
-            need(rec.executed_circuit_digest == H(q.P_EXECUTED, side.executed), CIRCUIT)
+            need(rec.backend_name == p.backend_name, BACKEND)
+            need(JOB_ID.fullmatch(rec.job_id) is not None, JOB)
+            need(rec.shots == sum(rec.counts) == p.shots, SHOTS)
+            need(rec.circuit_index == b and type(side.executed) is bytes, CIRCUIT)
+            need(sha256(side.executed).digest() == dict(p.transpiled_sha256)[b]
+                 and rec.executed_circuit_digest == H(q.P_EXECUTED, side.executed), CIRCUIT)
         elif data[:4] == b"QCF5":
             outer = c.FailRec.from_bytes(data)
             need(side is None, c.R_SIDECAR)
             need(outer.reason_code == 0, c.R_REASON)
-            rec = None
         else:
             raise Reject(c.R_KIND)
         need(outer.height == h, c.R_HEIGHT)
-        events = journal_events(journal, self.registration.hash())
-        check_attempts(events, h, self.policy, data, rec)
+        events = journal_events(journal, reg.hash())
+        need(journal.startswith(self.prefix), JOURNAL)
+        n = check_attempts(events, h, p, data, rec, b, self.bound)
+        prefix = b"".join(journal.splitlines(True)[:n])
+        tip = sha256(prefix).digest()
+        if audit is not None:
+            message = b"QHW2-AUDIT\0" + reg.hash() + sha256(data).digest() + tip
+            try:
+                need(p.version == 2 and type(audit) is bytes and bool(audit) and book.audit is not None
+                     and book.audit(message, audit) is True, AUDITOR)
+            except Exception as exc:
+                raise Reject(AUDITOR) from exc
         try:
             nxt = self.chain.append(data, side)
         except Reject as exc:
-            if exc.code == c.R_BEACON_CONFLICT:
-                self.registry._blocked.add(self.registration.hash())
-            if exc.code == c.R_PULSE_MISSING:
-                status = self.registry.pulse_status(self.chain.sel(h))
-                if status == "PENDING":
-                    raise Reject(PENDING, "authenticated pulse has not appeared") from exc
-                if status == "UNRESOLVED":
-                    self.registry._blocked.add(self.registration.hash())
-                    raise Reject(UNRESOLVED, "authenticated beacon declares a permanent gap") from exc
-                raise Reject(PULSE, "pulse absent, status not authenticated") from exc
-            raise
-        self.registry.close(self.registration, h, data)
-        return HardwareChain(self.registry, self.registration, self.policy, nxt)
-
-
-def close_event(height: int, result: str, outer: bytes, jobs: list[str]) -> dict[str, object]:
-    need(result in ("REVEAL", "FAIL"), CLOSE)
-    return {"kind": "CLOSE", "height": height, "result": result,
-            "outer_sha256": hashlib.sha256(outer).hexdigest(), "jobs": jobs}
+            raise self.pulse_error(exc) from None
+        with book._lock:
+            book.check(reg)
+            need(book._log.setdefault((reg.hash(), h), (data, tip)) == (data, tip), CLOSE)
+        return replace(self, chain=nxt, prefix=prefix)

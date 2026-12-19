@@ -159,7 +159,7 @@ A real quantum-hardware run of a quantum block is still missing. On 17 December 
 
 ### Phase 6. Help people understand — started
 
-The browser explorer has seven lessons. The plain-language article series is not written. White paper v1.0.8 is published with sections 1 to 4 rewritten for first-time readers.
+The browser explorer has seven lessons. The plain-language article series is not written. White paper v1.0.9 revises sections 1 to 4 for first-time readers after fact-checks by ChatGPT and Grok and a newcomer read by Gemini, and answers five reader questions in Appendix F; the experimental detail stays in its appendices and run notes.
 
 Most importantly, no real newcomer has sat down with our instructions while we time them. AI reader reviews help improve our explanations, but they do not replace this test.
 

@@ -55,6 +55,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Lesson 7 and the width laboratory in Chromium (about 1 minute)
         run: node viewer/check_lesson7_browser.js
+      - name: Lesson 9, the quiz, in Chromium
+        run: node viewer/check_quiz_browser.js
   go-implementation:
     # Fourth implementation, written by Grok from the specification alone (Go, own BLAKE2b).
     # Golden vectors, block-boundary vectors, a differential run against the Python reference, and

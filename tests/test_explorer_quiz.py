@@ -38,37 +38,10 @@ def test_quiz_is_well_formed_and_balanced():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_quiz_in_a_browser(tmp_path):
-    script = tmp_path / "quiz.js"
-    script.write_text(r"""
-let pw; try { pw = require('playwright'); } catch (e) { console.log('SKIP'); process.exit(0); }
-(async () => {
-  const b = await pw.chromium.launch(); const p = await b.newPage();
-  const errs = []; p.on('pageerror', e => errs.push(String(e)));
-  await p.goto('file://' + process.argv[2]);
-  await p.click('#tabs button[data-l="8"]');
-  const Q = await p.evaluate(() => QUIZ.questions);
-  const out = [];
-  for (let i = 0; i < Q.length; i++) {
-    const pick = i % 2 ? Q[i].correct : (Q[i].correct + 1) % 4;
-    await p.click(`button[data-qa="${pick}"]`);
-    const t = await p.textContent('#lesson');
-    out.push([t.includes(i % 2 ? 'Right.' : 'Not quite'), t.includes(Q[i].why.slice(0, 40))]);
-    if (await p.isDisabled(`button[data-qa="${(pick + 1) % 4}"]`) !== true) out.push([false, 'not locked']);
-    if (i < Q.length - 1) await p.click('button[data-qnav="1"]');
-  }
-  const score = await p.textContent('#qscore');
-  await p.click('button[data-qrestart]');
-  const after = await p.textContent('#qscore');
-  console.log(JSON.stringify({ out, score, after, errs }));
-  await b.close();
-})();
-""")
-    r = subprocess.run(["node", str(script), str(HTML)], capture_output=True, text=True, timeout=120, cwd=ROOT)
+def test_quiz_in_a_browser():
+    r = subprocess.run(["node", str(ROOT / "viewer" / "check_quiz_browser.js")], capture_output=True, text=True,
+                       timeout=120, cwd=ROOT)
     if r.stdout.strip() == "SKIP":
         pytest.skip("playwright not installed for node")
     res = json.loads(r.stdout.strip().splitlines()[-1])
-    assert res["errs"] == []
-    assert all(a is True and b is True for a, b in res["out"]), res["out"]
-    assert res["score"].startswith("Score 12 of 24")
-    assert res["after"].startswith("Score 0 of 0")
+    assert res["ok"] and r.returncode == 0, res

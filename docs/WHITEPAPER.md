@@ -2080,5 +2080,6 @@ These answers were drafted by ChatGPT from the repository at commit `7386f69` in
 | Hash every tie bit vs NumPy step | 42.1 ms vs 0.33 ms per tick (before lazy hashing) | wall-clock | `docs/PROPOSAL_TieBitPRF_v0.1.md` |
 | State root after every tick | +1,998% over the physics step | wall-clock | `runs/2026-12-19_ledger_overhead.md` |
 | State root every 16 ticks | +118% over the physics step | wall-clock | same |
+| Faster exact state root (same bytes, Python overhead removed) | 1.79 times faster than the reference root; still about 69 physics steps per tick | wall-clock | `runs/2026-12-19_fast_state_root.md` (registered; both predictions passed) |
 | Spot auditing | about 1.2% (10.6% with 10% duplicate work) | wall-clock | `runs/2026-12-12_pos_audit.md` and later audit runs |
 | Full settlement of a small job | 16.6 times a bare recomputation | synthetic credits | `runs/2026-12-13_pos_settle.md` |

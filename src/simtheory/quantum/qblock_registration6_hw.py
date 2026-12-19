@@ -318,6 +318,14 @@ class JournalFile:
             os.close(fd)
 
 
+EVENT_KEYS: dict[Any, frozenset[str]] = {
+    "INTENT": frozenset({"kind", "height", "attempt", "at", "backend", "basis", "shots", "circuit_sha256"}),
+    "SUBMITTED": frozenset({"kind", "height", "attempt", "job_id"}),
+    "PROVIDER": frozenset({"kind", "height", "attempt", "record", "raw_hex"}),
+    "RESULT": frozenset({"kind", "height", "attempt", "at", "outcome"}),
+}
+
+
 def close_event(height: int, result: str, outer: bytes, jobs: list[str]) -> Event:
     need(result in ("REVEAL", "FAIL"), CLOSE)
     return dict(kind="CLOSE", height=height, result=result, outer_sha256=sha256(outer).hexdigest(), jobs=jobs)
@@ -348,6 +356,7 @@ def check_attempts(events: list[Event], height: int, p: HardwarePolicy, outer: b
                 end = i + 1
             continue
         need(type(n) is int and 1 <= n <= p.max_attempts, ATTEMPT)
+        need(set(e) == EVENT_KEYS[k], ATTEMPT)          # closed key sets (Grok r4 survivor)
         if k in ("INTENT", "RESULT"):
             need(uint(e.get("at")), JOURNAL)
         if k == "SUBMITTED":

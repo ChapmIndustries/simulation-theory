@@ -46,7 +46,6 @@ Usage: python experiments/fhp_sound_prereg.py [--pilot]
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import sys
@@ -54,51 +53,13 @@ import time
 
 import numpy as np
 
-from simtheory import fast
-from simtheory.contracts import lattice_gas as lg
+from simtheory.fhp_obs import C_TH, CVEC, DIRS, KHAT, SQ3, D, density, rng_for, run, s_field, sample
 
-C_TH = 1 / math.sqrt(2)
-D = 0.25
-SQ3 = math.sqrt(3)
-DIRS = ("q", "r", "q+r")
-KHAT = {"q": (SQ3 / 2, -0.5), "r": (0.0, 1.0), "q+r": (SQ3 / 2, 0.5)}
-CVEC = [(a + b / 2, b * SQ3 / 2) for a, b in lg.OFFSETS]
 MODES = (2, 3, 4, 5)
 A_MODE = 0.04
 A_PULSE = 1 / 8
 W_PULSE = 16
 BOXES = (256, 512)
-
-
-def s_field(L: int, direction: str) -> np.ndarray:
-    r, q = np.mgrid[0:L, 0:L]
-    return {"q": q, "r": r, "q+r": (q + r) % L}[direction]
-
-
-def rng_for(seed: bytes, L: int, direction: str, kind: str) -> np.random.Generator:
-    h = hashlib.blake2b(seed + L.to_bytes(4, "little") + direction.encode() + kind.encode(),
-                        digest_size=16, person=b"st-sound-init").digest()
-    return np.random.Generator(np.random.PCG64(int.from_bytes(h, "little")))
-
-
-def sample(rng, probs: list[np.ndarray]) -> np.ndarray:
-    cells = np.zeros(probs[0].shape, dtype=np.uint8)
-    for i, p in enumerate(probs):
-        cells |= (rng.random(p.shape) < np.clip(p, 0, 1)).astype(np.uint8) << i
-    return cells
-
-
-def density(cells: np.ndarray) -> np.ndarray:
-    return sum(((cells >> i) & 1).astype(np.int32) for i in range(6))
-
-
-def run(seed: bytes, cells: np.ndarray, ticks: int, observe):
-    out = [observe(cells)]
-    for t in range(ticks):
-        bits, _ = fast.tie_bits_lazy(seed, t, cells)
-        cells, _ = fast.step(cells, bits)
-        out.append(observe(cells))
-    return out
 
 
 def dispersion(seed: bytes, L: int, direction: str):

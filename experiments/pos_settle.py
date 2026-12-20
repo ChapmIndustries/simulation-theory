@@ -175,7 +175,7 @@ import tempfile
 import time
 from fractions import Fraction
 
-import pos_econ as X
+from simtheory import pos_bench as X
 import pos_procs as PP
 
 from simtheory import ledger as L

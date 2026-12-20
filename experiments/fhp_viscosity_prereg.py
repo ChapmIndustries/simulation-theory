@@ -41,7 +41,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, "experiments")
-from fhp_sound_prereg import CVEC, DIRS, KHAT, SQ3, D, rng_for, run, s_field, sample  # noqa: E402
+from simtheory.fhp_obs import CVEC, DIRS, KHAT, SQ3, D, rng_for, run, s_field, sample  # noqa: E402
 
 NU_TH = 1 / (12 * D * (1 - D) ** 3) - 1 / 8
 U0 = 0.08

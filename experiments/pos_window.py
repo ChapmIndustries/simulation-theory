@@ -58,7 +58,7 @@ import sys
 import tempfile
 import time
 
-import pos_econ as X
+from simtheory import pos_bench as X
 import pos_procs as M
 
 from simtheory import ledger as L

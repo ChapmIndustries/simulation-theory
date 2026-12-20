@@ -85,7 +85,7 @@ import sys
 import time
 from fractions import Fraction
 
-import pos_econ as X
+from simtheory import pos_bench as X
 
 from simtheory import ledger as L
 from simtheory import pos as P

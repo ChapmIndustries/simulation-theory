@@ -128,6 +128,8 @@ def decide(d, se):
         return "NO DECISION", None
     if abs(d) > 3 * se:
         return "DIFFERENCE", bool(abs(d) + T15 * se < MARGIN)
+    if abs(d) == 3 * se:
+        return "INCONCLUSIVE", None
     if abs(d) + T15 * se < MARGIN:
         return "NONE AT THIS SCALE", None
     return "INCONCLUSIVE", None
@@ -151,7 +153,11 @@ def summarize(data, ticks, counts=None):
     bands = {label: {f"{lo}..{hi}": float(arr[0, 2, lo - 64:hi - 63].mean()) for lo, hi in BANDS}
              for label, arr in (("64", a), ("128", b))}
     curves = {label: arr[0].tolist() for label, arr in (("64", a), ("128", b), ("delta", diff))}
-    return dict(decision=verdict, interval_practically_small=small, d=d, se=se,
+    # Registered sensitivity report: cross centering alongside zero; cannot change the decision.
+    ca, cb = (stack(data[w], w, ticks, "cross", MAIN_GROUPS)[:, 2].mean(axis=1) for w in WIDTHS)
+    cross = {label: dict(window=float(x[0]), se=float(s.jack(x)))
+             for label, x in (("64", ca), ("128", cb), ("delta", cb - ca))}
+    return dict(cross_centered_rq=cross, decision=verdict, interval_practically_small=small, d=d, se=se,
                 interval=[d - T15 * se, d + T15 * se], margin=MARGIN, max_closure_error=error,
                 windows=out, rq_bands=bands, curves=curves)
 
@@ -163,6 +169,14 @@ def run_main(folder, ticks=100000, burn=4000, counts=None, wall=MAIN_WALL_S, wor
     digests = [seed(tag, w, i) for w in WIDTHS for i in range(counts[w])]
     if len(set(digests)) != len(digests):
         raise ValueError("duplicate seeds")
+    manifest = dict(tag=tag, ticks=ticks, burn=burn, counts={str(w): counts[w] for w in WIDTHS})
+    path = folder / "manifest.json"
+    if path.exists() and json.loads(path.read_text()) != manifest:
+        raise ValueError(f"run folder holds a different configuration: {path}")
+    if not path.exists():
+        if any(folder.glob("*.npy")):
+            raise ValueError(f"run folder has rows but no manifest: {folder}")
+        path.write_text(json.dumps(manifest))
     log = folder / "wall.json"
     used = json.loads(log.read_text())["wall_s"] if log.exists() else 0.0
     start = time.monotonic()

@@ -28,6 +28,12 @@ was 4.44e-10 at L=128 in the main run against 2.37e-10 in the pilot (L=64:
 2.44e-10 against 2.74e-10). The registration warned that the 32-seed
 projection was noisy; this is that risk realized, not a change of plan.
 
+Registered sensitivity report (cross centering, which does not assume
+symmetric zero means; added after the run by rescoring the archived rows,
+primary numbers checked identical): RQ 128-64 = -5.496e-7 ± 7.41e-7
+(zero centering: -5.499e-7). The symmetry assumption behind zero centering
+makes no visible difference.
+
 ## All windows (full estimate ± 16-group jackknife SE)
 
 | box | QQ | QR | RQ | RR | JJ |

@@ -33,6 +33,7 @@ def test_frozen_constants_match_registration():
 @pytest.mark.parametrize("d,se,want", [
     (3.01, 1.0, "DIFFERENCE"), (-3.01, 1.0, "DIFFERENCE"),
     (3.0, 1.0, "INCONCLUSIVE"),            # exact equality is not a difference
+    (3 * 2.0**-30, 2.0**-30, "INCONCLUSIVE"),  # tie at 3 SE even though the interval is small (Codex)
     (0.0, 1.0, "INCONCLUSIVE"),
     (0.0, M / 3, "NONE AT THIS SCALE"),
     (M - v.T15 * (M / 4), M / 4, "INCONCLUSIVE"),  # boundary sum is not < margin
@@ -62,6 +63,7 @@ def test_run_main_resume_and_score(tmp_path):
     assert out["status"] == "COMPLETE" and "note" in out
     assert out["decision"] in ("DIFFERENCE", "NONE AT THIS SCALE", "INCONCLUSIVE")
     assert out["max_closure_error"] <= 1e-10
+    assert set(out["cross_centered_rq"]) == {"64", "128", "delta"}
     # delta RQ window equals 128 minus 64 windows and SE is the 16-group jackknife
     w = out["windows"]
     assert abs(w["delta"]["RQ"]["window"] - (w["128"]["RQ"]["window"] - w["64"]["RQ"]["window"])) < 1e-15
@@ -76,3 +78,11 @@ def test_run_main_resume_and_score(tmp_path):
 def test_run_main_wall_cap_is_incomplete(tmp_path):
     out = v.run_main(tmp_path, ticks=320, burn=16, counts={64: 32, 128: 32}, wall=0.0, workers=2, tag="smoke")
     assert out["status"] == "INCOMPLETE" and out["decision"] == "INCOMPLETE" and "d" not in out
+
+
+def test_run_folder_rejects_other_configuration(tmp_path):
+    v.run_main(tmp_path, ticks=320, burn=16, counts={64: 16, 128: 16}, wall=0.0, workers=2, tag="smoke")
+    with pytest.raises(ValueError, match="different configuration"):
+        v.run_main(tmp_path, ticks=320, burn=8, counts={64: 16, 128: 16}, workers=2, tag="smoke")
+    with pytest.raises(ValueError, match="different configuration"):
+        v.run_main(tmp_path, ticks=320, burn=16, counts={64: 16, 128: 16}, workers=2, tag="pilot")

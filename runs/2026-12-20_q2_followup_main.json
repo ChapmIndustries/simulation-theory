@@ -3044,5 +3044,20 @@
         -1.6977036347827434e-05
       ]
     ]
-  }
+  },
+  "cross_centered_rq": {
+    "64": {
+      "window": 1.8335165112889474e-07,
+      "se": 3.278874860622321e-07
+    },
+    "128": {
+      "window": -3.662179478936423e-07,
+      "se": 6.254721357162606e-07
+    },
+    "delta": {
+      "window": -5.49569599022537e-07,
+      "se": 7.41151102837954e-07
+    }
+  },
+  "rescored_note": "cross_centered_rq added 2026-12-20 by rescoring the archived per-seed rows with the updated summarize(); primary numbers unchanged (checked equal)."
 }

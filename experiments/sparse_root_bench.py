@@ -11,10 +11,10 @@ from time import perf_counter_ns
 
 import numpy as np
 from _root_v1 import IncrementalRoot as V1
-from dirty_set_bench import reference, step_dirty, stream, summarize
 
 from simtheory import fast
 from simtheory.incremental_root import IncrementalRoot
+from simtheory.root_bench import reference, step_dirty, stream, summarize
 
 
 def indices(mask):

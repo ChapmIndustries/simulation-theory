@@ -77,3 +77,10 @@ def test_archived_files_are_retired_and_kept_in_the_snapshot():
     absent = [p for p in sorted(listed)
               if subprocess.run(["git", "cat-file", "-e", f"{SNAPSHOT}:{p}"], cwd=ROOT, capture_output=True).returncode]
     assert not absent, f"not in the snapshot commit: {absent}"
+
+
+def test_handoff_holds_no_source_files():
+    """Agent deliveries are kept in handoff/ as text, so no stale copy of live code can be imported or edited."""
+    code = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "handoff").rglob("*")
+                  if p.suffix in {".py", ".go", ".js", ".c", ".h", ".ts"})
+    assert not code, f"rename to .txt (see handoff/README.md): {code}"

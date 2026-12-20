@@ -23,6 +23,7 @@ Applies to every agent: Grok (Grok Build), Claude, ChatGPT, Gemini.
 - A new version of a module, test or script replaces the old one in the same pull request. Do not add `_v2`, `_v3` or `chainN` files beside the old ones.
 - History lives in git, not in the live tree: retired files are listed in `docs/ARCHIVE.md` with the commit that still holds them, and docs link to that commit as `archived:`. Results measured with retired code stay attributed to it.
 - Shared helpers belong in `src/simtheory/` or `tests/`, not in another experiment script.
+- `handoff/` is the relay's record, not code: paste an agent's delivered code there as `.py.txt` (or `.go.txt`, ...), and land the checked version in the live tree.
 
 ## Never
 - No real cryptocurrency, wallets with real funds, or mainnet deployments.

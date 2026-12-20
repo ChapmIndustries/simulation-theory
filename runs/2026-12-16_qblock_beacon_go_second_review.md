@@ -67,7 +67,7 @@ Fixed in the core this run, each with a test in `tests/test_qblock_chain5_review
 | P1-C5R-04 (first half) | A typed REVEAL with an empty record cost a beacon lookup first | the argument is checked before any lookup |
 | P1-C5R-07 (core half) | Malformed genesis or manifest escaped as `ValueError`; any `LookupError` (an adapter bug's `IndexError`) counted as a missing pulse | `C5-GENESIS`; only `PulseMissing` and `KeyError` mean missing, anything else is `C5-BEACON-ERROR` |
 
-Registration layer (`src/simtheory/quantum/qblock_registration.py`, Grok's rewrite, checked here against ChatGPT's
+Registration layer ([`archived: src/simtheory/quantum/qblock_registration.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_registration.py), Grok's rewrite, checked here against ChatGPT's
 counterexamples; 88 tests including 17 mutants, each with the unchanged-copy check):
 
 | Finding | Before | Now |

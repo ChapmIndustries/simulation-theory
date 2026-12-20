@@ -954,7 +954,7 @@ Each has a suggested owner and its current status. "Provisional" means a reviewe
 - **Schwinger model / Trotter step:** a small model of charged particles and their electric field on a line; a Trotter step is one tick of its evolution, built from a few quantum gates.
 - **Qubit / quantum cellular automaton:** a quantum bit; a lattice of qubits updated by local quantum gates.
 - **Selection rule (quantum block):** the procedure that chooses the next state of a small quantum region. In the current beacon-schedule design, the accepted measurement supplies evidence for a step but does not select its outcome. Rule 1 allowed full steering; rule 2 retained bias within the acceptance tolerance; rule 3 removed histogram-shaping bias for an appropriately committed single draw. Chain 5 also removes the tested producer-controlled commitment and pulse-selection inputs by drawing from the reference probabilities using a fixed public beacon schedule. [docs/ROADMAP.md; runs/2026-12-16_qblock_chain5_beacon_schedule.md]
-- **Abort-and-retry:** an attack in which a producer records a FAIL that leaves the quantum state unchanged and draws again. Measured to raise a 0.2225 outcome to 0.9385 with ten retries under rule 2. Cancellation-based redraws were closed in chain 3 by making REVEAL and FAIL apply the same successor. Later designs exposed other ways to choose between commitments or schedules; chain 5 removes the tested producer-side redraw mechanisms but must still enforce advance registration of its schedule. [experiments/qblock_abort_retry.py; runs/2026-12-15_qblock_abort_retry.json; runs/2026-12-16_qblock_chain5_beacon_schedule.md]
+- **Abort-and-retry:** an attack in which a producer records a FAIL that leaves the quantum state unchanged and draws again. Measured to raise a 0.2225 outcome to 0.9385 with ten retries under rule 2. Cancellation-based redraws were closed in chain 3 by making REVEAL and FAIL apply the same successor. Later designs exposed other ways to choose between commitments or schedules; chain 5 removes the tested producer-side redraw mechanisms but must still enforce advance registration of its schedule. [archived: experiments/qblock_abort_retry.py; runs/2026-12-15_qblock_abort_retry.json; runs/2026-12-16_qblock_chain5_beacon_schedule.md]
 - **Settlement court:** the accounting module for deposits, rewards and fines. Withdrawn after five faults; repaired draft (round 6) passes 48 tests and catches 34 of 36 planted bugs but is not yet in the running system. [docs/ROADMAP.md; runs/2026-12-15_qblock_chain2_select3_abort_retry.md]
 
 ## Sources
@@ -1197,7 +1197,7 @@ An independently authored Go verifier, `impl/go/qblock/main.go`, subsequently re
 
 An experimental auditor and frozen circuit files also exist:
 
-- `src/simtheory/quantum/qblock_audit.py` rejects internally consistent substitutions of a circuit that was not fixed in advance, and reused job labels.
+- [`archived: src/simtheory/quantum/qblock_audit.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_audit.py) rejects internally consistent substitutions of a circuit that was not fixed in advance, and reused job labels.
 - `experiments/qblock_freeze_circuits.py` produces seven OpenQASM circuit files for Registration A.
 - `tests/test_qblock_frozen_physics.py` checks the six physical-state circuits against the exact reference distributions to within two parts in 1,000,000.
 
@@ -1232,9 +1232,9 @@ The following table describes the actual checked-in software formats, not the un
 Encoding sources:
 
 - `src/simtheory/quantum/qblock.py`
-- `src/simtheory/quantum/qblock_chain2.py`
-- `src/simtheory/quantum/qblock_chain3.py`
-- `src/simtheory/quantum/qblock_chain4.py`
+- [`archived: src/simtheory/quantum/qblock_chain2.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_chain2.py)
+- [`archived: src/simtheory/quantum/qblock_chain3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_chain3.py)
+- [`archived: src/simtheory/quantum/qblock_chain4.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_chain4.py)
 - `src/simtheory/quantum/qblock_chain5.py`
 
 The draft contract v0.2 proposed COMMIT, REVEAL and FAIL record lengths of 549, 513 and 351 bytes, which did not match the tested chain-2 software. That proposal was not adopted.
@@ -1289,8 +1289,8 @@ The rule-2 extreme-histogram calculation and rule-3 comparison were rerun by the
 
 Scripts:
 
-- `experiments/qblock_steering_v2.py`
-- `experiments/qblock_steering_v3.py`
+- [`archived: experiments/qblock_steering_v2.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_steering_v2.py)
+- [`archived: experiments/qblock_steering_v3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_steering_v3.py)
 
 Evidence:
 
@@ -1318,7 +1318,7 @@ Measured through the actual chain-2 code over 2,000 trials from the vacuum state
 | 3 | 0.6465 | 0.6346 | 1.861 |
 | 10 | 0.9385 | 0.9372 | 3.191 |
 
-Script: `experiments/qblock_abort_retry.py`.
+Script: [`archived: experiments/qblock_abort_retry.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_abort_retry.py).
 
 Output: `runs/2026-12-15_qblock_abort_retry.json`.
 
@@ -1350,7 +1350,7 @@ The team reran Grok's attack experiment:
 
 The differences show no gain beyond the sampling noise reported for that experiment, with a standard error of about 0.02.
 
-Script: `experiments/qblock_abort_retry_v3.py`.
+Script: [`archived: experiments/qblock_abort_retry_v3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_abort_retry_v3.py).
 
 Run note: `runs/2026-12-15_qblock_chain3_backdate.md`.
 
@@ -1381,9 +1381,9 @@ For R independent candidate digests, the corresponding probability formula is:
 
 The FAIL variant can use arbitrary 32-byte digests. In the REVEAL variant every candidate is a passing measurement histogram. The steered block is accepted as VERIFIED, so verification status does not expose this attack.
 
-Script: `experiments/qblock_backdate_v3.py`.
+Script: [`archived: experiments/qblock_backdate_v3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_backdate_v3.py).
 
-Test: `tests/test_qblock_backdate_v3.py`.
+Test: [`archived: tests/test_qblock_backdate_v3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_backdate_v3.py).
 
 Output: `runs/2026-12-15_qblock_backdate_v3.json`.
 
@@ -1413,7 +1413,7 @@ The rerun of the backdating attack produced these results:
 
 The attacked single-witness case used sixteen candidate digests. It measures target selection with the colluding witness's assistance; the test should not be confused with the separate passing-histogram REVEAL attack.
 
-Script: `experiments/qblock_backdate_v4.py`.
+Script: [`archived: experiments/qblock_backdate_v4.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_backdate_v4.py).
 
 Output: `runs/2026-12-15_qblock_backdate_v4.json`.
 
@@ -1446,7 +1446,7 @@ The experiment used 200 trials, an exact target probability of 0.2217 and a meas
 
 All successful published blocks in this experiment pass the chain's verification checks and are counted VERIFIED.
 
-Script: `experiments/qblock_presign_v4.py`.
+Script: [`archived: experiments/qblock_presign_v4.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_presign_v4.py).
 
 Output: `runs/2026-12-15_qblock_presign_v4.json`.
 
@@ -1466,7 +1466,7 @@ In particular, it ignores stored `prev_head` fields in COMMIT, REVEAL and FAIL a
 
 Two byte-level replay tests demonstrate that a corrupted record file can replay to the same reconstructed tips as an honest file. This has no measured physical-state steering gain, but it invalidates the intended correspondence between a published record's bytes and the chain that was checked.
 
-Tests: `tests/test_qblock_presign_v4.py`.
+Tests: [`archived: tests/test_qblock_presign_v4.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_presign_v4.py).
 
 Run note: `runs/2026-12-15_qblock_chain4_presign.md`.
 
@@ -1567,7 +1567,7 @@ In a separate 2,000 trials, Claude tested late schedule choice through the chain
 | 16 | 0.9820 | 0.9819 | 0.2100 |
 | 64 | 1.0000 | 1.0000 | 0.1950 |
 
-Script: `experiments/qblock_genesis_grind_v5.py`.
+Script: [`archived: experiments/qblock_genesis_grind_v5.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_genesis_grind_v5.py).
 
 Output: `runs/2026-12-16_qblock_genesis_grind_v5.json`.
 
@@ -1581,7 +1581,7 @@ The experiment shows that fixing a schedule in the initial tip is not sufficient
 
 The remedy requires a public advance registration of the experiment identity, beacon, schedule and horizon before the first selecting pulse exists.
 
-Update, 16 December, 8 AM run: a registration record and checker now exist (`src/simtheory/quantum/qblock_registration.py`, written by Grok, 22 planted faults caught). In the same 2,000-trial experiment a chooser who tries 16 schedules but must register before the first selecting pulse reaches the target 0.2210 of the time, the blind level, against 0.9820 without registration. Two limits remain: the checker is told, from an outside timestamp, which pulse was the latest when the registration became public and cannot prove that itself; and the registration hash is not yet part of the chain's fingerprint. [runs/2026-12-16_qblock_chain5_review_fixes.md]
+Update, 16 December, 8 AM run: a registration record and checker now exist ([`archived: src/simtheory/quantum/qblock_registration.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_registration.py), written by Grok, 22 planted faults caught). In the same 2,000-trial experiment a chooser who tries 16 schedules but must register before the first selecting pulse reaches the target 0.2210 of the time, the blind level, against 0.9820 without registration. Two limits remain: the checker is told, from an outside timestamp, which pulse was the latest when the registration became public and cannot prove that itself; and the registration hash is not yet part of the chain's fingerprint. [runs/2026-12-16_qblock_chain5_review_fixes.md]
 
 This is a measured failure of the unrestricted schedule-selection design, not a failure of the conditional physical-trajectory-independence claim for an already fixed schedule.
 
@@ -1703,6 +1703,8 @@ The frozen standalone Schwinger-model hardware experiment remains separate and i
 #### Reproduction entry points
 
 The following are the principal scripts for the chain attack history:
+
+Since the 19 December cleanup, all of these except `experiments/qblock_steering.py` and `experiments/qblock_steer_v5.py` live only in the snapshot commit `4df834e` on main, with the implementations they measured. Run them from a checkout of that commit as described in `docs/ARCHIVE.md`.
 
     python experiments/qblock_steering.py
     python experiments/qblock_steering_v2.py
@@ -2076,7 +2078,7 @@ Source for all Kingston measurements and limits: `runs/2026-12-13_walk_momentum_
 * Quantum walk hardware & replication runs: `runs/2026-12-13_walk_replication_ibm_kingston.md`, `runs/2026-12-12_walk_hardware_ibm_fez.md`.
 * Phase-sensitive test plans & runs: `runs/2026-12-13_walk_momentum_plan.md`, `runs/2026-12-14_walk_momentum_v2_ibm_fez.md`, `runs/2026-12-13_walk_momentum_ibm_kingston.md`.
 * Schwinger model & quantum-block references: `docs/WHITEPAPER.md`, `docs/ROADMAP.md`, `docs/ROADMAP_EVIDENCE.md`, `runs/2026-12-14_quantum_block_and_checkpoints.md`.
-* Selection rules, abort-retry, chain 3, and backdating tests: `src/simtheory/quantum/qblock_select3.py`, `src/simtheory/quantum/qblock_chain3.py`, `experiments/qblock_steering_v3.py`, `experiments/qblock_abort_retry.py`, `experiments/qblock_abort_retry_v3.py`, `experiments/qblock_backdate_v3.py`, `runs/2026-12-15_qblock_abort_retry.json`, `runs/2026-12-15_qblock_chain2_select3_abort_retry.md`, `runs/2026-12-15_qblock_chain3_backdate.md`.
+* Selection rules, abort-retry, chain 3, and backdating tests: [`archived: src/simtheory/quantum/qblock_select3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_select3.py), [`archived: src/simtheory/quantum/qblock_chain3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_chain3.py), [`archived: experiments/qblock_steering_v3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_steering_v3.py), [`archived: experiments/qblock_abort_retry.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_abort_retry.py), [`archived: experiments/qblock_abort_retry_v3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_abort_retry_v3.py), [`archived: experiments/qblock_backdate_v3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_backdate_v3.py), `runs/2026-12-15_qblock_abort_retry.json`, `runs/2026-12-15_qblock_chain2_select3_abort_retry.md`, `runs/2026-12-15_qblock_chain3_backdate.md`.
 * Next integration registration: `quantum-block-schwinger-four-site-v1`.
 
 

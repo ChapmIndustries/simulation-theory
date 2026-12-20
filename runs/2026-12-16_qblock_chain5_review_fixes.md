@@ -1,12 +1,14 @@
 # Quantum chain 5: registration record landed, code review answered (16 December 2026, 8 AM run)
 
+> **Archived code (2026-12-19).** The superseded quantum-block modules, tests and scripts this note runs were retired from the live tree. Its results stand and still describe the implementation that was measured. Reproduce them from a checkout of main at `4df834e`: see `docs/ARCHIVE.md`.
+
 Status: synthetic histograms and a fake beacon table. No quantum hardware was used. Nothing here authenticates a beacon.
 
 ## What came in
 
 | From | What | Checked how |
 |---|---|---|
-| Grok | `src/simtheory/quantum/qblock_registration.py`, its tests and 22 mutants, `tests/test_qblock_chain5_conformance.py` (18 strict expected-failures marking where code and contract v0.5 disagreed), a registered column in `experiments/qblock_genesis_grind_v5.py` | Run here: 74 passed, 18 expected failures, as Grok reported. Each mutant also run against an unchanged copy of the module (0 artifact kills of 22). |
+| Grok | [`archived: src/simtheory/quantum/qblock_registration.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_registration.py), its tests and 22 mutants, `tests/test_qblock_chain5_conformance.py` (18 strict expected-failures marking where code and contract v0.5 disagreed), a registered column in [`archived: experiments/qblock_genesis_grind_v5.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_genesis_grind_v5.py) | Run here: 74 passed, 18 expected failures, as Grok reported. Each mutant also run against an unchanged copy of the module (0 artifact kills of 22). |
 | Grok | A Go verifier for chain 5 | Not landed: by its own report it does not compile. Its useful part was the list of things the golden file did not contain; those are now in the file. |
 | ChatGPT | Code review of chain 5 at commit 37d5620 (12 findings, 3 of them blocking) and `docs/contracts/CONTRACT_QuantumBlock_v0.6.md` | Each finding reproduced as a failing test before the fix. |
 

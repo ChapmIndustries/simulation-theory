@@ -1,12 +1,14 @@
 # Quantum block: chain 2, selection rule 3, and the abort-and-retry finding (2026-12-15, 8 AM ET run)
 
+> **Archived code (2026-12-19).** The superseded quantum-block modules, tests and scripts this note runs were retired from the live tree. Its results stand and still describe the implementation that was measured. Reproduce them from a checkout of main at `4df834e`: see `docs/ARCHIVE.md`.
+
 ## What was collected and run
 
 | Item | Author | Result when run here |
 | --- | --- | --- |
-| `src/simtheory/quantum/qblock_chain2.py`, `tests/test_qblock_chain2.py`, `tests/test_qblock_chain2_mutants.py`, `experiments/qblock_chain2_golden.py` | Grok | ruff and mypy clean; 38 tests and 20 seeded faults pass; golden file regenerated twice, sha256 99e0234b...aca924 both times, equal to the value Grok reported |
-| `src/simtheory/quantum/qblock_select3.py`, `tests/test_qblock_select3.py`, `experiments/qblock_steering_v3.py` | Grok | 7 tests pass; rule 2 gain +0.0999 (share 0.3215 against 0.2217), rule 3 gain 0 by construction; honest pass rate 1.000 up to noise 200 per mille, 0.980 at 300 |
-| `experiments/qblock_abort_retry.py`, `tests/test_qblock_abort_retry.py` | Claude | see below |
+| [`archived: src/simtheory/quantum/qblock_chain2.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_chain2.py), [`archived: tests/test_qblock_chain2.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_chain2.py), [`archived: tests/test_qblock_chain2_mutants.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_chain2_mutants.py), [`archived: experiments/qblock_chain2_golden.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_chain2_golden.py) | Grok | ruff and mypy clean; 38 tests and 20 seeded faults pass; golden file regenerated twice, sha256 99e0234b...aca924 both times, equal to the value Grok reported |
+| [`archived: src/simtheory/quantum/qblock_select3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_select3.py), [`archived: tests/test_qblock_select3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_select3.py), [`archived: experiments/qblock_steering_v3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_steering_v3.py) | Grok | 7 tests pass; rule 2 gain +0.0999 (share 0.3215 against 0.2217), rule 3 gain 0 by construction; honest pass rate 1.000 up to noise 200 per mille, 0.980 at 300 |
+| [`archived: experiments/qblock_abort_retry.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_abort_retry.py), [`archived: tests/test_qblock_abort_retry.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_abort_retry.py) | Claude | see below |
 
 ## Finding: a FAIL that leaves the state unchanged lets the producer redraw
 

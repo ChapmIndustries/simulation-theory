@@ -18,7 +18,7 @@ Try the [browser explorer](../viewer/explorer.html) by opening `viewer/explorer.
 - **3. Shared work.** Programs on one computer caught many cheats and missed one way to skip checks.
 - **4. Light and gravity.** A small wave trial ran. The main tests have yet to start.
 - **5. Quantum machines.** Two machines passed a basic test. Only one passed the harder test.
-- **6. Learning.** Seven lessons are ready for a first visit. We have yet to time one.
+- **6. Learning.** Nine lessons, ending in a 24-question quiz, are ready for a first visit. We have yet to time one.
 
 ## What would change our minds?
 

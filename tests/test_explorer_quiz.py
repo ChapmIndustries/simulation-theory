@@ -45,3 +45,30 @@ def test_quiz_in_a_browser():
         pytest.skip("playwright not installed for node")
     res = json.loads(r.stdout.strip().splitlines()[-1])
     assert res["ok"] and r.returncode == 0, res
+
+
+# Answer key as checked against the white paper (run 2026-12-19). Changing an answer, even in both the data file
+# and the page, must be a deliberate edit here too (Grok's review of PR 84 found a key change went unnoticed).
+CHECKED_KEY = "BDBBCCDADDCCABDABABCDACA"
+
+
+def test_answer_key_is_the_checked_one():
+    key = "".join("ABCD"[q["correct"]] for q in json.loads(DATA.read_text())["questions"])
+    assert key == CHECKED_KEY
+
+
+def test_quiz_text_is_always_escaped():
+    """Every quiz field the lesson prints goes through esc(), so text with < or & cannot become markup."""
+    src = HTML.read_text()
+    lesson = src[src.index('["9. Quiz"'):src.index("function renderLesson")]
+    assert "const esc = (s) =>" in src
+    for field in ("q.group", "q.q", "q.why", "q.miscon", "q.section"):
+        uses = re.findall(r"(\w*)\(?\$\{([^}]*\b" + re.escape(field) + r"\b[^}]*)\}", lesson)
+        assert uses, field
+        for _, expr in uses:
+            assert expr.strip() == f"esc({field})", (field, expr)
+    assert "${esc(o)}" in lesson and "${o}" not in lesson
+    # The embedded JSON must not be able to close its own script element.
+    data = src[src.index('id="quizdata">') + len('id="quizdata">'):]
+    data = data[:data.index("</script>")]
+    assert "<" not in data.replace("<\\/", "")

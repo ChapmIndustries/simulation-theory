@@ -1,0 +1,93 @@
+﻿Newcomer Review: Ledger Universe White Paper (v1.0.13)
+Reviewed Document: SPEC_WhitePaper_v1.0.13_Claude_2026-12-20
+
+
+Reviewer Persona: Curious, science-literate adult (non-physicist, non-programmer), reading fresh with zero prior knowledge of the project.
+
+
+Scope: Strictly limited to the contents of v1.0.13; no external sources or prior versions used.
+
+
+Date: 2026-12-20
+(1) Scores (1 to 10)
+Dimension
+	Score
+	One-Sentence Evidence
+	Clarity
+	7 / 10
+	Sections 1 through 4.2 read smoothly with strong everyday analogies (aquarium, park bench, rolling a die), but density spikes sharply in Section 4.3, Section 6.2's table, and Appendices A–C where internal jargon, version tags, and condensed test summaries pile up without breathing room.
+	Honesty about limits
+	9.5 / 10
+	The paper explicitly declares it does not prove we live in a simulation, keeps every failed preregistered test and withdrawn claim on the record, labels simulation-only versus hardware results clearly, and notes unresolved bugs and trust assumptions right inside the main narrative.
+	Would keep reading
+	7 / 10
+	The opening pitch, "space is accounts, matter is balances," and the die-rolling cheat analogies genuinely pull a curious adult forward, though the dense audit-economics table in Section 6.2 and the internal project-history tone of Sections 10–11 create real drop-off risk.
+	How convincing
+	8 / 10
+	The rigorous separation of "four kinds of correct," preregistered pass/fail rules, and explicit adversarial self-testing make the engineering and scientific claims unusually credible for a prototype, even though key pillars (3D universe, multi-machine network, hardware-backed quantum blocks) remain unbuilt.
+	WHOLE white paper
+	7.5 / 10
+	As a transparent lab notebook and conceptual manifesto it is remarkably trustworthy and intriguing, but as a standalone white paper for a curious newcomer it still feels half-way between a crisp science explainer and an internal AI-team audit log.
+	(2) The 15 Places Where I Stumbled Most (in Reading Order)
+1. Opening ("How to read this")
+   * Quote: "Each experiment's run note is a separate Markdown file in the repository"
+   * Why it stopped me: Dropping "Markdown file" and "repository" in the very first reading instructions assumes developer fluency before I even know what the project is.
+   * Concrete rewrite: "Each experiment has a plain-text summary note in our public project folder that explains what was tested and what the ± uncertainty values mean."
+2. Section 1 ("What has been built?")
+   * Quote: "Separately, two fluid predictions failed their registered tests. This counts predictions, not individual failed runs."
+   * Why it stopped me: As a newcomer, I hadn't yet heard about individual failed runs versus predictions, so this defensive clarification puzzled me before I knew what was being counted.
+   * Concrete rewrite: "Separately, two scientific predictions failed their pre-registered tests (even after reruns): viscosity grew differently than expected for longer waves, and internal stress memory changed less than expected in larger boxes."
+3. Section 1 ("What has been built?")
+   * Quote: "VERIFIED means the submitted evidence passed the applicable checks. Measurement counts can help earn that label"
+   * Why it stopped me: The sudden ALL-CAPS "VERIFIED" and "Measurement counts" appeared out of nowhere before explaining what a quantum block actually checks or submits.
+   * Concrete rewrite: "In the current design, marking a step as 'verified' only means the submitted quantum data passed our checklist—it does not let the quantum machine choose what happens next in the simulation."
+4. Section 1 ("What has been built?" bullet list)
+   * Quote: "A quantum block with evidence that lets an independent checker confirm that a real device ran"
+   * Why it stopped me: Two paragraphs earlier it sounded like real IBM quantum hardware was already running tests; suddenly realizing there is no verified proof a real device ran a quantum block caused a mental double-take.
+   * Concrete rewrite: "A way for an independent checker to verify that a quantum block's data truly came from real quantum hardware rather than a classical simulation."
+5. Section 3.1 ("The lattice")
+   * Quote: "On a hexagonal grid, the simplest averages of particle motion depend less on direction"
+   * Why it stopped me: "Simplest averages of particle motion" is technically accurate but visually vague—I couldn't picture why moving on hexagons is smoother than moving on squares.
+   * Concrete rewrite: "On a square grid, diagonal paths behave noticeably differently from horizontal or vertical ones; a hexagonal grid spaces all six neighbors evenly, making fluid motion look much rounder and more natural at large scales."
+6. Section 4 ("Quick glossary")
+   * Quote: "QRG6 is the project's name for its strict quantum-block registration format and checks."
+   * Why it stopped me: Defining internal codenames like "QRG6" and "hardware admission profile" in a quick glossary before I've even seen a single quantum section overloaded my working memory.
+   * Concrete rewrite: Move "QRG6" and "hardware admission profile" out of Section 4's Quick Glossary and introduce them right where they first matter in Section 4.3.1 (or keep them strictly in the appendices).
+7. Section 4.1 ("What matched the predictions?")
+   * Quote: "The speed estimates along three grid directions (called q, r and q+r"
+   * Why it stopped me: Calling directions "q, r and q+r" and immediately pointing me to Appendix E forces me to flip pages just to understand a simple hexagonal axis check.
+   * Concrete rewrite: "The speed estimates along the hexagonal grid's three main axes differed by only about 0.25% (exact axis labels are defined in Appendix E)."
+8. Section 4.1 ("What matched the predictions?")
+   * Quote: "about 4% above the simple Boltzmann prediction of 0.665. That calculation treats successive collisions as unrelated."
+   * Why it stopped me: "Simple Boltzmann prediction" drops a physicist's surname and an unexplained unitless number (0.665) with no hint of what units viscosity is measured in or why 0.665 is the baseline.
+   * Concrete rewrite: "viscosity was 0.692 ± 0.011 (in grid units), about 4% higher than the textbook estimate of 0.665, which assumes every particle collision is completely independent of the previous one."
+9. Section 4.3.1 ("Further software progress (to 19 December 2026)")
+   * Quote: "In the v7 steering test with simulated evidence and a fixed schedule, we tested nine cheats"
+   * Why it stopped me: This is the first time "v7" appears—after just reading about "Chain 5" and "QRG6." The jumping version numbers (Chain 5, QRG6, v7, Contract v0.6) made me feel completely lost in internal repo jargon.
+   * Concrete rewrite: "In our latest software steering test (using simulated data and a fixed schedule), we tried nine cheating strategies across 500 paired runs each, and none changed the outcome."
+10. Section 5 ("Determinism: the rule that makes everything else work")
+   * Quote: "provided overflow is detected and the block rejected; wrap-around (modular) arithmetic is never accepted"
+   * Why it stopped me: "Overflow" and "wrap-around (modular) arithmetic" are classic programmer terms that aren't explained—I had to pause and infer the car-odometer metaphor myself.
+   * Concrete rewrite: "provided the program catches any number that grows too large for its slot (overflow) and rejects the step, rather than letting it roll over like a car odometer back to zero."
+11. Section 6.2 ("What the simulations found" table)
+   * Quote: "In the sparse test with one particle and a 20,000-credit bond, repeating 'still empty' earned 349"
+   * Why it stopped me: Packed inside a single table cell, the jump from "dense strategy" to "sparse test," "20,000-credit bond," "reward 6,000," and "9,600 of 9,600" hit like a wall of unexplained game rules.
+   * Concrete rewrite: "When a grid region is mostly empty, a lazy worker can just guess 'still empty' without doing the math—earning a net profit of 349 test credits per tick under random checks. Forcing auditors to spend half their checks on cells that actually contain particles caught all 9,600 cheating attempts in the one-particle test."
+12. Section 6.2 ("Reward, penalty and who gets the work")
+   * Quote: "With bonds, the cartel fraction h in the catch-rate formula is a share of stake"
+   * Why it stopped me: It references "the cartel fraction h in the catch-rate formula" as if I had already seen that formula, even though the formula is buried in Appendix B!
+   * Concrete rewrite: "With deposits (bonds) required, a cheating group would need to buy a larger share of all staked deposits to control duplicate checks, making collusion expensive."
+13. Section 7.3 ("Lazy light-cone rendering")
+   * Quote: "the union of the past light cones of all its frames equals the light cone of its last frame."
+   * Why it stopped me: The word "union" and the geometry of overlapping cones are clear to a mathematician, but took two slow reads for me to picture visually.
+   * Concrete rewrite: "If a camera never moves faster than the simulation's speed limit (one cell per tick), every earlier cell needed to draw the entire movie already lies inside the single backward cone of the final frame."
+14. Section 8 ("Chain" row in technology table)
+   * Quote: "Writing a new 32-byte value costs about 22,100 gas. One value per cell for a 32 × 32 × 32 tick"
+   * Why it stopped me: Even though "gas" is explained as Ethereum's work unit, "32-byte value" and "22,100 gas" aren't translated into anything intuitive like dollars or percentage of a block until two sentences later.
+   * Concrete rewrite: "Saving every cell directly on Ethereum would blow past its block capacity more than twelve times over (requiring ~724 million 'gas' units versus Ethereum's 60 million limit per block), so physics stays off-chain and only a short fingerprint is published."
+15. Section 9.5 & Section 11 (Main text wrap-up)
+   * Quote: "The frozen standalone Schwinger run, another device technology, advance schedule registration, reconciliation and independent review"
+   * Why it stopped me: The dense stack of internal project-management tasks ("reconciliation," "independent review of chain 5 and proposed contract v0.6") breaks the scientific storytelling right before the reader finishes.
+   * Concrete rewrite: "What's still open: running the prepared Schwinger experiment on real quantum hardware, testing on a second kind of quantum computer, locking in schedules ahead of time, and completing an independent security review."
+(3) Every Term Used Before It Is Defined
+These terms appear in the text before any inline definition or glossary entry introduces them (or are never defined in the main text)

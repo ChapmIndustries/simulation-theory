@@ -16,7 +16,7 @@ Inputs (raw.githubusercontent.com/ChapmIndustries/simulation-theory/COMMIT/...):
   runs/2026-12-20_fhp_residual_stress_pilot.json
 - experiments/fhp_tail_fourpoint.py, experiments/c/fhp_modes.c (C kernel for low-k mode sums)
 - runs/2026-12-13_fhp_tail_fourpoint.md (E1, E2, E3 results; why R matters)
-- Gemini's literature note (text below): it points out that the sound crossing time is
+- Gemini's literature note (summarised here): it points out that the sound crossing time is
   about 90 ticks at width 64 and 181 at width 128, inside the 64..256 lag window, so the
   width-64 residual may be distorted by sound wrap-around.
 

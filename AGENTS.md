@@ -19,6 +19,11 @@ Applies to every agent: Grok (Grok Build), Claude, ChatGPT, Gemini.
 - Every contract ships with pytest tests that include the worked examples from its spec.
 - One contract per module in `src/simtheory/contracts/`, named after its spec (e.g. `conservation.py` for CONTRACT_Conservation).
 
+## Replace, don't pile up
+- A new version of a module, test or script replaces the old one in the same pull request. Do not add `_v2`, `_v3` or `chainN` files beside the old ones.
+- History lives in git, not in the live tree: retired files are listed in `docs/ARCHIVE.md` with the commit that still holds them, and docs link to that commit as `archived:`. Results measured with retired code stay attributed to it.
+- Shared helpers belong in `src/simtheory/` or `tests/`, not in another experiment script.
+
 ## Never
 - No real cryptocurrency, wallets with real funds, or mainnet deployments.
 - No API keys, passwords or tokens in the repo.

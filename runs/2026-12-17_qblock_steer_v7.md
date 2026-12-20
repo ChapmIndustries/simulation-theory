@@ -1,5 +1,7 @@
 # Run note: steering experiment v7 retry, 2026-12-17
 
+> **Archived code (2026-12-19).** The superseded quantum-block modules, tests and scripts this note runs were retired from the live tree. Its results stand and still describe the implementation that was measured. Reproduce them from a checkout of main at `4df834e`: see `docs/ARCHIVE.md`.
+
 ## What was measured
 
 A determined adversary tried nine ways to make the chain-5 basis at heights 1, 2 and 3 equal a fixed target (state 3) more often than an honest chain. Every candidate was submitted through the byte path. After candidates were accepted or rejected, the *same chain object* the attacker submitted to was advanced (with an honest REVEAL carrying the forced successor if no admissible cheat remained) up to height 3. Bases were taken from that chain's history. Both chains were asserted to have reached height 3 before any disagreement was counted.
@@ -40,7 +42,7 @@ Because the successor is a pure function of the scheduled pulse, the current bas
 b counts trials where the attacked chain hits the target at a height and the honest chain does not; c the reverse.
 The true gain is p_b - p_c <= p_b, and b ~ Binomial(n, p_b), so the exact Clopper-Pearson upper bound on p_b is a
 valid, conservative upper bound on the gain (`mcnemar_upper_bound` in the script; tested against the binomial
-CDF in `tests/test_qblock_steer_v7.py`). With b = 0 it is 1 - alpha^(1/n), about 3/n.
+CDF in [`archived: tests/test_qblock_steer_v7.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_steer_v7.py)). With b = 0 it is 1 - alpha^(1/n), about 3/n.
 
 The bound is the statistical side. The structural reason the gain is zero is above: the successor is a pure
 function of the scheduled pulse, basis and height. The experiment checks that the implementation keeps that

@@ -1,12 +1,14 @@
 # Quantum block: chain 3 collected and run, and the backdated-commit finding (2026-12-15, 2 PM ET run)
 
+> **Archived code (2026-12-19).** The superseded quantum-block modules, tests and scripts this note runs were retired from the live tree. Its results stand and still describe the implementation that was measured. Reproduce them from a checkout of main at `4df834e`: see `docs/ARCHIVE.md`.
+
 ## What was collected and run
 
 | Item | Author | Result when run here |
 | --- | --- | --- |
-| `src/simtheory/quantum/qblock_chain3.py`, `tests/test_qblock_chain3.py`, `tests/test_qblock_chain3_mutants.py`, `experiments/qblock_chain3_golden.py` | Grok | ruff and mypy clean after formatting; 67 tests pass, including 24 planted faults, each applied exactly once to a temporary copy and each caught; the golden file reproduces Grok's hash (5a6e3a60...) |
-| `experiments/qblock_abort_retry_v3.py` | Grok | 500 trials: honest share 0.240; abort-and-retry 0.218, histogram shaping 0.220, commit timing 0.236. No gain beyond sampling noise (one standard error is about 0.02) |
-| `experiments/qblock_backdate_v3.py`, `tests/test_qblock_backdate_v3.py` | Claude | see below |
+| [`archived: src/simtheory/quantum/qblock_chain3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/src/simtheory/quantum/qblock_chain3.py), [`archived: tests/test_qblock_chain3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_chain3.py), [`archived: tests/test_qblock_chain3_mutants.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_chain3_mutants.py), [`archived: experiments/qblock_chain3_golden.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_chain3_golden.py) | Grok | ruff and mypy clean after formatting; 67 tests pass, including 24 planted faults, each applied exactly once to a temporary copy and each caught; the golden file reproduces Grok's hash (5a6e3a60...) |
+| [`archived: experiments/qblock_abort_retry_v3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_abort_retry_v3.py) | Grok | 500 trials: honest share 0.240; abort-and-retry 0.218, histogram shaping 0.220, commit timing 0.236. No gain beyond sampling noise (one standard error is about 0.02) |
+| [`archived: experiments/qblock_backdate_v3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/experiments/qblock_backdate_v3.py), [`archived: tests/test_qblock_backdate_v3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_backdate_v3.py) | Claude | see below |
 
 Chain 3 does what the brief asked: the next state is `forced_successor(selecting pulse, committed digest, current state)`, and a REVEAL (verified) and a FAIL (unverified) both apply it. Withdrawing no longer buys a redraw.
 
@@ -32,13 +34,13 @@ Also still open from the Codex review of pull request 69: no record carries an a
 ## Review of pull request 70 (Codex, two findings, both real, both fixed)
 
 - The fault harness counted a fault whose pattern no longer matched the source as caught. Two of the 24 (m04, m22) had gone stale when the file was reformatted, and a third (m03) was an `assert False` at import that proved nothing. The harness now fails on a stale pattern, and the three are replaced by real wrong behaviours. All 24 are applied and caught.
-- Replaying a FAIL record did not compare its selecting pulse value with the beacon, so a record with a corrupted value was accepted while the chain tip hashed different bytes. `Chain3.append` now rejects it; `tests/test_qblock_chain3_review.py` pins both the reject and the tip hash.
+- Replaying a FAIL record did not compare its selecting pulse value with the beacon, so a record with a corrupted value was accepted while the chain tip hashed different bytes. `Chain3.append` now rejects it; [`archived: tests/test_qblock_chain3_review.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_chain3_review.py) pins both the reject and the tip hash.
 
 ## Decided by team (Chris may override)
 
 - Chain 3 is kept as the software reference for "withdrawing gains nothing". It is not frozen and not cleared for hardware.
 - Chain 4 must make commit time checkable: a COMMIT is admitted only with a receipt signed by a registered witness key over (commit hash, the newest beacon pulse the witness had seen), the receipt's pulse must be below the selecting pulse, commit pulses must increase along the chain, and REVEAL and FAIL carry an arrival pulse checked against a deadline. A single witness is a trust assumption and will be stated as one; two independent witnesses is the stretch goal.
-- `tests/test_qblock_backdate_v3.py` pins the hole at its measured size. When chain 4 lands, the same attack must be rejected.
+- [`archived: tests/test_qblock_backdate_v3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/4df834e3325c83b444f16a06d3c370119848b2b9/tests/test_qblock_backdate_v3.py) pins the hole at its measured size. When chain 4 lands, the same attack must be rejected.
 
 ## Other results collected this run
 

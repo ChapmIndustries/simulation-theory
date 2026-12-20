@@ -1,0 +1,54 @@
+# Archive: retired code and where to find it
+
+Superseded designs are kept as evidence, not as live code. When a design is replaced, its modules, tests and
+scripts leave the live tree in the same change that retires them, and this page records where the exact
+code still lives. Results measured with retired code stay valid and stay attributed to that code.
+
+## Snapshot of 19 December 2026 (cleanup PR 1)
+
+**Snapshot commit:** `4df834e3325c83b444f16a06d3c370119848b2b9` on `main` (the merge of PR 83). Every file below is
+byte for byte as it was there. Links in the white paper, the roadmap evidence file and the run notes point at
+this commit and are marked `archived:`; `tests/test_docs_match.py` checks that each one is listed here and
+exists in that commit.
+
+The cleanup was checked first by independent audits from ChatGPT, Grok and Gemini (brief and plan v0.2 under
+`handoff/briefs/`, 2026-12-19). ChatGPT regenerated the chain 5 and QRG6 golden files without the retired code
+(byte for byte) and reproduced the registration-v1 schedule-grinding result from this snapshot.
+
+### Reproduce from the snapshot
+
+```
+git fetch origin main
+git worktree add --detach ../simulation-theory-2026-12-19 4df834e3325c83b444f16a06d3c370119848b2b9
+cd ../simulation-theory-2026-12-19
+PYTHONPATH=src python experiments/qblock_genesis_grind_v5.py      # for example
+python -m pytest -q tests/test_qblock_chain4.py                    # for example
+```
+
+Do not copy a retired module back into the live tree to rerun it: a result produced by changed code is a new
+experiment with its own run note.
+
+### What was retired, and why
+
+| Design | Retired files (snapshot paths) | Replaced by | Run note |
+|---|---|---|---|
+| Selection rule 2 (commit, then a beacon picks the successor from the committed histogram) | `src/simtheory/quantum/qblock_select2.py`, `tests/test_qblock_select2.py`, `experiments/qblock_steering_v2.py` | Rule 3, then chain 5's beacon schedule | `runs/2026-12-15_qblock_select2_audit_frozen_circuits.md` |
+| QB-06 experimental auditor (frozen sidecars, reused job labels) | `src/simtheory/quantum/qblock_audit.py`, `tests/test_qblock_audit.py` | The frozen-circuit checks of `experiments/qblock_hardware_run.py`, which overlap in purpose; full equivalence with QB-06 is not claimed | `runs/2026-12-15_qblock_select2_audit_frozen_circuits.md` |
+| Chain 2 (commit-then-reveal sandwich): a FAIL let the producer retry for free | `src/simtheory/quantum/qblock_chain2.py`, `tests/test_qblock_chain2.py`, `tests/test_qblock_chain2_mutants.py`, `experiments/qblock_chain2_golden.py`, `experiments/golden/qblock_chain2_golden.json`, `experiments/qblock_abort_retry.py`, `tests/test_qblock_abort_retry.py` | Chain 3 | `runs/2026-12-15_qblock_chain2_select3_abort_retry.md` |
+| Selection rule 3 (successor drawn from the exact reference weights) | `src/simtheory/quantum/qblock_select3.py`, `tests/test_qblock_select3.py`, `experiments/qblock_steering_v3.py` | Chain 5's beacon schedule | `runs/2026-12-15_qblock_chain2_select3_abort_retry.md` |
+| Chain 3 (forced successor on REVEAL and FAIL): commit time could be backdated | `src/simtheory/quantum/qblock_chain3.py`, `tests/test_qblock_chain3.py`, `tests/test_qblock_chain3_mutants.py`, `tests/test_qblock_chain3_review.py`, `experiments/qblock_chain3_golden.py`, `experiments/golden/qblock_chain3_golden.json`, `experiments/qblock_abort_retry_v3.py`, `experiments/qblock_backdate_v3.py`, `tests/test_qblock_backdate_v3.py` | Chain 4 | `runs/2026-12-15_qblock_chain3_backdate.md` |
+| Chain 4 (witness receipts pin commit time): presigning and unchecked link fields | `src/simtheory/quantum/qblock_chain4.py`, `tests/test_qblock_chain4.py`, `tests/test_qblock_chain4_mutants.py`, `experiments/qblock_chain4_golden.py`, `experiments/golden/qblock_chain4_golden.json`, `experiments/qblock_backdate_v4.py`, `experiments/qblock_presign_v4.py`, `tests/test_qblock_presign_v4.py` | Chain 5 | `runs/2026-12-15_qblock_chain4_presign.md` |
+| Registration v1 for chain 5 | `src/simtheory/quantum/qblock_registration.py`, `tests/test_qblock_registration.py`, `tests/test_qblock_registration_mutants.py`, `experiments/qblock_genesis_grind_v5.py`, `tests/test_qblock_genesis_grind_v5.py`, `experiments/qblock_steer_v7.py`, `tests/test_qblock_steer_v7.py` | QRG6 (`src/simtheory/quantum/qblock_registration6.py`) | `runs/2026-12-16_qblock_chain5_review_fixes.md`, `runs/2026-12-17_qblock_steer_v7.md` |
+
+Two published results were measured with registration v1 and stay attributed to it: the registered column of
+the schedule-grinding experiment (`runs/2026-12-16_qblock_chain5_review_fixes.md`) and the registered arm of
+steering v7 (`runs/2026-12-17_qblock_steer_v7.md`). A rerun against QRG6 would be a new experiment.
+
+### Kept on purpose
+
+- `src/simtheory/quantum/qblock.py`: chain 5 builds on it, and the Go v0.1 verifier checks it.
+- `experiments/qblock_steering.py`, `experiments/qblock_steer_v5.py`, `experiments/qblock_steer_v6.py` and
+  `tests/test_qblock_steering.py`, `tests/test_qblock_steer_v6.py`: they exercise the current code.
+- `experiments/golden/nist_beacon_chain2_pulses_2066072_2066091.json`: "chain2" there names a NIST beacon
+  chain, not the retired quantum chain 2. Four current files use it.
+- Every run note and result file under `runs/`.

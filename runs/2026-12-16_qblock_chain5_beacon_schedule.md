@@ -1,5 +1,7 @@
 # Quantum block chain 5 (design B, beacon schedule): rerun, one fix, schedule grinding measured
 
+> **Archived code (2026-12-19).** The superseded quantum-block modules, tests and scripts this note runs were retired from the live tree. Its results stand and still describe the implementation that was measured. Reproduce them from a checkout of main at `4df834e`: see `docs/ARCHIVE.md`.
+
 Date: 2026-12-16 (Eastern Time). Code by Grok (handoff/raw/RAW_QBlockChain5_Part1..3_Grok_2026-12-16.md), rerun and reviewed by Claude. Contract: docs/contracts/CONTRACT_QuantumBlock_v0.5.md (ChatGPT, PROPOSED, not frozen). Adversarial review: handoff/raw/RAW_DesignB_Review_ContractV05_ChatGPT_2026-12-16.md.
 
 ## What chain 5 is

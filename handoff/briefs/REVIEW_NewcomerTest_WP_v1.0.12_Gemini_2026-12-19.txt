@@ -1,0 +1,112 @@
+﻿Newcomer Read: Ledger Universe White Paper v1.0.12 (Brief BA)
+Reviewer persona: Curious, science-literate adult (non-physicist, non-programmer) encountering the project for the first time.
+Source: SPEC_WhitePaper_v1.0.12_Claude_2026-12-19
+Date: 2026-12-19
+(1) Scores (1–10)
+* Clarity: 7 / 10 — Sections 1 to 4 read smoothly with clear analogies and helpful glossaries, but starting at Section 5 the tone shifts abruptly into dense developer jargon, pull-request numbers, and unexpanded acronyms.
+* Honesty about limits: 10 / 10 — The paper explicitly flags every registered failure, withdrawn claim, simulation-only boundary, and hardware miss, never hiding inconvenient results or overclaiming about whether our universe is a simulation.
+* Would keep reading: 7 / 10 — The opening idea ("space is accounts, matter is balances, time is verifiable changes") and worked examples pull you in, though the wall of experimental bookkeeping in Sections 6.2 and 9.5 wears down a non-specialist quickly.
+* How convincing: 8 / 10 — You leave genuinely persuaded that the team has built a reproducible, honest, and unusually disciplined physics-verification sandbox, even though the distributed network and 3D universe remain unbuilt.
+* WHOLE white paper: 7.5 / 10 — An admirably transparent and well-structured opening half gets weighed down by an uneven second half that mixes plain-English exposition with raw engineering audit logs.
+(2) The 15 Places I Stumbled Most (in Reading Order)
+1. Header / Metadata: "v1.0.12 clarifies test limits and adds incremental root timings"
+   * Why it stopped me: Before I even know what the paper is about, I hit "incremental root timings," "state-root overhead," and a long AI-team assembly credit.
+   * Concrete rewrite: Move the detailed version history to Appendix D and keep a single line at the top: "White paper v1.0.12 · 2026-12-19 · Editorial revision (no new experimental replications); see Appendix D for version history."
+2. Section 1 ("What has been built?"): "The project has tested relevant mechanisms in simulations and between processes on one machine."
+   * Why it stopped me: "Processes on one machine" sounds slightly cryptic to a non-programmer until you realize it just means separate programs running on the same computer.
+   * Concrete rewrite: "The project has tested these mechanisms in software simulations and between separate programs running on a single computer."
+3. Section 1 ("What has been built?"): "A hardware-attested quantum block, with independently auditable evidence of a real device run."
+   * Why it stopped me: "Hardware-attested" is dropped without saying how attestation differs from just downloading a file from IBM.
+   * Concrete rewrite: "A quantum block backed by independently checkable proof that a real quantum device—not a simulator—ran the job."
+4. Section 3.5 ("Box mode and cone mode"): "The cone protocol specifies commitments to its time layers so selected calculations can be audited."
+   * Why it stopped me: It's not obvious on first read why you need commitments to intermediate time layers instead of just the final answer.
+   * Concrete rewrite: "Because each step depends on the one before it, the cone protocol records a fingerprint at every time layer so an auditor can check one step without replaying the entire cone from the beginning."
+5. Section 4.1 ("What matched the predictions?"): "The speed estimates along the tested grid directions (q, r and q+r) differed by about 0.25%."
+   * Why it stopped me: "q, r and q+r" appear out of nowhere; axial coordinates are not explained until Appendix E.
+   * Concrete rewrite: "The speed estimates along the three main grid axes differed by about 0.25% (exact axial coordinate definitions in Appendix E)."
+6. Section 4.1.1 ("One tick, worked example"): "The program hashes the starting seed, tick and cell coordinates."
+   * Why it stopped me: A non-programmer gets the idea of a hash, but not why you have to feed in all three items (seed, tick, coordinates) instead of just rolling a die.
+   * Concrete rewrite: "To pick the outcome reproducibly without favoring any direction, the program combines the starting seed, the tick number, and the cell's coordinates into a fingerprint (hash) and uses one binary digit from it."
+7. Section 4.3.1 ("What changed in Chain 5?"): "The strict quantum-block registration layer (QRG6) checks the order of events."
+   * Why it stopped me: QRG6 sounds like a cryptic military code; even though it's in the Section 4 Quick Glossary, calling it "the strict registration layer" doesn't clarify why it's numbered 6.
+   * Concrete rewrite: "The project's strict registration format (version 6, called QRG6) checks the order of events, though its guarantees still depend on authentic external timing and randomness."
+8. Section 5 ("Determinism"): "C (impl/c/stledger.c, no shared code, its own BLAKE2b) ... at 128-byte message boundaries"
+   * Why it stopped me: Dropping a C source file path, a specific hash algorithm boundary bug, and "under sanitizers" breaks the plain-English promise established in Sections 1–4.
+   * Concrete rewrite: "Random-chain testing caught one subtle bug in the C program's fingerprint code on a specific message length (128 bytes); we added a test for that case, and all four programs now agree on Python 3.11–3.13."
+9. Section 6.2 ("What has been measured" table): "1 − (1 − P_spot)(1 − d(1 − h)), where h is the chance..."
+   * Why it stopped me: P_spot and d are used inside a formula in a summary table without defining them in the table cell.
+   * Concrete rewrite: "Yes, within 95% intervals: the combined catch formula matches simulated rates. When the duplicate worker is always in the cheater's cartel (h = 1), a single-cell cheater's catch rate falls from 28% to 4.5% per tick."
+10. Section 6.2 ("What has been measured" table): "a worker replaying 'still empty' gained 349 credits per region and tick"
+   * Why it stopped me: "349 credits" has no anchor—is that a lot or a little compared to the reward for honest work? (You don't learn the reward scale of 7,500–9,045 until a row further down.)
+   * Concrete rewrite: "a worker replaying 'still empty' gained 349 synthetic credits per region per tick (about 4.7% of the 7,500-credit reward) under uniform audits, and 70% of its wrong regions became final."
+11. Section 7.2 ("The seeded airdrop"): "convolve with a real-space kernel ... cut off at a radius R_k of about 16 cells with a smooth taper"
+   * Why it stopped me: "Convolve with a real-space kernel" is classic signal-processing jargon that stops a science-literate layperson cold.
+   * Concrete rewrite: "give every cell an independent random number, then average it with nearby cells using a fixed smoothing pattern that fades to zero at a radius of about 16 cells."
+12. Section 8 ("Technology" table): "22,100 gas ... mainnet block limit of 60 million ... 724 million gas"
+   * Why it stopped me: "Gas" and "storage slot" aren't defined until the Glossary at the end of the paper, so the Ethereum cost comparison feels abstract unless you already know EVM internals.
+   * Concrete rewrite: "Writing one 32-byte value to Ethereum costs about 22,100 units of computation ('gas'). Storing a single 32 × 32 × 32 tick (32,768 cells) would need about 724 million gas—over 12 times the entire 60-million-gas block limit."
+13. Section 8 ("Verification overhead"): "Spot audits of k cells cost 6k/n of a region's tie-bit hashes ... 37.5% for k = 64 and n = 1,024"
+   * Why it stopped me: Why 6k/n? The multiplier "6" makes sense only if you remember a hexagonal cell has six neighbors whose tie bits must be recomputed.
+   * Concrete rewrite: "Because each audited hexagonal cell needs its six neighbors' tie-breaking bits, checking k cells costs 6k/n of a region's tie-bit hashes—37.5% when checking 64 cells out of 1,024."
+14. Section 9.5 ("Q1" table cell): "Our predicted logarithmic growth rate failed ... joint test rejects the prediction at p = 0.003; pull request 53."
+   * Why it stopped me: This single table cell packs three years' worth of statistical physics, three PR numbers, and a p-value into one dense paragraph.
+   * Concrete rewrite: Keep the table cell to 2–3 plain sentences ("Box-size stress memory fell between half and two-thirds of the prediction even after replacing theoretical inputs with measured ones, rejecting the prediction (p = 0.003).") and move the PR citations to Appendix A.
+15. Section 11 ("All open questions"): "Track A (fixed-point Yee) ... Track B (shift and scatter) ... FCHC candidate"
+   * Why it stopped me: These shorthand labels refer back to Appendices C and E without a one-line reminder of what Track A, Track B, or FCHC mean.
+   * Concrete rewrite: Briefly define them inline ("Track A (whole-number Yee wave grid)," "Track B (exact swap-and-move test bed)," "FCHC (a 24-direction 3D lattice gas)").
+(3) Every Term Used Before It Is Defined
+* Continuous integration (CI) / Registered / Preregistered / Run note — Used in the "How to read this" header (defined immediately there, which is good, though BLAKE2b is later used in the Section 4 Quick Glossary without a plain-English phrase until Appendix F).
+* Merkle tree — Introduced in Section 2.1 (explained briefly there), re-explained in Section 4 Quick Glossary, and Merkle root appears in Section 6.2 before the main Glossary entry.
+* Box mode / Cone mode — Named in Section 3 intro and Section 3.4, explained in Section 3.5.
+* Axial coordinates (q, r and q+r) — Used in Section 4.1 ("What matched the predictions?"), never defined in the main text (only defined in Appendix E, Section 4.1.1).
+* Boltzmann theory — Used in Section 4.1 ("simple Boltzmann theory (a standard approximation...)"), defined more fully in the end Glossary.
+* One-time (hash) signature — Used in Section 6.2 (table and text) and Appendix B; defined in the end Glossary.
+* Loopback — Used in Appendix B before its Glossary definition.
+* Gas / EVM — Used in Section 8 table; defined in the end Glossary.
+* Gaussian integer / Trotter step — Used in Appendix C (Section 4.3); Trotter step is defined in the end Glossary, while Gaussian integer is never defined in the Glossary.
+* Total variation distance (TV) — Used in Section 9.5 (Q4) and Appendix C tables; defined in the end Glossary.
+* Mode coupling / long-time tail — Referenced conceptually in Section 4.1 ("stress memory") and explicitly named in Appendix A and Section 9.5; defined in the end Glossary.
+* Lorentz invariance — Used in Section 9.3 (explained right next to it in plain English).
+* PoUW (Proof of Useful Work) — Abbreviated in Section 6.1 and Section 9.1 after being spelled out in the heading.
+* Postselection — Not used verbatim in Sections 1–4, appears in Glossary; conceptually described in Appendix C as retaining only zero-charge shots.
+* Courant number — Used in Appendix C (Section 4.2) without an explicit plain-English definition (implied as "time step").
+* von Neumann / Moore neighbourhood — Used in Appendix C (Section 3.1) with inline counts (6 face neighbours, 26 all neighbours), which is helpful.
+* RFC 8032 / Ed25519 — Used in Appendix C (Chain 4) without a one-phrase definition ("a standard digital signature scheme").
+(4) Numbers That Look Inconsistent Between Two Places (with Both Quotes)
+1. Viscosity excess over Boltzmann theory: "about 4%" vs. "5.9%" vs. "about 5.6%"
+   * Section 4.1: "The measured value was 0.692 ± 0.011, about 4% above the 0.665 predicted by the simple Boltzmann theory"
+   * Section 9.5 (Q1): "Viscosity: 5.9% above Boltzmann theory, levelling off"
+   * Glossary ("Boltzmann theory"): "Our measured stickiness is 4.0% above that prediction in the first test and about 5.6% above it at longer wavelengths (Appendix F, question 2)."
+   * Note: Appendix F explains that 0.692 is 4.0% high and 0.7024 is ~5.6% high, while 0.704 is 5.9% high—all valid, different wavelengths, but jarring in the main text without tying the % to the exact measurement value.
+2. Chain 5 / steering attack trials: "500 paired trials" vs. "200 trials" vs. "2,000 trials"
+   * Section 4.3.1: "With simulated evidence and a fixed schedule, we tested nine cheats on both the plain and registered chains. Each cheat had 500 paired trials per chain"
+   * Appendix C (Chain 5: rerun of producer-side attacks): "The exact target share was 0.2217. Each attack used 200 trials."
+   * Appendix C (Chain 5: schedule grinding): "Claude tested schedule grinding through the real chain-5 code in 2,000 trials."
+   * Note: Different runs (qblock_steer_v7.md vs. qblock_steer_v5.json vs. qblock_genesis_grind_v5.json), which is fine, but a newcomer scanning for "how many trials tested Chain 5?" sees 200, 500, and 2,000 in different places.
+3. Catch rate of a single-cell cheater: "28% to 4.5%" vs. "29% to 6%" vs. "9.1% (closed form 10.14%) vs. 15.6%"
+   * Section 6.2 table: "With h = 1 a single-cell cheater's catch rate falls from 28% to 4.5% per tick."
+   * Section 6.2 table (two rows down): "A duplicate that copied the primary's public root was, and cut the catch rate from 29% to 6%."
+   * Section 8 ("Verification overhead"): "a single wrong cell was caught by spot audits and duplicates together on 9.1% of ticks (closed form 10.14%), against an observed 15.6% at 1,024 cells."
+   * Note: These come from different simulation configurations and region sizes, so a one-clause tag noting the region size/assumption in each row would prevent them from looking contradictory.
+4. Ledger cost per tick: "42.1 ms vs 0.33 ms" vs. "44.3 ms to 3.3 ms" vs. "4.56 ms to 95.7 ms"
+   * Appendix F (question 4): "cutting a tick from 44.3 ms to 3.3 ms with bit-identical results (runs/2026-12-12_lazy_tiebits.md)."
+   * Appendix F (question 5): "Generating every tie bit by hash took 42.1 ms per tick against 0.33 ms for the NumPy collide-and-stream step"
+   * Appendix F (Python reference code): "Physics with hash-based tie bits took 4.56 ms per tick. Computing a full state root ... raised the total to 95.7 ms per tick, 21 times as long."
+   * Note: Appendix F appropriately warns "Compare timings within each experiment because the code paths and machines differ", which resolves the discrepancy for careful readers.
+5. Chain 5 contract length: "663 / 128 bytes" vs. "664 / 129 bytes"
+   * Appendix C (Implemented record formats): "Contract v0.5 specified a 663-byte REVEAL and a 128-byte FAIL, omitting the record-kind byte present in the chain-5 struct layouts. Contract v0.6 ... adopts the implemented 664 and 129 bytes"
+   * Note: Explicitly reconciled right there in the text, though Open limits of design B and Section 9.5 (Q4) still say "contract v0.5" while Appendix C and Appendix D say "contract v0.6".
+(5) 5-Line Verdict
+A curious newcomer leaves with a crystal-clear picture: Ledger Universe is an unusually honest, reproducible educational physics simulator that treats space as accounts, matter as whole-number balances, and time as verifiable local rules—and it is not claiming our universe is a simulation.
+
+
+Its strongest achievement is radical transparency: every failed fluid prediction, quantum hardware miss (IBM Kingston), and broken quantum-block chain design (Chains 1–5) is kept front and center alongside what worked.
+
+
+What makes it feel like a 7.5 instead of a 9 is the jarring tonal split after Section 4, where plain-English storytelling suddenly gives way to dense engineering logs, pull-request numbers, and unanchored credit/timing comparisons.
+
+
+To reach a 9, the paper needs one light editing pass on Sections 5 through 9.5: move PR numbers and raw formula derivations to the appendices, standardize all "contract v0.5 vs. v0.6" references, and put a one-sentence anchor next to every credit or percentage figure.
+
+
+Once that polish matches the clarity of Sections 1–4 and the integrity of the honesty section, it will be a standout model of open scientific communication

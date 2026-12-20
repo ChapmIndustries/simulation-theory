@@ -1,0 +1,112 @@
+﻿Newcomer Read: Roadmap v1.5 (2026-12-19)
+Persona: Curious, science-literate adult who is not a physicist or programmer.
+Source: SPEC_Roadmap_v1.5_Claude_2026-12-19 (using only the document text).
+(1) Scores (1–10)
+* Clarity: 6/10 — The opening collision analogy and plain-English glossary help a lot, but the middle sections quickly pile up insider jargon ("slow–residual cross-correlations," "preregistered detection," "Reader role," "Schwinger model") that breaks the flow for a non-specialist.
+* Honesty: 9/10 — The document is unusually candid about its failures, open mysteries, and hard limits ("It cannot establish whether our universe is simulated," "Box-size prediction failed," "Matching downloads alone cannot prove execution").
+* Would keep reading: 6/10 — The opening hook ("Can you check a world without running all of it?") and the one-minute summary draw me in, though the dense four-week table and jargon-heavy exit-test table feel like a chore to slog through.
+* How convincing the plan is: 7/10 — Clear owners, dates, fallbacks, and strict pass/fail gates make the project feel disciplined, even though several table criteria rely on hidden documents or undefined thresholds.
+* WHOLE roadmap: 7/10 — It reads like a serious, refreshingly honest engineering plan that only needs one more pass of plain-English translation and self-contained pass/fail rules to work for a first-time reader.
+(2) The 12 Places Where I Stumbled Most (In Reading Order)
+1. "We can follow one moving observer exactly in a flat world."
+   * Why it stopped me: I don't know what a "moving observer" means in a grid of colliding particles, or why "flat" is being emphasized right here.
+   * Concrete rewrite: "On a flat 2D grid, we can trace just the cells that matter to a moving viewer without simulating the rest of the grid."
+2. "Two machines passed a basic test. Only one passed the harder test."
+   * Why it stopped me: It's a nice teaser, but it doesn't name what the "harder test" actually measures, leaving me guessing until much later.
+   * Concrete rewrite: "Two IBM quantum machines passed a basic particle-spread test. Only one passed the harder test of whether waves reinforce and cancel properly."
+3. "After a push, how closely does later stress track earlier stress?"
+   * Why it stopped me: "Stress" is defined as motion passing across a surface, which helps, but "how closely does later stress track earlier stress" still feels abstract without a concrete picture.
+   * Concrete rewrite: "If you push part of the fluid, how long does the ripple of that push stay linked to the original shove?"
+4. "We can still test speed and honesty because both ask whether computers follow the same rules"
+   * Why it stopped me: Out of nowhere, the roadmap pivots to "honesty" and computers agreeing, without explaining why someone would cheat in a physics simulation.
+   * Concrete rewrite: "Even while we investigate the fluid puzzle, we can still test how fast we can check the simulation and how to catch outside computers that try to skip work."
+5. "A worker can still copy two sources and check only disagreements."
+   * Why it stopped me: Who are these "workers," and why is copying two sources and checking disagreements bad?
+   * Concrete rewrite: "An outside computer paid to run the simulation can still cheat by copying answers from two other workers and only doing the math where they disagree."
+6. "Only Fez passed the test of interference, where possibilities reinforce or cancel."
+   * Why it stopped me: "Possibilities reinforce or cancel" is standard quantum-speak, and it's not explained why Kingston failing it matters for the project.
+   * Concrete rewrite: "Only Fez passed the interference test—proving the machine kept wave-like paths combining properly instead of blurring them out."
+7. "In paired simulations, no tested tactic by the measurement supplier changed the next state."
+   * Why it stopped me: I don't know who the "measurement supplier" is (IBM? a random-number service?) or why they'd be trying tactics.
+   * Concrete rewrite: "When we ran side-by-side simulations, none of the cheating tricks we gave the quantum data provider changed what state the simulation moved to next."
+8. "Publish both slow–residual cross-correlations (how one tracks the other in each time order)"
+   * Why it stopped me: Even with the parenthetical, "slow–residual cross-correlations" and "in each time order" make my eyes glaze over.
+   * Concrete rewrite: "Publish how strongly the leftover signal matches the slow-motion pattern—both when the slow motion comes first and when the leftover comes first."
+9. "One command reproduces the five original cases and catches all 36 planted faults."
+   * Why it stopped me: I have no idea what the "five original cases" or "36 planted faults" are, and they aren't summarized anywhere on the page.
+   * Concrete rewrite: "One command re-runs the five baseline payment tests and catches all 36 deliberately injected bugs (listed in the settlement record)."
+10. "A speed ratio divides the old time by the new time. ... Extra cost counts how many physics steps"
+   * Why it stopped me: Fine as a concept, but when the table later says "extra cost 68.8 physics steps," I don't know if 68.8 is cheap or catastrophic without knowing how many steps a typical run has.
+   * Concrete rewrite: "A speed ratio divides old time by new time (over 1 is faster). Extra cost measures checking time in units of simulation steps—for example, 69 steps is small next to a 1,000-step run."
+11. "Simulation passed 17 of 17 narrowly."
+   * Why it stopped me: What does "narrowly" mean for a 17-of-17 pass? Did every single test barely clear the threshold?
+   * Concrete rewrite: "The simulation passed all 17 checks, though just inside the allowed error margin."
+12. "Suppliers could force the first quantum choice, bias the second and retry unwanted draws."
+   * Why it stopped me: "First quantum choice," "second," and "unwanted draws" assume I know the multi-step protocol from an external doc.
+   * Concrete rewrite: "In earlier designs, the data provider could force the first random step, tilt the odds on the second, and keep re-running until they got a result they liked."
+(3) Dated Plan Table: Checkability Review
+1. 2026-12-20 — Freeze the pilots
+   * Checkable? Yes — a newcomer can check whether the inputs, controls, scoring rules, and run commands are published before data is collected.
+2. 2026-12-22 — Residual stress (Q2)
+   * Checkable? Mostly yes — the 0.0000000001 recovery threshold is crystal clear, though "in the same units" and "uncertainties" require a brief link or label so a reader knows what to inspect.
+3. 2026-12-23 — Tie bits (Q4)
+   * Checkable? Partially — "frozen distances and delays" and "simultaneous 95% limits" are clear in spirit, but a newcomer wouldn't know what specific number of flagged offsets or which exact test map counts as a pass without opening the frozen spec.
+   * Rewrite: "Map departures from chance agreement across the frozen distances and delays. Pass only if the deliberately copied-bit control map triggers an alarm and zero cells on fresh inputs fall outside the 95% whole-map limit."
+4. 2026-12-24 — Explorer quiz
+   * Checkable? Yes — one question per lesson offline, every option tested for scoring/feedback, restart clears score.
+5. 2026-12-27 — Changed cells
+   * Checkable? Yes — exact dirty set on dense/sparse ticks, roots agree, omitted change caught, median sparse time beats scanning.
+6. 2026-12-29 — IBM read-only rehearsal
+   * Checkable? Yes — two independent identities (one Reader role) fetch the same non-private job; live and offline checks exit 0 with identical results/counts.
+7. 2026-12-30 — Large replay
+   * Checkable? Yes — Chris's PC and a cloud machine match all 1,000 roots on the same 256×256 world.
+8. 2027-01-02 — Settlement
+   * Checkable? Mostly yes — one command, 5 original cases, 36 planted faults, zero lost/duplicated credits.
+9. 2027-01-04 — First visits
+   * Checkable? Yes — at least five uncoached newcomers finish the demo in under 15 minutes with first answers and hesitations logged.
+10. 2027-01-06 — Graphics card (GPU)
+   * Checkable? Yes — RTX 5070 matches CPU roots for 1,000 ticks, matches every one-cell query, and publishes timings under the crossover rule.
+11. 2027-01-08 — Three-dimensional crossover
+   * Checkable? Yes — documented 3D prototype matches every queried cell against the full cube and publishes the timing comparison.
+12. 2027-01-10 — Hardware review
+   * Checkable? No — "independent review accepts the hardware rules" and "checks a durable register, authenticated pulses..." doesn't name who counts as independent or what written artifact proves acceptance.
+   * Rewrite: "Live rehearsal passed. At least one reviewer who did not write the code signs a written checklist confirming the hardware rules reject altered records and late schedules, and verifying a durable register, authenticated pulses, two independent timestamp proofs, and a separate auditor."
+13. 2027-01-12 — Network trial
+   * Checkable? No — "meet preregistered detection and cost bounds" points outside the table with no numbers or link to what those bounds are.
+   * Rewrite: "After replay and settlement pass, two physical machines exchange signed messages, assign work by deposits, fine 3,200 credits for missed commitments, catch 100% of planted signature/corruption faults, and stay within the preregistered detection and cost numbers linked in the network spec."
+14. 2027-01-14 — Publish one schedule
+   * Checkable? Yes — two independent services prove registration existed before the first selection pulse, auditor verifies both proofs, cost estimate is at most 60 seconds of device time.
+15. 2027-01-17 — First hardware block
+   * Checkable? Yes — 4,096 measurements returned, independent retrieval and all 16 outcome counts agree, ledger replay agrees, checker admits a verified first block.
+(4) Every Term Used Before It Is Defined (In Reading Order)
+* ledger — Mentioned implicitly via "log" in the intro (defined right where it appears — good), but state root appears right after without explaining what "root" means in a hash tree.
+* browser explorer — Used in the intro without saying it is an interactive visual simulation of the grid.
+* sound and friction — Used in "Where we are today" ("1. Gas") without explaining how colliding dots on a grid produce sound or friction.
+* moving observer — Used in "2. Speed" before "past light cone" is introduced.
+* wave trial — Used in "4. Light and gravity" before explaining electric/magnetic/gravitational numbers on cells.
+* quantum machines — Used in "5. Quantum machines" before explaining what a quantum walk or Fez/Kingston are.
+* registration / register — Defined in Phase 0, good, though Appendix F appears in the table without saying what it holds.
+* slow motions — Used in Phase 1 before explaining what "slow" means relative to a tick or box size.
+* play credits — Used in Phase 3 without clarifying they are fake/internal accounting points rather than real money.
+* interference — Used in Phase 5 bullet 3 (glossed inline as "where possibilities reinforce or cancel").
+* paired simulations — Used in Phase 5 without explaining what is being paired against what.
+* measurement supplier — Used in Phase 5 without saying who plays that role (IBM Quantum or a third-party proxy).
+* IBM identities / Reader role — Used in Phase 5 and the dated plan table without defining a Reader role (read-only access).
+* hardware block — Used in Phase 5 ("registered hardware block") right after defining "quantum block," leaving it slightly unclear if they're identical.
+* dirty set — Defined inline on 2026-12-27 ("the exact changed cells"), which is well placed.
+* exit 0 — Used on 2026-12-29 (programmer jargon for "succeeded with no errors").
+* standardised results — Used on 2026-12-29 without saying what format makes them standardized.
+* RTX 5070 — Used on 2027-01-06 as Chris's graphics card (context makes it clear, though a non-tech reader just sees a model number).
+* durable register — Used on 2027-01-10 without saying what makes a register durable (append-only, tamper-evident log).
+* authenticated pulses — Used on 2027-01-10 without saying how a public random pulse is authenticated.
+* preregistered detection and cost bounds — Used on 2027-01-12 without listing the bounds.
+* selection pulse — Used on 2027-01-14 (earlier called just "pulse").
+* 16 outcome counts — Used on 2027-01-17 without mentioning a 4-qubit circuit has 2^4 = 16 possible outcomes.
+* Schwinger model — Mentioned in the exit-tests table ("of charges on a line") without explaining why it's being tested here.
+* Python 3.13.18 / 3.12 — Used below the exit-tests table without explaining why that version difference matters.
+(5) 5-Line Verdict: What Is Still Missing for a 9/10
+1. Self-contained pass/fail numbers: Link or inline the missing bounds (like the 2027-01-12 network trial limits and the exact "five original cases / 36 planted faults") so a reader doesn't have to leave the page to verify a pass.
+2. A clear "why this matters" line for the quantum supplier: Define who the "measurement supplier" is and why cheating matters in plain English right at the top of Phase 5.
+3. One quick visual or concrete number for cost: Give a single plain-English anchor for "extra cost in physics steps" (e.g., comparing 69 steps against a 1,000-step run) so the timing ratios land intuitively.
+4. Trim programmer shorthand: Replace "exit 0," "durable register," and "standardised results" with plain descriptions ("finishes with no errors," "tamper-evident log," "matching number format").
+5. Explain the 16 outcomes: Add one short clause noting that a 4-qubit measurement produces 16 possible bitstrings, so the 2027-01-17 gate reads naturally to a non-physicist.

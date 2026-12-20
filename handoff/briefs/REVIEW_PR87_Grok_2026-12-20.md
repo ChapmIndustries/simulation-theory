@@ -21,3 +21,9 @@ Wording changes plus the dirty-set paragraph and table row only; no other change
 
 ## Scores
 dirty-set honesty 9; roadmap v1.7 accuracy 10; WP v1.0.14 accuracy 9; WHOLE Local rendering 8; WHOLE Ledger 9; WHOLE Engineering 8; WHOLE Science 8; WHOLE White paper 9; WHOLE Roadmap 9. No P0.
+
+## Claude spot-check (2026-12-20 8:15 AM ET)
+Re-measured on the project container (numpy, 256x256 uint8, 2000 repeats): tobytes equality 3.8 us,
+np.array_equal 4.1 us, (a != b) + flatnonzero 5.0 us. The run note's "about 5 microseconds" stands;
+Grok's 0.06 us is not reproduced (likely a measurement that skipped the byte copy). P1 not accepted;
+the white paper wording is softened to "a few microseconds" anyway in brief BU.

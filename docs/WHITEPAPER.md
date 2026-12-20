@@ -1741,7 +1741,7 @@ No hardware access is required to replay these software attack experiments.
 
 ## Appendix D: change lists
 
-**Changes since v1.0.12 (2026-12-20).** Shortened the research summaries, moved calculations and review references into appendices, distinguished the runs behind similar numbers and updated design B references to proposed contract v0.6. Appendix F records two pilot registrations.
+**Changes since v1.0.12 (2026-12-20).** Shortened the research summaries, moved calculations and review references into appendices, distinguished the runs behind similar numbers and updated design B references to proposed contract v0.6. Appendix F records two pilot registrations and their results. A fourth verify tool, in JavaScript on the same ledger code the browser explorer runs (`viewer/stledger_verify.js`, written by ChatGPT), now passes all 510 validation cases under node and in CI; an in-page browser verifier is still not built.
 
 **Release history.** The team signed off v1.0 subject to Chris's override. In v1.0.9 Gemini drafted sections 1 to 4, ChatGPT and Grok checked the facts, ChatGPT prepared the fold plan and checked references, and Claude assembled the revision for Chris after Gemini's newcomer read. That release added Appendix F. Version v1.0.10 added state-root costs, v1.0.11 added a glossary and clarified the evidence, and v1.0.12 (2026-12-19) clarified test limits and added incremental root timings.
 

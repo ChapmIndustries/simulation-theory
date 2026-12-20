@@ -152,7 +152,7 @@ A **speed ratio** divides old time by new time. Above one means faster. **Extra 
 | Phase and test | Result | Record |
 | --- | --- | --- |
 | 0.1 Design review and worked examples | Passed | Evidence §0 |
-| 1.1–1.6 Particle count, motion including walls and forces, small replays, sound, friction, history checks and publication of failed predictions | Listed checks passed. The 510 validation cases exist and Python, C and Go pass them. Only browser JavaScript verification remains open for that suite. Large replay is a separate open test | Evidence §1 and [white paper](WHITEPAPER.md) |
+| 1.1–1.6 Particle count, motion including walls and forces, small replays, sound, friction, history checks and publication of failed predictions | Listed checks passed. The 510 validation cases exist and Python, C and Go pass them. Since 2026-12-20 the JavaScript ledger the browser runs (`viewer/stledger.js`) passes all 510 too, through a node command-line verify tool checked in CI; an in-page browser verifier is still not built. Large replay is a separate open test | Evidence §1 and [white paper](WHITEPAPER.md) |
 | 1 Fluid memory | Box-size prediction failed. Cause undecided | [Retest](../runs/2026-12-12_fhp_tail_box3.md) and [follow-up](../runs/2026-12-13_fhp_tail_fourpoint.md) |
 | 2.2, 2.6–7 Flat cone, moving observer and storage limit | Passed. A one-cell query became slower than a full box at 65 ticks for width 128 and 396 for width 512 | Evidence §2 and [timings](../runs/2026-12-12_cone_crossover.md) |
 | 2.1, 2.3–5 GPU agreement, speed, fingerprint budget and both three-dimensional fluids | Not run | Evidence §2 |

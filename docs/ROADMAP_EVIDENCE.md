@@ -1,4 +1,36 @@
-# Roadmap evidence record (for builders), v1.3
+# Roadmap evidence record (for builders), v1.5
+
+## 2026-12-19 update
+
+This section supersedes dated status claims below. The v1.3 record remains as a snapshot, including its old plans and scores. Current deadlines are in `docs/ROADMAP.md`.
+
+### Phase 5. How the choice of state changed
+
+A supplier reports quantum outcomes. A commitment seals a promise to reveal data later. A beacon publishes random values called pulses. A chain links successive blocks. The target shares below come from separate experiments with different starting conditions.
+
+- **Chains 1 and 2.** The first selection rule allowed complete control. Sealing the measurement before the pulse still allowed a gain of 0.0999 under rule 2. The earlier estimate near 0.01 searched shifts of only 30 shots. With failure leaving the state unchanged, ten retries raised the target share from 0.2225 to 0.9385. See `runs/2026-12-15_qblock_select2_audit_frozen_circuits.md` and `runs/2026-12-15_qblock_chain2_select3_abort_retry.md`.
+- **Chain 3.** Failure and disclosure advance identically. Backdating still worked. In 400 trials the measured disclosure shares for 1, 4, 16 and 64 candidates were 0.250, 0.660, 0.9925 and 1.000. The old summary used 0.2475, the one-candidate prediction. See `runs/2026-12-15_qblock_chain3_backdate.md`.
+- **Chain 4.** An honest witness rejected 200 of 200 backdated promises. Collecting several genuine signatures early and choosing later raised the share from 0.205 to 0.625 with four promises and 0.970 with sixteen. The original checks missed stored-field discrepancies. Keep this design for comparison. The one-promise-per-parent alternative remains untested. See `runs/2026-12-15_qblock_chain4_presign.md`.
+- **Chain 5.** Block h uses pulse start + h × stride. Only that pulse, the current state and height choose the successor. Measurements affect verification. A missing pulse stops progress. Selective reporting can bias the verified subset. Across 2,000 trials per row with 16 schedules, late choice hit 98.20%, blind choice 21.00% and advance registration 22.10%. The test supplied the publication time. See `runs/2026-12-16_qblock_chain5_beacon_schedule.md` and `runs/2026-12-16_qblock_chain5_review_fixes.md`.
+- **Registration 6 (QRG6).** This layer binds the pulse source and experiment rules to Chain 5. It retains the same selection rule. Conflicting registrations are refused and pulse conflicts suspend the chain. The 47 tests passed. Six blocks replayed with 20 historical NIST public pulses and simulated counts. The trusted publication list was artificial. See `runs/2026-12-17_qblock_registration6_beacon_attack.md`.
+
+### Review accounting
+
+The first review logged 12 findings including three blockers. The roadmap counts ten tested remedies on December 16, plus the paired steering correction P1-C5-09 on December 17. That makes **11 with tested fixes and one pending independent clearance**, P2-C5-12, the checklist binding real results to the declared device, circuits and attempt history. A tested remedy can cover only part of a finding. The initial registration fix in P1-C5-08 left identity and binding work.
+
+The stricter December 16 reassessment at an earlier code state rated the original twelve as seven closed, three partial and two open. It separately added 11 findings including four blockers. Fixes covered editable circuit lists, malformed attachments and starting records, and a redundant lookup. Full independent conformance and steering coverage still require review. See `runs/2026-12-16_qblock_beacon_go_second_review.md`.
+
+- The corrected comparison advanced both chains before scoring. Nine attacks × 500 pairs on each of two paths gave zero disagreements at each of three heights. The one-sided 95% upper bound on gain per attack and height was 0.0060. See `runs/2026-12-17_qblock_steer_v7.md`.
+- The independent Go checker progressed from 21 to all 30 rejection decisions and reached 150 checks. Of 728 edits, 203 still gave the same rejection and 35 the same successor. Earlier tests also rejected unchanged copies. The repaired tests include controls. See `runs/2026-12-17_qblock5_go_verifier_round3.md` and `runs/2026-12-17_qblock5_go_verifier_round4.md`.
+
+### Hardware admission (QRG6-HW)
+
+- **December 18, v0.1.** Claude ran the initial 23 tests and repaired the simulated run. Later fixes reject results dated before intent and save results before pulse lookup so waiting never requires a new job. Test time proofs and simulated Fez cannot establish execution. See `runs/2026-12-18_qrg6_hardware_profile.md`.
+- **December 19, v0.2.** Rebuilding all 16 counts from the provider response defeated the edited-count attack A9. The three suites passed 72 tests. Missing resume files now cause controlled refusal. Both OpenTimestamps and Rekor with a timestamp authority must bound publication of the same registration before selection. See `runs/2026-12-19_qrg6_hw_v0.2.md` and `docs/CONTRACT_QRG6_Hardware_v0.2.md`.
+- **Retrieval.** The 46 offline tests cover simulated requests and replay. No live job was read or submitted. Two operators need independent identities in one account, explicit private=false and matching canonical results and counts. Copies can agree without independent retrieval. IBM does not sign these bytes. See `runs/2026-12-19_ibm_readonly_rehearsal.md`.
+- **Before submission.** Require live retrieval, a compatible response format, independent attack review, real publication verifiers, authenticated pulses, durable uniqueness and quarantine records, and an independent auditor. Require direct comparison of the original response bytes for the hardware audit even if the rehearsal accepts formatting differences. Disclose every attempt and all verified, unverified and missing heights. Permanent pulse gaps or conflicts quarantine the registration. Hidden accounts remain outside the check.
+
+## Archived v1.3 record
 
 This file is the technical record behind `docs/ROADMAP.md`. Until v1.2 it was Part 2 of that file; v1.3 moved it here unchanged except for the corrections listed next, so that the roadmap itself can be read by a newcomer on its own. "Part 1" below means `docs/ROADMAP.md`.
 

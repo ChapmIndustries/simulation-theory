@@ -55,6 +55,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Lesson 7 and the width laboratory in Chromium (about 1 minute)
         run: node viewer/check_lesson7_browser.js
+      - name: Lesson 9, the quiz, in Chromium
+        run: node viewer/check_quiz_browser.js
   go-implementation:
     # Fourth implementation, written by Grok from the specification alone (Go, own BLAKE2b).
     # Golden vectors, block-boundary vectors, a differential run against the Python reference, and
@@ -95,6 +97,8 @@ jobs:
       - run: python -m pytest -q --cov=simtheory --cov-report=term --cov-fail-under=90
       - name: JavaScript ledger matches the Python golden vectors (mandatory, never skipped)
         run: node viewer/check_golden.js tests/golden
+      - name: JavaScript verify tool passes all 510 tampered-chain cases (ChatGPT, brief BI)
+        run: python impl/check_validator.py tests/golden/tampered_chains_v0_1.json node viewer/stledger_verify.js
       - name: File of tampered chains is what its generator builds; the Python verify tool passes it through the stand-alone checker
         run: |
           PYTHONPATH=src python experiments/tamper_vectors.py --check

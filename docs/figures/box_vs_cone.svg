@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="282" viewBox="0 0 600 282" role="img" aria-labelledby="t d">
+<title id="t">Box mode and cone mode</title>
+<desc id="d">A slice through the grid. Read upward from the start. Only the shaded cells are computed. Each step back from the observer adds one possible cause on each side.</desc>
+<defs>
+<pattern id="cells" width="24" height="32" patternUnits="userSpaceOnUse">
+<rect x="1" y="1" width="22" height="30" rx="3" fill="#15736f"/>
+</pattern>
+<g id="eye">
+<circle r="9" fill="#ffda81" stroke="#15344a" stroke-width="2"/>
+<circle r="4" fill="#15344a"/>
+</g>
+</defs>
+<rect width="600" height="282" rx="12" fill="#f3f7fa"/>
+<g font-family="sans-serif" text-anchor="middle" fill="#15344a" font-size="15">
+<g font-size="20" font-weight="bold">
+<text x="180" y="30">Box mode</text>
+<text x="444" y="30">Cone mode</text>
+</g>
+<text x="180" y="54">All cells at every tick</text>
+<text x="444" y="54">Only possible causes</text>
+<path d="M48 216V81" stroke="#15344a" stroke-width="2"/>
+<path d="M42 86l6-12 6 12" fill="#15344a"/>
+<text transform="translate(32 146) rotate(-90)">Time</text>
+<g fill="url(#cells)">
+<rect x="72" y="64" width="216" height="160"/>
+<path d="M336 224v-32h24v-32h24v-32h24V96h24V64h24v32h24v32h24v32h24v32h24v32Z"/>
+</g>
+<use href="#eye" x="180" y="80"/>
+<use href="#eye" x="444" y="80"/>
+<rect x="134" y="245" width="18" height="18" rx="3" fill="#15736f"/>
+<text x="220" y="259">cells computed</text>
+<use href="#eye" x="354" y="254"/>
+<text x="412" y="259">observer</text>
+</g>
+</svg>

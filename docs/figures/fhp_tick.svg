@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="302" viewBox="0 0 600 302" role="img" aria-labelledby="t d">
+<title id="t">One tick of the hexagonal lattice gas</title>
+<desc id="d">Two particles meet head-on. One allowed turn sends them northeast and southwest. Each then advances one cell.</desc>
+<defs>
+<path id="hex" d="M0-40L34.64-20V20L0 40L-34.64 20V-20Z" stroke="#587687" stroke-width="1.5"/>
+<g id="pair" fill="#006861">
+<circle cx="-21" r="6"/><circle cx="21" r="6"/>
+<path d="M-21-2H-10V-7L-2 0L-10 7V2H-21ZM21-2H10V-7L2 0L10 7V2H21Z"/>
+</g>
+<g id="move" fill="#006861">
+<path d="M6-2H52V-8L64 0L52 8V2H6Z"/>
+<circle cx="69.28" r="6"/>
+</g>
+</defs>
+<rect width="600" height="302" rx="12" fill="#f3f7fa"/>
+<g font-family="sans-serif" text-anchor="middle" fill="#15344a" font-size="15">
+<text x="300" y="25">One cell holds up to six particles, one per direction.</text>
+<path d="M316 42V284" stroke="#bdcdd5"/>
+<g font-weight="bold" font-size="20">
+<text x="158" y="57">1 · Collide</text>
+<text x="458" y="57">2 · Stream</text>
+</g>
+<g fill="#d6efea">
+<use href="#hex" x="74" y="147"/>
+<use href="#hex" x="242" y="147"/>
+</g>
+<use href="#pair" x="74" y="147"/>
+<path d="M126 145H180V140L191 147L180 154V149H126Z" fill="#15344a"/>
+<text x="158" y="133">60°</text>
+<g transform="translate(242 147) rotate(-60)" fill="#006861">
+<path id="out" d="M3-2H23V-8L33 0L23 8V2H3Z"/>
+<use href="#out" transform="rotate(180)"/>
+<circle cx="8" r="6"/><circle cx="-8" r="6"/>
+</g>
+<g transform="translate(458 153) scale(.86) translate(-458 -147)">
+<use href="#hex" x="458" y="147" fill="#d6efea"/>
+<g fill="#fff">
+<use href="#hex" x="492.64" y="87"/>
+<use href="#hex" x="423.36" y="207"/>
+</g>
+<g transform="translate(458 147) rotate(-60)">
+<use href="#move"/><use href="#move" transform="rotate(180)"/>
+</g>
+</g>
+<text x="158" y="212">Mass and momentum stay the same.</text>
+<text x="158" y="242">Particles already in a cell change</text>
+<text x="158" y="262">their directions according</text>
+<text x="158" y="282">to local rules.</text>
+<text x="458" y="263">The particles move to neighboring</text>
+<text x="458" y="283">cells in their assigned directions.</text>
+</g>
+</svg>

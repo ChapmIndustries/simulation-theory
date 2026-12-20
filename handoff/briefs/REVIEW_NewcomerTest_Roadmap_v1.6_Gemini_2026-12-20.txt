@@ -1,0 +1,163 @@
+﻿Newcomer Read: Roadmap v1.6 (2026-12-20)
+Reviewer persona: Curious, science-literate adult; not a physicist or programmer. No prior knowledge of the project. Based solely on SPEC_Roadmap_v1.6_Claude_2026-12-20.
+(1) Scores (1–10)
+* Clarity: 6/10 — The opening analogy and "Where we are today" summary are crisp and inviting, but the dated plan tables drop into dense statistical, cryptographic, and hardware jargon that a non-specialist cannot parse without outside help.
+* Honesty: 9/10 — The "What failed, in one place" section is unusually candid, owning up to missed predictions, withdrawn code, understated biases, and unproved advance publication without spin.
+* Would keep reading: 7/10 — The central hook ("Can you check a world without running all of it?") and the clean phase summaries pulled me right through page one, though the scoring paragraphs under December 20–24 and January 6–12 made me want to skim.
+* How convincing the plan is: 7/10 — Pre-registration, independent reviewers, and explicit "If it misses" fallbacks look impressively disciplined, yet several pass criteria rely on hidden files, unexplained formulas, or unstated human approvals that make it hard for an outsider to verify whether the team stayed honest.
+* WHOLE roadmap: 7/10 — It reads like a genuinely serious, self-correcting research program that has outgrown its plain-English wrapper in the back half.
+(2) The 12 Places Where I Stumbled Most (in reading order)
+1. Quote: "We agreed how to count particles and check each step."
+   * Why it stopped me: This is the very first bullet under "Where we are today," and I don't yet know why counting particles or checking steps matters, or what a "world" has to do with a simulated gas.
+   * Concrete rewrite: "We wrote down exact rules for how particles move and collide, and how to prove two computers got the same answer. This model is a toy lab, not a test of whether our universe is simulated."
+2. Quote: "give two computers the same starting instructions and they should agree"
+   * Why it stopped me: Right after "tie bit" and "contract," it sounds like the rules are already done, yet Phase 0 says "should agree" instead of explaining whether they actually do or what happens when a coin flip is involved.
+   * Concrete rewrite: "Because the tie bit is repeatable, any two computers given the same starting grid will produce the exact same collisions on every tick."
+3. Quote: "The answer changed less with box size than predicted."
+   * Why it stopped me: In Phase 1, you never told me what the prediction was (bigger box = longer memory? shorter memory?), so "changed less than predicted" leaves me guessing.
+   * Concrete rewrite: "We expected a larger gas box to remember a push longer, following a known curve. Instead, the memory changed much less with box size than that curve predicted."
+4. Quote: "When few cells changed, updating the root was 3.64 times as fast"
+   * Why it stopped me: Earlier you said we can check a whole grid by comparing a single "state root," but here I suddenly have to jump to "rebuilding it" vs. "updating it" without knowing why checking a few changed cells would ever scan the whole grid.
+   * Concrete rewrite: "Checking the state root also takes time. If you already know which cells changed, updating only those branches was 3.64 times faster than rebuilding the whole tree. When almost every cell changed, rebuilding was faster—and right now both methods still scan every cell to find the changes."
+5. Quote: "Workers seal answers before finding out which cells will be checked."
+   * Why it stopped me: "Seal" is vague here—does it mean encrypt, lock in a timestamp, or sign? And I don't see why hiding which cells will be checked stops cheating.
+   * Concrete rewrite: "Workers submit a locked fingerprint of their answer before finding out which random cells the checker will inspect, so they cannot fake just the checked spots."
+6. Quote: "The quiz asks what happens next and why a distant cell cannot affect the answer yet."
+   * Why it stopped me: Phase 6 is titled "Can a new reader predict a collision?"—it's just two sentences, leaving me unsure who the "new reader" is, what "timing a first visit" measures, and why that's a research phase alongside quantum computers.
+   * Concrete rewrite: "Can someone brand-new learn the rules and predict a collision without coaching? We built a 9-lesson explorer and a 24-question quiz; timing a first-time visitor tells us whether our explanations actually work."
+7. Quote: "residual averages for width 128 minus width 64 must exceed three positive standard errors"
+   * Why it stopped me: Three terms pile up at once ("residual averages," "width 128 minus width 64," "three positive standard errors in magnitude"), and I still don't know what it means in plain English if it passes vs. fails.
+   * Concrete rewrite: "If the difference between the big box (width 128) and the small box (width 64) is more than three times larger than the statistical noise (standard error) for at least one of the three residual measures, then box size really does matter there."
+8. Quote: "In these units, QQ + QR + RQ + RR must match JJ within 0.0000000001"
+   * Why it stopped me: I understand splitting a signal into "slow motion" (Q) and "residual" (R), and checking that the four pieces add back up to the total (J)—but the algebraic shorthand and 10-decimal-place tolerance look like an internal lab manual dropped into a roadmap.
+   * Concrete rewrite: "Because total stress equals slow motion plus residual, the four cross-comparisons (QQ, QR, RQ, RR) must add up to the direct total (JJ) to within one part in ten billion—a sanity check that we didn't drop data or introduce rounding bugs."
+9. Quote: "exceed sqrt(ln(2 × 64 / 0.05) / (2 × n)), using the natural logarithm."
+   * Why it stopped me: The formula is completely unreadable to a non-programmer/non-statistician, and "disjoint pairs within starts, without wrapping" plus "even-numbered strips" stopped me cold.
+   * Concrete rewrite: "We avoid counting the same bit twice by pairing non-overlapping positions across the grid. Any pair that agrees noticeably more or less often than 50/50—beyond a strict threshold adjusted for running 64 tests at once—triggers an alarm."
+10. Quote: "assign work in proportion to deposits, charge 3,200 credits per missed commitment"
+   * Why it stopped me: Where did 3,200 credits come from? Nothing earlier in the roadmap mentioned a deposit size, a credit scale, or a "missed commitment."
+   * Concrete rewrite: "Assign work in proportion to each machine's deposit, fine any missed deadline at the fixed rate of 3,200 play credits, catch 100% of planted forgery and corruption faults, and hit the random-check catch rates listed below."
+11. Quote: "sum the absolute differences between observed and predicted fractions across the six allowed strings"
+   * Why it stopped me: Earlier you said four quantum bits give 16 possible strings, so suddenly jumping to "the six allowed strings" with no explanation of why 10 are disallowed broke my mental model.
+   * Concrete rewrite: "Of the 16 possible 4-bit outcomes, only 6 preserve zero net electric charge. At least 80% of all measurements must land in those 6 valid outcomes, and their measured frequencies must stay within 0.20 total error of the theoretical prediction."
+12. Quote: "Five faults forced withdrawal of settlement. Eight outside rounds left no complete runnable replacement."
+   * Why it stopped me: In "What failed, in one place," this is dramatic and honest—but "outside rounds" and "fifth draft" feel like insider lore. I don't know who ran those rounds or why Claude is starting over from draft five instead of draft eight.
+   * Concrete rewrite: "Five bugs forced us to pull the original payment code. Eight rounds of outside AI review still left no single runnable replacement, and the latest repaired draft missed 2 of 36 planted bugs—so Claude is restarting from the cleaner fifth draft."
+(3) Dated Plan Tables: Checkability Audit
+December 20–24 · Test the gas and the lessons
+Row
+	Owner & Task
+	Checkable by a newcomer?
+	Why / Rewrite if not checkable
+	2026-12-20
+	ChatGPT and Claude, freeze both pilots
+	Yes (partially)
+	A newcomer can click the two links to see if registration docs exist, though they cannot tell if the run commands work without running them. Rewrite: "Pass only if both Q2 and Q4 registration files are published with locked timestamps before any data is collected, containing inputs, controls, scoring rules, and exact run commands."
+	2026-12-22
+	Claude, Q2 · registered, not yet run
+	No
+	Relies on "all validity checks pass," "three residual averages," and "positive standard errors" without stating where a newcomer finds the signed outputs. Rewrite: "Pass only if the published Q2 results pass all mass, momentum, and sum-check sanity checks, and at least one of the three residual differences (width 128 minus width 64) is larger than 3× its reported noise margin."
+	2026-12-23
+	Grok and Claude, Q4 · registered, not yet run
+	Yes
+	Clear pass/fail conditions: the copied-bit control must hit +0.5 excess and 0 of 64 fresh comparisons may cross the published alarm threshold.
+	2026-12-24
+	Gemini and Claude, explorer quiz
+	Yes
+	A newcomer can open the offline explorer, check that each of the 9 lessons has a question, click every option to verify scoring/feedback, and hit restart to confirm the score clears.
+	December 27–January 4 · Check copies, payments and first visits
+Row
+	Owner & Task
+	Checkable by a newcomer?
+	Why / Rewrite if not checkable
+	2026-12-27
+	Claude and Grok, changed cells
+	Yes
+	Exact match on all 16 ticks for both runs, a planted omission is caught, and median sparse time (including reporting) is less than scanning time—all concrete yes/no checks.
+	2026-12-29
+	Chris and Claude, IBM read-only rehearsal
+	Yes
+	Two separate IBM logins fetch the same non-private job, both live and offline checks exit 0, and standardised results match exactly.
+	2026-12-30
+	Chris and Claude, large replay
+	Yes
+	Very clean: Chris's PC and a cloud machine match all 1,000 roots on the same 256 × 256 world.
+	2027-01-02
+	Claude and Grok, settlement
+	Yes (partially)
+	One command passing 5 cases and 36 planted faults is checkable, though "Independent review finds zero lost or duplicated credits" depends on who counts as independent. Rewrite: "Pass only if one command passes the five named payment cases and catches all 36 planted faults, and a named reviewer who did not write the code signs off that zero credits are lost or duplicated."
+	2027-01-04
+	Chris and Gemini, first visits
+	Yes
+	Clear count (≥ 5 uncoached newcomers), clear clock limit (< 15 minutes), and clear artifacts (first answers and hesitation points).
+	January 6–12 · Measure speed and test independent checks
+Row
+	Owner & Task
+	Checkable by a newcomer?
+	Why / Rewrite if not checkable
+	2027-01-06
+	Chris and Claude, graphics card (GPU)
+	Yes
+	Roots match for 1,000 ticks, every one-cell query matches, and all crossover timings are published.
+	2027-01-08
+	Grok and Claude, three-dimensional crossover
+	No
+	"Document the prototype" and "publish the same timing comparison" are checkable, but a newcomer has no way to know whether the 3D prototype itself is "correct" beyond matching a full cube. Rewrite: "Pass only if the 3D prototype's code and design doc are published, every one-cell query matches the full 3D cube run, and the five-pair timing table for widths 32 and 64 is published."
+	2027-01-10
+	ChatGPT, Claude and Grok, hardware review
+	Yes
+	Binary: live rehearsal passed and a non-author reviewer signs the published checklist with every item marked passed.
+	2027-01-12
+	Chris, Claude and Grok, network trial
+	No
+	Bundles too many terms ("signed messages," "replacement settlement code," "3,200 credits," "registered range") without saying where the logs live or clarifying that the two machines must be independent. Rewrite: "Pass only if two separate physical machines exchange signed messages using the approved settlement code, assign work proportional to deposits, charge 3,200 credits per missed commitment, catch 100% of planted signature/corruption faults, and publish logs showing all four random-check counts land inside the preregistered pass ranges."
+	January 14–17 · Attempt one hardware block
+Row
+	Owner & Task
+	Checkable by a newcomer?
+	Why / Rewrite if not checkable
+	2027-01-14
+	Claude and Chris, publish one schedule
+	Yes
+	Clear: two independent timestamp proofs exist before the first pulse, the auditor verifies both, and estimated device time is ≤ 60 seconds.
+	2027-01-17
+	Chris and Claude, first hardware block
+	Yes
+	Clear: Chris explicitly approves, 4,096 measurements return, ≥ 80% preserve zero net charge, total fraction error ≤ 0.20, average particle count error ≤ 0.20, and the auditor reproduces the counts byte for byte.
+	(4) Every Term Used Before It Is Defined
+* tick — Used in the opening paragraph ("One tick of the clock brings them together") and implied as a step in time, though never formally defined as the discrete simulation time step.
+* tie bit — Introduced in Phase 0 ("A repeatable coin flip, the tie bit")—actually well defined in place, so this one is clean.
+* contract — Used in Phase 0 ("The contract specifies every rule for a tick")—clear enough in context.
+* ledger — Used in Phase 0 ("A ledger links each page of history...")—well defined on first use.
+* state root — Used in Phase 0 ("That top of the tree is the state root")—well defined on first use.
+* registration — Used in Phase 0 ("Registration means publishing the inputs and decision rules before seeing results")—well defined on first use.
+* stress — Used in Phase 1—well defined on first use.
+* slow motions — Used in Phase 1—well defined on first use.
+* residual — Used in Phase 1—well defined on first use.
+* past light cone — Used in Phase 2—well defined on first use.
+* crossover — Used in Phase 2—well defined on first use.
+* worker / settlement — Used in Phase 3—well defined on first use.
+* measurement supplier — Used in Phase 5—well defined on first use.
+* quantum walk / interference — Used in Phase 5—well defined on first use.
+* quantum block / hardware block / paired simulations / selection pulse / verified — Used in Phase 5—all defined on first use.
+* pilots — Used in Dec 20–24 ("freeze both pilots") without defining that "pilot" refers to the Q2 and Q4 small pre-registered test runs.
+* validity checks — Used in Dec 20–24 Q2 row ("After all validity checks pass") before the scoring section below lists them (mass, momentum, finite values, sum check).
+* nonfinite values — Used in Q2 scoring ("Wrong counts, nonfinite values...") without explaining it means NaN/infinity errors.
+* mass or momentum checks — Used in Q2 scoring without saying how they are checked or why they matter.
+* disjoint pairs / even-numbered strips — Used in Q4 scoring without a plain-English definition or visual example.
+* dirty set — Used in Dec 27–Jan 4 table ("the dirty set")—defined inline, fine.
+* exit 0 — Used in Dec 29 row ("Live and offline checks both succeed (exit 0)")—programmer jargon never explained as "no error code."
+* standardised results — Used in Dec 29 row before being defined in the paragraph directly below the table.
+* mutants — Appears in the URL/link context (mutants_grok_round6), though the body text wisely says "deliberate code changes."
+* GPU — Used in Jan 6 row ("graphics card (GPU)")—defined inline, fine.
+* durable register / authenticated pulses — Used in Hardware checklist—defined inline, fine.
+* exact two-sided binomial tests / probability value (p-value) — Used in Network scoring proposal without defining what 0.0125 means for a pass/fail decision.
+* collusion — Used in Network scoring proposal ("with 10% duplication and no collusion") without explaining what collusion would mean for workers.
+* 16 outcome counts — Used in Hardware scoring—defined inline, fine.
+* Schwinger model — Used in Exit tests table intro—defined inline, fine.
+(5) 5-Line Verdict: What Is Still Missing for a 9
+1. Separate the front-porch story from the lab protocol. Put the heavy scoring formulas (Q2, Q4, binomial catch ranges) in a linked technical appendix so a curious reader can follow the whole four-week plan without tripping over sqrt(ln(...)).
+2. Add one plain-English "So what?" sentence to every dated milestone. Tell me why Q2, Q4, or the 3D crossover matters to the big question ("Can you check a world without running all of it?").
+3. Define the few remaining insider terms on first use. Explain exit 0, nonfinite values, 3,200 credits (relative to a deposit), and why only 6 of 16 quantum bit strings preserve zero charge.
+4. Anchor every "independent" check to a named role or artifact. Say where the public logs live and clarify who counts as an independent reviewer before January 2 and January 10 arrive.
+5. Turn the Phase 6 and "What failed" shorthand into complete thoughts. Give newcomers one clear sentence on how the timed first-visit test works and why draft five beat draft eight for settlement.

@@ -108,7 +108,7 @@ import math
 import sys
 import time
 
-import pos_econ as X
+from simtheory import pos_bench as X
 
 from simtheory import ledger as L
 from simtheory import pos as P

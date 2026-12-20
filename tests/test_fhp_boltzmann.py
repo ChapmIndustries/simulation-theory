@@ -8,7 +8,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
 import fhp_boltzmann_dispersion as bd  # noqa: E402
-from fhp_sound_prereg import CVEC, KHAT  # noqa: E402
+from simtheory.fhp_obs import CVEC, KHAT  # noqa: E402
 
 
 def test_collision_jacobian_conserves_mass_and_momentum_and_has_the_known_stress_rate():
@@ -49,7 +49,7 @@ def test_collide_mean_matches_a_direct_count_at_uniform_density():
 
 def test_anisotropy_experiment_geometry_and_prediction():
     import fhp_anisotropy as an
-    from fhp_sound_prereg import s_field
+    from simtheory.fhp_obs import s_field
     for name in ("q", "r", "q+r"):
         assert np.array_equal(an.phase_field(name, 16), s_field(16, name))
     for name, ((a, b), (kx, ky), cls) in an.DIRECTIONS.items():

@@ -40,7 +40,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fhp_boltzmann_dispersion as bd  # noqa: E402
 import fhp_green_kubo as gk  # noqa: E402
-from fhp_sound_prereg import CVEC, SQ3, D, rng_for  # noqa: E402
+from simtheory.fhp_obs import CVEC, SQ3, D, rng_for  # noqa: E402
 
 L, SEEDS, TOL = 512, tuple(range(400, 416)), 0.010
 # direction name -> (coefficients (a, b) of s = a q + b r, unit wave vector, k per unit m at box size L)

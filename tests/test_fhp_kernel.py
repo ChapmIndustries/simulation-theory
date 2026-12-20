@@ -69,7 +69,7 @@ def test_stress_series_matches_numpy():
 
 
 def test_stress_weights_are_the_cartesian_shear_stresses():
-    from fhp_sound_prereg import CVEC
+    from simtheory.fhp_obs import CVEC
     w1 = [0, 1, -1, 0, 1, -1]
     w2 = [2, -1, -1, 2, -1, -1]
     for i, (cx, cy) in enumerate(CVEC):
@@ -245,7 +245,7 @@ def test_controls_reduce_to_the_registered_method_and_validate_records():
 def test_staggered_momenta_are_exact_invariants_on_even_boxes():
     """Zanetti's three extra conserved quantities of FHP (review P1-32-02): exact, tick by tick, for the ledger's
     collision rule; each uses the momentum component perpendicular to one lattice axis."""
-    from fhp_sound_prereg import CVEC
+    from simtheory.fhp_obs import CVEC
     for (alpha, beta), weights in gk.STAGGERED:
         axis = next(i for i in range(3) if weights[i] == 0)
         ax, ay = CVEC[axis]

@@ -161,7 +161,7 @@ import fhp_green_kubo as gk  # noqa: E402
 import fhp_staggered as st  # noqa: E402
 import fhp_tail_box as tb  # noqa: E402
 import fhp_tail_box3 as t3  # noqa: E402
-from fhp_sound_prereg import CVEC, D  # noqa: E402
+from simtheory.fhp_obs import CVEC, D  # noqa: E402
 
 from simtheory import fast  # noqa: E402
 

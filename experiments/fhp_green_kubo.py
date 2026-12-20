@@ -87,7 +87,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fhp_sound_prereg import CVEC, DIRS, KHAT, SQ3, D, rng_for, s_field  # noqa: E402
+from simtheory.fhp_obs import CVEC, DIRS, KHAT, SQ3, D, rng_for, s_field  # noqa: E402
 
 from simtheory.contracts import lattice_gas as lg  # noqa: E402
 

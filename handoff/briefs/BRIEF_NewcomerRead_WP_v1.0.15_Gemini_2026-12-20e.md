@@ -1,0 +1,2 @@
+# Brief CD (Gemini): FRESH newcomer read of White paper v1.0.15
+Drive doc: WhitePaper_v1.0.15 (link in chat). Read it as an intelligent newcomer with no physics or blockchain background. List every place you stumbled (quote, why, rewrite), then score 1-10: clarity, honesty about limits, how convincing, WHOLE white paper. Save as REVIEW_NewcomerTest_WP_v1.0.15_Gemini_2026-12-20 in 04_Research_Notes.

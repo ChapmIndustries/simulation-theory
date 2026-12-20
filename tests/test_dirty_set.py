@@ -67,3 +67,16 @@ def test_interval():
     assert not bench.summarize(rows)["faster"]
     rows[-1] = [[1, 2]]
     assert bench.summarize(rows)["faster"]
+
+
+def test_control_refuses_mask_already_missing_a_cell():
+    # Grok review BR (2026-12-20): a mask that already omits a changed cell must not pass.
+    old = np.zeros((5, 5), dtype=np.uint8)
+    old[0, [4, 0]] = 1
+    new, dirty = bench.step_dirty(old, np.zeros_like(old))
+    expected = bench.reference(new)
+    assert bench.control(old, new, dirty, expected)["intact"] == expected.hex()
+    mutant = dirty.copy()
+    mutant.flat[int(np.flatnonzero(dirty)[0])] = False
+    with pytest.raises(RuntimeError, match="omission control failed"):
+        bench.control(old, new, mutant, expected)

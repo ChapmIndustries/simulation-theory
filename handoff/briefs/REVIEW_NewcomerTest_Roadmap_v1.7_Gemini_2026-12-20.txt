@@ -1,0 +1,154 @@
+﻿Newcomer Read: Simulation Theory Roadmap v1.7 (2026-12-20)
+Brief: BT (Fresh newcomer read)
+Source reviewed: SPEC_Roadmap_v1.7_Claude_2026-12-20
+Reader persona: Curious, science-literate adult who is not a physicist or programmer and has never seen this project; using only this document. Note: relative links point into the GitHub repository and will not open, so judgment is based strictly on the text.
+1. Scores (1–10)
+Criterion
+	Score
+	One-sentence reason
+	Clarity
+	7/10
+	The opening analogy and plain-English phase summaries are welcoming and sharp, though the four-week tables and appendix quickly shift back into dense, jargon-heavy shorthand that leaves a non-specialist guessing.
+	Honesty
+	9/10
+	The document is remarkably candid about what failed, what stayed inconclusive, and what remains unproven—even leading with its own missed predictions and unresolved bugs in a dedicated failure section.
+	Would keep reading
+	7/10
+	The first two pages hook a curious reader cleanly, but momentum drops in the middle when the narrative dissolves into internal filenames, AI agent names, and unintroduced acronyms.
+	How convincing the plan is
+	8/10
+	Pre-registration, independent reviewers, explicit failure fallbacks, and strict hardware approval gates make the verification discipline feel genuinely trustworthy, even where the underlying technical details are opaque.
+	WHOLE roadmap
+	7.5/10
+	It is one of the more honest technical roadmaps a newcomer can read, but it still reads like a bridge between an executive summary and an internal lab notebook rather than a self-contained guide.
+	2. The 12 Places I Stumbled Most (in reading order)
+1. Section: Where we are today, in one minute
+   * Quote: "Both IBM devices passed a particle-spread test. Only Fez passed the wave test."
+   * Why: "Both IBM devices" assumes I already know the project runs quantum hardware experiments on IBM machines, and "Fez" appears out of nowhere (the other device, Kingston, isn't named until pages later under What failed).
+   * Concrete rewrite: "Two IBM quantum computers (Kingston and Fez) passed a basic particle-spread test, but only Fez passed the stricter wave-interference test."
+2. Section: Phase 1. Where does a push survive?
+   * Quote: "Subtract the contribution of persistent flows. Does the remainder (the residual) remember earlier motion?"
+   * Why: A science-literate newcomer still can't picture what "persistent flows" are in this toy gas or why subtracting them isolates memory.
+   * Concrete rewrite: "Slow, steady currents carry some of that push automatically. When we subtract out those slow currents, does the leftover jitter—the residual—still remember the original push?"
+3. Section: Phase 2. How much can a viewer skip?
+   * Quote: "Finding changes takes a full scan. We tested listing them as particles move: the list was exact but not faster, because the scan itself is cheap and the remaining cost is in copying and hashing."
+   * Why: "Hashing" is dropped with no explanation, even though the document used the friendlier word "fingerprint" just two sections earlier.
+   * Concrete rewrite: "Finding which cells changed currently requires checking every cell on the grid. We tried keeping a running list as particles moved: it was accurate, but no faster, because scanning the grid is already cheap compared with copying data and computing its digital fingerprints."
+4. Section: Phase 3. Who did the work?
+   * Quote: "But a worker can copy two others and calculate only where they disagree."
+   * Why: On a first read this sounds clever, not like cheating! I had to pause to figure out why a project trying to verify work would treat copying as a problem.
+   * Concrete rewrite: "In a twist we didn't catch at first, a lazy worker can copy two other workers' answers and only run the real math where they disagree—saving most of the effort while still looking honest."
+5. Section: Phase 5. Can a supplier choose our future?
+   * Quote: "Publish the schedule before a public random draw (a pulse). The pulse selects the next state. Wait if late. Passing measurements earn a verified label. Withholding them cannot change the move under this rule."
+   * Why: The five-word fragments read like telegraph notes. What is "the schedule"? Why would a supplier withhold measurements, and what does "cannot change the move" mean?
+   * Concrete rewrite: "Before a public random number generator publishes its next draw (a pulse), the team locks in the exact experiment plan (the schedule). The random draw then picks which result counts as the next step, preventing anyone from picking a favorable experiment after seeing the outcome. If the draw arrives late, the team waits rather than switching plans."
+6. Section: Four weeks — Lessons and gas (2026-12-20)
+   * Quote: "Registered. Do Q2 and Q4 specify inputs, controls, scoring and exact commands before data collection? Check publication order in both results below. Small trials (pilots) yielded Q2 INCONCLUSIVE, Q4 PASS."
+   * Why: "Q2" and "Q4" are never defined anywhere before this row—I don't know if they mean Question 2, Quarter 2, or Quiz 2 until I hunt down the appendix.
+   * Concrete rewrite: "Registered. Do the gas-memory experiment (Q2) and the collision-choice experiment (Q4) lock in their inputs, controls, scoring rules, and exact commands before collecting data? Small trial runs (pilots) yielded INCONCLUSIVE for gas memory and PASS for collision choices."
+7. Section: Four weeks — Lessons and gas (2026-12-22)
+   * Quote: "In Q2, did counts, numbers, mass, momentum and sums pass? Yes. Did any residual difference between boxes clear the noise threshold? No."
+   * Why: "Counts, numbers, mass, momentum and sums" is a cryptic checklist; I don't know what "sums" refers to or why "boxes" are being compared.
+   * Concrete rewrite: "In the gas-memory trial (Q2), did basic sanity checks pass (particle counts, total motion, and adding the parts back up to match the total)? Yes. Did the leftover memory differ between the small and large grid boxes enough to stand out from random noise? No."
+8. Section: Four weeks — Copies, payments and first visits (2026-12-27)
+   * Quote: "In the result, are changed cells, states and roots exact and is a planted omission caught? Yes (384 of 384 ticks, 768 of 768 roots, 2 of 2 omissions). Is the reported-list path faster on the sparse world under all four gates? No: about 0.7% slower."
+   * Why: "Planted omission," "reported-list path," "sparse world," and "all four gates" are stacked in two sentences with zero context for what a gate or sparse world is.
+   * Concrete rewrite: "Does keeping a running list of changed cells match every grid state and fingerprint (384 of 384 ticks, 768 of 768 fingerprints), and catch a deliberately hidden change (2 of 2)? Yes. On a mostly empty ('sparse') grid, was it actually faster than scanning the whole grid under our four preregistered rules? No—about 0.7% slower, so we keep scanning."
+9. Section: Four weeks — Speed and trust (2027-01-08)
+   * Quote: "Does 2027-01-08_cube.md publish prototype code and design, exact agreement with the full cube for every query and five timed pairs per point at widths 32 and 64?"
+   * Why: "The full cube" and "five timed pairs per point" appear out of nowhere; the reader has to infer that the project is moving from a 2D flat grid to a 3D cube.
+   * Concrete rewrite: "Does the 3D-cube report publish working prototype code, show exact agreement with running the full 3D box for every test query, and compare speeds five times each at box widths of 32 and 64 cells?"
+10. Section: Four weeks — One hardware block (2027-01-17)
+   * Quote: "Does 2027-01-17_attempt.md show every prerequisite, Chris's explicit approval, 4,096 first-attempt measurements, a passed audit and a verified first block admitted by the checker?"
+   * Why: "4,096 first-attempt measurements" and "admitted by the checker" feel like internal jargon—why 4,096, and what is the checker admitting the block into?
+   * Concrete rewrite: "Does the live-run report confirm all prerequisites were met, Chris approved the run, the quantum device returned 4,096 measurements on the very first try, an independent audit passed, and the automated checker accepted this first hardware block into the history ledger?"
+11. Section: What failed, in one place
+   * Quote: "Eight outside AI review rounds produced no complete runnable replacement. Claude will start with draft five because it passed all five original failure cases. Later tests still missed two of 36 planted faults."
+   * Why: A newcomer suddenly hits a soap-opera subplot about "draft five" and "eight outside AI review rounds" without knowing why AI agents are rewriting payment code or what the five original failure cases were.
+   * Concrete rewrite: "After five bugs forced us to pull our original payment code, eight rounds of AI-assisted rewrites failed to produce a complete, runnable replacement. Claude is now starting from draft five (which fixed the five original bugs), though follow-up testing still missed 2 of 36 deliberately planted faults."
+12. Section: Appendix: exact scoring rules — Gas memory
+   * Quote: "Average both stress components and divide by width squared times 0.5625. In these units, QQ + QR + RQ + RR must match JJ within 0.0000000001 everywhere, including both widths, their difference and all repeat estimates."
+   * Why: The magic number 0.5625 is completely unexplained (is it a theoretical constant for this gas?), and the sudden leap from plain-English prose to QQ + QR + RQ + RR = JJ gives a non-physicist whiplash.
+   * Concrete rewrite: "Normalize the stress values using the gas model's scaling factor (width² × 0.5625). In these normalized units, the four separated pieces (QQ + QR + RQ + RR) must add up to the directly measured total (JJ) within 0.0000000001 across both box sizes, their difference, and all repeat estimates."
+3. Four-Week Tables: Can a Newcomer Check Every Dated Row?
+Note: There are 15 dated rows across the four tables. Because relative links do not open outside the repo, "check it" asks whether a newcomer reading this document understands what counts as a pass/fail and could tell by looking at the linked report whether it passed.
+
+
+Date & Owner
+	Can a newcomer check it?
+	Reason & Concrete Rewrite (if partly/no)
+	2026-12-20 · ChatGPT and Claude
+	Partly
+	Q2, Q4, and "publication order" are undefined at this point. Rewrite: "Do the gas-memory (Q2) and collision-choice (Q4) registrations lock in inputs, controls, scoring, and commands before data was collected (confirmed by comparing timestamps/commits)? Trial runs yielded INCONCLUSIVE (Q2) and PASS (Q4)."
+	2026-12-22 · Claude
+	Partly
+	"Counts, numbers, mass, momentum and sums" and "residual difference between boxes" need context. Rewrite: "In gas memory (Q2), did basic sanity checks pass (particle counts, total motion, and parts summing to the whole)? Yes. Did the leftover memory differ between the 64- and 128-wide boxes by more than 3 standard errors? No."
+	2026-12-23 · Grok and Claude
+	Yes
+	Clear pass/fail question once "deliberate copies" is understood from Phase 0's tie bit.
+	2026-12-24 · Gemini and Claude
+	Yes
+	Very concrete and completely checkable by a newcomer ("does each lesson have a question, each choice score and explain correctly, and restart clear the score?").
+	2026-12-27 · Claude and Grok
+	Partly
+	"Planted omission," "reported-list path," "sparse world," and "all four gates" are unexplained in the row. Rewrite: "In the changed-cells test, did keeping a running list match every state and fingerprint (384/384 ticks, 768/768 fingerprints) and catch a hidden change (2/2)? Yes. Was it faster than scanning the whole grid on a mostly empty grid under our four rules? No (~0.7% slower). We keep scanning."
+	2026-12-29 · Chris and Claude
+	Partly
+	"Exit 0" is programmer shorthand and "Reader role" isn't briefly glossed here. Rewrite: "Do two separate IBM accounts (one read-only) download the exact same completed, public test job on Chris's PC? Both live and offline checks must finish without errors and return matching results and counts."
+	2026-12-30 · Chris and Claude
+	Yes
+	Simple, concrete, and checkable: all 1,000 fingerprints match between Chris's PC and the cloud for the same 256 × 256 starting world.
+	2027-01-02 · Claude and Grok
+	Partly
+	"Five cases" and "36 faults" only make sense if you jump down to the appendix; "named independent reviewer" is clear. Rewrite: "Does one command pass all five payment-bug tests and catch all 36 deliberately planted code faults, with a named independent reviewer confirming no credits were lost or duplicated?"
+	2027-01-04 · Chris and Gemini
+	Yes
+	Completely clear and checkable: five uncoached newcomers run the demo in under 15 minutes with hesitations recorded.
+	2027-01-06 · Chris and Claude
+	Yes
+	Clear match criterion (RTX 5070 graphics card matches the ordinary CPU for 1,000 fingerprints and every cell query, with timings published).
+	2027-01-08 · Grok and Claude
+	Partly
+	"Full cube" and "five timed pairs per point" assume 3D context not yet given in the row. Rewrite: "Does the 3D-grid report publish prototype code, match the full 3D simulation on every query, and report five side-by-side speed comparisons at box widths of 32 and 64?"
+	2027-01-10 · ChatGPT, Claude and Grok
+	Partly
+	Relies on an unshown checklist in the appendix and doesn't explain what the "live rehearsal" is. Rewrite: "Does the review report document a passed live IBM read-only retrieval rehearsal and a named independent reviewer signing off on every hardware-security checklist item?"
+	2027-01-12 · Chris, Claude and Grok
+	No
+	Too many stacked clauses ("replacement settlement," "work proportional to deposits," "four ranges and other checks," "planted signature and corruption fault"). Rewrite: "Do two separate physical computers exchange signed messages using the repaired payment code, assign work by deposit size, fine 3,200 credits per missed deadline, catch every planted forgery/corruption, and hit all four registered random-audit catch rates?"
+	2027-01-14 · Claude and Chris
+	No
+	"Auditor," "two independent services' proofs," "registration," and "first pulse" are crammed into one dense sentence with no newcomer anchor. Rewrite: "Before the public random draw (pulse) fires, does an independent auditor verify two separate timestamp proofs showing the experiment plan was locked in—with estimated quantum-device time of 60 seconds or less?"
+	2027-01-17 · Chris and Claude
+	Partly
+	"First-attempt measurements" and "admitted by the checker" are slightly cryptic without context. Rewrite: "Does the report show all prerequisites met, Chris's written approval, 4,096 quantum measurements on the first try, a passed audit, and the automated checker accepting the block into the ledger?"
+	4. Every Term Used Before It Is Defined
+The following terms appear in the text before any definition or plain-English gloss is provided (or are never defined in the document at all):
+
+
+* IBM devices / Fez / Kingston (Where we are today): "Both IBM devices... Only Fez passed" — neither is explained as a specific IBM quantum computer until later, and Kingston isn't named until What failed.
+* Hashing (Phase 2): Used without definition; "fingerprint" was used earlier, so a newcomer must guess they are the same concept.
+* Q2 and Q4 (Four weeks — Lessons and gas): Used as shorthand identifiers in the tables; only explained much later in the Appendix (Gas memory and Collision choices).
+* Pilots (Four weeks — Lessons and gas): Briefly glossed as "small trials (pilots)" inline—good—though "INCONCLUSIVE" and "PASS" aren't explained as formal statuses until the Appendix.
+* Noise threshold (Four weeks — Lessons and gas): Linked to the appendix, not defined inline.
+* Sparse world (Four weeks — Copies, payments and first visits): Never defined as a mostly empty grid.
+* Exit 0 (Four weeks — Copies, payments and first visits): Glossed inline as "(exit 0)" after "finishes without an error"—acceptable, though programmer-flavored.
+* Reader role (Four weeks — Copies, payments and first visits): Glossed inline as "read-only Reader role"—good.
+* Full cube (Four weeks — Speed and trust): Used before the document explains the jump from a 2D flat grid to a 3D cubic grid.
+* Dirty set (Changes since v1.6 and Appendix): Used in Changes since v1.6 ("dirty-set result") before it is defined in the Appendix ("the list of changed cells").
+* Commit (Appendix: exact scoring rules): "Compare the registration commit and subsequent run commit"—version-control jargon, never defined.
+* Nonfinite / NaN (Appendix: Gas memory): Defined inline ("an infinity or an undefined number (NaN)")—good.
+* Standard error (Appendix: Gas memory): Defined inline ("measures statistical noise")—good.
+* Disjoint pairs / even-numbered strips (Appendix: Collision choices): Used technically without a plain-English visual.
+* Boolean mask / byte diff / row-major / ns (Appendix: Changed cells): "mask" and "byte diff" are lightly glossed; "Boolean," "row-major," and "ns" (nanoseconds) are not.
+* Durable register (Appendix: Review): Defined inline ("an append-only log that reveals edits")—good, though "append-only" itself is minor jargon.
+* Authenticated pulses (Appendix: Review): Defined right after ("checking the public source's signatures against trusted keys")—good.
+* Binomial test / p-value (Appendix: Network): "p-value" is glossed inline; "two-sided binomial test" is left technical.
+* Schwinger model (Exit tests): Defined inline right above the table—good.
+* CI (Exit tests — Rules, gas and speed): "checked in CI" (continuous integration) is never defined.
+5. Five-Line Verdict: What Is Still Missing for a 9
+1. Define shorthand before the tables: Introduce Q2, Q4, sparse world, dirty set, and the two IBM machines (Kingston and Fez) in plain English before the four-week tables so readers never have to jump to the appendix mid-sentence.
+2. Untangle the dense 2027 rows: Split the overloaded sentences in the January 12, 14, and 17 rows into crisp pass/fail bullets so a non-specialist can actually tell what counts as a pass.
+3. Add one visual or concrete 3D bridge: A single sentence introducing the shift from a 2D flat grid to a 3D cube (and explaining why copied answers are a cheating risk) removes the biggest conceptual speed bumps.
+4. Trim leftover programmer jargon: Replace or gloss stray terms like "hashing," "commit," "CI," "row-major," and "0.5625" so the whole document matches the warmth and clarity of the first two pages.
+5. Explain the AI-agent cast in one line: Briefly note in Four weeks that Claude, ChatGPT, Grok, and Gemini are collaborating AI assistants (and who approves what) so a true outsider isn't startled by their names appearing next to Chris.

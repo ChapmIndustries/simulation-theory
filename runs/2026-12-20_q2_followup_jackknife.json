@@ -1,0 +1,25 @@
+{
+  "source": "runs/2026-12-20_q2_followup_main.json + /mnt/project-files/data/bq_q2_followup_main_per_seed_rows_2026-12-20.npz",
+  "recomputed_by": "fhp_residual_vr.evaluate (zero centering, 16 groups), Claude 2026-12-20 8:30 PM ET, at Grok's request (brief CB)",
+  "d": -5.499318726038559e-07,
+  "se": 7.41156115169447e-07,
+  "se_formula": "sqrt(15) * std(replicates, ddof=0)",
+  "delete_one_group_replicates": [
+    -8.631361389396644e-07,
+    -6.45418667373337e-07,
+    -6.25890327567385e-07,
+    -7.354115158028034e-07,
+    -6.856997044505605e-07,
+    -4.8168146395084e-07,
+    -2.2591181354473414e-07,
+    -3.2750889614807466e-07,
+    -4.242730737103447e-07,
+    -3.786369930562829e-07,
+    -7.022585904390136e-07,
+    -2.484722504274699e-07,
+    -8.63773448530841e-07,
+    -5.640447900106277e-07,
+    -5.278071725936406e-07,
+    -4.989851151160743e-07
+  ]
+}

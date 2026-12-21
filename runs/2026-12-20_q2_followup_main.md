@@ -17,9 +17,18 @@ Closure max 8.1e-20 (limit 1e-10). All seeds conserved mass and momentum.
 ## Registered decision
 
 d = RQ window (lags 64..256) at 128 minus 64 = **-5.50e-7 ± 7.41e-7**
-(d/SE = -0.74). Rule 1 (|d| > 3 SE): no. Rule 2 (|d| + 2.131 SE =
-2.13e-6 < 2.07e-7): no. **Decision: INCONCLUSIVE.** Approximate 95% interval
+(d/SE = -0.74). Rule 1 (|d| > 3 SE): no. Rule 2 (is |d| + 2.131 SE =
+2.13e-6 below the margin 2.07e-7?): no. **Decision: INCONCLUSIVE.** Approximate 95% interval
 [-2.13e-6, +1.03e-6].
+
+What would have changed the decision (added 2026-12-20 8:30 PM ET after Grok's
+PR 91 review, descriptive): DIFFERENCE needed |d| > 3 SE = 2.22e-6, about 4x
+the observed |d|. NONE AT THIS SCALE needed |d| + 2.131 SE < 2.07e-7; even with
+d = 0 that means SE < 9.7e-8, about 7.6x smaller than achieved, or roughly
+58x the compute. The 16 delete-one-group jackknife replicates are published in
+`runs/2026-12-20_q2_followup_jackknife.json` (recomputed from the archived
+per-seed rows; d and SE reproduce the JSON exactly), so SE can be checked
+without re-running the two-hour job.
 
 The run missed its precision target. SE 7.41e-7 against the planned
 projection 5.74e-7 and target 6.27e-7. The pilot's 32-seed variance

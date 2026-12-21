@@ -4,7 +4,7 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.16** · 2026-12-20 · Editorial revision of v1.0 with no new experimental replication. See Appendix D for changes and credits.
+**White paper v1.0.17** · 2026-12-21 · Revision of v1.0 adding one registered result (pair memory and viscosity). See Appendix D for changes and credits.
 
 > **The idea in one minute**
 >
@@ -463,7 +463,7 @@ The first result passed the test despite the gap because it fell within the tole
 
 The origin of that excess remains unresolved.
 
-**Prediction only.** What if a pair of particles carries a memory of earlier collisions? A [pair-correlation calculation](research/excess_viscosity_v0.1.md) predicts a running viscosity of 0.6979 through 64 ticks. This sums stress memory over time and measures something different from the fading of a long ripple. The [registration is a draft](../runs/2026-12-20_excess_viscosity_REGISTRATION_DRAFT.md). The test has not run.
+**Prediction, then a registered test.** What if a pair of particles carries a memory of earlier collisions? A [pair-correlation calculation](research/excess_viscosity_v0.1.md) predicted a running viscosity of 0.6979 through 64 ticks, with no parameter fitted. This sums stress memory over time and measures something different from the fading of a long ripple. The [registered test](../runs/2026-12-21_excess_viscosity.md) (512 fresh runs of 2 million ticks, rules frozen first) **confirmed** it: the measured excess over the Boltzmann estimate was 0.0205 at 16 ticks (predicted 0.0201) and 0.0338 at 64 ticks (predicted 0.0327), both inside the registered margins of 0.002 and 0.003. The pair memory explains about 97% of the 64-tick excess; a small shortfall of about 0.001 remains and is resolved from zero. The long-wave value near 0.704 was not tested.
 
 **Directional viscosity — demonstrated**
 
@@ -1761,6 +1761,8 @@ No hardware access is required to replay these software attack experiments.
 ---
 
 ## Appendix D: change lists
+
+**Changes since v1.0.16 (2026-12-21).** The pair-memory viscosity prediction was registered (reviewed by Grok and Gemini), run once and confirmed; §4.1 now reports the result and the small remaining shortfall. Claude.
 
 **Changes since v1.0.15 (2026-12-20).** Clarified the examples and moved statistical details to Appendices B and C. Linked the residual-stress pilot and follow-up, added the sparse-index timing and distinguished the untested viscosity prediction from measurements. ChatGPT, brief CF, following Gemini’s newcomer review and Grok’s request.
 

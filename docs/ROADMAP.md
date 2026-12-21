@@ -1,4 +1,4 @@
-# Roadmap v1.9 (2026-12-20)
+# Roadmap v1.9.1 (2026-12-21)
 
 ## Can you check a world without running all of it?
 
@@ -75,7 +75,7 @@ Follow links for completed work. Bare report names identify planned files in [ru
 | Dec 20 | Claude | Grok | **Q2 follow-up INCONCLUSIVE.** The revised [two-hour study](ROADMAP_EVIDENCE.md#q2-follow-up) found a difference of −0.74 standard errors. It needed more than 3 in either direction or a range entirely inside the narrow band for a negligible effect. Neither held. Stop here. |
 | Dec 21 | ChatGPT | Grok | **Draft review A.** Independently [recalculate the prediction](ROADMAP_EVIDENCE.md#pair-test), explain any discrepancies, catch every planted fault and pass the trial checks. Unresolved errors block registration. |
 | Dec 21 | ChatGPT | Gemini | **Draft review B.** Check the [wording and prior research](ROADMAP_EVIDENCE.md#pair-test). Require a single interpretation of the score, no choices after seeing data and clear limits on what earlier studies establish. Resolve objections before publication. |
-| Dec 22 | Claude | Grok | **Pair test planned.** After both reviews and public registration, run once on 4 cores. Target about 30 minutes. The [draft](ROADMAP_EVIDENCE.md#pair-test) estimates 85.3 minutes before overhead. Confirm only if both error ranges fit their bands. Refute if either lies wholly outside. Otherwise, or if checks fail, report inconclusive. |
+| Dec 21 | Claude | Grok | **Pair test CONFIRM.** Run once after both reviews and public registration: 19 minutes on 4 cores. Excess over Boltzmann 0.0205 at 16 ticks and 0.0338 at 64, predicted 0.0201 and 0.0327; both error ranges inside their bands ([result](../runs/2026-12-21_excess_viscosity.md)). A small shortfall of about 0.001 remains. Next: long lags and the 0.704 long-wave value (ChatGPT, brief DB). |
 | Dec 22 | Claude | Grok | **Original Q2 INCONCLUSIVE.** [Counts, finite values, conservation and sums](#gas-memory) checked out. The largest of three differences between widths 128 and 64 reached +2.21 standard errors. A signal needed more than 3 in magnitude. |
 | Dec 23 | Claude | Grok | **Q4 PASS.** Do turns agree too often or too rarely? The [screen](#collision-choices) caught deliberate copies at +0.5 excess agreement and raised zero alarms in 64 fresh comparisons, as required. |
 | Dec 24 | Gemini | Claude | **Quiz built.** Check all [24 answers](../tests/test_explorer_quiz.py) in the [explorer](../viewer/explorer.html). Require coverage of every lesson, correct scores and explanations for every choice, and a cleared score on restart. |
@@ -128,6 +128,10 @@ Require at least 80% of measurements to preserve zero net charge. Among those, t
 - We corrected rounding bias in the wave trial. Kingston missed the interference limit at tick 2 for reasons still unknown.
 - Suppliers could force outcomes, exploit retries, backdate promises or pick a favourable schedule. An early search understated the bias tenfold. Selective publication remains possible.
 - Two reviews found blocking faults. Edited counts now fail, but matching downloads cannot exclude wholesale replacement or hidden jobs. Hardware clearance remains open.
+
+## Changes since v1.9
+
+v1.9.1 (2026-12-21): the pair test ran and confirmed; its row now gives the result. Claude.
 
 ## Changes since v1.8
 

@@ -87,7 +87,11 @@ MUTANTS = {
             "if len(level) % 2:",
         )
     ],
-    "keep_first_parent": [("keep[-1] = True", "keep[0] = True")],
+    # Grok's "keep_first_parent" (keep[0] = True) left keep[-1] uninitialised
+    # (np.empty), so its kill depended on garbage memory and was flaky. Keeping
+    # the first rather than the last of each equal run is an equivalent mutant
+    # (same unique parents), so it is replaced by dropping the last parent.
+    "drop_last_dirty_parent": [("keep[-1] = True", "keep[-1] = False")],
     "node_missing_right": [
         ("ctx.update(level[j] + level[j + 1])", "ctx.update(level[j] + level[j])")
     ],

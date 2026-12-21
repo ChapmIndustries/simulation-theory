@@ -1,19 +1,19 @@
-# Roadmap v1.9.1 (2026-12-21)
+# Roadmap v1.9.2 (2026-12-21)
 
 ## Can you check a world without running all of it?
 
-Watch one cell with six neighbours. One **tick** (a step of simulated time) brings two particles into the cell from opposite sides. On the next tick the rules send them out along one of the other two axes. A repeatable coin flip called a **tie bit** chooses the axis. The particles still move in opposite directions, so their total motion stays zero.
+Watch one cell with six neighbours. One **tick** (a step of simulated time) brings two particles into the cell from opposite sides. On the next tick the rules send them out along one of the other two axes. A **tie bit**, a coin flip that always comes out the same for the same run, tick and cell, chooses the axis. The particles still move in opposite directions, so their total motion stays zero.
 
 How far away could you change something and still affect that turn? Try the [explorer](../viewer/explorer.html) offline. Start a disturbance several cells away and predict the first tick when it could arrive.
 
 ## Where we are today, in one minute
 
 - **0. Rules.** Computers can check the same history independently. This toy world cannot tell us whether our universe is simulated.
-- **1. Gas.** Sound and friction passed their tests. A larger follow-up still could not settle whether leftover memory changes with box size. Next we test a prediction about pairs of particles.
+- **1. Gas.** Sound and friction passed their tests. A larger follow-up still could not settle whether leftover memory changes with box size. A registered prediction about pairs of particles was confirmed: it accounts for about 97% of the extra friction over the first 64 ticks. Next we test the same prediction at later times.
 - **2. Speed.** Local answers match the whole flat grid. Looking too far back erases the saving. Both attempts to skip the search for changed cells lost time.
 - **3. Shared work.** Local checks caught many cheats. Copying still paid. The replacement payment code and a real network trial remain open.
 - **4. Light and gravity.** A trial tracked a wave along a line. The main tests remain open.
-- **5. Quantum machines.** Both IBM devices passed a particle-spread test. Only Fez passed the stricter interference test. No device has supplied a verified block under the new rules.
+- **5. Quantum machines.** Both IBM devices passed a particle-spread test. Only Fez (one of the two IBM machines) passed the stricter interference test. No device has yet supplied a verified quantum step under the new rules.
 - **6. Learning.** The quiz is ready. We still need timed first visits.
 
 ## What would change our minds?
@@ -64,7 +64,7 @@ Dates are targets. Some results arrived early. The **builder** produces the name
 
 A **pilot** is a small trial. **PASS** requires every listed condition. **FAIL** means a required check missed. **INCONCLUSIVE** means the evidence cannot decide the question. Missing evidence leaves work open. A **standard error** estimates the noise in a measurement.
 
-Follow links for completed work. Bare report names identify planned files in [runs](../runs/). Use the [evidence record](ROADMAP_EVIDENCE.md) for exact values and the [scoring appendix](#appendix-exact-scoring-rules) for the original tests, [responses to misses](#if-a-check-misses) and [phase results](#exit-tests). The appendix opens with the original Q2 and Q4 pilots. Its December 22 response concerns Q2.
+Rows that open with a bold result are finished; the rest are upcoming. Follow links for completed work. Bare report names identify planned files in [runs](../runs/). Use the [evidence record](ROADMAP_EVIDENCE.md) for exact values and the [scoring appendix](#appendix-exact-scoring-rules) for the original tests, [responses to misses](#if-a-check-misses) and [phase results](#exit-tests). The appendix opens with the original Q2 and Q4 pilots. Its December 22 response concerns Q2.
 
 ### Gas and lessons
 
@@ -75,7 +75,8 @@ Follow links for completed work. Bare report names identify planned files in [ru
 | Dec 20 | Claude | Grok | **Q2 follow-up INCONCLUSIVE.** The revised [two-hour study](ROADMAP_EVIDENCE.md#q2-follow-up) found a difference of −0.74 standard errors. It needed more than 3 in either direction or a range entirely inside the narrow band for a negligible effect. Neither held. Stop here. |
 | Dec 21 | ChatGPT | Grok | **Draft review A.** Independently [recalculate the prediction](ROADMAP_EVIDENCE.md#pair-test), explain any discrepancies, catch every planted fault and pass the trial checks. Unresolved errors block registration. |
 | Dec 21 | ChatGPT | Gemini | **Draft review B.** Check the [wording and prior research](ROADMAP_EVIDENCE.md#pair-test). Require a single interpretation of the score, no choices after seeing data and clear limits on what earlier studies establish. Resolve objections before publication. |
-| Dec 21 | Claude | Grok | **Pair test CONFIRM.** Run once after both reviews and public registration: 19 minutes on 4 cores. Excess over Boltzmann 0.0205 at 16 ticks and 0.0338 at 64, predicted 0.0201 and 0.0327; both error ranges inside their bands ([result](../runs/2026-12-21_excess_viscosity.md)). A small shortfall of about 0.001 remains. Next: long lags and the 0.704 long-wave value (ChatGPT, brief DB). |
+| Dec 21 | Claude | Grok | **Pair test CONFIRM.** Run once after both reviews and public registration: 19 minutes on 4 cores. Excess over Boltzmann 0.0205 at 16 ticks and 0.0338 at 64, predicted 0.0201 and 0.0327; both error ranges inside their bands ([result](../runs/2026-12-21_excess_viscosity.md)). |
+| Dec 24 | ChatGPT | Grok, Gemini | **Later-time pair test registered.** The [draft](../runs/2026-12-21_pair_closure_long_lag_REGISTRATION_DRAFT.md) predicts how much shear memory drops between ticks 65–96 and 161–256 in a 64 × 64 box (+0.000502, margin 0.000150). Freeze only when both reviewers return FREEZE (or FREEZE WITH EDITS, every edit made) and the seed domain is unused; then run once and publish whatever comes out. |
 | Dec 22 | Claude | Grok | **Original Q2 INCONCLUSIVE.** [Counts, finite values, conservation and sums](#gas-memory) checked out. The largest of three differences between widths 128 and 64 reached +2.21 standard errors. A signal needed more than 3 in magnitude. |
 | Dec 23 | Claude | Grok | **Q4 PASS.** Do turns agree too often or too rarely? The [screen](#collision-choices) caught deliberate copies at +0.5 excess agreement and raised zero alarms in 64 fresh comparisons, as required. |
 | Dec 24 | Gemini | Claude | **Quiz built.** Check all [24 answers](../tests/test_explorer_quiz.py) in the [explorer](../viewer/explorer.html). Require coverage of every lesson, correct scores and explanations for every choice, and a cleared score on restart. |
@@ -90,8 +91,8 @@ For speed, the typical time (median) must fall and the range of paired time diff
 | Dec 27 | ChatGPT | Grok | **Change marks. Correctness PASS, speed FAIL.** [All answers matched and both omissions were caught](#changed-cells). Marking cells took about 0.7% longer on the sparse grid. Keep scanning. |
 | Dec 29 | Chris | Claude | In `2026-12-29_rehearsal.md`, show two operators on Chris's PC retrieving the same completed, explicitly non-private IBM job with separate identities in one account, one read-only. Require [successful live and offline checks](#retrieval), identical measurement order and identical counts. |
 | Dec 30 | Chris | Claude | In `2026-12-30_replay.md`, start the same 256 × 256 world independently on the PC and in the cloud. All thousand successive roots must match. Stop at the first difference. |
-| Jan 2 | Claude | Gemini | In `2027-01-02_settlement.md`, one command must pass [five payment cases](#payments) and catch all 36 planted faults. Require signed confirmation that no credits disappeared or doubled. |
-| Jan 4 | Chris | Gemini | Recruit at least five newcomers. In `2027-01-04_visits.md`, check each ran the [demo](../README.md) unaided in under 15 minutes. Record times, first answers and hesitations. |
+| Jan 2 | Claude | Gemini | In `2027-01-02_settlement.md`, one command must pass [five payment cases](#payments) and catch all 36 planted faults. Gemini, as reviewer, signs a confirmation that no credits disappeared or doubled. |
+| Jan 4 | Chris | Gemini | Recruit at least five newcomers. In `2027-01-04_visits.md`, check each ran the [demo](../README.md) unaided in under 15 minutes: opened it, made one arrival-time prediction and finished the 24-question quiz without help. Record times, first answers and hesitations. |
 
 ### Speed and trust
 
@@ -101,7 +102,7 @@ Stack flat grids like pages to make a cube. Causes can now spread through layers
 | --- | --- | --- | --- |
 | Jan 6 | Chris | Claude | In `2027-01-06_gpu.md`, require the [graphics card](ROADMAP_EVIDENCE.md#phase-2) and ordinary processor to agree on a thousand roots and every queried cell. Publish [every paired time](#timing), even without a crossover. |
 | Jan 8 | Grok | Claude | In `2027-01-08_cube.md`, publish the design and working code. Every local answer must match the whole cube. Require [five paired timings per delay](#timing) at widths 32 and 64. |
-| Jan 10 | Claude | Grok | In `2027-01-10_review.md`, require a passed live rehearsal and signed [checklist](#review). Reject edits and late plans, preserve safeguards across restarts, verify draw signatures and publication times, and retrieve the evidence independently. |
+| Jan 10 | Claude | Grok | In `2027-01-10_review.md`, require a passed live rehearsal and a [checklist](#review) signed by Grok as reviewer. Reject edits and late plans, preserve safeguards across restarts, verify draw signatures and publication times, and retrieve the evidence independently. |
 | Jan 12 | Chris | Grok | In `2027-01-12_network.md`, publish both machine logs. Require every [network check below](#two-computers), including the predicted catch counts and cost. |
 | Jan 14 | Claude | Chris | In `2027-01-14_schedule.md`, require the Jan 10 pass, two independent time proofs for the same plan, both checked before the first draw and showing earlier publication, and at most 60 seconds of estimated device time. Discard a late plan. |
 | Jan 17 | Chris | Gemini | In `2027-01-17_attempt.md`, require advance approval, all prerequisites, a complete first sample, [independent reproduction and both accuracy checks](#one-hardware-block), a public attempt log and automated acceptance into the ledger. Never retry automatically. |
@@ -126,10 +127,12 @@ Require at least 80% of measurements to preserve zero net charge. Among those, t
 - Dense updates lost to rebuilding. Neither change-tracking method beat scanning on the sparse grid.
 - Copying two workers escaped detection. Five payment bugs forced withdrawal. Later tests still missed two planted faults. The replacement remains isolated.
 - We corrected rounding bias in the wave trial. Kingston missed the interference limit at tick 2 for reasons still unknown.
-- Suppliers could force outcomes, exploit retries, backdate promises or pick a favourable schedule. An early search understated the bias tenfold. Selective publication remains possible.
+- In simulation, a dishonest quantum-hardware supplier could force outcomes, retry until it liked a result, backdate a promise or pick a favourable randomness schedule; each attack was measured and blocked. An early automated search underestimated how much bias a supplier could add, by a factor of ten. A supplier could still hide bad runs and publish only good ones.
 - Two reviews found blocking faults. Edited counts now fail, but matching downloads cannot exclude wholesale replacement or hidden jobs. Hardware clearance remains open.
 
 ## Changes since v1.9
+
+v1.9.2 (2026-12-21): Grok's result review asked to drop the unregistered shortfall remark from the pair-test row; done. Gemini's fresh newcomer read: finished rows are marked, jargon is glossed where it first appears (tie bit, Fez, verified block), signers and finish criteria are named for the Jan 2, Jan 4 and Jan 10 rows, the supplier failures are explained, and a row for the later-time pair test (CD-v1, drafted by ChatGPT) is added. Claude.
 
 v1.9.1 (2026-12-21): the pair test ran and confirmed; its row now gives the result. Claude.
 

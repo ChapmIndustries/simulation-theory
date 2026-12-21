@@ -4,7 +4,7 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.18** · 2026-12-21 · Revision of v1.0: one registered result (pair memory and viscosity) and the reviewers' fixes to it. See Appendix D for changes and credits.
+**White paper v1.0.19** · 2026-12-21 · Revision of v1.0: one registered result (pair memory and viscosity) and the reviewers' fixes to it. See Appendix D for changes and credits.
 
 > **The idea in one minute**
 >
@@ -236,6 +236,8 @@ A physical law is a rule that determines which transitions are permitted.
 
 ![In one tick a head-on pair turns by 60 degrees and then moves into opposite neighbouring cells.](figures/fhp_tick.svg)
 
+**Step 1 (collide).** The two particles meet head-on in one cell and turn 60° while still facing opposite directions. **Step 2 (stream).** Each moves one cell in its new direction, so they end up in opposite neighbours.
+
 This is an analogy, not a claim that ordinary financial blockchains obey the same physical laws.
 
 ### 2.5 What the ledger does not do
@@ -358,6 +360,8 @@ A cone renderer can calculate those earlier events rather than the entire univer
 
 ![Box mode updates every cell while cone mode narrows the work by one cell on each side per tick toward the observer.](figures/box_vs_cone.svg)
 
+Trace the cone backwards in time from the observer. At each earlier tick, the cone widens by one cell on each side to include every possible source of influence. Box mode updates the whole grid at every tick.
+
 The initial state is defined reproducibly from the seed.
 
 Each step uses the previous step's output. Recording fingerprints of intermediate layers lets an auditor check a step against those inputs without replaying the whole cone from the beginning (Appendix C).
@@ -392,24 +396,12 @@ It then investigates more complicated physical models.
 
 > **Quick glossary**
 >
-> - **CI** means continuous integration, which runs tests on each change.
-> - **Floating point** stores numbers with limited precision, so some values need rounding.
-> - **Bit for bit** means every binary digit matches.
-> - **Hash** means a fingerprint of data made here with a cryptographic function such as BLAKE2b.
-> - **Merkle tree** means a tree of paired fingerprints that lets you check one part against the whole.
 > - **HPP and FHP** are the square-grid model of Hardy, Pomeau and de Pazzis and the hexagonal model of Frisch, Hasslacher and Pomeau, respectively.
 > - **Viscosity** measures how strongly neighboring layers of fluid resist sliding past each other.
 > - **Stress memory** measures how closely later stresses in the fluid track earlier ones.
 > - **Staggered momentum** is a grid effect found by counting momentum with alternating signs across rows.
-> - **Galilean invariance** means the laws of motion look the same to observers moving at constant velocity relative to each other.
-> - **Reynolds number** compares the effects of inertia and viscosity in a flow.
 > - **Schwinger model** describes charged particles interacting with an electric field along a line.
 > - **Public randomness** comes from a **beacon**, a service that publishes random values for everyone to use. A **pulse** is one such release. A **schedule** specifies the starting pulse and spacing that assign a pulse to each quantum step.
-> - **Tie bit** means the binary digit that chooses between two allowed collision outcomes.
-> - **Vectorised CPU code** applies an operation to batches of values on the computer's main processor.
-> - **Autocorrelation** measures how a quantity tracks itself over time. **Cross-correlation** measures how two different quantities track each other, possibly with a time delay.
-> - **Synthetic credits** are make-believe money used to compare costs in the economic simulator.
-> - **QPU** means quantum processing unit, the device that runs a quantum circuit.
 
 ### 4.1 Level 1: lattice-gas tokens
 
@@ -600,15 +592,15 @@ In software tests, a supplier could steer the result by choosing which attempts 
 
 A **state** is one possible arrangement of the particles and field. A **retry** lets the supplier discard an unwanted result and try again.
 
-We tested five successive designs in software. Each range shows how often the supplier got its preferred state, first with a single attempt or choice and then with the extra chances shown. For example, 0.2225 means 22.25% of trials. [Appendix C](#attack-measurements-and-design-changes) gives the trials and limits.
+We tested five successive designs in software. The percentages show how often the supplier got its preferred state with a single attempt or choice and then with the extra chances shown. We round to the nearest tenth of a percentage point, rounding ties up. [Appendix C](#attack-measurements-and-design-changes) gives the underlying measurements and limits.
 
 | Design | Tested weakness | Reported result |
 |---|---|---|
 | Choice of measurements | A supplier could construct acceptable measurements that selected any of six states. | All six states selectable |
-| Retries | The supplier could discard a loss and start again. | Ten retries raised the target share from 0.2225 to 0.9385. |
-| Dated commitments | A submission could falsely appear to have been registered earlier. | Sixteen candidates: 0.250 to 0.9925 |
-| Witness receipts | Several genuine receipts could be obtained, with only the favorable one published. | Sixteen submissions: 0.205 to 0.970 |
-| Public schedule | A schedule could be selected after the relevant public randomness became known. | Sixteen schedules: 0.2230 to 0.9820 |
+| Retries | The supplier could discard a loss and start again. | Ten retries raised the target share from 22.3% to 93.9%. |
+| Dated commitments | A submission could falsely appear to have been registered earlier. | Sixteen candidates raised the share from 25.0% to 99.3%. |
+| Witness receipts | Several genuine receipts could be obtained, with only the favorable one published. | Sixteen submissions raised the share from 20.5% to 97.0%. |
+| Public schedule | A schedule could be selected after the relevant public randomness became known. | Sixteen schedules raised the share from 22.3% to 98.2%. |
 
 These tests used simulated measurements. We have yet to test a live chain backed by quantum hardware.
 
@@ -941,6 +933,16 @@ Appendix D records the project decisions and research priorities behind these qu
 - **Staggered momenta:** three extra totals conserved by this particular grid and collision rule, which alternate in sign from row to row. An artifact of the lattice.
 - **Two-point / four-point correlation:** how the values of a quantity at two (or four) places or times vary together.
 - **CI (continuous integration):** tests that run automatically on every change to the code.
+- **Floating point:** a way to store numbers with limited precision, so some values need rounding.
+- **Bit for bit:** every binary digit matches.
+- **Hash:** a fingerprint of data made here with a cryptographic function such as BLAKE2b.
+- **Merkle tree:** a tree of paired fingerprints that lets you check one part against the whole.
+- **Tie bit:** the binary digit that chooses between two allowed collision outcomes.
+- **Vectorised CPU code:** instructions that apply an operation to batches of values on the computer's main processor.
+- **Autocorrelation:** how closely a quantity tracks itself over time.
+- **Cross-correlation:** how closely two different quantities track each other, possibly with a time delay.
+- **Synthetic credits:** make-believe money used to compare costs in the economic simulator.
+- **QPU (quantum processing unit):** the device that runs a quantum circuit.
 - **Golden vectors:** stored inputs with their known correct outputs, used to check that every implementation agrees.
 - **Fixed-point numbers:** fractions stored as whole numbers with an agreed scale, so every machine rounds identically.
 - **Proof of authority:** a chain in which one trusted machine assembles the blocks. Our starting arrangement.
@@ -1761,6 +1763,8 @@ No hardware access is required to replay these software attack experiments.
 ---
 
 ## Appendix D: change lists
+
+**Changes since v1.0.18 (2026-12-21).** Added captions for collision, streaming and the observer's cone, shortened the quick glossary and rounded the supplier table to one decimal place in percent. ChatGPT, brief ED.
 
 **Changes since v1.0.17 (2026-12-21).** Grok's result review (recomputed CONFIRM from the raw records, result integrity 10) asked that the unregistered shortfall remark be marked as outside the registered rule; done. Gemini's fresh newcomer read asked for one consistent viscosity story: §4.1's lead-in and the §9.5 table no longer call the excess wholly unexplained, "running viscosity" is defined, the wavelength failure gives its numbers, and a truncated sentence in this appendix is finished. Added the long-lag pair calculation, the CD-v1 draft and the literature note (ChatGPT, briefs DB and DC). Claude.
 

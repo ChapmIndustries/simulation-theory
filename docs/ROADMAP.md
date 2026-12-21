@@ -80,12 +80,13 @@ Each section separates results from upcoming checks and sorts both by target dat
 | Dec 21 | Claude | Grok | **Pair test CONFIRM.** Run once after both reviews and public registration: 19 minutes on 4 cores. Excess over the **Boltzmann prediction** (the friction expected if incoming particles are independent) was 0.0205 at 16 ticks and 0.0338 at 64, predicted 0.0201 and 0.0327; both error ranges inside their bands ([result](../runs/2026-12-21_excess_viscosity.md)). |
 | Dec 22 | Claude | Grok | **Original Q2 INCONCLUSIVE.** [Counts, finite values, conservation and sums](#gas-memory) checked out. The largest of three differences between widths 128 and 64 reached +2.21 standard errors. A signal needed more than 3 in magnitude. |
 | Dec 23 | Claude | Grok | **Q4 PASS.** Do turns agree too often or too rarely? The [screen](#collision-choices) caught deliberate copies at +0.5 excess agreement and raised zero alarms in 64 fresh comparisons, as required. |
+| Dec 21 | Claude | Grok, Gemini | **Later-time pair test CONFIRM.** Both reviewers cleared the [registration](../runs/2026-12-21_pair_closure_long_lag_REGISTRATION.md) (Grok FREEZE, Gemini three wording edits, all made); then one run, 24 minutes on 4 cores. The [result](../runs/2026-12-21_pair_closure_long_lag.md): shear memory lost between ticks 65–96 and 161–256 was 0.000537 ± 0.000094, predicted 0.000502, inside the margin of 0.000150. Pass meant the error plus its uncertainty stayed under the margin. |
 
 **Upcoming checks**
 
 | Target | Builder | Independent reviewer | What to check |
 | --- | --- | --- | --- |
-| Dec 24 | ChatGPT | Grok, Gemini | Register the later-time pair test. The [draft](../runs/2026-12-21_pair_closure_long_lag_REGISTRATION_DRAFT.md) predicts how much shear memory drops between ticks 65–96 and 161–256 in a 64 × 64 box (+0.000502, margin 0.000150). Freeze only when both reviewers return FREEZE (or FREEZE WITH EDITS, every edit made) and the seed domain is unused. Then run once and publish whatever comes out. |
+| Dec 28 | ChatGPT | Grok, Gemini | Draft the three-particle test: compute the next correction beyond pairs, check it by brute force in a small box, and register a test that could refute it. Pass: both reviewers clear the draft with every edit made before any run. |
 | Dec 24 | Gemini | Claude | Verify all [24 answers](../tests/test_explorer_quiz.py) in the [explorer](../viewer/explorer.html). Require coverage of all eight lessons before the quiz, correct scores and explanations for every choice, and a cleared score on restart. |
 
 ### Recording changes and checking independent work
@@ -154,7 +155,7 @@ Require at least 80% of measurements to preserve **zero net charge** (positive a
 
 ## Changes since v1.9.2
 
-Separated results from upcoming checks, clarified how to score the planned work and explained the failed tests in context. ChatGPT, brief ED.
+Separated results from upcoming checks, clarified how to score the planned work and explained the failed tests in context. ChatGPT, brief ED. The later-time pair test moved to finished results (CONFIRM) and the three-particle draft was added as the next science check. Claude.
 
 ## Changes since v1.9
 

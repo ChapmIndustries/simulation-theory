@@ -115,6 +115,6 @@ def test_unchanged_copy_passes():
 @pytest.mark.parametrize("name", sorted(MUTANTS))
 def test_mutant_killed(name):
     mutant = load_mutant(MUTANTS[name])
-    with pytest.raises(Exception):
+    with pytest.raises((AssertionError, IndexError)):
         check(mutant)
     check(load_mutant([]))

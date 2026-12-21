@@ -52,3 +52,12 @@ steering v7 (`runs/2026-12-17_qblock_steer_v7.md`). A rerun against QRG6 would b
 - `experiments/golden/nist_beacon_chain2_pulses_2066072_2066091.json`: "chain2" there names a NIST beacon
   chain, not the retired quantum chain 2. Four current files use it.
 - Every run note and result file under `runs/`.
+
+## Frozen benchmark baseline (20 December 2026)
+
+`experiments/_root_v1.py` was a byte-identical copy of `src/simtheory/incremental_root.py` at
+`4df834e3325c83b444f16a06d3c370119848b2b9` (SHA-256 `b06dafcc…dfee8`), kept as the "v1 scan" baseline for
+`experiments/sparse_root_bench.py`. It left the live tree in PR 92 (Codex review, AGENTS.md "Replace, don't pile
+up"); the benchmark now reads that file from git at the pinned commit and checks its SHA-256. The registered
+sparse-root run (`runs/2026-12-20_sparse_root.md`) used the copy, so its numbers stay attributed to that
+identical code.

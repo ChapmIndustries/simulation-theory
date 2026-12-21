@@ -86,3 +86,28 @@ def test_run_folder_rejects_other_configuration(tmp_path):
         v.run_main(tmp_path, ticks=320, burn=8, counts={64: 16, 128: 16}, workers=2, tag="smoke")
     with pytest.raises(ValueError, match="different configuration"):
         v.run_main(tmp_path, ticks=320, burn=16, counts={64: 16, 128: 16}, workers=2, tag="pilot")
+
+
+def _stall(job):
+    import time
+
+    time.sleep(30)
+    raise AssertionError("stalled job should have been terminated")
+
+
+def test_run_main_terminates_stalled_workers_at_wall(tmp_path, monkeypatch):
+    # Codex P2 on PR 92: the wall must hold even while no job returns.
+    monkeypatch.setattr(v, "_collect_tagged", _stall)
+    start = v.time.monotonic()
+    out = v.run_main(tmp_path, ticks=320, burn=16, counts={64: 16, 128: 16}, wall=1.0, workers=2, tag="smoke")
+    assert out["status"] == "INCOMPLETE"
+    assert v.time.monotonic() - start < 15
+    assert not list(tmp_path.glob("*_*.npy"))
+
+
+def test_run_main_resume_past_wall_launches_nothing(tmp_path, monkeypatch):
+    (tmp_path / "wall.json").write_text(json.dumps(dict(wall_s=10.0)))
+    monkeypatch.setattr(v, "_collect_tagged", _stall)
+    out = v.run_main(tmp_path, ticks=320, burn=16, counts={64: 16, 128: 16}, wall=5.0, workers=2, tag="smoke")
+    assert out["status"] == "INCOMPLETE"
+    assert out["wall_s"] == pytest.approx(10.0, abs=0.5)

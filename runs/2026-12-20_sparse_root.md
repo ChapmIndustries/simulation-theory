@@ -10,7 +10,7 @@ equivalent mutant whose kill depended on uninitialised memory and was replaced, 
 
 Run: `PYTHONPATH=src python experiments/sparse_root_bench.py --registered`, once, no retries,
 27 s. Cloud container, 4 cores, idle (load 0.41 before start), Python 3.13.18, NumPy 2.4.6.
-Raw pairs in runs/2026-12-20_sparse_root_registered.json. Inputs reproduced the registered
+Raw pairs in runs/2026-12-20_sparse_root_registered.json. The v1 baseline was then experiments/_root_v1.py, a byte-identical copy of the root at 4df834e; after the run it was removed and the bench now reads that commit from git (docs/ARCHIVE.md). Inputs reproduced the registered
 change counts (dense 1,032,198, sparse 60,642).
 
 | Gate | Result | Score |

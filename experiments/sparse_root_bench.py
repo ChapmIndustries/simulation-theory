@@ -9,12 +9,35 @@ from statistics import median
 from tempfile import NamedTemporaryFile
 from time import perf_counter_ns
 
+import hashlib
+import subprocess
+from functools import cache
+from types import ModuleType
+
 import numpy as np
-from _root_v1 import IncrementalRoot as V1
 
 from simtheory import fast
 from simtheory.incremental_root import IncrementalRoot
 from simtheory.root_bench import reference, step_dirty, stream, summarize
+
+# Frozen v1 baseline: the incremental root as it was on main at 4df834e, read from git
+# (AGENTS.md "Replace, don't pile up"; listed in docs/ARCHIVE.md). The registered run of
+# 2026-12-20 used a byte-identical copy (experiments/_root_v1.py, since removed).
+V1_COMMIT = "4df834e3325c83b444f16a06d3c370119848b2b9"
+V1_PATH = "src/simtheory/incremental_root.py"
+V1_SHA256 = "b06dafccf0441689746e8c7c16d9277d87e40bb5093bc983c3ecace5974dfee8"
+
+
+@cache
+def v1_class():
+    root = Path(__file__).resolve().parent.parent
+    source = subprocess.run(["git", "show", f"{V1_COMMIT}:{V1_PATH}"], cwd=root,
+                            check=True, capture_output=True).stdout
+    if hashlib.sha256(source).hexdigest() != V1_SHA256:
+        raise RuntimeError("v1 baseline source does not match its pinned SHA-256")
+    module = ModuleType("incremental_root_v1")
+    exec(compile(source, f"{V1_COMMIT}:{V1_PATH}", "exec"), vars(module))
+    return module.IncrementalRoot
 
 
 def indices(mask):
@@ -89,7 +112,7 @@ def run(name, n, ticks, repeats, counts):
             raise RuntimeError(f"{name} initial root mismatch")
         return tree
 
-    pair((fresh(IncrementalRoot), fresh(V1)), frames[0], 0, name + " warm")
+    pair((fresh(IncrementalRoot), fresh(v1_class())), frames[0], 0, name + " warm")
     new, dirty = step_dirty(old, bits)
     idx = indices(dirty)
     if not idx.size or not np.array_equal(idx, np.flatnonzero(mask)):
@@ -102,7 +125,7 @@ def run(name, n, ticks, repeats, counts):
 
     rows = []
     for rep in range(repeats):
-        trees = fresh(IncrementalRoot), fresh(V1)
+        trees = fresh(IncrementalRoot), fresh(v1_class())
         times = []
         for tick, frame in enumerate(frames):
             label = f"{name} repeat={rep} tick={tick}"

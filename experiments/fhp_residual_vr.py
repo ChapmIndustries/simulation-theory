@@ -10,6 +10,7 @@ import resource
 import sys
 import time
 from multiprocessing import Pool
+from multiprocessing import TimeoutError as PoolTimeout
 from pathlib import Path
 
 import numpy as np
@@ -183,15 +184,29 @@ def run_main(folder, ticks=100000, burn=4000, counts=None, wall=MAIN_WALL_S, wor
     todo = [(tag, w, i, ticks, burn) for w in (128, 64) for i in range(counts[w])
             if not (folder / f"{w}_{i}.npy").exists()]
     status = "COMPLETE"
-    with Pool(workers) as pool:
-        for row, spent, job in pool.imap_unordered(_collect_tagged, todo, chunksize=1):
-            np.save(folder / f"tmp_{job[1]}_{job[2]}.npy", np.append(row, spent))
-            os.replace(folder / f"tmp_{job[1]}_{job[2]}.npy", folder / f"{job[1]}_{job[2]}.npy")
-            log.write_text(json.dumps(dict(wall_s=used + time.monotonic() - start)))
-            if used + time.monotonic() - start > wall:
-                status = "INCOMPLETE"
-                pool.terminate()
-                break
+    if todo and used >= wall:
+        status, todo = "INCOMPLETE", []
+    if todo:
+        with Pool(workers) as pool:
+            results = pool.imap_unordered(_collect_tagged, todo, chunksize=1)
+            for _ in todo:
+                remaining = wall - (used + time.monotonic() - start)
+                try:
+                    if remaining <= 0:
+                        raise TimeoutError
+                    row, spent, job = results.next(timeout=remaining)
+                except (TimeoutError, PoolTimeout):
+                    # Hard wall: stop the workers instead of waiting for a stalled job.
+                    status = "INCOMPLETE"
+                    pool.terminate()
+                    break
+                np.save(folder / f"tmp_{job[1]}_{job[2]}.npy", np.append(row, spent))
+                os.replace(folder / f"tmp_{job[1]}_{job[2]}.npy", folder / f"{job[1]}_{job[2]}.npy")
+                log.write_text(json.dumps(dict(wall_s=used + time.monotonic() - start)))
+                if used + time.monotonic() - start > wall:
+                    status = "INCOMPLETE"
+                    pool.terminate()
+                    break
     elapsed = used + time.monotonic() - start
     log.write_text(json.dumps(dict(wall_s=elapsed)))
     data, cpu_s = {}, {}

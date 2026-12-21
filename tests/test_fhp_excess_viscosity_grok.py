@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("numpy")
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "experiments" / "fhp_excess_viscosity.py"
 EXP = ROOT / "experiments"

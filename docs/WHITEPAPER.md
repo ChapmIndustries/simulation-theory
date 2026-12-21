@@ -4,7 +4,7 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.14** · 2026-12-20 · Editorial revision of v1.0 with no new experimental replication. See Appendix D for changes and credits.
+**White paper v1.0.15** · 2026-12-20 · Editorial revision of v1.0 with no new experimental replication. See Appendix D for changes and credits.
 
 > **The idea in one minute**
 >
@@ -21,7 +21,7 @@ Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/
 Start with Section 1 for the one-page overview and status labels. Look for two kinds of evidence.
 
 - **Continuous integration (CI)** runs automated software checks on every change. Anyone can rerun them in minutes.
-- **Registered** or **preregistered** means we recorded the prediction and analysis before collecting data. We report the result and its uncertainty whether the test passes or fails. Each experiment has a public **run note** explaining what we tested and what its ± values mean.
+- **Registered** or **preregistered** means we recorded the prediction and analysis before collecting data. We report the result and its uncertainty whether the test passes or fails. The number after ± tells you how far the uncertainty range extends on either side of an estimate. Each experiment’s public **run note** explains the test and how to interpret that range.
 
 Sections 2 to 8 explain the design. Section 4 opens with a quick glossary. Section 9 discusses novelty, limitations and what we can infer about our universe. Section 9.5 answers four scientific questions. Sections 10 and 11 list the open questions. A longer glossary follows. Appendices A and B trace the two longest experimental programs. Appendix D lists changes by version.
 
@@ -57,7 +57,7 @@ A few terms are useful:
 - **Seed:** A starting value that reproducibly determines an initial state.
 - **Hash:** A cryptographic fingerprint of data.
 - **Contract:** A rule governing how the simulated state may change.
-- **Light cone:** The collection of earlier places and times that could influence a particular event.
+- **Past light cone:** The collection of earlier places and times that could influence a particular event.
 
 Throughout the paper, we distinguish five statuses:
 
@@ -137,13 +137,13 @@ A **quantum block** links a simulation step to a record of a quantum calculation
 
 ### What has been built?
 
-The classical part of the project includes an integer-based lattice-gas simulator, reproducible ledger records, independent implementations, fluid experiments, local forcing rules, and a browser explorer.
+We built a **lattice gas**, a fluid simulator that counts particles on a grid using whole numbers. We can replay its ledger records and cross-check independently written programs. We ran fluid experiments, added rules that push the fluid at individual cells (**local forcing**) and built an interactive web page to explore the results.
 
 In two-dimensional tests, computing only the cells needed for the requested region gave the same answer as evolving the entire grid, bit for bit (every binary digit matched). How much work this saves depends on how far ahead the observation is and how large the region is (Section 3.5).
 
 Sound speed and several directional properties matched predictions. An initial **channel-flow batch** (a group of runs simulating fluid flowing between parallel walls) failed its registered test. A registered rerun passed.
 
-Two fluid predictions failed the tests we set in advance. Viscosity (resistance to flow) grew at a different rate than predicted as waves got longer. As the box grew, **stress memory** changed less than predicted. It measures how closely internal forces at one moment track those at a later moment. Section 4.1 explains both failures.
+Two fluid predictions failed the tests we set in advance. In a separate experiment we watched ripples in the fluid’s velocity fade. As we increased the distance between crests, viscosity (resistance to flow) rose faster than predicted over one range and then levelled off. As the box grew, **stress memory** changed less than predicted. It measures how closely internal forces at one moment track those at a later moment. Section 4.1 explains both failures.
 
 The **position-distribution test** asks how often a particle ends up at each location. It passed on two IBM processors. A stricter **interference-sensitive test** checks for a pattern produced when quantum paths reinforce or cancel each other. It passed on one processor and failed on the other.
 
@@ -234,6 +234,8 @@ A movement or collision is a state transition.
 
 A physical law is a rule that determines which transitions are permitted.
 
+![In one tick a head-on pair turns by 60 degrees and then moves into opposite neighbouring cells.](figures/fhp_tick.svg)
+
 This is an analogy, not a claim that ordinary financial blockchains obey the same physical laws.
 
 ### 2.5 What the ledger does not do
@@ -278,7 +280,7 @@ Directional differences must still be measured.
 
 ### 3.2 Cell accounts
 
-Each location has an address derived deterministically from its coordinates.
+The ledger calculates a cell’s address from its grid coordinates. For a given layer and address format, the same coordinates always give the same address.
 
 The cell is not controlled by a person's private key.
 
@@ -353,6 +355,8 @@ Now imagine asking what happened at one particular location after a thousand tic
 Because information moves locally, only a bounded region of earlier events could have affected that location.
 
 A cone renderer can calculate those earlier events rather than the entire universe.
+
+![Box mode updates every cell while cone mode narrows the work by one cell on each side per tick toward the observer.](figures/box_vs_cone.svg)
 
 The initial state is defined reproducibly from the seed.
 
@@ -443,7 +447,7 @@ The grid still leaves some directional effects in the results.
 
 The measured sound speed was 0.7078 ± 0.0013 cells per tick. The theory of this lattice gas predicts 1/√2 ≈ 0.7071 cells per tick.
 
-The speed estimates along the grid’s three main axes (see Appendix E) differed by about 0.25%. The ± value above describes uncertainty in the pooled speed. The run note gives no separate uncertainty for the directional spread (`runs/2026-12-12_fhp_sound_prereg.md`).
+The speed estimates along the grid’s three main axes (see Appendix E) differed by about 0.25%. The ± value above describes uncertainty in the pooled speed. The run note gives no separate uncertainty for the directional spread.
 
 Both results passed acceptance rules written down before the run (density 1/4; exact settings and tolerances in Appendix A).
 
@@ -451,9 +455,9 @@ Both results passed acceptance rules written down before the run (density 1/4; e
 
 Viscosity describes a fluid's resistance to flow.
 
-At the first wavelength tested, viscosity was 0.692 ± 0.011 in grid units. That is about 4% above the Boltzmann estimate of 0.665, which treats successive collisions as unrelated. Against the same prediction, a longer wave gave 0.7024 (about 5.6% high) and the longest waves levelled off near 0.704 (5.9% high). See Appendices A and F.
+We measured how fast a ripple in the flow faded, using cells for distance and ticks for time. At the first wavelength we found a viscosity of 0.692 ± 0.011 in those units. That is about 4% above the **Boltzmann estimate** of 0.665, a textbook calculation that treats successive collisions as unrelated. A longer ripple gave 0.7024 (about 5.6% high). At the longest wavelengths the values levelled off near 0.704 (5.9% high). See Appendices A and F.
 
-This was within the experiment's allowed tolerance (Appendix A).
+The first result passed the test despite the gap because it fell within the tolerance set in advance (Appendix A).
 
 The origin of that excess remains unresolved.
 
@@ -475,9 +479,9 @@ Both outcomes belong in the record.
 
 **Staggered momentum — conserved in even-sided periodic boxes without obstacles or forcing**
 
-The grid creates three extra momentum totals that real fluids lack. For each grid direction tested, count momentum with opposite signs on alternating rows.
+Add momentum along one row, subtract it along the next and keep alternating. Repeating this for the three grid directions reveals three extra totals called **staggered momenta**. Real fluids lack these totals.
 
-The model conserves these totals in even-sided periodic boxes without obstacles or forcing (Appendix A).
+In a box with even side lengths and wrap-around edges, these patterns can persist and carry stress because the rules preserve all three totals as long as there are no obstacles or external pushes (Appendix A).
 
 All three matched the registered predictions under the tested conditions.
 
@@ -533,7 +537,7 @@ Their total momentum is zero.
 
 A permitted collision redirects them into one of two alternative outgoing pairs.
 
-The seed identifies the run, the tick tells us when and the coordinates tell us where. Combining all three into a fingerprint lets any computer repeat the choice using one bit of that fingerprint. The rule aims to give each choice equal probability. That design goal does not prove cryptographic independence. An auditor can recompute one cell's collision step and its streaming step separately from the published post-collision and post-streaming states.
+The seed identifies the run, the tick tells us when and the coordinates tell us where. Combining all three into a fingerprint lets any computer repeat the choice using one bit of that fingerprint. We aim for a fair coin toss whenever a collision needs a choice. Even if the two outcomes are equally likely, knowing one toss might still help predict another. We have no proof that the choices are independent. An auditor can recompute one cell's collision step and its streaming step separately from the published post-collision and post-streaming states.
 
 The particles then stream to neighboring cells.
 
@@ -606,15 +610,15 @@ These are results of adversarial software experiments, not demonstrations of att
 
 **Who decides what happens next?**
 
-The current design separates two decisions.
+The rules give the measurements and the public random number different jobs.
 
-The next physical state is selected using the registered reference probabilities and public randomness. The public randomness comes from a beacon: a service, such as the one run by the US National Institute of Standards and Technology (NIST), that publishes a fresh signed random number (a pulse) every minute, which nobody can predict in advance.
+The simulation picks the next state using theoretical probabilities agreed in advance and a scheduled public random number. The public randomness comes from a beacon: a service, such as the one run by the US National Institute of Standards and Technology (NIST), that publishes a fresh signed random number (a pulse) every minute, which nobody can predict in advance.
 
-The supplied quantum measurements are evaluated as evidence.
+**Why use a quantum processor?** Its records could help a reader check whether a provider ran the agreed circuit for the stated starting state and hold that provider accountable. A hardware `VERIFIED` label would distinguish device records that passed the published checks from a software rehearsal.
 
-Under a fixed schedule, the tested measurement-supplier attacks produced no change in the physical successor distribution.
+The measurements cannot steer the next state. With the schedule fixed, none of the supplier tricks we tested changed how often each next state occurred.
 
-A block can be labeled `VERIFIED` when its submitted evidence passes the relevant checks.
+Today `VERIFIED` means the submitted evidence passed the applicable checks. We have yet to run a block with hardware evidence under these rules (Appendix F).
 
 **What could still go wrong?**
 
@@ -634,7 +638,7 @@ To check that the schedule was fixed in time, we need trustworthy records of bot
 - The project added checks for advance registration. They currently accept only simulated measurements. Draft rules for accepting hardware evidence arrived on 18 December and are under independent review.
 - Could a supplier change the outcome? We tried nine ways to cheat with simulated measurements and a fixed schedule, both with and without registration. For each strategy in each setup, we compared 500 pairs of honest and manipulated runs using identical pulses. No pair differed. For each strategy at each tested step, the one-sided 95% upper confidence bound on the gain was 0.6% per block. This says nothing about other strategies or live hardware (Appendix C).
 - The hardware runner now records a provider job ending in `ERROR` or `CANCELLED` as an `ERROR` outcome. Each journal event type accepts exactly its specified fields.
-- The IBM read-only rehearsal tool compares measurements retrieved under two IBM identities for the same finished, non-private job. **Offline tests only.** No live job was created or read. Matching copies alone cannot establish independent retrieval or prove execution (`runs/2026-12-19_ibm_readonly_rehearsal.md`).
+- The IBM read-only rehearsal tool compares measurements retrieved under two IBM identities for the same finished, non-private job. **Offline tests only.** No live job was created or read. Matching copies alone cannot establish independent retrieval or prove execution.
 
 #### Worked example: why retries matter
 
@@ -725,7 +729,7 @@ Even the order of operations can change a rounded answer. Processors, compilers 
 - Every contract is versioned. A block names the rule-set version it used.
 - Python sets the reference answer. The fast NumPy programs for boxes and cones and the independent C, JavaScript and Go ledgers must match it exactly.
 
-How do we know the tests are demanding enough? In 300 random chains, 5 exposed a bug the published examples missed. The C program sometimes made the wrong fingerprint at 128-byte message boundaries. We fixed it and added a test all four ledgers must pass. The automated checks cover Python 3.11 to 3.13 and 1,000 blocks recorded on another machine. The graphics processor (GPU) engine is still unbuilt. Appendix C gives the implementation details.
+How do we know the tests are demanding enough? In 300 random chains, 5 exposed a bug the published examples missed. The fingerprint routine processes data in chunks of 128 bytes. When the input filled an exact number of chunks, the C program sometimes produced the wrong fingerprint. We fixed it and added a test all four ledgers must pass. The automated checks cover Python 3.11 to 3.13 and 1,000 blocks recorded on another machine. The graphics processor (GPU) engine is still unbuilt. Appendix C gives the implementation details.
 
 ### 5.1 Four different kinds of "correct"
 Every contract and every exit test says which of these it checks, because none implies the next:
@@ -752,6 +756,9 @@ Bitcoin-style proof of work is a lottery: puzzles are hard to solve, trivial to 
 2. **Deciding who appends the block** (ordering and anti-spam).
 
 ### 6.2 The design
+
+A **source** supplies data from the previous tick, a **worker** computes the next tick for a region and an **auditor** checks the work.
+
 **The design in six steps** (full text with formulas: appendix C).
 
 1. **Split.** Each tick's work is cut into regions. A worker needs only its region and a one-cell border around it, so workers do not depend on each other within a tick.
@@ -770,15 +777,15 @@ The cartel and copying tests both used 256-cell regions, 16 spot checks and a 25
 | Can a second worker help? | In the network simulation, the catch rate fell from 28% to 4.5% per tick when every duplicate joined the cheater's group. Predictions fell within the 95% intervals. |
 | Can a late discovery be repaired? | Recomputing only changed cells in the box pilot took 0.04% to 14% of a full replay. Cone claims still lack this repair. |
 | Did a wrong answer pay? | On a crowded grid no tested cheat paid even without a deposit, but on a nearly empty grid guessing “still empty” beat honest work under random checks. Spending half the checks on cells active before the step caught every wrong guess in the one-particle test and missed some with four particles (Appendix B). |
-| Could a duplicate collect pay by copying? | Yes. In the incentives test, copying the first worker's public fingerprint cut detection from 29% to 6% per tick. Delaying release of the data until after audit and requiring the duplicate to show its own evidence, with honest replacement, closed that route. |
+| Could a duplicate collect pay by copying? | Yes. A second worker copied the first worker’s public fingerprint without doing the work. Detection fell from 29% to 6% per tick. We kept the first worker’s detailed results private until the check ended and made the second worker show how the sampled cells matched its own fingerprint. With an honest worker replacing a copier who failed that check, detection returned to 29%. |
 | Can we tell who checked the inputs? | In the 256-cell incentives test, checking consumed 78% of the cost for a worker keeping no local state. Skipping it leaves no trace in the answer. Planted errors can deter trust in one source at a high enough bond, but never caught the worker comparing two sources. |
-| Who pays for false inputs? | Sources sign their replies and risk their deposits. In the 256-cell source test, 489 of 489 penalised workers got refunds and 0 of 1,200 forged claims succeeded. About 70% of wrong regions still became final when workers skipped checks. |
+| Who pays for false inputs? | Sources sign their replies. In the 256-cell test the lying source’s deposit covered refunds in 489 of 489 cases where bad data cost a worker its deposit. None of the forged claims succeeded (0 of 1,200). About 70% of wrong regions still became final when workers skipped checks. |
 | What deposit deters a lying source? | The required bond grows with the gain, the fee and the risk of a late claim. Holding fees back failed to reduce it. Nine identities taking turns kept every fee. |
 | Can programs recover from failures? | Three programs on one computer passed 14 of 14 registered checks. A stopped worker recovered its claim 300 times out of 300. With authenticated messages, 600 of 600 attacked ticks ended unharmed. Separate machines remain untested. |
 | Did the rewards cover costs? | The settlement test spent 8,517 credits per 256-cell region against 7,500 issued. Paying auditors raised issuance to 9,045 and covered costs. At those prices verification cost 16.6 times a bare recomputation. An honest worker broke even only below about a 1.35% crash rate. |
 | Can someone willing to lose money still cheat? | Yes. Appendix B calculates the expected price of each wrong region that becomes final. |
 
-- **Known weaknesses.** Two colluding workers assigned the same region could agree on a wrong answer (mitigation: random pairing, and more duplicates for low-credit workers). Auditors may skip work if nothing ever fails (the "verifier's dilemma", named in the TrueBit paper by Teutsch and Reitwießner, 2017; mitigation, also from TrueBit: plant known-wrong test regions, "forced errors", starting at about 1% of regions, reward auditors who catch them and dock credit from auditors who miss them; re-pair workers randomly every tick and duplicate low-credit workers at twice the normal rate). See Section 10.
+- **Known weaknesses.** Two workers can agree to give the same wrong answer. We propose pairing workers randomly every tick and doubling the duplication rate for low-credit workers. Auditors may stop checking if they never find mistakes. Teutsch and Reitwießner call this the **verifier’s dilemma** in their 2017 TrueBit paper. Their remedy is to plant deliberate mistakes (**forced errors**). We propose starting with about 1% of regions, rewarding auditors who catch them and docking credit from those who miss them. See Section 10.
 - **Reward, penalty and who gets the work (decided by team, Chris may override).** While every worker is one of Chris's own machines, verified work earns credit, a non-monetary score, and caught bad work forfeits it. As soon as any outside machine takes part, regions and duplicates are assigned in proportion to **bonded stake**, and a caught worker loses its bond. A free score cannot do this job: names are free, and credit can be built cheaply before cheating. To get a larger share of duplicate checks, a group of cooperating cheats must put up a larger share of all deposits. Creating extra names alone will not help. Bonds here are test tokens counted in units of work. Where such tokens would come from in a real deployment, and what they would be worth, is not addressed, and this project uses no real currency.
 - **Block production.** In early phases one coordinator node (Chris's PC) assembles blocks (proof of authority). **[Speculative]** Later, block producers could be chosen by the same bonded stake; that inherits the usual problems of stake-weighted selection (grinding, concentration) and needs its own review before it is built.
 
@@ -814,7 +821,10 @@ Because of locality, the state of a region of radius R at tick t depends only on
 - **Estimated cost in 3D.** Even a small view at tick 1,000 needs roughly 10^12 updates, potentially minutes on the 5070. Each extra tick widens the area we must reconstruct (Appendix C).
 - **Measured in 2D.** Cone and whole-box answers agree bit for bit. On one CPU core, computing a single cell by cone is cheaper until the cone reaches 0.4 to 0.8 of the box width. Saving progress every 16 ticks brings queries about the past below 1 ms on a 512² box.
 - **Observer theorem (proved and confirmed in a preregistered run).** Imagine a camera showing the same size and shape of view every tick and moving at most one cell per tick. Every cell needed for the whole movie already lies in the last frame’s past light cone. Computing that cone once and sharing the work across frames cut the work by a factor of 35 compared with drawing each frame separately. Faster cameras can cost more.
-- **Skin theorem (proved under stated hypotheses; 40 of 40 registered runs).** Compute being local is not enough if the renderer must store the whole cone, about T³ cell states. It need not: keeping only the outer two distance shells of each observer's past cone in every tick layer is enough never to compute any cell twice, for any number of observers whose frames move causally. Stored cells then match a T² closed form exactly (measured byte exponent 1.89). At T = 128 the skins hold 13 times fewer stored bytes than keeping everything; the prototype's peak memory, which includes about four times the skin in transient working space, was 4.1 times lower, not 13. The registered check that the keep-everything baseline grows faster than T^2.5 failed (2.44 over this range) and is kept as a failure. Keeping one shell is not enough (12 of 12 runs recompute). The price in the NumPy prototype is about 60% more wall time, and rewinding to an evicted tick means recomputing from genesis or a keyframe (`runs/2026-12-12_skin_eviction.md`).
+- **Skin theorem (proved under stated hypotheses, tested in 40 of 40 registered runs).** For any number of observers whose views move within the speed limit, keeping the outer two layers of each view’s cone at each tick lets us avoid computing any cell twice. Keeping just one layer forced repeat work in 12 of 12 runs.
+  - After T ticks, the stored cell count matched the formula exactly. The count grows roughly as T squared. Keeping the whole cone takes roughly T cubed cell states. At T = 128 the whole cone took 13 times as many stored bytes. Peak memory tracked by the prototype fell by a factor of 4.1 because temporary calculations needed about four times the space of the saved layers.
+  - We also measured how quickly the byte count grew. A power of 2 means growth with the square of time. We measured 1.89 for the layers and 2.44 for full storage. Full storage **failed** the registered test requiring a power above 2.5 over this range.
+  - The NumPy prototype took about 60% longer. To revisit a discarded tick we must start again from the initial state or a saved frame (Appendix C).
 - Gravity and EM fields extend this cone but do not break it, as long as they propagate at c.
 
 ---
@@ -828,7 +838,7 @@ Because of locality, the state of a region of radius R at tick t depends only on
 | Reference ledger | Python, standard library, pytest (built). Independent C, JavaScript and Go ledgers must produce the same hashes (built) | Easy for every agent to read and review; independent builds test the spec, not just the code |
 | Fast engine | Today: NumPy engines and C kernels on CPU (bit-exact where they feed the ledger). Planned: GPU kernels via CuPy, Numba-CUDA or Taichi on the RTX 5070 | Lattice updates are ideal GPU work; integer math is deterministic |
 | State commitments | Merkle tree of cell states per block (sparse Merkle tree in cone mode) | Lets anyone verify a region without the whole universe |
-| Chain | Custom ledger first. For teaching, we could post fingerprints to Anvil, a local Ethereum test network. | Storing a single 32 × 32 × 32 tick on Ethereum would take more than twelve times the block limit of 60 million gas in effect from November 2025. Gas measures work. Writing a new 32-byte value costs about 22,100 gas, or about 724 million for all 32,768 cells. Even the proposed 2026 target of about 200 million covers less than a third of a tick. We could compute elsewhere and publish just the fingerprint. |
+| Chain | Custom ledger first. For teaching, we could post fingerprints to Anvil, a local Ethereum test network. | Ethereum measures work in units called gas. From November 2025 each block had a budget of 60 million gas. Saving one tick of a 32 × 32 × 32 cube would take more than twelve such budgets. Writing a new storage slot (32 bytes of data) costs about 22,100 gas. One per cell costs about 724 million for all 32,768 cells. Even the proposed 2026 target of about 200 million covers less than a third of a tick. We could compute elsewhere and publish just the fingerprint. |
 | Quantum | Qiskit or Braket SDK simulators first (free, local). Then real hardware: IBM Quantum Open Plan (free, the resource-unit equivalent of up to 10 QPU minutes per rolling 28-day window, re-checked 2026-12-12; a 2026 promotion lets active users opt in to 180 more minutes over 12 months) or Amazon Braket (per-task plus per-shot fees; check the pricing page before each run) | Small circuits fit comfortably in free tiers |
 | Viewer | Built: `viewer/explorer.html`, one file, no install, the ledger in JavaScript with six lessons (accounts, tokens, laws as contracts, blocks, cheat and get caught, light cones) and a seventh, a driven channel flow rebuilt from the published forced chains (in review, Appendix B). Planned: flying an observer | The educational payoff |
 
@@ -838,7 +848,7 @@ Because of locality, the state of a region of radius R at tick t depends only on
 
 **What we measured.** All ten registered checks passed. With 64 checks per 40,000-cell region, auditors used 0.941% as many tie-bit hashes as workers, meeting the roadmap target. Counting all hashes, including fingerprint proofs, raised that to 1.305%. The first tested size below 1% on that measure was 57,600 cells (0.922%). The exact crossover remains unknown.
 
-At 40,000 cells, spot checks took about 1.2% of worker time. Duplicating 10% of regions brought total audit tie-bit hashes to 10.6% of worker tie-bit hashes. In that 40,000-cell run a single wrong cell was caught on 9.1% of ticks (prediction 10.14%). At 1,024 cells the prediction was 15.6% and the observed rate 14.9% (119 catches in 800 trials, `runs/2026-12-12_pos_audit.md`). Larger regions make checking cheaper but dilute the spot checks.
+At 40,000 cells, spot checks took about 1.2% of worker time. Duplicating 10% of regions brought total audit tie-bit hashes to 10.6% of worker tie-bit hashes. In that 40,000-cell run a single wrong cell was caught on 9.1% of ticks (prediction 10.14%). At 1,024 cells the prediction was 15.6% and the observed rate 14.9% (119 catches in 800 trials). Larger regions make checking cheaper but dilute the spot checks.
 
 ---
 
@@ -858,7 +868,9 @@ The proposed combination, aimed at education: a **public, replayable ledger whos
 
 ### 9.3 What this cannot tell us
 - **It cannot prove our universe is a simulation or a blockchain.** It shows how locality and a finite update speed produce light-cone behaviour. That a model reproduces relativity-like effects shows those effects are consistent with a computational picture, not that the picture is true.
-- **Lattices fight some symmetries.** (Hexagonal or weighted lattices make long-wavelength behaviour look the same in every direction to low order; that is not exact rotational symmetry and not Lorentz invariance.) Our universe looks the same in every direction and for every moving observer (Lorentz invariance). A lattice breaks this at small scales. Experiments have looked for it: Fermi telescope timing of gamma-ray burst GRB 090510 showed that if the speed of light changes linearly with photon energy, the energy scale where this happens must be above about 1.2 times the Planck energy (Abdo et al., Nature 2009). Our toy lattice is enormously coarser than the Planck scale, so its artifacts are large by design; the Fermi result constrains particular models of Lorentz violation in the real universe, not lattice physics in general and not our model; any comparison is an analogy only. Our simulation will show lattice artifacts; we will measure them rather than hide them, which is itself educational.
+- **A grid can give away its directions.** The laws of physics look the same in every direction and for observers moving at different constant velocities (Lorentz invariance). A grid breaks that symmetry at small scales. Hexagonal or weighted grids can look direction-independent for long waves to a first approximation, but the symmetry is still incomplete.
+  - How big could one such effect be? The Fermi telescope timed light from gamma-ray burst GRB 090510. Suppose each equal increase in a light particle’s energy changes its speed by the same amount. Then the energy scale governing that change must exceed about 1.2 times the Planck energy, an extremely high reference energy derived from fundamental constants (Abdo et al., Nature 2009).
+  - This limit applies only to particular models of how the symmetry might break. The comparison with our grid is an analogy. Our cells are enormously larger than the Planck length, so the grid leaves large effects by design. Measuring those effects is part of the lesson.
 - **Quantum on classical hardware does not scale.** Past about 30 interacting qubits, only quantum hardware can run quantum contracts exactly, and today's hardware is noisy. Expect small, demonstrative quantum runs, not a quantum universe.
 - **Scale.** A GPU universe will be millions to billions of cells. The observable universe (about 3.6 × 10^80 cubic metres) divided into Planck-length cells (1.6 × 10^-35 m on a side) would need roughly 10^185 cells. This is a teaching and research toy, and it should say so.
 
@@ -875,7 +887,7 @@ Building a simulation cannot show that we live in one (9.3). It can answer narro
 
 | | Question | Answer so far | Still open |
 |---|---|---|---|
-| Fluid | Which grid effects can we predict? | Sound speed and directional viscosity matched their tests, as did the stress carried by hidden conserved quantities. Viscosity levelled off near 0.704, 5.9% above the Boltzmann value of 0.665, and the predicted logarithmic growth rate **failed**. Even with measured inputs, the effect of box size on stress memory was about half to two thirds of the prediction, with wide intervals (joint test p = 0.003, Appendix A). | The excess viscosity and early transient remain unexplained. Which correlations or contributions to stress did the approximation miss? |
+| Fluid | Which grid effects can we predict? | Sound speed and directional viscosity matched their tests, as did the stress carried by hidden conserved quantities. Viscosity levelled off near 0.704, 5.9% above the Boltzmann value of 0.665, and the predicted logarithmic growth rate **failed**. Even using measured inputs, changing the box size affected stress memory only about half to two thirds as much as predicted. The individual uncertainty ranges were wide. In the joint test, p = 0.003 means that if the prediction and test assumptions held, a discrepancy at least this large would be very rare (Appendix A). | The excess viscosity and early transient remain unexplained. Which correlations or contributions to stress did the approximation miss? |
 | Camera | When is it cheaper to compute only what a camera sees? | For one cell in 2D, the saving lasts until the cone spans 0.4 to 0.8 of the box width. One cone covers the flight of a camera moving below the speed limit. Keeping two outer layers cut peak memory by a factor of 4.1 at T = 128 (section 7.3). | GPU timings, 3D, cheap rewinds and the cost of recording layer fingerprints. |
 | Checks | Can independent computers check the work? | Four implementations agree on the reference examples. In simulations a late repair cost 0.04% to 14% of a full box replay, but checking a 256-cell region with all roles paid cost 16.6 times a bare recomputation. A dishonest duplicate can defeat the second check, and bonds can make cheating costly without preventing it (sections 6 and 8, Appendix B). | Separate machines, meaningful stakes without money and independent review of the replacement settlement rules (section 9.4). |
 | Quantum | Where does quantum hardware help? | Nowhere yet. Both devices passed the walk distribution test, but only IBM Fez passed the phase test. Noise matters well before classical simulation becomes difficult. In software, measurements cannot steer the next state under a fixed schedule, but choosing the schedule late can (Appendix C). | Run the prepared Schwinger experiment on hardware, try a second device technology and have independent reviewers check the rules against the software. Can we lock schedules in time, verify where measurements came from and ever let them safely choose the next state? |
@@ -1004,6 +1016,8 @@ Section 6.2 gives the present answers. Read the figures below by experiment. A o
 ## Appendix C: technical detail moved out of the main text
 
 This appendix preserves the assumptions, measurements, rules and failures behind the main text.
+
+Run notes for the sound measurement (`runs/2026-12-12_fhp_sound_prereg.md`), offline IBM rehearsal (`runs/2026-12-19_ibm_readonly_rehearsal.md`), cone storage (`runs/2026-12-12_skin_eviction.md`) and audit pilot (`runs/2026-12-12_pos_audit.md`).
 
 **Sections 5 and 7.** The C ledger (`impl/c/stledger.c`) shares no code and implements BLAKE2b independently. Automated checks run C with runtime error detectors (sanitizers). JavaScript runs in the explorer. Grok implemented Go from SPEC_CoreLedger and the lattice-gas contract alone, reproducing every ledger rule from the text.
 
@@ -1728,6 +1742,8 @@ No hardware access is required to replay these software attack experiments.
 
 ## Appendix D: change lists
 
+**Changes since v1.0.14 (2026-12-20).** Explained uncertainty, fluid tests, quantum evidence, audit roles, memory use, Ethereum costs and symmetry limits. Added collision and cone diagrams, moved run references to Appendix C and qualified the grid comparison timing by computer. ChatGPT, brief BU, following Gemini’s newcomer review and Grok’s timing check. No earlier experimental result changed. Added by Claude on landing: the registered Q2 follow-up result (INCONCLUSIVE, hint not reproduced) in the residual-stress entry.
+
 **Changes since v1.0.13 (2026-12-20).** Added a one-minute introduction, simplified the fluid, quantum, checking and camera examples, and moved technical terms and sparse-test figures to Appendices B and C. Sections 10 and 11 now ask eight questions. Appendix F adds the registered reported-changes result (exact, not faster; added by Claude). Drafted by ChatGPT (brief BP) from Gemini's fresh newcomer read of v1.0.13. No earlier experimental result changed.
 
 **Project history for Sections 10 and 11.** Chris may override the team’s 2026-12-12 decisions. The initial proposal put all tokens at the origin. The team chose seeded starting balances, box before cone, keyless cells addressed by coordinate hash and observer homes derived from public keys without seed phrases or special powers. It chose integer or fixed-point arithmetic, a 2D lattice gas before light and gravity, authority before audited work, a public off-chain ledger and optional Ethereum teaching examples. See SPEC_CoreLedger v0.3 (`docs/SPEC_CORE_LEDGER.md`). Forcing is ruleset 3. Genesis should state the staggered momenta, which are conserved only under the conditions in Section 4.1. Chris approved Apache-2.0 for code and CC BY 4.0 for documents.
@@ -2120,9 +2136,9 @@ A plausible cause is correlated re-collisions, which the simple theory ignores a
 
 The registered stress-memory retest compared each larger box with the same small box. For side lengths 128 versus 64, the measured difference was 0.705 ± 0.285 of the prediction. For 192 versus 64, it was 0.570 ± 0.384. Substituting measured inputs into the theory left the gap in place. The theory estimates stress from selected slow motions of the fluid. It simplifies a calculation involving four motion measurements by combining correlations between pairs. That shortcut matched the tested size of the effect for those motions, boxes and time delays. It cannot explain the full shortfall there. We still do not know which other part of the stress estimate falls short.
 
-**Residual stress pilot (2026-12-20) — registered, then run: INCONCLUSIVE** (`runs/2026-12-20_fhp_residual_stress_REGISTRATION.md`, result `runs/2026-12-20_fhp_residual_stress.md`). Over 256 seeds per box size, the modelled slow-mode part changed strongly between the 64- and 128-wide boxes, but none of the three residual terms showed a box-size difference above three standard errors (largest 2.2); the parts add up to the total to about 1e-19. So the missing piece of the failed stress-tail prediction was not found in the residual stress at this precision. The pilot builds on `experiments/fhp_tail_fourpoint.py`. Does the stress left unexplained track itself over time (autocorrelation)? Does it track the part we modeled (cross-correlation)? (`runs/2026-12-12_fhp_viscosity_prereg.md`, `runs/2026-12-12_fhp_viscosity_sources.md`, `runs/2026-12-12_fhp_tail_box3.md`, `runs/2026-12-13_fhp_tail_measured.md`, `runs/2026-12-13_fhp_tail_fourpoint.md`)
+**Residual stress pilot (2026-12-20) — registered, then run: INCONCLUSIVE** (`runs/2026-12-20_fhp_residual_stress_REGISTRATION.md`, result `runs/2026-12-20_fhp_residual_stress.md`). Over 256 seeds per box size, the modelled slow-mode part changed strongly between the 64- and 128-wide boxes, but none of the three residual terms showed a box-size difference above three standard errors (largest 2.2); the parts add up to the total to about 1e-19. So the missing piece of the failed stress-tail prediction was not found in the residual stress at this precision. **Follow-up (registered, then run: INCONCLUSIVE;** `runs/2026-12-20_q2_followup_REGISTRATION.md`, result `runs/2026-12-20_q2_followup_main.md`**).** The largest hint, the ordered residual-then-modelled term at 2.2 standard errors, was re-tested on 3,408 fresh seeds with a two-hour budget fixed in advance: the box-size difference came out at -0.55e-6 ± 0.74e-6, the opposite sign and well within noise. Neither an effect nor equivalence at the registered 10% margin was shown, and the original hint was not reproduced. The pilot builds on `experiments/fhp_tail_fourpoint.py`. Does the stress left unexplained track itself over time (autocorrelation)? Does it track the part we modeled (cross-correlation)? (`runs/2026-12-12_fhp_viscosity_prereg.md`, `runs/2026-12-12_fhp_viscosity_sources.md`, `runs/2026-12-12_fhp_tail_box3.md`, `runs/2026-12-13_fhp_tail_measured.md`, `runs/2026-12-13_fhp_tail_fourpoint.md`)
 
-**3. Why use a quantum processor if chain 5 no longer lets its measurements choose the next state?** Chain 5 separates what happens next from whether a quantum experiment was done acceptably. The next state comes from the agreed theoretical probabilities and a scheduled public random value, so whoever supplies the measurements cannot steer it by submitting favourable counts; passing counts only earn the block a VERIFIED label. A hardware `VERIFIED` label would let a reader distinguish a block with device records that passed the published checks from one backed only by a rehearsal. The hardware's value is evidence that a real device ran the agreed circuit for the stated state, reproducible records, and accountable providers, not a source of randomness. Small quantum-walk tests passed their registered distribution checks on two IBM devices; a stricter interference test passed on one and failed on the other. None of this shows quantum advantage. A hardware-attested chain 5 block has not been run yet: the planned first step is one height through `experiments/qblock_hardware_run.py`, after independent review of the hardware admission profile, with a planning estimate of 27.6 s of quantum processing unit (QPU) time for the six registered circuits (`runs/2026-12-18_qrg6_hardware_profile.md`).
+**3. Why use a quantum processor if chain 5 no longer lets its measurements choose the next state?** See Section 4.3 for the two jobs. In chain 5, passing counts earn verification but cannot change the scheduled draw. Small quantum-walk tests passed their registered distribution checks on two IBM devices; a stricter interference test passed on one and failed on the other. None of this shows quantum advantage. A hardware-attested chain 5 block has not been run yet: the planned first step is one height through `experiments/qblock_hardware_run.py`, after independent review of the hardware admission profile, with a planning estimate of 27.6 s of quantum processing unit (QPU) time for the six registered circuits (`runs/2026-12-18_qrg6_hardware_profile.md`).
 
 **4. Is the random collision choice computed separately for every cell and tick, and has its effect been tested?** Yes. The rule applies BLAKE2b, a cryptographic hash function, to the seed, tick and cell coordinates. One bit of the result decides which of two permitted rotations happens when a cell holds a head-on pair; anyone with the same inputs gets the same choice. The fast code hashes only cells where the bit matters, about 5.97% of a 256 by 256 box, cutting a tick from 44.3 ms to 3.3 ms with bit-identical results (`runs/2026-12-12_lazy_tiebits.md`). An early registered comparison with a faster pseudorandom source reported a difference; a separately registered replication on fresh seeds found none, with a pooled viscosity difference of -0.0001 ± 0.0023, and both results stay on the record (`runs/2026-12-12_fhp_tie_source.md`).
 
@@ -2140,7 +2156,7 @@ The increase of +1,998% fell inside the registered range of +1,500% to +3,000%. 
 
 **Incremental updates.** The program scans every cell for changes and rebuilds only affected branches. Every root matched the reference byte for byte. All four registered predictions passed, including the dense case where updating was slightly slower. The ratios below divide fast rebuild time by update time. Compare timings within each experiment because the code paths and machines differ (`runs/2026-12-19_incremental_root.md`).
 
-**Reported changes (2026-12-20) — registered, then run: correctness PASS, speed FAIL** (`runs/2026-12-20_dirty_set_REGISTRATION.md`, result `runs/2026-12-20_dirty_set.md`). Letting the collision rule report which cells changed gave exactly the right cells and roots on every tick, and a single omitted cell was caught. It was not faster: on the sparse world it took about 0.7% longer than scanning, because comparing two 256 by 256 grids takes only about 5 microseconds. The remaining cost that grows with the grid is copying it and the full-length masks inside the tree, so we keep scanning.
+**Reported changes (2026-12-20) — registered, then run: correctness PASS, speed FAIL** (`runs/2026-12-20_dirty_set_REGISTRATION.md`, result `runs/2026-12-20_dirty_set.md`). Letting the collision rule report which cells changed gave exactly the right cells and roots on every tick, and a single omitted cell was caught. It was not faster: on the sparse world it took about 0.7% longer than scanning, because comparing two 256 by 256 grids takes only a few microseconds or less (it depends on the computer). The remaining cost that grows with the grid is copying it and the full-length masks inside the tree, so we keep scanning.
 
 | Cost layer | Measured | Unit | Source |
 |---|---|---|---|

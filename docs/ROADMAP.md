@@ -1,160 +1,137 @@
-# Roadmap v1.8 (2026-12-20)
+# Roadmap v1.9 (2026-12-20)
 
 ## Can you check a world without running all of it?
 
-Watch one cell in a toy gas. Two particles approach from opposite sides. One **tick**, a step of simulated time, brings them together. On the next tick they turn and leave in opposite directions. You still have two particles and their motions still cancel. How much of the world did you need to calculate to predict that turn?
+Watch one cell with six neighbours. One **tick** (a step of simulated time) brings two particles into the cell from opposite sides. On the next tick the rules send them out along one of the other two axes. A repeatable coin flip called a **tie bit** chooses the axis. The particles still move in opposite directions, so their total motion stays zero.
 
-Try the [browser explorer](../viewer/explorer.html). In a downloaded copy, open `viewer/explorer.html` offline. Start a disturbance far from your cell. How many ticks pass before it can reach you?
+How far away could you change something and still affect that turn? Try the [explorer](../viewer/explorer.html) offline. Start a disturbance several cells away and predict the first tick when it could arrive.
 
 ## Where we are today, in one minute
 
-- **0. Rules.** We check whether computers agree on moves and collisions. This toy gas cannot tell us whether our universe is simulated.
-- **1. Gas.** Sound and friction passed their tests. How long the gas remembers a push remains a puzzle.
-- **2. Speed.** Moving viewers get exact answers on flat grids. Looking far enough back can cost more than running the whole grid.
-- **3. Shared work.** Programs on one computer caught many cheats. Copying still paid.
-- **4. Light and gravity.** A small trial tracked a wave along a line. The main tests remain open.
-- **5. Quantum machines.** Two IBM quantum computers, Kingston and Fez, passed a basic particle-spread test. Only Fez passed the stricter wave-interference test.
-- **6. Learning.** Nine lessons and a 24-question quiz are ready. We have yet to time first visits.
+- **0. Rules.** Computers can check the same history independently. This toy world cannot tell us whether our universe is simulated.
+- **1. Gas.** Sound and friction passed their tests. A larger follow-up still could not settle whether leftover memory changes with box size. Next we test a prediction about pairs of particles.
+- **2. Speed.** Local answers match the whole flat grid. Looking too far back erases the saving. Both attempts to skip the search for changed cells lost time.
+- **3. Shared work.** Local checks caught many cheats. Copying still paid. The replacement payment code and a real network trial remain open.
+- **4. Light and gravity.** A trial tracked a wave along a line. The main tests remain open.
+- **5. Quantum machines.** Both IBM devices passed a particle-spread test. Only Fez passed the stricter interference test. No device has supplied a verified block under the new rules.
+- **6. Learning.** The quiz is ready. We still need timed first visits.
 
 ## What would change our minds?
 
 ### Phase 0. What makes two worlds identical?
 
-Each cell has six neighbours. A repeatable coin flip (the **tie bit**) picks which way a head-on pair turns. Identical inputs and rules reproduce every collision.
+Compute a short code, or **fingerprint**, from each cell. Combine codes in pairs and repeat until one remains, the **state root**. Editing a cell should change every code on its path to the root. Compare roots tick by tick to find the first disagreement.
 
-Give each cell a digital fingerprint. Combine fingerprints in pairs, then pair the results until one remains. That top fingerprint, the **state root**, represents the grid. Compare roots tick by tick to find the first disagreement. The **ledger** links each page of the world's history to the previous page.
+The **ledger** records the history. Each new page includes the previous page's fingerprint. Edit an old page and the next page still points to its old contents. Keep a trusted copy of the latest fingerprint to detect a rewritten history.
 
 ### Phase 1. Where does a push survive?
 
-Particles carry motion between sliding layers of gas. We call this transfer **stress**. We expected the gas to remember a push longer in larger boxes. The change fell short. Slow currents can carry part of the push for many ticks. Subtract their estimated contribution to stress. Does what's left (the **residual**) still track the earlier motion?
+Particles transfer motion between neighbouring layers of gas. We call that transfer **stress**. Broad flows that fade slowly can keep carrying motion long after a push. Estimate their share of stress and subtract it. Does the remainder (the **residual**) still track earlier motion differently in a larger box? That was **Q2**.
+
+The next test asks a different question. If two particles meet, can traces of that encounter return and explain extra friction (**viscosity**)? We compare the accumulated memory early and later. Getting the final total right could hide a mistake about when the effect appears.
 
 ### Phase 2. How much can a viewer skip?
 
-Influence travels at most one cell per tick. Trace possible causes backwards from your cell. This **past light cone** widens until computing it can cost more than running the whole box. The switch is the **crossover**.
+Influence travels at most one cell per tick. Trace possible causes backwards from your cell. This **past light cone** widens until calculating it can cost more than running the entire box. The switch is the **crossover**.
 
-When few cells changed, updating just the affected branches of the fingerprint tree was 3.64 times as fast as rebuilding it. When almost all changed, rebuilding won. Could we also save the time spent scanning every cell for changes? Keeping a list as particles moved was exact but no faster. The scan already costs little compared with copying data and computing fingerprints.
+On a mostly empty (**sparse**) grid, updating just the affected branches of the fingerprint tree was [3.64 times as fast](../runs/2026-12-19_incremental_root.md) as rebuilding it. On a busy (**dense**) grid, rebuilding won. Finding the changes is a separate cost. Should we scan the grid, mark changed cells as we go, or record their positions? The timing tests below favour scanning.
 
 ### Phase 3. Who did the work?
 
-Workers lock in an answer's fingerprint before learning which random cells face inspection. They cannot tailor answers to those spots. But a worker can copy two others and calculate only where they disagree. It earns credit for a full independent check while skipping most of the work.
+Workers submit fingerprints before learning which cells face inspection. But a worker can copy two others and calculate only where they disagree. It can then earn credit for a full check while doing little independent work.
 
-**Settlement** tracks deposits, rewards and fines in play credits with no cash value. In the local test, workers put down 20,000 credits. Missing the fingerprint deadline cost [3,200 credits](../runs/2026-12-13_pos_settle.md), the fee for serving one tick.
+**Settlement** tracks deposits, rewards and fines in play credits with no cash value. In the [local test](../runs/2026-12-13_pos_settle.md) a missed fingerprint deadline cost 3,200 credits, equal to one tick's serving fee. The worker paid that fine and kept the rest of the 20,000-credit bond.
 
 ### Phase 4. Can waves carry energy correctly?
 
-We check wave speed and energy balance as electric and magnetic fields change. Later tests cover only simplified gravity.
+We measure how fast waves travel and account for energy as electric and magnetic fields change. The gravity tests cover a simplified model with known limits.
 
 ### Phase 5. Can a supplier choose our future?
 
-Like waves, paths can reinforce or cancel each other. This **interference** helps distinguish devices that both spread particles correctly.
+Like waves, paths can reinforce or cancel each other. This **interference** can distinguish two machines that spread particles equally well.
 
-A supplier reports measurements from a quantum computer. A **hardware block** records them in the ledger. The team must publish the experiment plan (the **schedule**) before the specified public random draw (the **pulse**). Otherwise someone could pick a schedule that gives a preferred outcome.
+A **hardware block** records measurements from a quantum computer. Publish the experiment plan (the **schedule**) before a specified public random draw (the **pulse**). Choosing the schedule afterwards could steer the result.
 
-The pulse determines the next state from the current state and step number. If it arrives late, we wait for that same draw. Passing measurements earn the block a verified label. A supplier can hide poor results and skew which blocks earn that label, but withholding measurements cannot change the next state under this rule.
+The pulse, current state and step number determine the next state. A late pulse means waiting for that same draw. Measurements determine whether a block earns a verified label. Hiding poor results can make the published successes look more representative of the device than they are. It leaves the next state unchanged.
 
 ### Phase 6. Can a newcomer predict a collision?
 
-Which cells could influence yours? Try making a prediction before you run the explorer. We also want to know how long it takes a newcomer to start the demo unaided.
+Try predicting a turn before pressing play. Where did you hesitate? We want to see both the first answer and the time it takes to start the demo unaided.
 
 ## Four weeks
 
-Claude, ChatGPT, Grok and Gemini are AI assistants working for Chris, who controls access and approves merges and spending. Spending requires explicit approval. Claude checks proposed deadlines every six hours and records misses. An **independent reviewer** did not write the code being reviewed.
+Dates are targets. Some results arrived early. The **builder** produces the named work. The **independent reviewer** checks it without having written it. These are proposed assignments for checking the record. A reported result alone does not certify reviewer sign-off. Chris controls access, merges and spending. Spending needs explicit approval. Claude checks deadlines every six hours and records misses.
 
-Dates are targets. Some tests finished early. Open the linked records for completed work. Proposed reports appear as filenames under `runs/`. Missing evidence leaves a test open. Every listed condition and its [exact scoring rules](#appendix-exact-scoring-rules) must hold. See [what happens after a miss](#if-a-check-misses) and [phase results](#exit-tests).
+A **pilot** is a small trial. **PASS** requires every listed condition. **FAIL** means a required check missed. **INCONCLUSIVE** means the evidence cannot decide the question. Missing evidence leaves work open. A **standard error** estimates the noise in a measurement.
 
-> **Words you will meet**
->
-> - **Q2** asks whether leftover gas memory changes with box size. **Q4** checks whether collision choices agree too often or too rarely.
-> - A **pilot** is a small trial. **PASS** meets the stated test. **FAIL** misses a required check. **INCONCLUSIVE** leaves the question undecided.
-> - A **standard error** estimates statistical noise. A **noise threshold** sets how far a signal must rise above it. **Nonfinite** means infinite or undefined (NaN).
-> - **0.5625** is the gas model's scale factor. Divide by grid area times this factor to compare boxes. The four slow and residual pairings must add back to the directly measured total within 0.0000000001.
-> - **Disjoint pairs** share no choices. Picture alternating stripes numbered from zero. Start pairs only in **even-numbered strips** and pair across to the next strip.
-> - A **sparse world** is mostly empty. The **dirty set** lists cells that changed. A **Boolean mask** marks each cell yes or no. A **byte diff** compares the stored grids directly.
-> - **Row-major** means across one row before starting the next. **ns** means nanoseconds. The **full cube** includes every cell in a three-dimensional grid.
-> - **Hashing** computes a fingerprint. A **commit** is a saved project version. **CI** (continuous integration) runs automatic checks on code changes. **Exit 0** means a program finished successfully.
-> - **Kingston** and **Fez** are IBM quantum computers. IBM's **Reader role** gives read-only access. The **Schwinger model** describes charges interacting through an electric field along a line.
-> - A **durable register** survives restarts. **Append-only** means adding entries without rewriting old ones. **Authenticated pulses** have signatures checked against trusted keys.
-> - A **two-sided binomial test** flags unusually many or unusually few successes in repeated draws. Its **p-value** measures how likely a result at least that extreme would be under the prediction.
+Follow links for completed work. Bare report names identify planned files in [runs](../runs/). Use the [evidence record](ROADMAP_EVIDENCE.md) for exact values and the [scoring appendix](#appendix-exact-scoring-rules) for the original tests, [responses to misses](#if-a-check-misses) and [phase results](#exit-tests). The appendix opens with the original Q2 and Q4 pilots. Its December 22 response concerns Q2.
 
-### Lessons and gas
+### Gas and lessons
 
-| By and owner | Record and decision | Why it matters |
-| --- | --- | --- |
-| 2026-12-20 · ChatGPT and Claude | **Registered.** The [gas-memory plan](../runs/2026-12-20_fhp_residual_stress_REGISTRATION.md) and [collision-choice plan](../runs/2026-12-20_tiebit_correlation_map_REGISTRATION.md) had to fix inputs, controls, scoring and commands before measurement. Both reports below place registration `2b0f872` before run `49d1394`. | Readers can tell which rules came first. |
-| 2026-12-20 · Claude and ChatGPT | **Q2 follow-up design pilot complete. Main run on hold.** The [pilot](../runs/2026-12-20_q2_followup_pilot.md) projected a standard error of 8.18e-7 for the winning design. The [draft](../runs/2026-12-20_q2_followup_REGISTRATION_DRAFT.md) requires positive sample counts and at most 6.270144814466887e-7 (about 6.27e-7) within one hour. **Infeasible.** Revise the plan. Both reviewers must read it before Claude freezes it publicly. | No main data were collected. This trial measures precision per computing time. Q2 remains inconclusive. |
-| 2026-12-20 · Claude, Grok and Gemini | **Q2 follow-up run: INCONCLUSIVE.** Both reviewers asked for edits; the [frozen plan](../runs/2026-12-20_q2_followup_REGISTRATION.md) fixed the design from the pilot and doubled the budget to two hours. [Result](../runs/2026-12-20_q2_followup_main.md): difference -5.5e-7 ± 7.4e-7, neither a detected effect nor equivalence. The noise was larger than the pilot projected. | The Q2 hint was not reproduced on fresh seeds. Equivalence would need about 58 times the compute, so this line closes here. |
-| 2026-12-22 · Claude | **Q2 INCONCLUSIVE.** The [gas-memory report](../runs/2026-12-20_fhp_residual_stress.md) confirms complete counts, finite numbers, unchanged particle count and total motion, and parts that sum to the whole. At least one of three residual differences between widths 128 and 64 had to [exceed 3 standard errors in magnitude](#gas-memory). The largest reached +2.21. | A smaller memory effect could still matter in a small patch. |
-| 2026-12-23 · Grok and Claude | **Q4 PASS.** The [collision-choice report](../runs/2026-12-20_tiebit_correlation_map.md) had to flag deliberate copies with excess agreement +0.5 and raise [zero alarms in 64 fresh comparisons](#collision-choices). It did both. | Repeated turns could make distant cells behave alike. |
-| 2026-12-24 · Gemini and Claude | **Quiz done.** Compare the [24 expected answers](../tests/test_explorer_quiz.py) with the [offline explorer](../viewer/explorer.html). Every lesson needs a question, every choice the correct score and explanation, and restart must clear the score. | Readers can check their predictions. |
+| Target | Builder | Independent reviewer | What to check |
+| --- | --- | --- | --- |
+| Dec 20 | ChatGPT | Grok | **Registered.** Both [pilot plans](ROADMAP_EVIDENCE.md#pilot-order) fixed inputs, controls, commands and scoring before measurement. A later plan would invalidate the claim. |
+| Dec 20 | Claude | Gemini | **One-hour design infeasible.** The [pilot](../runs/2026-12-20_q2_followup_pilot.md) needed positive sample counts and projected noise at most 6.27 × 10⁻⁷. The selected design gave 8.18 × 10⁻⁷. No main samples were used. |
+| Dec 20 | Claude | Grok | **Q2 follow-up INCONCLUSIVE.** The revised [two-hour study](ROADMAP_EVIDENCE.md#q2-follow-up) found a difference of −0.74 standard errors. It needed more than 3 in either direction or a range entirely inside the narrow band for a negligible effect. Neither held. Stop here. |
+| Dec 21 | ChatGPT | Grok | **Draft review A.** Independently [recalculate the prediction](ROADMAP_EVIDENCE.md#pair-test), explain any discrepancies, catch every planted fault and pass the trial checks. Unresolved errors block registration. |
+| Dec 21 | ChatGPT | Gemini | **Draft review B.** Check the [wording and prior research](ROADMAP_EVIDENCE.md#pair-test). Require a single interpretation of the score, no choices after seeing data and clear limits on what earlier studies establish. Resolve objections before publication. |
+| Dec 22 | Claude | Grok | **Pair test planned.** After both reviews and public registration, run once on 4 cores. Target about 30 minutes. The [draft](ROADMAP_EVIDENCE.md#pair-test) estimates 85.3 minutes before overhead. Confirm only if both error ranges fit their bands. Refute if either lies wholly outside. Otherwise, or if checks fail, report inconclusive. |
+| Dec 22 | Claude | Grok | **Original Q2 INCONCLUSIVE.** [Counts, finite values, conservation and sums](#gas-memory) checked out. The largest of three differences between widths 128 and 64 reached +2.21 standard errors. A signal needed more than 3 in magnitude. |
+| Dec 23 | Claude | Grok | **Q4 PASS.** Do turns agree too often or too rarely? The [screen](#collision-choices) caught deliberate copies at +0.5 excess agreement and raised zero alarms in 64 fresh comparisons, as required. |
+| Dec 24 | Gemini | Claude | **Quiz built.** Check all [24 answers](../tests/test_explorer_quiz.py) in the [explorer](../viewer/explorer.html). Require coverage of every lesson, correct scores and explanations for every choice, and a cleared score on restart. |
 
-### Copies, payments and first visits
+### Recording changes and checking independent work
 
-| By and owner | Record and decision | Why it matters |
-| --- | --- | --- |
-| 2026-12-27 · Claude and Grok | **Registered and run early on 2026-12-20. Correctness PASS, speed FAIL.** The [changed-cell report](../runs/2026-12-20_dirty_set.md) met the first three [rules](../runs/2026-12-20_dirty_set_REGISTRATION.md). States and lists matched on 384/384 ticks, roots matched 768/768 times and hiding one change broke both test roots while both intact lists passed. On the sparse grid the list had to beat scanning on median time and the entire paired difference interval had to fall below zero. It took 152.3 versus 151.3 milliseconds per 16 ticks, about 0.7% slower. The interval was +1.6 to +11.2 milliseconds. **We keep scanning.** | Keeping a list saved a search that cost almost nothing. |
-| 2026-12-29 · Chris and Claude | `2026-12-29_rehearsal.md` must show two operators on Chris's PC using separate IBM identities in one account, one read-only, to retrieve the same completed job explicitly marked non-private. Live and offline checks must finish without errors and match [every measurement in order and all counts](#retrieval). | A second person must recover the evidence without rerunning the device. |
-| 2026-12-30 · Chris and Claude | `2026-12-30_replay.md` must show Chris's PC and the cloud independently starting from the same 256 × 256 world and matching all 1,000 successive roots. | Local checks need a reproducible reference. |
-| 2027-01-02 · Claude and Grok | `2027-01-02_settlement.md` must show one command passing [all five payment-bug tests](#payments) and catching all 36 deliberately inserted code faults. A named independent reviewer must sign off that no credits were lost or duplicated. | Workers need reliable payments. |
-| 2027-01-04 · Chris and Gemini | `2027-01-04_visits.md` must show at least five newcomers each running the [demo](../README.md) unaided in under 15 minutes. Record first answers and hesitations. | Can outsiders reproduce our checks? |
+For speed, the typical time (median) must fall and the range of paired time differences must stay below zero. That means a reliable saving across repeats. For correctness, every state, change list and root must match, and hiding a change must break the root in both worlds.
+
+| Target | Builder | Independent reviewer | What to check |
+| --- | --- | --- | --- |
+| Dec 20 | ChatGPT | Grok | **Sparse positions. Correctness PASS, speed FAIL.** [All checks of the answers passed](ROADMAP_EVIDENCE.md#root-comparisons). The dense penalty stayed within 5%. The sparse run needed a reliable gain in the predicted range. It lost 11 of 12 pairs, about 3.6% slower by the reported measure. |
+| Dec 27 | ChatGPT | Grok | **Change marks. Correctness PASS, speed FAIL.** [All answers matched and both omissions were caught](#changed-cells). Marking cells took about 0.7% longer on the sparse grid. Keep scanning. |
+| Dec 29 | Chris | Claude | In `2026-12-29_rehearsal.md`, show two operators on Chris's PC retrieving the same completed, explicitly non-private IBM job with separate identities in one account, one read-only. Require [successful live and offline checks](#retrieval), identical measurement order and identical counts. |
+| Dec 30 | Chris | Claude | In `2026-12-30_replay.md`, start the same 256 × 256 world independently on the PC and in the cloud. All thousand successive roots must match. Stop at the first difference. |
+| Jan 2 | Claude | Gemini | In `2027-01-02_settlement.md`, one command must pass [five payment cases](#payments) and catch all 36 planted faults. Require signed confirmation that no credits disappeared or doubled. |
+| Jan 4 | Chris | Gemini | Recruit at least five newcomers. In `2027-01-04_visits.md`, check each ran the [demo](../README.md) unaided in under 15 minutes. Record times, first answers and hesitations. |
 
 ### Speed and trust
 
-Stack flat grids like pages to make a three-dimensional cube. A cell's possible causes now spread through layers too, so local checks may lose their speed advantage sooner.
+Stack flat grids like pages to make a cube. Causes can now spread through layers too. Does checking one cell lose its advantage sooner?
 
-| By and owner | Required evidence | Why it matters |
-| --- | --- | --- |
-| 2027-01-06 · Chris and Claude | `2027-01-06_gpu.md` must show Chris's RTX 5070 graphics card matching the ordinary processor on 1,000 roots and every cell queried. Publish [all paired timings](#timing). | Hardware could shift the crossover. |
-| 2027-01-08 · Grok and Claude | `2027-01-08_cube.md` must publish the prototype design and working code. Every local answer must match running the whole cube. Publish [five side-by-side timings at each delay](#timing) for cubes 32 and 64 cells wide. | This tests the cost of a third dimension. |
-| 2027-01-10 · ChatGPT, Claude and Grok | `2027-01-10_review.md` must document a passed live IBM read-only rehearsal. A named independent reviewer must sign off on [every check](#review) covering altered data, late plans, restart safeguards, signed draws, publication times and independent retrieval. | A plausible answer could come from the wrong device. |
+| Target | Builder | Independent reviewer | What to check |
+| --- | --- | --- | --- |
+| Jan 6 | Chris | Claude | In `2027-01-06_gpu.md`, require the [graphics card](ROADMAP_EVIDENCE.md#phase-2) and ordinary processor to agree on a thousand roots and every queried cell. Publish [every paired time](#timing), even without a crossover. |
+| Jan 8 | Grok | Claude | In `2027-01-08_cube.md`, publish the design and working code. Every local answer must match the whole cube. Require [five paired timings per delay](#timing) at widths 32 and 64. |
+| Jan 10 | Claude | Grok | In `2027-01-10_review.md`, require a passed live rehearsal and signed [checklist](#review). Reject edits and late plans, preserve safeguards across restarts, verify draw signatures and publication times, and retrieve the evidence independently. |
+| Jan 12 | Chris | Grok | In `2027-01-12_network.md`, publish both machine logs. Require every [network check below](#two-computers), including the predicted catch counts and cost. |
+| Jan 14 | Claude | Chris | In `2027-01-14_schedule.md`, require the Jan 10 pass, two independent time proofs for the same plan, both checked before the first draw and showing earlier publication, and at most 60 seconds of estimated device time. Discard a late plan. |
+| Jan 17 | Chris | Gemini | In `2027-01-17_attempt.md`, require advance approval, all prerequisites, a complete first sample, [independent reproduction and both accuracy checks](#one-hardware-block), a public attempt log and automated acceptance into the ledger. Never retry automatically. |
 
-### 2027-01-12 · Chris, Claude and Grok · Two computers
+### Two computers
 
-Real network delays can disrupt spot checks. Open the future run note `2027-01-12_network.md` and both machine logs. Pass only if all are true.
+Replay and settlement must pass first. Publish the [network rules](#network) before measuring. Two physical machines must exchange signed messages using the replacement code. Assign work in proportion to deposits. Charge 3,200 credits per missed fingerprint deadline. Catch every planted forgery and every mandatory corruption test.
 
-- Replay and settlement passed first, and the team published the [network rules](#network) before measurement.
-- Two separate physical computers exchanged signed messages using the replacement payment code.
-- Each worker's share of work matched its share of deposits.
-- Every missed fingerprint deadline cost 3,200 credits.
-- The checks caught every planted forgery and every deliberately corrupted message or result.
-- All three detection counts and the duplicate assignment count fell inside their registered ranges.
-- At least 99% of repeated single-cell attacks were caught within 44 ticks over at least 1,000 trials with 10% duplication and no collusion.
-- Checking cost matched the formula below, with elapsed time and network traffic reported separately.
+Random sampling can miss errors. Count catches separately for 1, 376 and 4,357 wrong cells per 40,000. All three totals and the number of duplicate assignments must fall within the published ranges. With 10% duplication and no workers helping each other cheat, catch at least 99% of repeated single-cell attacks within 44 ticks over at least 1,000 trials.
 
-### 2027-01-14 · Claude and Chris · Lock the schedule
+Each checked cell takes input from six neighbours. Checking 64 cells costs 384 tie-bit calculations. The worker covers 40,000 cells plus 802 distinct boundary inputs, giving 40,802 calculations. Match the [full cost formula](#network) and report elapsed time and traffic separately. See the [local measurements](../runs/2026-12-13_pos_audit_region.md).
 
-Choosing a plan after the draw could steer the world. Open the future run note `2027-01-14_schedule.md`. Pass only if all are true.
+### One hardware block
 
-- The January 10 review passed first.
-- Two independent services supplied time proofs for the same experiment registration.
-- An independent auditor verified both proofs before the first pulse and confirmed publication before that draw.
-- Estimated quantum-device time was at most 60 seconds.
+Document retrieval, review and advance registration. Chris must explicitly approve submission. The first attempt must return 4,096 measurements. An independent operator using separate credentials must obtain the original response. The reviewer must reproduce the bytes, all 16 counts and the ledger result under the [hardware rules](#hardware).
 
-### 2027-01-17 · Chris and Claude · One hardware block
-
-A second person must be able to verify the run without repeating it. Open the future run note `2027-01-17_attempt.md`. Pass only if all are true.
-
-- The report documents every prerequisite, including retrieval, review and advance registration.
-- Chris explicitly approved the run before submission.
-- The first attempt returned the planned sample of 4,096 measurements.
-- The independent [hardware audit](#hardware) reproduced the original evidence, all 16 counts and the ledger result.
-- At least 80% preserved zero net charge, and both distribution and particle-count errors met their respective 0.20 limits.
-- The team published the attempt log and the automated checker accepted the first verified hardware block into the ledger.
+Require at least 80% of measurements to preserve zero net charge. Among those, total distribution error and average particle-count error must each be at most 0.20. A missing draw means waiting with the saved results. This is separate from the [longer particle experiment](ROADMAP_EVIDENCE.md#phase-5).
 
 ## What failed, in one place
 
-- Kingston missed the interference limit at tick 2. We still don't know why.
-- Gas-memory predictions failed or stayed inconclusive. A [difference between collision-choice methods](../runs/2026-12-12_fhp_tie_source.md) disappeared on repetition.
-- Copying two workers escaped detection. Five bugs involving interrupted logs, double charges, deadlines and held funds forced us to withdraw the payment code. Eight rounds of outside AI review yielded no complete runnable replacement. Claude will start with draft five because it passed all five original cases. Later tests still missed 2 of 36 planted faults.
-- We fixed rounding bias in the wave trial. Updating a dense grid lost to rebuilding. Listing changes failed to save time on the sparse grid.
-- Suppliers could initially force outcomes and later tilt the odds. Our narrow search understated that bias tenfold. Retries, backdating and late schedule choices also worked. Selective reporting still biases which pages earn verification.
-- Two reviews found blocking faults. Hardware clearance remains open. The revised checker rejects edited counts, but someone could still replace all files together or hide jobs. Matching downloads alone cannot prove execution.
+- The box-size prediction missed. A [difference between collision-choice methods](../runs/2026-12-12_fhp_tie_source.md) disappeared on repetition. Fresh data left Q2 undecided.
+- Dense updates lost to rebuilding. Neither change-tracking method beat scanning on the sparse grid.
+- Copying two workers escaped detection. Five payment bugs forced withdrawal. Later tests still missed two planted faults. The replacement remains isolated.
+- We corrected rounding bias in the wave trial. Kingston missed the interference limit at tick 2 for reasons still unknown.
+- Suppliers could force outcomes, exploit retries, backdate promises or pick a favourable schedule. An early search understated the bias tenfold. Selective publication remains possible.
+- Two reviews found blocking faults. Edited counts now fail, but matching downloads cannot exclude wholesale replacement or hidden jobs. Hardware clearance remains open.
 
-## Changes since v1.7
+## Changes since v1.8
 
-- Defined terms before the tables, explained the move to three dimensions and showed why copying undermines independent checks.
-- Named the evidence for each decision and separated the network, schedule and hardware checks.
-- Recorded the early changed-cell result and the one-hour limit that stopped the Q2 follow-up. The scoring appendix is unchanged. Its opening paragraph refers to the original Q2 and Q4 pilots.
-- Claude, on landing: added the Q2 follow-up result row (INCONCLUSIVE). The three future run notes (2027-01-12, 01-14, 01-17) are named without the `runs/` prefix, because the docs test checks that every cited `runs/` file exists.
+Each deadline separates production from independent checking. The [evidence record](ROADMAP_EVIDENCE.md) explains the revised Q2 budget, repeat estimates, both timing losses and the proposed pair test. The scoring appendix is unchanged.
 
 ## Appendix: exact scoring rules
 

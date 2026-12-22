@@ -1,6 +1,7 @@
 # CG-v1 | Degree-four shear closure, fresh seeds, density 1/8, K = 16 | DRAFT v2 | 2026-12-22
 
-**DRAFT. Not frozen. Do not run --registered.** Freeze only after Grok and Gemini both read this
+**DRAFT. Not frozen. Do not run --registered.** Gemini read v2: FREEZE WITH EDITS (two applied; its gloss
+on 3d(1-d) not adopted). Freeze only after Grok also reads this
 version (FREEZE or FREEZE WITH EDITS) and the edits are applied in one commit.
 
 History. v1 (ChatGPT, brief IA, base b8f85b6) proposed a two-endpoint test whose density was chosen by
@@ -18,8 +19,8 @@ endpoint that exists and that a fresh ensemble can actually decide: density 1/8,
 - The CF-v1 ensemble (seeds CF-v1/0000..4095, same length) already agrees with it post hoc: measured
   0.063109637 vs 0.063091327, residual +0.0000183 (about 0.35 standard errors), where degree three
   left +0.000464 (8.8 standard errors). So this is NOT a blind first test. It is a pre-specified
-  replication on fresh seeds that can refute degree four, and it guards against the CF-v1 agreement being
-  a chance fluctuation or a seed-domain artefact.
+  replication on fresh seeds that can refute degree four, and it helps guard against the CF-v1 agreement
+  being a chance fluctuation or a seed-domain artefact, within the 4,096-seed power envelope at K = 16.
 
 ## Question
 
@@ -60,7 +61,8 @@ endpoint it is conservative both ways).
 - REFUTE if |m| - h > 0.000220.
 - INCONCLUSIVE otherwise.
 
-If degree three were true (m about -0.000445) this REFUTES with near certainty. If degree four is true,
+If the true value matched the degree-three prediction (expected m about -0.000445), this design REFUTES
+with near certainty given the CF-v1 seed SD. If degree four is true,
 using the CF-v1 seed SD at K = 16 (0.003383, so h about 0.000119), CONFIRM needs |m| <= 0.000101, about
 1.9 standard errors: power about 94%. No retries, extensions or replacement seeds. A CONFIRM supports
 finite-window accuracy of degree four at this density and lag only; it says nothing about K = 64 or exactness.

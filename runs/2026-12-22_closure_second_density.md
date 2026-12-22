@@ -47,7 +47,9 @@ collision rule.
 
 Post hoc, not registered: at K = 16 the residual m = +0.000464 is about 8.8 standard errors from zero,
 so degree three is NOT exact at density 1/8; the remaining 8% sits well inside the registered margin
-(which tested accuracy, not exactness). At K = 64 the residual +0.000474 ± 0.000413 is not resolved.
+(which tested accuracy, not exactness). At K = 64 the residual +0.000474 ± 0.000413 also excludes zero, but only just (about 2.6 standard
+errors; m - h = +0.000061 > 0), so it is weaker evidence against exactness. Neither changes the
+registered CONFIRM, which tests accuracy within the margins.
 The sign (measured above degree three) matches the direction a positive degree-four term would have;
 whether degree four closes it is a new hypothesis for a separately registered test (brief IA computes
 the 64 x 64 degree-four prediction first).

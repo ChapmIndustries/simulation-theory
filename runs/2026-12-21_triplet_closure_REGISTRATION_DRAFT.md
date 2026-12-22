@@ -42,6 +42,14 @@ No fit. Each margin is just below half the predicted increment,
 so a mean at least as close to the pair prediction as to the
 triplet target cannot confirm that endpoint. No truncation bound.
 
+Added 2026-12-22 before freeze, targets and margins unchanged: GB
+(ChatGPT) computed degree four on 4 x 4, 6 x 6 and 8 x 8 boxes. Carrying
+the 8 x 8 ratio of degree-four to degree-three increments over to 64 x 64
+(an extrapolation, not a bound) suggests about +0.00014 more at K=16
+(inside the margin) and +0.00048 more at K=64 (outside it). A REFUTE at
+K=64 is therefore plausible and would be read as evidence that degree
+three is incomplete at long lags, not as an error in the pair model.
+
 ## Sampling and estimation
 
 ASCII CE-v1/ then four decimal digits, 0000..4095 once each,

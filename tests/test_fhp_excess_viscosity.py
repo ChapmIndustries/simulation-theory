@@ -6,6 +6,10 @@ import pytest
 np = pytest.importorskip("numpy")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
 import fhp_excess_viscosity as cc
+import fhp_green_kubo as gk
+import fhp_tail_box as box
+from simtheory import fhp_closure as fc
+from simtheory.contracts import lattice_gas as lg
 
 
 @pytest.fixture(scope="module")
@@ -17,15 +21,15 @@ def test_first_return(curve):
     # Enumerate outgoing pair i<j and the two turns k,l that meet again.
     v = cc.vertex()
     np.testing.assert_allclose(v, v.T, atol=1e-14)
-    e = np.array(cc.lg.OFFSETS)
+    e = np.array(lg.OFFSETS)
     w = np.array([0, 1, -1, 0, 1, -1]) * np.sqrt(3) / 4
     a = v[:6, :6]
     np.testing.assert_allclose(a @ w, w * 175 / 256, atol=1e-14)
     launch = v[6:, :6] @ w
     close = np.zeros((6, 6))
-    close[cc.I, cc.J] = close[cc.J, cc.I] = w @ v[:6, 6:]
+    close[fc.I, fc.J] = close[fc.J, fc.I] = w @ v[:6, 6:]
     extra = sum(x * a[k, i] * a[l, j] * close[k, l] / 3
-                for x, i, j in zip(launch, cc.I, cc.J)
+                for x, i, j in zip(launch, fc.I, fc.J)
                 for k in range(6) for l in range(6)
                 if np.array_equal(e[i] + e[k], e[j] + e[l]))
     assert extra == pytest.approx(0.00023200453142637, abs=1e-14)
@@ -43,13 +47,13 @@ def test_registered_numbers(curve):
 def test_seed_and_kernel():
     ids = cc.OFFSETS + cc.SMOKE
     assert cc.seed(0) == b"CC-v1/0000"
-    assert len(set(ids)) == len({cc.gk.key_for(cc.seed(i), "run") for i in ids}) == 514
+    assert len(set(ids)) == len({gk.key_for(cc.seed(i), "run") for i in ids}) == 514
     cells = cc.initial(9000)
-    key = cc.gk.key_for(cc.seed(9000), "run")
-    series = cc.box.stress_series(cells, key, 113)
-    sums, _, _ = cc.box.acf_sums(cells, key, 113, 64)
-    np.testing.assert_allclose(cc.box.kernels_from_sums(sums, 113, cc.L**2),
-                               cc.gk.kernels_from_series(series, cc.L**2, 64), atol=1e-14)
+    key = gk.key_for(cc.seed(9000), "run")
+    series = box.stress_series(cells, key, 113)
+    sums, _, _ = box.acf_sums(cells, key, 113, 64)
+    np.testing.assert_allclose(box.kernels_from_sums(sums, 113, cc.L**2),
+                               gk.kernels_from_series(series, cc.L**2, 64), atol=1e-14)
 
 
 def test_rules(curve):
@@ -78,6 +82,6 @@ def test_rules(curve):
 def test_remove_pair_to_pair(monkeypatch):
     v = cc.vertex()
     v[6:, 6:] = 0
-    monkeypatch.setattr(cc, "vertex", lambda: v)
+    monkeypatch.setattr(fc, "vertex", lambda d, k: v)
     excess = cc.prediction() - cc.boltzmann()
     assert excess[3:].sum() == pytest.approx(0.029946139192039, abs=1e-12)

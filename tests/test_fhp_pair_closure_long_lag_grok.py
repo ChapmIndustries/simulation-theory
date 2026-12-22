@@ -1,22 +1,21 @@
 """Killers for three CD-v1 analysis mutants (Grok, briefs EA and FB, 2026-12-21).
 
-Each edit is applied to a private copy of experiments/fhp_pair_closure_long_lag.py;
-an unchanged copy loaded the same way must pass where the mutant fails.
+Window and sign are in the library. The sample SD remains in the CD wrapper.
 """
 
 import importlib.util
-import sys
 from pathlib import Path
 
 import pytest
 
 np = pytest.importorskip("numpy")
-EXP = Path(__file__).resolve().parents[1] / "experiments" / "fhp_pair_closure_long_lag.py"
-sys.path.insert(0, str(EXP.parent))
+ROOT = Path(__file__).resolve().parents[1]
+EXP = ROOT / "experiments/fhp_pair_closure_long_lag.py"
+LIB = ROOT / "src/simtheory/fhp_closure.py"
 
 
-def _load(tmp_path, name, old=None, new=None):
-    source = EXP.read_text(encoding="utf-8")
+def _load(tmp_path, name, old=None, new=None, src=LIB):
+    source = src.read_text(encoding="utf-8")
     if old is not None:
         assert source.count(old) == 1 and old != new
         source = source.replace(old, new, 1)
@@ -56,7 +55,7 @@ def test_killer_ddof(tmp_path):
     rows = [(i, 4_000_000, raw[i]) for i in range(n)]
     reports = []
     for name, old, new in (("cd_orig", None, None), ("cd_ddof", "std(ddof=1)", "std(ddof=0)")):
-        module = _load(tmp_path, name, old, new)
+        module = _load(tmp_path, name, old, new, src=EXP)
         module.IDS = tuple(range(n))
         reports.append(module.analyse(rows, smoke=False))
     errors = module.contrast(raw.mean(axis=1)) - module.TARGET

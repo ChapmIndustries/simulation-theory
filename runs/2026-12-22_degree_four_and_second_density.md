@@ -11,7 +11,7 @@ lint rename of an unused loop variable).
 - `experiments/fhp_density.py`: pair and degree-three predictions at channel
   densities 1/8, 1/4 and 3/8, and the CF-v1 runner (not run).
 - `tests/test_fhp_density.py`: regressions for the new densities.
-- `runs/2026-12-22_closure_second_density_REGISTRATION_DRAFT.md`: CF-v1
+- `runs/2026-12-22_closure_second_density_REGISTRATION.md`: CF-v1
   draft (density 1/8), awaiting review.
 
 Checked here (Claude, 2026-12-22): `python experiments/fhp_density.py

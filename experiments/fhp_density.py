@@ -1,32 +1,45 @@
-"""GB theory and CF runner. Leave the CE module untouched."""
+"""GB theory and CF-v1 second-density test. Run with PYTHONPATH=src."""
+
 import argparse
 import json
-import os
 import time
-from types import FunctionType, SimpleNamespace
+from dataclasses import dataclass
+from typing import Final
 
 import numpy as np
 
-import fhp_triplet_closure as fa
+from simtheory import fhp_closure as fc
+from simtheory.fhp_closure import SMOKE, SMOKE_TICKS
 
-cc = fa.cc
+IDS = tuple(range(4096))
+TICKS = 4_000_000
+DOMAIN = "CF-v1/"
+D: Final = 0.125
+TARGET = np.array([0.062646073829441, 0.205567180148864])
+MARGIN = np.array([0.0025, 0.0075])
 
 
-def bind(f, **kw):
-    return FunctionType(f.__code__, dict(f.__globals__, **kw), f.__name__, f.__defaults__)
+@dataclass(frozen=True)
+class Model:
+    d: float
+
+    def pair(self, L, lag):
+        return fc.pair_prediction(L, lag, self.d)
+
+    def prediction(self, L=64, lag=64):
+        return fc.triplet_prediction(L, lag, self.d)
+
+    def vertex(self):
+        return fc.vertex(self.d, 3)
+
+    def boltzmann(self):
+        return fc.boltzmann(self.d, 64)
 
 
 def model(d=0.25):
     if d not in (0.125, 0.25, 0.375):
         raise ValueError("density")
-    private = SimpleNamespace(**dict(vars(cc), D=d))
-    vertex = bind(fa.vertex, cc=private)
-
-    def pair(L, lag):
-        return bind(cc.prediction, L=L, MAX=lag, vertex=bind(cc.vertex, D=d))()
-
-    return SimpleNamespace(pair=pair, prediction=bind(fa.prediction, vertex=vertex),
-                           vertex=vertex, boltzmann=bind(cc.boltzmann, D=d))
+    return Model(d)
 
 
 def theory(d):
@@ -36,33 +49,21 @@ def theory(d):
     for f in (m.pair, m.prediction):
         start = time.perf_counter()
         c = f(64, 64)
-        print(f.__name__, (c-b)[3:].cumsum()[[13, 61]].tolist(), time.perf_counter()-start)
-
-
-D = 0.125
-TARGET = np.array([0.062646073829441, 0.205567180148864])
-MARGIN = np.array([0.0025, 0.0075])
+        print(f.__name__, fc.excess(c, d).tolist(), time.perf_counter()-start)
 
 
 def seed(i):
-    return f"CF-v1/{i:04d}".encode("ascii")
+    return f"{DOMAIN}{i:04d}".encode("ascii")
 
 
 def measure(i):
-    ticks = 100_000 if i in cc.SMOKE else fa.db.TICKS
-    rng = cc.rng_for(seed(i), 64, "-", "stress")
-    cells = cc.sample(rng, [np.full((64, 64), D)] * 6)
-    sums, _, counts = cc.box.acf_sums(cells, cc.gk.key_for(seed(i), "run"), ticks, 64)
-    if (counts.sum(), *(counts @ fa.E)) != cc.gk.totals(cells):
-        raise RuntimeError("conservation failure")
-    return i, ticks, cc.box.kernels_from_sums(sums, ticks, 4096) * (cc.gk.CHI/(3*D*(1-D)))
+    ticks = SMOKE_TICKS if i in SMOKE else TICKS
+    return i, ticks, fc.measure(seed(i), ticks, 64, D)
 
 
 def analyse(rows, smoke):
-    context = SimpleNamespace(SMOKE=cc.SMOKE, boltzmann=model(D).boltzmann)
-    judge = bind(fa.analyse, cc=context, excess=bind(fa.excess, cc=context),
-                 TARGET=TARGET, MARGIN=MARGIN)
-    return dict(judge(rows, smoke), domain="CF-v1/", density=D)
+    report = fc.joint_report(rows, smoke, IDS, TICKS, D, TARGET, MARGIN, DOMAIN)
+    return dict(report, density=D)
 
 
 def main():
@@ -74,14 +75,8 @@ def main():
     args = parser.parse_args()
     if args.theory is not None:
         return theory(args.theory)
-    keys = [cc.gk.key_for(seed(i), "run") for i in fa.IDS + cc.SMOKE]
-    if len(set(keys)) != len(keys):
-        raise RuntimeError("duplicate run key")
-    os.environ.pop("ST_FHP_KERNEL_BITS", None)
-    cc.box.kernel()
-    ids = cc.SMOKE if args.smoke else fa.IDS
-    with fa.Pool(min(4, len(ids))) as pool:
-        report = analyse(pool.map(measure, ids, chunksize=1), args.smoke)
+    rows = fc.run_jobs(IDS, args.smoke, seed, measure)
+    report = analyse(rows, args.smoke)
     print(json.dumps(report, allow_nan=False))
 
 

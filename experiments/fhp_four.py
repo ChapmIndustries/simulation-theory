@@ -3,26 +3,12 @@ from itertools import combinations, product
 
 import numpy as np
 
-import fhp_triplet_closure as fa
+from simtheory import fhp_closure as fc
+from simtheory.fhp_obs import CVEC, D
 
 
 def direct(L):
-    from simtheory.fast import step
-    rng = np.random.default_rng(20261221 + L)
-    bits = (np.arange(64)[:, None] >> np.arange(6)) & 1
-    table = bits @ np.array([[0, 1, -1, 0, 1, -1], [2, -1, -1, 2, -1, -1]]).T
-    batches = []
-    for _ in range(64):
-        shape = (L, L, 2048)
-        cells = fa.cc.sample(rng, [np.full(shape, 0.25)] * 6)
-        s = np.empty((129, 2048, 2), np.int64)
-        for t in range(129):
-            s[t] = table[cells].sum(axis=(0, 1))
-            if t < 128:
-                cells, _ = step(cells, rng.integers(2, size=shape, dtype=np.uint8))
-        sums = np.array([(s[t:] * s[:129-t]).sum(axis=(0, 1)) for t in range(33)])
-        batches.append(fa.cc.box.kernels_from_sums(sums.T, 128, L*L).mean(axis=0)/2048)
-    return np.array(batches)
+    return fc.direct(L, 32, D, 20261221 + L)
 
 
 def projected(L, order=4, lag=64):
@@ -31,13 +17,9 @@ def projected(L, order=4, lag=64):
     n = L*L
     coords = np.indices((L, L)).reshape(2, n).T
     sub = ((coords[:, None]-coords) % L) @ [L, 1]
-    back = ((coords[:, None]-fa.E) % L) @ [L, 1]
+    back = ((coords[:, None]-fc.E) % L) @ [L, 1]
     groups = [g for k in range(1, order+1) for g in combinations(range(6), k)]
-    bits = (np.arange(64)[:, None] >> np.arange(6)) & 1
-    z = (bits-.25)/np.sqrt(.1875)
-    b = np.stack([z[:, g].prod(1) for g in groups], axis=1)
-    v = b[np.array(fa.cc.lg.COLLISION_TABLE)].mean(1).T @ (
-        np.where(bits, .25, .75).prod(1)[:, None]*b)
+    v = fc.vertex(D, order)
     a = v[:6, :6]
     plans = []
     keys, pulls = [], []
@@ -84,7 +66,7 @@ def projected(L, order=4, lag=64):
     assert np.array_equal(keys[src], pulls)
     x = np.zeros(len(keys))
     del keys, pulls, idx, codes
-    stress = np.prod(fa.cc.CVEC, axis=1)
+    stress = np.prod(CVEC, axis=1)
     x[:6] = stress
     c = [.25]
     for _ in range(lag):
@@ -106,8 +88,8 @@ def projected(L, order=4, lag=64):
 
 
 def report(L, q, batches):
-    p = fa.db.prediction(L, 64)
-    t = fa.prediction(L, 64)
+    p = fc.pair_prediction(L, 64, D)
+    t = fc.triplet_prediction(L, 64, D)
     for j, c in enumerate((p, t), 2):
         print("max", L, j, abs(projected(L, j)-c).max())
     mean = batches.mean(0)

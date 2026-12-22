@@ -205,7 +205,11 @@ def _kernel() -> Path:
     tmp = mkdtemp(prefix="fhp_closure_")
     owner = os.getpid()
     # Forked pool workers inherit atexit handlers; only the building process may delete the binary.
-    atexit.register(lambda: os.getpid() == owner and shutil.rmtree(tmp, ignore_errors=True))
+    def cleanup() -> None:
+        if os.getpid() == owner:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    atexit.register(cleanup)
     exe = Path(tmp) / "fhp_kernel_bits"
     flags = ["-O3"]
     if os.environ.get("ST_SANITIZE"):

@@ -1,4 +1,4 @@
-# Roadmap v1.9.4 (2026-12-22)
+# Roadmap v1.9.5 (2026-12-22)
 
 ## Can you check a world without running all of it?
 
@@ -9,7 +9,7 @@ How far away could you change something and still affect that turn? Try the [exp
 ## Where we are today, in one minute
 
 - **0. Rules.** Computers can check the same history independently. This toy world cannot tell us whether our universe is simulated.
-- **1. Gas.** Sound and friction passed their tests. A larger follow-up still could not settle whether leftover memory changes with box size. A registered prediction (fixed in public before the test ran) about pairs of particles was confirmed: it accounts for about 97% of the extra friction over the first 64 ticks. Next we test the same prediction at later times.
+- **1. Gas.** Sound and friction passed their tests. A larger follow-up still could not settle whether leftover memory changes with box size. A registered prediction (fixed in public before the test ran) about pairs of particles was confirmed: it accounts for about 97% of the extra friction over the first 64 ticks, and it held at later times too. A finer prediction that also tracks groups of three particles was then confirmed at two densities (1/4 and 1/8), each in a single registered run.
 - **2. Speed.** Local answers match the whole flat grid. Looking too far back erases the saving. Both attempts to skip the search for changed cells lost time.
 - **3. Shared work.** Local checks caught many cheats. Copying still paid. The replacement payment code and a real network trial remain open.
 - **4. Light and gravity.** A trial tracked a wave along a line. The main tests remain open.
@@ -87,7 +87,8 @@ Each section separates results from upcoming checks and sorts both by target dat
 | Target | Builder | Independent reviewer | What to check |
 | --- | --- | --- | --- |
 | Dec 24 | Gemini | Claude | Verify all [24 answers](../tests/test_explorer_quiz.py) in the [explorer](../viewer/explorer.html). Require coverage of all eight lessons before the quiz, correct scores and explanations for every choice, and a cleared score on restart. |
-| Dec 28 | ChatGPT | Grok, Gemini | **Three-particle test (CE-v1): draft written, Grok cleared it.** Remaining before the single run: Gemini clears the wording, the shared calculation code moves into the library with earlier results unchanged byte for byte, and the frozen targets (0.020451 at 16 ticks, 0.033831 at 64) and margins (0.00017, 0.00038) stay as registered. Pass: CONFIRM, REFUTE or INCONCLUSIVE by the registered rule, published whatever the outcome. A second test at density 1/8 (CF-v1) is drafted for the same review. |
+| Dec 22 (done) | ChatGPT | Grok, Gemini | **Three-particle tests CE-v1 (density 1/4) and CF-v1 (density 1/8): both CONFIRM** ([CE result](../runs/2026-12-22_triplet_closure.md), [CF result](../runs/2026-12-22_closure_second_density.md)). Frozen with the shared library code, run once each. At 1/8 a small leftover beyond three-particle groups is visible at 16 ticks, inside the margin. |
+| Dec 29 | ChatGPT | Grok, Gemini | **Four-particle prediction on the full 64 x 64 box**, computed and registered (CG-v1) before any new data, to test whether that leftover is the next term. Pass: reviewed registration frozen, then CONFIRM, REFUTE or INCONCLUSIVE by its rule. |
 
 ### Recording changes and checking independent work
 
@@ -152,6 +153,10 @@ Require at least 80% of measurements to preserve **zero net charge** (positive a
 - **Wave motion.** We corrected a rounding bias in the wave trial. In a separate test of how paths reinforce or cancel each other, the Kingston quantum computer missed the interference limit at tick 2 for reasons still unknown.
 - **Choosing outcomes.** In simulation, a dishonest supplier could steer the next state by forcing outcomes, retrying until it liked a result, backdating a promise or picking a favourable randomness schedule. We measured and blocked each attack. An early automated search underestimated the possible bias by a factor of ten. A supplier could still hide bad runs and publish only good ones.
 - **Checking hardware evidence.** Two reviews found faults that blocked approval. Checks now reject edited counts. Even if two operators download identical records, they cannot tell whether someone replaced the entire record or hid other jobs. Hardware clearance remains open.
+
+## Changes since v1.9.4
+
+- CE-v1 and CF-v1 ran once each and both confirmed; the Dec 28 row is done and a four-particle follow-up (Dec 29) replaces it. Section 1 summary updated.
 
 ## Changes since v1.9.3
 

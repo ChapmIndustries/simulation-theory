@@ -4,7 +4,7 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.18** · 2026-12-21 · Revision of v1.0: one registered result (pair memory and viscosity) and the reviewers' fixes to it. See Appendix D for changes and credits.
+**White paper v1.0.19** · 2026-12-21 · Revision of v1.0: one registered result (pair memory and viscosity) and the reviewers' fixes to it. See Appendix D for changes and credits.
 
 > **The idea in one minute**
 >
@@ -143,7 +143,7 @@ In two-dimensional tests, computing only the cells needed for the requested regi
 
 Sound speed and several directional properties matched predictions. An initial **channel-flow batch** (a group of runs simulating fluid flowing between parallel walls) failed its registered test. A registered rerun passed.
 
-Two fluid predictions failed the tests we set in advance. First, we watched ripples in the flow fade. Viscosity (resistance to flow) stayed above a simple collision estimate. As the distance between crests grew, it rose faster than predicted over one range and then levelled off. Second, increasing the box size changed **stress memory** less than predicted. Stress memory measures how closely internal forces at one moment track those at a later moment. Section 4.1 explains both failures.
+Two fluid predictions failed the tests we set in advance. First, we watched ripples in the flow fade. Viscosity (resistance to flow) stayed above a simple collision estimate. As the distance between crests grew, it rose faster than predicted over one range and then levelled off. A later registered test showed that pairs of particles meeting again account for about 97% of that extra stress memory over the first 64 ticks; the long-wave level remains unexplained. Second, increasing the box size changed **stress memory** less than predicted. Stress memory measures how closely internal forces at one moment track those at a later moment. Section 4.1 explains both failures.
 
 On IBM quantum computers we ran a different experiment, a **quantum walk** in which a single particle hops along a line. Both processors passed the **position-distribution test**, which checks how often the particle lands at each spot. Only one passed the stricter **interference-sensitive test**, which checks for the pattern made when paths reinforce or cancel each other. The other failed.
 
@@ -235,6 +235,8 @@ A movement or collision is a state transition.
 A physical law is a rule that determines which transitions are permitted.
 
 ![In one tick a head-on pair turns by 60 degrees and then moves into opposite neighbouring cells.](figures/fhp_tick.svg)
+
+**Step 1 (collide).** The two particles meet head-on in one cell and turn 60° while still facing opposite directions. **Step 2 (stream).** Each moves one cell in its new direction, so they end up in opposite neighbours.
 
 This is an analogy, not a claim that ordinary financial blockchains obey the same physical laws.
 
@@ -358,6 +360,8 @@ A cone renderer can calculate those earlier events rather than the entire univer
 
 ![Box mode updates every cell while cone mode narrows the work by one cell on each side per tick toward the observer.](figures/box_vs_cone.svg)
 
+Trace the cone backwards in time from the observer. At each earlier tick, the cone widens by one cell on each side to include every possible source of influence. Box mode updates the whole grid at every tick.
+
 The initial state is defined reproducibly from the seed.
 
 Each step uses the previous step's output. Recording fingerprints of intermediate layers lets an auditor check a step against those inputs without replaying the whole cone from the beginning (Appendix C).
@@ -392,24 +396,12 @@ It then investigates more complicated physical models.
 
 > **Quick glossary**
 >
-> - **CI** means continuous integration, which runs tests on each change.
-> - **Floating point** stores numbers with limited precision, so some values need rounding.
-> - **Bit for bit** means every binary digit matches.
-> - **Hash** means a fingerprint of data made here with a cryptographic function such as BLAKE2b.
-> - **Merkle tree** means a tree of paired fingerprints that lets you check one part against the whole.
 > - **HPP and FHP** are the square-grid model of Hardy, Pomeau and de Pazzis and the hexagonal model of Frisch, Hasslacher and Pomeau, respectively.
 > - **Viscosity** measures how strongly neighboring layers of fluid resist sliding past each other.
 > - **Stress memory** measures how closely later stresses in the fluid track earlier ones.
 > - **Staggered momentum** is a grid effect found by counting momentum with alternating signs across rows.
-> - **Galilean invariance** means the laws of motion look the same to observers moving at constant velocity relative to each other.
-> - **Reynolds number** compares the effects of inertia and viscosity in a flow.
 > - **Schwinger model** describes charged particles interacting with an electric field along a line.
 > - **Public randomness** comes from a **beacon**, a service that publishes random values for everyone to use. A **pulse** is one such release. A **schedule** specifies the starting pulse and spacing that assign a pulse to each quantum step.
-> - **Tie bit** means the binary digit that chooses between two allowed collision outcomes.
-> - **Vectorised CPU code** applies an operation to batches of values on the computer's main processor.
-> - **Autocorrelation** measures how a quantity tracks itself over time. **Cross-correlation** measures how two different quantities track each other, possibly with a time delay.
-> - **Synthetic credits** are make-believe money used to compare costs in the economic simulator.
-> - **QPU** means quantum processing unit, the device that runs a quantum circuit.
 
 ### 4.1 Level 1: lattice-gas tokens
 
@@ -463,7 +455,7 @@ The first result passed the test despite the gap because it fell within the tole
 
 Before the pair-memory test below, the origin of this excess was unresolved. The long-wave plateau near 0.704 is still unexplained.
 
-**Prediction, then a registered test.** What if a pair of particles carries a memory of earlier collisions? A [pair-correlation calculation](research/excess_viscosity_v0.1.md) follows such pairs exactly and drops everything involving three or more particles. Instead of timing how fast a ripple fades, it adds up how strongly the fluid's internal stress remembers earlier moments; the total up to a given tick is the **running viscosity**. It predicted a running viscosity of 0.6979 after 64 ticks, with no parameter fitted. The [registered test](../runs/2026-12-21_excess_viscosity.md) (512 fresh runs of 2 million ticks, rules frozen first) **confirmed** it: the measured excess over the Boltzmann estimate was 0.0205 at 16 ticks (predicted 0.0201) and 0.0338 at 64 ticks (predicted 0.0327), both inside the registered margins of 0.002 and 0.003. The pair memory accounts for about 97% of the measured 64-tick excess in this ensemble. A residual shortfall of about 0.001 is visible, larger than its uncertainty, but it was not part of the registered decision rule. The long-wave value near 0.704 was not tested. A follow-up calculation (ChatGPT, [long-lag closure](../experiments/fhp_pair_closure_long_lag.py), not yet independently reviewed) finds that in a finite box the pair sum keeps creeping upward at long lags, because total momentum is conserved, so on its own it cannot give a long-wave viscosity; it also finds that the first neglected three-particle term is negative, about 6% of the pair term at tick 3. A registered test of the pair prediction from 65 to 256 ticks is in [draft](../runs/2026-12-21_pair_closure_long_lag_REGISTRATION_DRAFT.md); the published FHP measurements are compared in a [literature note](research/fhp_viscosity_literature_v0.1.md).
+**Prediction, then a registered test.** What if a pair of particles carries a memory of earlier collisions? A [pair-correlation calculation](research/excess_viscosity_v0.1.md) follows such pairs exactly and drops everything involving three or more particles. Instead of timing how fast a ripple fades, it adds up how strongly the fluid's internal stress remembers earlier moments; the total up to a given tick is the **running viscosity**. It predicted a running viscosity of 0.6979 after 64 ticks, with no parameter fitted. The [registered test](../runs/2026-12-21_excess_viscosity.md) (512 fresh runs of 2 million ticks, rules frozen first) **confirmed** it: the measured excess over the Boltzmann estimate was 0.0205 at 16 ticks (predicted 0.0201) and 0.0338 at 64 ticks (predicted 0.0327), both inside the registered margins of 0.002 and 0.003. The pair memory accounts for about 97% of the measured 64-tick excess in this ensemble. A residual shortfall of about 0.001 is visible, larger than its uncertainty, but it was not part of the registered decision rule. The long-wave value near 0.704 was not tested. A follow-up calculation (ChatGPT, [long-lag closure](../experiments/fhp_pair_closure_long_lag.py); Grok recomputed its numbers and checked its bound) finds that in a finite box the pair sum keeps creeping upward at long lags, because total momentum is conserved, so on its own it cannot give a long-wave viscosity; it also finds that the first neglected three-particle term is negative, about 6% of the pair term at tick 3. A second [registered test](../runs/2026-12-21_pair_closure_long_lag.md) (4,096 fresh runs, rules frozen and reviewed first) **confirmed** the pair prediction at later times too: the shear memory lost between ticks 65–96 and 161–256 was 0.000537 ± 0.000094, against 0.000502 predicted and a registered margin of 0.000150. Like the first, it checks our simulator against our own calculation in one 64 × 64 box; the published FHP measurements are compared in a [literature note](research/fhp_viscosity_literature_v0.1.md).
 
 **Directional viscosity — demonstrated**
 
@@ -541,7 +533,7 @@ Their total momentum is zero.
 
 A permitted collision redirects them into one of two alternative outgoing pairs.
 
-The seed identifies the run, the tick tells us when and the coordinates tell us where. Every computer combines all three into the same fingerprint and takes a single 0-or-1 digit from it (the last binary digit of its first byte), a coin toss that every computer gets the same way. A 0 turns the pair one step around the hexagon in the direction of decreasing channel numbers. A 1 turns it the other way. We aim for a fair coin toss whenever a collision needs a choice. Even if the two outcomes are equally likely, knowing one toss might still help predict another. We have no proof that the choices are independent. An auditor can recompute one cell's collision step and its streaming step separately from the published post-collision and post-streaming states.
+The seed identifies the run, the tick tells us when and the coordinates tell us where. Every computer combines all three into the same fingerprint and takes a single 0-or-1 digit from it (one fixed binary digit of the fingerprint), a coin toss that every computer gets the same way. A 0 turns the pair one step around the hexagon in the direction of decreasing channel numbers. A 1 turns it the other way. We aim for a fair coin toss whenever a collision needs a choice. Even if the two outcomes are equally likely, knowing one toss might still help predict another. We have no proof that the choices are independent. An auditor can recompute one cell's collision step and its streaming step separately from the published post-collision and post-streaming states.
 
 The particles then stream to neighboring cells.
 
@@ -600,15 +592,15 @@ In software tests, a supplier could steer the result by choosing which attempts 
 
 A **state** is one possible arrangement of the particles and field. A **retry** lets the supplier discard an unwanted result and try again.
 
-We tested five successive designs in software. Each range shows how often the supplier got its preferred state, first with a single attempt or choice and then with the extra chances shown. For example, 0.2225 means 22.25% of trials. [Appendix C](#attack-measurements-and-design-changes) gives the trials and limits.
+We tested five successive designs in software. The percentages show how often the supplier got its preferred state with a single attempt or choice and then with the extra chances shown. We round to the nearest tenth of a percentage point, rounding ties up. [Appendix C](#attack-measurements-and-design-changes) gives the underlying measurements and limits.
 
 | Design | Tested weakness | Reported result |
 |---|---|---|
 | Choice of measurements | A supplier could construct acceptable measurements that selected any of six states. | All six states selectable |
-| Retries | The supplier could discard a loss and start again. | Ten retries raised the target share from 0.2225 to 0.9385. |
-| Dated commitments | A submission could falsely appear to have been registered earlier. | Sixteen candidates: 0.250 to 0.9925 |
-| Witness receipts | Several genuine receipts could be obtained, with only the favorable one published. | Sixteen submissions: 0.205 to 0.970 |
-| Public schedule | A schedule could be selected after the relevant public randomness became known. | Sixteen schedules: 0.2230 to 0.9820 |
+| Retries | The supplier could discard a loss and start again. | Ten retries raised the target share from 22.3% to 93.9%. |
+| Dated commitments | A submission could falsely appear to have been registered earlier. | Sixteen candidates raised the share from 25.0% to 99.3%. |
+| Witness receipts | Several genuine receipts could be obtained, with only the favorable one published. | Sixteen submissions raised the share from 20.5% to 97.0%. |
+| Public schedule | A schedule could be selected after the relevant public randomness became known. | Sixteen schedules raised the share from 22.3% to 98.2%. |
 
 These tests used simulated measurements. We have yet to test a live chain backed by quantum hardware.
 
@@ -850,7 +842,7 @@ Because of locality, the state of a region of radius R at tick t depends only on
 
 **RTX 5070 back-of-envelope.** The card has 12 GB of GDDR7 memory at 672 GB/s and 6,144 CUDA cores. Lattice updates are limited by memory bandwidth: if each cell update reads and writes about 64 bytes, the ceiling is about 10 billion updates per second, and well-tuned codes reach a good fraction of that. A 256 × 256 × 256 lattice (about 17 million cells) at 32 bytes per cell is about 0.5 GB, so it fits easily, and we estimate very roughly 50 to 200 ticks per second once kernels are tuned. Merkle hashing is not negligible: updating a Merkle tree over millions of cells re-hashes the path from each changed leaf towards the root, and with cached internal nodes an independent engineering review (by Grok, one of the AI reviewers) estimates 4 to 8 hashes per updated cell. At a billion updates per second that is billions of hashes per second, which a fast GPU-friendly hash (for example BLAKE3) can handle but which we budget at about 10% of compute; committing every N ticks instead of every tick cuts it further. That review also expects a first tuned 3D kernel at 400 to 800 million updates per second before optimisation reaches the billion mark. **All of these are estimates to be replaced by benchmarks of the fast engine.**
 
-**What does checking cost?** Each checked cell draws particles from six neighbours, so the auditor needs six tie-breaking bits. Checking 64 cells in a 1,024-cell region costs 37.5% of the region's basic tie-bit hashes. The estimate falls below 1% only above about 38,400 cells. Appendix B gives the corrected calculation and the cheaper alternative.
+**What does checking cost?** Each checked cell draws particles from six neighbours, so the auditor needs six tie-breaking bits. Checking 64 cells in a 1,024-cell region costs 37.5% of the region's basic tie-bit hashes (64 × 6 = 384 bits, and 384 / 1,024 = 37.5%). The estimate falls below 1% only above about 38,400 cells. Appendix B gives the corrected calculation and the cheaper alternative.
 
 **What we measured.** We set a target of less than 1% so that checking collision choices would cost little compared with making them. With 64 spot checks per 40,000-cell region, auditors used 0.941% as many hashes as workers for those choices. Counting all hashes on both sides, including those for choosing cells and proving they belong to the published Merkle tree, raised the ratio to 1.305%. The first tested size below 1% on that measure was 57,600 cells (0.922%). The exact crossover remains unknown. All ten registered checks passed.
 
@@ -893,7 +885,7 @@ Building a simulation cannot show that we live in one (9.3). It can answer narro
 
 | | Question | Answer so far | Still open |
 |---|---|---|---|
-| Fluid | Which grid effects can we predict? | Sound speed and directional viscosity matched their tests, as did the stress carried by hidden conserved quantities. Viscosity levelled off near 0.704, 5.9% above the Boltzmann value of 0.665, and the predicted logarithmic growth rate **failed**. Even using measured inputs, changing the box size affected stress memory only about half to two thirds as much as predicted. The individual uncertainty ranges were wide. In the joint test, p = 0.003 means that if the prediction and test assumptions held, a discrepancy at least this large would be very rare (Appendix A). | Pair memory accounts for about 97% of the 64-tick excess viscosity (registered, confirmed). The long-wave plateau near 0.704, the remaining ~0.001 and the behaviour beyond 64 ticks remain open. |
+| Fluid | Which grid effects can we predict? | Sound speed and directional viscosity matched their tests, as did the stress carried by hidden conserved quantities. Viscosity levelled off near 0.704, 5.9% above the Boltzmann value of 0.665, and the predicted logarithmic growth rate **failed**. Even using measured inputs, changing the box size affected stress memory only about half to two thirds as much as predicted. The individual uncertainty ranges were wide. In the joint test, p = 0.003 means that if the prediction and test assumptions held, a discrepancy at least this large would be very rare (Appendix A). | Pair memory accounts for about 97% of the 64-tick excess viscosity (registered, confirmed). A second registered test confirmed the predicted drop in memory from ticks 65–96 to 161–256. The long-wave plateau near 0.704, the remaining ~0.001 and the box-size dependence remain open. |
 | Camera | When is it cheaper to compute only what a camera sees? | For one cell in 2D, the saving lasts until the cone spans 0.4 to 0.8 of the box width. One cone covers the flight of a camera moving below the speed limit. Keeping two outer layers cut peak memory by a factor of 4.1 at T = 128 (section 7.3). | GPU timings, 3D, cheap rewinds and the cost of recording layer fingerprints. |
 | Checks | Can independent computers check the work? | Four implementations agree on the reference examples. In simulations a late repair cost 0.04% to 14% of a full box replay, but checking a 256-cell region with all roles paid cost 16.6 times a bare recomputation. A dishonest duplicate can defeat the second check, and bonds can make cheating costly without preventing it (sections 6 and 8, Appendix B). | Separate machines, meaningful stakes without money and independent review of the replacement settlement rules (section 9.4). |
 | Quantum | Where does quantum hardware help? | Nowhere yet. Both devices passed the walk distribution test, but only IBM Fez passed the phase test. Noise matters well before classical simulation becomes difficult. In software, measurements cannot steer the next state under a fixed schedule, but choosing the schedule late can (Appendix C). | Run the prepared Schwinger experiment on hardware, try a second device technology and have independent reviewers check the rules against the software. Can we lock schedules in time, verify where measurements came from and ever let them safely choose the next state? |
@@ -941,6 +933,16 @@ Appendix D records the project decisions and research priorities behind these qu
 - **Staggered momenta:** three extra totals conserved by this particular grid and collision rule, which alternate in sign from row to row. An artifact of the lattice.
 - **Two-point / four-point correlation:** how the values of a quantity at two (or four) places or times vary together.
 - **CI (continuous integration):** tests that run automatically on every change to the code.
+- **Floating point:** a way to store numbers with limited precision, so some values need rounding.
+- **Bit for bit:** every binary digit matches.
+- **Hash:** a fingerprint of data made here with a cryptographic function such as BLAKE2b.
+- **Merkle tree:** a tree of paired fingerprints that lets you check one part against the whole.
+- **Tie bit:** the binary digit that chooses between two allowed collision outcomes.
+- **Vectorised CPU code:** instructions that apply an operation to batches of values on the computer's main processor.
+- **Autocorrelation:** how closely a quantity tracks itself over time.
+- **Cross-correlation:** how closely two different quantities track each other, possibly with a time delay.
+- **Synthetic credits:** make-believe money used to compare costs in the economic simulator.
+- **QPU (quantum processing unit):** the device that runs a quantum circuit.
 - **Golden vectors:** stored inputs with their known correct outputs, used to check that every implementation agrees.
 - **Fixed-point numbers:** fractions stored as whole numbers with an agreed scale, so every machine rounds identically.
 - **Proof of authority:** a chain in which one trusted machine assembles the blocks. Our starting arrangement.
@@ -1762,6 +1764,8 @@ No hardware access is required to replay these software attack experiments.
 
 ## Appendix D: change lists
 
+**Changes since v1.0.18 (2026-12-21).** Added captions for collision, streaming and the observer's cone, shortened the quick glossary and rounded the supplier table to one decimal place in percent. ChatGPT, brief ED. Gemini's fresh newcomer read of v1.0.18 (clarity 8, honesty 9.5, whole 8.5): the opening, Appendix E and Appendix F no longer call the excess viscosity unexplained, since the registered pair-memory test explains about 97% of it at 64 ticks; added the 64 × 6 / 1,024 arithmetic in section 8 and simplified the coin-toss digit wording. Claude. Added the second registered pair-memory result (CD-v1, CONFIRM) to section 4.1 and section 9.5. Claude.
+
 **Changes since v1.0.17 (2026-12-21).** Grok's result review (recomputed CONFIRM from the raw records, result integrity 10) asked that the unregistered shortfall remark be marked as outside the registered rule; done. Gemini's fresh newcomer read asked for one consistent viscosity story: §4.1's lead-in and the §9.5 table no longer call the excess wholly unexplained, "running viscosity" is defined, the wavelength failure gives its numbers, and a truncated sentence in this appendix is finished. Added the long-lag pair calculation, the CD-v1 draft and the literature note (ChatGPT, briefs DB and DC). Claude.
 
 **Changes since v1.0.16 (2026-12-21).** The pair-memory viscosity prediction was registered (reviewed by Grok and Gemini), run once and confirmed; §4.1 now reports the result and the small remaining shortfall. Claude.
@@ -2007,7 +2011,7 @@ The sound test labels the three directions q, r and q+r in the axial coordinates
 | Question | Answer | Numbers | Status |
 | --- | --- | --- | --- |
 | Does sound travel at the predicted speed, the same in every direction? | Yes | 0.7078 ± 0.0013 cells per tick against 0.7071 predicted; directions differ by 0.25% | demonstrated |
-| Is the gas as "sticky" (viscous) as the textbook calculation says? | Nearly: it is about 6% stickier, and the excess is real | 0.692 ± 0.011 in the first test, levelling off near 0.704 at long wavelength, against 0.665 from the textbook (Boltzmann) calculation; inside the contract's tolerance | demonstrated; the excess itself is unexplained (open) |
+| Is the gas as "sticky" (viscous) as the textbook calculation says? | Nearly: it is about 6% stickier, and the excess is real | 0.692 ± 0.011 in the first test, levelling off near 0.704 at long wavelength, against 0.665 from the textbook (Boltzmann) calculation; inside the contract's tolerance | demonstrated; pair memory accounts for about 97% of the 64-tick excess (registered, confirmed); the long-wave plateau remains open |
 | Does stickiness depend on the direction of a wave relative to the grid, as we calculated? | Yes | +0.040 ± 0.005 measured, +0.0375 predicted | demonstrated |
 | Does a second, different method of measuring stickiness agree? | Yes, after one failed batch that stays on record | flow down a channel against decaying waves: +0.008 ± 0.014; a wider channel first gave +0.017 ± 0.015 (registered failure), its registered re-run −0.001 ± 0.010 | demonstrated |
 | Does stickiness keep growing with wavelength at the rate we predicted? | No | growth rate 0.0072 ± 0.0025 predicted, 0.0123 ± 0.0037 measured; doubling the wavelength once more changed the viscosity by only +0.0004 ± 0.0032 | registered failure |
@@ -2158,7 +2162,7 @@ On a 512 by 512 two-dimensional grid running on a CPU, we saved the box every 16
 
 **2. Why is the fluid about 4 to 6% more viscous than predicted, and why did the box-size stress-memory prediction fail?** The first registered measurement gave 0.6918 ± 0.0114 against the Boltzmann value 0.665123, 4.0% high; a longer-wavelength measurement gave 0.7024 ± 0.0113, about 5.6% high.
 
-A plausible cause is correlated re-collisions, which the simple theory ignores and which are long-lived in two-dimensional fluids, but the project's own quantitative prediction of logarithmic growth failed, so the cause is open.
+A plausible cause is correlated re-collisions, which the simple theory ignores and which are long-lived in two-dimensional fluids, but the project's own quantitative prediction of logarithmic growth failed. A later registered test confirmed that pair memory (two particles meeting again) accounts for about 97% of the excess stress memory over the first 64 ticks (section 4.1); what sets the long-wave plateau near 0.704 is still open.
 
 The registered stress-memory retest compared each larger box with the same small box. For side lengths 128 versus 64, the measured difference was 0.705 ± 0.285 of the prediction. For 192 versus 64, it was 0.570 ± 0.384. Substituting measured inputs into the theory left the gap in place. The theory estimates stress from selected slow motions of the fluid. It simplifies a calculation involving four motion measurements by combining correlations between pairs. That shortcut matched the tested size of the effect for those motions, boxes and time delays. It cannot explain the full shortfall there. We still do not know which other part of the stress estimate falls short.
 

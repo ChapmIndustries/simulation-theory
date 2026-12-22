@@ -6,7 +6,10 @@ import pytest
 
 np = pytest.importorskip("numpy")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
+import fhp_excess_viscosity as cc
+import fhp_pair_closure_long_lag as db
 import fhp_triplet_closure as fa
+from simtheory import fhp_closure as fc
 
 
 def dense(L):
@@ -25,7 +28,7 @@ def dense(L):
         full[0] = x[:n]
         z = full.reshape(L, L, L, L, 6, 6, 6)
         for i, j, k in np.ndindex(6, 6, 6):
-            shift = np.r_[fa.E[j]-fa.E[i], fa.E[k]-fa.E[i]]
+            shift = np.r_[fc.E[j]-fc.E[i], fc.E[k]-fc.E[i]]
             z[..., i, j, k] = np.roll(z[..., i, j, k], shift, axis=(0, 1, 2, 3))
         y[:n] = full[0]
         y[n:] = np.einsum("ia,jb,kc,nabc->nijk", a, a, a, full[r, s], optimize=True)
@@ -37,24 +40,24 @@ def test_dense(monkeypatch):
     c = fa.prediction(4, 64)
     np.testing.assert_allclose(c[[5, 16, 64]], [0.079589835974828, 0.039348718634017,
                                                 0.006740074889016], atol=1e-14, rtol=0)
-    monkeypatch.setattr(fa, "engine", dense)
+    monkeypatch.setattr(fc, "engine", dense)
     np.testing.assert_allclose(fa.prediction(4, 16), c[:17], atol=1e-14, rtol=0)
 
 
 def test_contact():
     v = fa.vertex()
-    np.testing.assert_allclose(v[:21, :21], fa.cc.vertex(), atol=1e-14)
+    np.testing.assert_allclose(v[:21, :21], cc.vertex(), atol=1e-14)
     np.testing.assert_allclose(v, v.T, atol=1e-14)
     c = fa.prediction(8, 64)
     np.testing.assert_allclose(fa.excess(c), [0.160797418271771, 0.297587933588316],
                                rtol=0, atol=1e-14)
-    assert c[3] - fa.db.prediction(8, 3)[3] == pytest.approx(fa.db.returns()[3], abs=1e-15)
+    assert c[3] - db.prediction(8, 3)[3] == pytest.approx(db.returns()[3], abs=1e-15)
 
 
 def test_joint(monkeypatch):
     monkeypatch.setattr(fa, "IDS", (0, 1))
-    x = np.tile(fa.cc.boltzmann(), (2, 2, 1))
-    rows = [(i, fa.db.TICKS, a) for i, a in enumerate(x)]
+    x = np.tile(cc.boltzmann(), (2, 2, 1))
+    rows = [(i, fa.TICKS, a) for i, a in enumerate(x)]
 
     def verdict():
         return fa.analyse(rows, False)["verdict"]
@@ -98,7 +101,7 @@ def test_prediction():
         -2.1954893003434e-07, -2.4528784829170e-07, -2.6031579260874e-07, -2.6632831511122e-07,
         -2.6467815263848e-07,
     ])
-    p = fa.db.prediction(64, 64)
+    p = db.prediction(64, 64)
     np.testing.assert_allclose(fa.excess(p + delta), fa.TARGET, atol=1e-14, rtol=0)
     L, k = (64, 64) if os.getenv("FA_FULL") == "1" else (32, 16)
     np.testing.assert_allclose(fa.prediction(L, k), (p + delta)[:k+1], rtol=0, atol=1e-14)

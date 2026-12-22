@@ -1,6 +1,7 @@
-# CE-v1 triplet closure | REGISTRATION DRAFT | 2026-12-21
+# CE-v1 triplet closure | REGISTRATION (FROZEN 2026-12-22) | drafted 2026-12-21
 
-Proposed freeze before production. Wording edits from Gemini's
+FROZEN 2026-12-22 by Claude with the code in this commit (shared closure
+library from HA, outputs byte-identical to the reviewed code). Production runs once after this commit. Wording edits from Gemini's
 review (2026-12-22, FREEZE WITH EDITS) applied; Grok: FREEZE. Base 36783d824650b04b5b448bfc633dd95d1c28f0ff.
 The pinned Git archive was staged in an empty index. git ls-files
 counted 767 files. git grep --cached -anF 'CE-v1/' returned only
@@ -69,12 +70,15 @@ registered test.
 
 ASCII CE-v1/ then four decimal digits, 0000..4095 once each,
 4,000,000 updates per seed. Smoke only 9000 and 9001, 100,000
-each. Require all 4098 gk.key_for(seed, "run") keys distinct.
+each. Require all 4098 gk.key_for(seed, "run") keys distinct (now simtheory.fhp_closure.run_key, same BLAKE2b key).
 Use fhp_obs.rng_for(seed, 64, "-", "stress") and sample six iid
 Bernoulli fields in channel order. Keep random conserved sectors.
 No conditioning, burn-in, centering or cross-seed products.
 
-Use fhp_tail_box.acf_sums with the bit-packed SplitMix64 kernel
+Use simtheory.fhp_closure.acf_sums (shared library since 2026-12-22, HA;
+same unchanged C kernel experiments/c/fhp_kernel_bits.c; its integer outputs
+equal fhp_tail_box.acf_sums, enforced by tests/test_fhp_closure.py)
+with the bit-packed SplitMix64 kernel
 assuming fair ties. From pre-collision stresses at ticks 0..T (tick 0 is the initial
 Bernoulli draw, before the first collision), average
 all T+1-t products for each lag 0..64. Use kernels_from_sums

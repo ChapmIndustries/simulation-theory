@@ -5,6 +5,7 @@ import pytest
 
 np = pytest.importorskip("numpy")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
+import fhp_excess_viscosity as cc
 import fhp_pair_closure_long_lag as db
 
 
@@ -21,7 +22,7 @@ def test_boxes(L, nu, last):
     import os
     k = 128 if L == 256 and os.getenv("DB_FULL") != "1" else 1024
     c = db.prediction(L, k)
-    assert (db.cc.L, db.cc.MAX) == (128, 64)
+    assert (cc.L, cc.MAX) == (128, 64)
     assert c.shape == (k + 1,)
     idx = [t for t in (64, 128, 256, 512, 1024) if t <= k]
     np.testing.assert_allclose(c.cumsum()[idx] - 0.125, nu[:len(idx)], rtol=0, atol=1e-12)
@@ -43,7 +44,7 @@ def test_first_omissions():
 def test_decision(monkeypatch):
     monkeypatch.setattr(db, "IDS", (0, 1))
     x = np.zeros((2, 2, 257))
-    x[:, :, :3] = db.cc.boltzmann()[:3]
+    x[:, :, :3] = cc.boltzmann()[:3]
     rows = [(i, db.TICKS, a) for i, a in enumerate(x)]
     assert db.analyse(rows, False)["verdict"] == "REFUTE"
     x[:, :, 65] = db.TARGET
@@ -63,5 +64,5 @@ def test_decision(monkeypatch):
 def test_smoke():
     assert db.seed(0) == b"CD-v1/0000"
     assert db.seed(4095) == b"CD-v1/4095"
-    rows = list(map(db.measure, db.cc.SMOKE))
+    rows = list(map(db.measure, db.SMOKE))
     assert db.analyse(rows, True)["verdict"] == "SMOKE"

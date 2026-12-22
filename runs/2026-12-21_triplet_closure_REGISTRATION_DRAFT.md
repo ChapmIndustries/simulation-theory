@@ -1,10 +1,19 @@
 # CE-v1 triplet closure | REGISTRATION DRAFT | 2026-12-21
 
-Proposed freeze before production. Base 36783d824650b04b5b448bfc633dd95d1c28f0ff.
+Proposed freeze before production. Wording edits from Gemini's
+review (2026-12-22, FREEZE WITH EDITS) applied; Grok: FREEZE. Base 36783d824650b04b5b448bfc633dd95d1c28f0ff.
 The pinned Git archive was staged in an empty index. git ls-files
 counted 767 files. git grep --cached -anF 'CE-v1/' returned only
 handoff/briefs/BRIEF_TripletClosure_ChatGPT_2026-12-21g.md line 27.
-No prior use found. Smoke is excluded.
+No prior use found. Smoke seeds 9000 and 9001 are excluded from the
+production sample and the decision.
+
+Labels: CC-v1 and CD-v1 are earlier registered tests
+(runs/2026-12-21_excess_viscosity.md, runs/2026-12-21_pair_closure_long_lag.md).
+DB is the tick-three return decomposition, returns() in
+experiments/fhp_pair_closure_long_lag.py (PR 94). FA and GB are ChatGPT
+work packages archived as handoff/raw/RAW_FA_ChatGPT_2026-12-21.md and
+handoff/raw/RAW_GB_ChatGPT_2026-12-22.md.
 
 ## One question
 
@@ -33,11 +42,14 @@ leg permutations, inversion and reflection reduce storage. Reflection
 reverses xy. Read stress dot singles divided by three. Sixfold
 symmetry gives the same mean for the other shear.
 
-CC-v1 confirmed the pair model at wider tolerances in L=128 but
+CC-v1 (runs/2026-12-21_excess_viscosity.md) confirmed the pair
+model at wider tolerances in L=128 but
 left mean errors +0.000409 and +0.001071. DB found negative
 triplet return at tick three. FA found positive cumulative return
 by tick nine and incomplete improvement on a 4 x 4 simulation.
-CD-v1 informed the sampling plan. Its result was absent at base.
+CD-v1 informed the sampling plan and the compute-rate planning only.
+Its physics result was absent at base and was not used to choose
+targets or margins.
 No fit. Each margin is just below half the predicted increment,
 so a mean at least as close to the pair prediction as to the
 triplet target cannot confirm that endpoint. No truncation bound.
@@ -47,8 +59,11 @@ Added 2026-12-22 before freeze, targets and margins unchanged: GB
 the 8 x 8 ratio of degree-four to degree-three increments over to 64 x 64
 (an extrapolation, not a bound) suggests about +0.00014 more at K=16
 (inside the margin) and +0.00048 more at K=64 (outside it). A REFUTE at
-K=64 is therefore plausible and would be read as evidence that degree
-three is incomplete at long lags, not as an error in the pair model.
+K=64 is therefore plausible. These two numbers are unvalidated
+heuristic extrapolations from 8 x 8, not a theoretical expectation.
+A REFUTE rejects the registered degree-three target; attributing it
+to degree-four terms would be a post-hoc hypothesis needing its own
+registered test.
 
 ## Sampling and estimation
 
@@ -60,7 +75,8 @@ Bernoulli fields in channel order. Keep random conserved sectors.
 No conditioning, burn-in, centering or cross-seed products.
 
 Use fhp_tail_box.acf_sums with the bit-packed SplitMix64 kernel
-assuming fair ties. From pre-collision stresses at 0..T, average
+assuming fair ties. From pre-collision stresses at ticks 0..T (tick 0 is the initial
+Bernoulli draw, before the first collision), average
 all T+1-t products for each lag 0..64. Use kernels_from_sums
 for xy and (xx-yy)/2, normalized by 4096 times 9/16. Average
 the curves equally within each seed. Save both curves per ID,
@@ -71,7 +87,8 @@ component means, errors, interval widths and verdict in stdout.
 Require successful exit, exact ordered IDs and lengths, two finite
 float64 curves of length 65 per ID, exact endpoint conservation
 of mass and both axial momenta per ID, and each component mean
-at each lag 0..2 within 0.001 inclusive of the baseline. Failure,
+at each lag t = 0, 1, 2 within 0.001 inclusive of the Boltzmann
+baseline (175/256)^t / 4. Failure,
 invalid output or timeout means INCONCLUSIVE. No replacements,
 interim decisions or extensions.
 
@@ -85,6 +102,11 @@ between endpoints or stresses assumed. After gates pass:
 - CONFIRM if both |m| + h <= their margins.
 - REFUTE if either |m| - h > its margin.
 - INCONCLUSIVE otherwise.
+
+In plain words: CONFIRM means degree three is accurate within both
+margins; REFUTE means the data rule out the degree-three target at
+16 or 64 ticks (or both); INCONCLUSIVE means a gate failed or the
+uncertainty straddles a margin, and no claim is made either way.
 
 This tests finite-box quantitative accuracy. Neither outcome
 identifies a unique mechanism or resolves long-wave viscosity.
@@ -108,4 +130,5 @@ At CD's planning rate of 800,000 updates per worker second,
 For planning, 2.25 x 1.4 x sqrt((K-2)/(2 x 16.384e9)) gives
 h about 0.000065 and 0.000137 under independent Gaussian stresses
 with two-sided integrated covariance 1.4. Random sectors and
-lag correlations can increase widths. Only observed seed SDs vote.
+lag correlations can increase widths. Only the sample SD observed across the 4096 production seeds
+enters h; the planning numbers above do not.

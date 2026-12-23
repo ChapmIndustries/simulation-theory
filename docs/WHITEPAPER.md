@@ -4,7 +4,7 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.21** · 2026-12-23 · Revision of v1.0: three registered closure results (three- and four-particle memory) and a newcomer rewrite of section 4.1. See Appendix D for changes and credits.
+**White paper v1.0.22** · 2026-12-23 · Revision of v1.0: registered closure results (three- and four-particle memory, blind density 3/8), the Schwinger hardware result and newcomer fixes. See Appendix D for changes and credits.
 
 > **The idea in one minute**
 >
@@ -156,7 +156,7 @@ The following remain open or pending:
 - Realistic electromagnetism and gravity.
 - Large GPU-based fluid demonstrations.
 - Implemented observer accounts.
-- The frozen hardware test of the Schwinger model, in which charged particles interact with an electric field along a line.
+- A passing hardware test of the Schwinger model, in which charged particles interact with an electric field along a line. The frozen test ran on IBM Kingston on 2026-12-23 and failed narrowly (16 of 17 checks).
 - A way for an independent checker to confirm that a real device produced the measurements for a quantum block.
 - A secure mechanism by which genuine quantum measurements could determine the successor state.
 
@@ -455,7 +455,7 @@ The first result passed the test despite the gap because it fell within the tole
 
 The registered tests below explain most of this excess at 16 and 64 ticks. The long-wave plateau near 0.704 is still unexplained.
 
-**Friction from particle memory: a ladder of registered tests.** The Boltzmann estimate assumes each collision forgets the past. To explain the extra friction, we tested a ladder of models that follow small groups of particles carrying a memory of earlier collisions. Each model adds up how strongly the fluid's internal stress remembers earlier moments; the total up to a given tick is the **running viscosity**, and its excess over the Boltzmann estimate is what each model predicts, with no parameter fitted. Each test below was registered: the prediction and the decision rule were committed, reviewed by two outside AI reviewers and frozen before the fresh runs were made.
+**Friction from particle memory: a ladder of registered tests.** The Boltzmann estimate assumes each collision forgets the past. To explain the extra friction, we tested a ladder of models that follow small groups of particles carrying a memory of earlier collisions. Each model adds up how strongly the fluid's internal stress remembers earlier moments; adding up that stress memory from tick 0 to a chosen tick gives the **running viscosity** at that tick, and its excess over the Boltzmann estimate is what each model predicts, with no parameter fitted. Each test below was registered: the prediction and the decision rule were committed, reviewed by two outside AI reviewers and frozen before the fresh runs were made.
 
 - **Pairs (degree two).** A [pair-correlation calculation](research/excess_viscosity_v0.1.md) predicted the excess after 16 and 64 ticks. The [registered test](../runs/2026-12-21_excess_viscosity.md) (512 runs, 128 × 128 box, density 1/4) **confirmed** it: measured 0.0205 and 0.0338 against 0.0201 and 0.0327 predicted. Pairs explain about 97% of the 64-tick excess. A [second registered test](../runs/2026-12-21_pair_closure_long_lag.md) (4,096 runs, 64 × 64) **confirmed** how much shear memory fades between ticks 65–96 and 161–256: 0.000537 ± 0.000094 against 0.000502 predicted. In a finite box the pair sum keeps creeping upward at long lags because total momentum is conserved, so on its own it cannot give a long-wave viscosity ([long-lag calculation](../experiments/fhp_pair_closure_long_lag.py)).
 - **Triplets (degree three), density 1/4: CE-v1, CONFIRM.** On a 64 × 64 box the three-particle model predicted the excess within its registered margins: measured 0.020464 against 0.020451 predicted at 16 ticks, and 0.033875 against 0.033831 at 64 ticks ([result](../runs/2026-12-22_triplet_closure.md)).
@@ -531,7 +531,7 @@ This is an unresolved scientific result, not a successful validation.
 
 #### What remains open?
 
-Degree four cannot yet be computed at 64 ticks: the exact methods tried need at least 21 GiB of memory or far more arithmetic than a two-hour run allows ([cost note](../runs/2026-12-22_degree_four_K64_cost.md)). **Blind test, CH-v1 (density 3/8, never measured before):** predictions fixed and reviewed by Grok and Gemini before any run, then one run of 9,000 fresh simulations. CONFIRM: the four-particle prediction at 16 ticks was off by 0.000014 and the three-particle prediction at 64 ticks by 0.000060, both inside their margins with uncertainty included, while the pair-only prediction at 64 ticks was refuted (about 14 standard errors off) and the density-1/4 value did not carry over ([result](../runs/2026-12-23_three_eighths_RESULT.md)). So the ladder predicts friction memory out of sample, at a density where nothing could be tuned. The long-wave plateau near 0.704 and the box-size gap in stress memory remain unexplained. Large-scale GPU turbulence remains undemonstrated in the verified ledger. Section 4.2 covers the open 3D models.
+Degree four cannot yet be computed at 64 ticks: the exact methods tried need at least 21 GiB of memory or far more arithmetic than a two-hour run allows ([cost note](../runs/2026-12-22_degree_four_K64_cost.md)). **Blind test, CH-v1 (density 3/8, never measured before):** predictions fixed and reviewed by Grok and Gemini before any run, then one run of 9,000 fresh simulations. CONFIRM: the four-particle prediction at 16 ticks was off by 0.000014 and the three-particle prediction at 64 ticks by 0.000060, both inside their margins with uncertainty included, while the pair-only prediction at 64 ticks was refuted (about 14 standard errors off) and the density-1/4 value did not carry over ([result](../runs/2026-12-23_three_eighths_RESULT.md)). So in this single blind run at density 3/8, the ladder predicted friction memory at 16 and 64 ticks without tuning; whether it holds at other densities, larger boxes or longer lags remains untested. The long-wave plateau near 0.704 and the box-size gap in stress memory remain unexplained. Large-scale GPU turbulence remains undemonstrated in the verified ledger. Section 4.2 covers the open 3D models.
 
 ### 4.1.1 One tick, worked example
 
@@ -774,7 +774,7 @@ A **source** supplies data from the previous tick, a **worker** computes the nex
 
 **What the simulations found.** Some tests used separate programs on one computer. All prices are assumptions and credits are simulated units of work. Appendix B gives the registered experiments, automated checks and failures in order.
 
-The cartel and copying tests both used 256-cell regions, 16 spot checks and a 25% chance of assigning a duplicate. Each tested a single wrong cell per tick and used an honest second worker as the baseline. Section 8 changes the region size and audit budget.
+A cartel is a group of workers that secretly agree to approve each other's wrong answers. The cartel and copying tests both used 256-cell regions, 16 spot checks and a 25% chance of assigning a duplicate. Each tested a single wrong cell per tick and used an honest second worker as the baseline. Section 8 changes the region size and audit budget.
 
 | Question | Present answer |
 |---|---|
@@ -896,7 +896,7 @@ Building a simulation cannot show that we live in one (9.3). It can answer narro
 | Fluid | Which grid effects can we predict? | Sound speed and directional viscosity matched their tests, as did the stress carried by hidden conserved quantities. Viscosity levelled off near 0.704, 5.9% above the Boltzmann value of 0.665, and the predicted logarithmic growth rate **failed**. Even using measured inputs, changing the box size affected stress memory only about half to two thirds as much as predicted. The individual uncertainty ranges were wide. In the joint test, p = 0.003 means that if the prediction and test assumptions held, a discrepancy at least this large would be very rare (Appendix A). | Pair memory accounts for about 97% of the 64-tick excess viscosity (registered, confirmed). A second registered test confirmed the predicted drop in memory from ticks 65–96 to 161–256. Three-particle memory was confirmed at densities 1/4 and 1/8, and four-particle memory was confirmed on fresh runs at density 1/8 over 16 ticks (registered tests CE-v1, CF-v1, CG-v1). The long-wave plateau near 0.704, the remaining ~0.001 and the box-size dependence remain open. |
 | Camera | When is it cheaper to compute only what a camera sees? | For one cell in 2D, the saving lasts until the cone spans 0.4 to 0.8 of the box width. One cone covers the flight of a camera moving below the speed limit. Keeping two outer layers cut peak memory by a factor of 4.1 at T = 128 (section 7.3). | GPU timings, 3D, cheap rewinds and the cost of recording layer fingerprints. |
 | Checks | Can independent computers check the work? | Four implementations agree on the reference examples. In simulations a late repair cost 0.04% to 14% of a full box replay, but checking a 256-cell region with all roles paid cost 16.6 times a bare recomputation. A dishonest duplicate can defeat the second check, and bonds can make cheating costly without preventing it (sections 6 and 8, Appendix B). | Separate machines, meaningful stakes without money and independent review of the replacement settlement rules (section 9.4). |
-| Quantum | Where does quantum hardware help? | Nowhere yet. Both devices passed the walk distribution test, but only IBM Fez passed the phase test. Noise matters well before classical simulation becomes difficult. In software, measurements cannot steer the next state under a fixed schedule, but choosing the schedule late can (Appendix C). | Run the prepared Schwinger experiment on hardware, try a second device technology and have independent reviewers check the rules against the software. Can we lock schedules in time, verify where measurements came from and ever let them safely choose the next state? |
+| Quantum | Where does quantum hardware help? | Nowhere yet. Both devices passed the walk distribution test, but only IBM Fez passed the phase test. Noise matters well before classical simulation becomes difficult. In software tests with a fixed schedule, fake or cherry-picked measurements could not steer the next state, but choosing the schedule after seeing the random number still can (Appendix C). The registered Schwinger run failed narrowly on IBM Kingston (16 of 17). | Register a second Schwinger run on another device, try a second device technology and have independent reviewers check the rules against the software. Can we lock schedules in time, verify where measurements came from and ever let them safely choose the next state? |
 
 ## 10. What is still open
 
@@ -1771,6 +1771,8 @@ No hardware access is required to replay these software attack experiments.
 ---
 
 ## Appendix D: change lists
+
+**Changes since v1.0.21 (2026-12-23).** From Gemini's newcomer read of v1.0.21 (clarity 8.5, honesty 9.5, overall 8.5): the CH-v1 conclusion in section 4.1 is scoped to the one density, box and ticks tested; "running viscosity" is defined in words where it first appears; section 6.2 glosses "cartel" before its table; the Quantum row of the question table states the fixed-schedule result precisely and records the Schwinger FAIL; the open-items list in section 1 no longer calls the Schwinger hardware test pending. Gemini's fix to split the ladder paragraph into labelled bullets was already in place. No number changed. Claude.
 
 **Changes since v1.0.20 (2026-12-23).** From Gemini's newcomer read of v1.0.20, applied by Grok (brief MA) and checked by Claude: section 4.1 glosses "e-fold" and gives a plain picture of staggered momentum (checkerboard sign pattern); section 4.3.1 says why a classically checked block is still called a quantum block; section 6.2 glosses "one-time signature"; section 9.3 says the grid is not claimed to be the Planck scale and that its artifacts break exact Lorentz symmetry. Section 4.1 adds the blind density-3/8 result (CH-v1, CONFIRM). The Schwinger contract section records the hardware run: registered FAIL on IBM Kingston, 16 of 17. Claude.
 

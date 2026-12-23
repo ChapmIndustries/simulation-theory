@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from collections.abc import Callable
 from functools import cache
-from itertools import combinations, permutations
+from itertools import combinations, permutations, product
 from multiprocessing import Pool
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
@@ -147,6 +147,124 @@ def triplet_prediction(L: int, lag: int, d: float) -> np.ndarray:
         x, y = y, x
         c.append(stress @ single / 3)
     return np.array(c)
+
+
+def _quad_numpy(lag: int, d: float) -> np.ndarray:
+    """Compiler-free L=4 check. Store every translation anchored at an occupied site."""
+    groups = [g for j in range(1, 5) for g in combinations(range(6), j)]
+    v = vertex(d, 4)
+    coords = np.indices((4, 4)).reshape(2, 16).T
+    keys, pulls, plans = [], [], []
+    for k in range(1, 5):
+        sites = np.array([(0, *r) for r in combinations(range(1, 16), k - 1)])
+        rows = [r for r in product(range((56, 41, 21, 6)[k-1]), repeat=k)
+                if sum(len(groups[i]) for i in r) <= 4]
+        matrix = np.ones((len(rows), len(rows)))
+        for j in np.array(rows).T:
+            matrix *= v[np.ix_(j, j)]
+        plans.append((len(sites), matrix))
+        codes = np.zeros((2, len(sites), len(rows)), np.int64)
+        labels = [[6*i+h for i, g in enumerate(r) for h in groups[g]] for r in rows]
+        for degree in range(k, 5):
+            ix = [i for i, a in enumerate(labels) if len(a) == degree]
+            loc, ch = divmod(np.array([labels[i] for i in ix]), 6)
+            pos = coords[sites[:, loc]]
+            for b in (0, 1):
+                p = pos - b * E[ch]
+                rel = ((p - p[:, :, :1]) % 4) @ [4, 1]
+                codes[b][:, ix] = np.sort(6*rel + ch + 1, axis=-1) @ (128**np.arange(degree))
+        keys.append(codes[0].ravel())
+        pulls.append(codes[1].ravel())
+    key, pull = np.concatenate(keys), np.concatenate(pulls)
+    perm = key.argsort()
+    take = perm[np.searchsorted(key[perm], pull)]
+    if not np.array_equal(key[take], pull):
+        raise RuntimeError("incomplete streaming permutation")
+    x = np.zeros(len(key))
+    stress = np.prod(CVEC, axis=1)
+    x[:6] = stress
+    c = [0.25]
+    for _ in range(lag):
+        j = 0
+        for count, matrix in plans:
+            m = count * len(matrix)
+            x[j:j+m] = (x[j:j+m].reshape(count, -1) @ matrix.T).ravel()
+            j += m
+        x = x[take]
+        c.append(float(stress @ x[:6]) / 3)
+    return np.array(c)
+
+
+@cache
+def _quad_lib() -> ct.CDLL:
+    with TemporaryDirectory() as tmp:
+        so = str(Path(tmp) / "quad.so")
+        cmd = [os.environ.get("CXX", "g++"), "-O3", "-std=c++17", "-shared", "-fPIC",
+               str(_EXP / "fhp_quad.cpp"), "-o", so]
+        try:
+            subprocess.run([*cmd, "-march=native", "-fopenmp"], check=True)
+        except subprocess.CalledProcessError:
+            subprocess.run(cmd, check=True)
+        lib = ct.CDLL(so)
+    lib.quad.argtypes = [ct.c_int, ct.c_int, *([ct.c_void_p] * 5), ct.c_char_p, ct.c_int]
+    return lib
+
+
+def quad_prediction(L: int, lag: int, d: float, *,
+                    radius: int | None = None, contact_only: bool = False) -> np.ndarray:
+    """Total degree <=4. Optional spatial cutoff is a separate diagnostic.
+
+    With x = (SC)^t J, y = Cx and R reversing velocities, the odd
+    numerator is <x,Ry> and the next even one <Sy,Ry>. C is symmetric,
+    RC=CR, RSR=S.T and RJ=J. Only t <= (lag-1)//2 is needed.
+
+    At L=64 the explicit sparse step fits through lag 16 (roughly
+    8 GiB RAM plus 2.6 GB in ST_QUAD_TMP or the working directory).
+    For larger problems the contact-only Green sum eliminates quartets
+    on distinct sites exactly. Its direct sums are slow even on L=4.
+    """
+    if not 4 <= L <= 64 or not 0 <= lag <= 64 or d not in (0.125, 0.25, 0.375):
+        raise ValueError("unsupported box, lag or density")
+    if radius is not None and not 0 <= radius <= 5:
+        raise ValueError("diagnostic radius must be 0..5")
+    if contact_only and radius is not None:
+        raise ValueError("choose contact summation or the diagnostic")
+    if radius is None and L >= 18 and lag > 16:
+        contact_only = True
+    if contact_only and hasattr(os, "sysconf"):
+        # A center plus two distinct other sites in its ball has at most
+        # 3 origins x 4 symmetries. Each block needs input and output.
+        need = 0
+        for t in range(lag):
+            r = min(t, lag-1-t, (L-1)//2)
+            b = 3*r*(r+1)
+            need += b*(b-1)//2 * 1836 * 16 // 12
+        if "SC_PHYS_PAGES" in os.sysconf_names:
+            ram = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+            if 0 < ram < need:
+                raise MemoryError(f"contact history needs at least {need} bytes, host has {ram}")
+    if lag == 0:
+        return np.array([0.25])
+    try:
+        lib = _quad_lib()
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        if L == 4 and radius is None:
+            return _quad_numpy(lag, d)
+        raise
+    groups = np.array([sum(1 << j for j in g) for k in range(1, 5)
+                       for g in combinations(range(6), k)], np.int32)
+    stress = np.prod(CVEC, axis=1)
+    v = np.ascontiguousarray(vertex(d, 4))
+    c = np.empty(lag + 1)
+    mode = -2 if contact_only else (-1 if radius is None else radius)
+    scratch = os.getenv("ST_QUAD_TMP", ".") if L >= 16 and lag >= 15 and mode == -1 else None
+    with TemporaryDirectory(dir=scratch) as tmp:
+        path = os.fsencode(Path(tmp) / "layer")
+        width = lib.quad(L, lag, E.ctypes.data, groups.ctypes.data, v.ctypes.data,
+                         stress.ctypes.data, c.ctypes.data, path, mode)
+    if width < 0:
+        raise MemoryError("quad workspace or scratch exhausted")
+    return c
 
 
 def returns(d: float) -> dict[int, float]:

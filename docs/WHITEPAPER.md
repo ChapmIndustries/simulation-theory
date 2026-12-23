@@ -903,7 +903,7 @@ Building a simulation cannot show that we live in one (9.3). It can answer narro
 - Why does the fluid remember past forces differently from what the theory predicts as the box grows?
 - Can workers on separate machines agree on what happens when one misses a deadline?
 - Can independent reviewers find more ways to fool the repaired payment rules?
-- Will the prepared Schwinger experiment on charged particles pass on a real IBM device, and how will tests fare on another kind of quantum computer?
+- The registered Schwinger experiment failed narrowly on IBM Kingston (16 of 17 tests). Would a new registration pass on another device, and how will tests fare on another kind of quantum computer?
 
 ## 11. What is still open in the design
 
@@ -1188,7 +1188,7 @@ The measured distribution is conditional on charge neutrality. Both retained and
 
 The frozen rule passed 17 of 17 tests on noise models of two IBM devices, with thin margins: the last tick's density error was 0.028, against an allowed 0.036. At six sites the model loses its signal after about three ticks, corresponding to roughly 100 two-qubit gates.
 
-**None of these Schwinger-model results is hardware data.** The registered physical-hardware experiment remains unrun. Its estimated requirement is about 80 seconds of IBM quantum processor time.
+**None of the results above is hardware data.** The registered hardware experiment then ran once, on 2026-12-23, on IBM Kingston (80 seconds of processor time): **registered FAIL, 16 of 17 tests passed**. The electric-field test passed at all five ticks and the closeness-to-model test at all six, but at tick 4 the particle density was off by 0.040 against an allowed 0.037 ([run note](../runs/2026-12-23_schwinger_v1_ibm_kingston.md)). The registration is now closed; any retry needs a new one that does not loosen a margin.
 
 This experiment is independent of quantum-block Registration A and may proceed with Chris's explicit approval even while quantum-block security work remains open.
 
@@ -1772,7 +1772,7 @@ No hardware access is required to replay these software attack experiments.
 
 ## Appendix D: change lists
 
-**Changes since v1.0.20 (2026-12-23).** From Gemini's newcomer read of v1.0.20, applied by Grok (brief MA) and checked by Claude: section 4.1 glosses "e-fold" and gives a plain picture of staggered momentum (checkerboard sign pattern); section 4.3.1 says why a classically checked block is still called a quantum block; section 6.2 glosses "one-time signature"; section 9.3 says the grid is not claimed to be the Planck scale and that its artifacts break exact Lorentz symmetry. Section 4.1 adds the blind density-3/8 result (CH-v1, CONFIRM). Claude.
+**Changes since v1.0.20 (2026-12-23).** From Gemini's newcomer read of v1.0.20, applied by Grok (brief MA) and checked by Claude: section 4.1 glosses "e-fold" and gives a plain picture of staggered momentum (checkerboard sign pattern); section 4.3.1 says why a classically checked block is still called a quantum block; section 6.2 glosses "one-time signature"; section 9.3 says the grid is not claimed to be the Planck scale and that its artifacts break exact Lorentz symmetry. Section 4.1 adds the blind density-3/8 result (CH-v1, CONFIRM). The Schwinger contract section records the hardware run: registered FAIL on IBM Kingston, 16 of 17. Claude.
 
 **Changes since v1.0.19 (2026-12-21).** Section 4.1's viscosity story is now one ladder of registered tests (pairs, three particles at two densities, four particles on fresh runs), with post hoc observations separated from registered decisions, following Gemini's newcomer rewrite (brief JD; current text clarity 6, rewrite 9). Claude corrected its box size for the first pair test (128 × 128, not 64 × 64). Added CE-v1 and CF-v1 (both CONFIRM), CG-v1 (CONFIRM, close to its margin, with the interrupted first launch disclosed), ChatGPT's K = 64 cost argument (audited by Grok, every number reproduced) and the planned blind density-3/8 test to section 4.1 and the section 9.5 table. Claude.
 

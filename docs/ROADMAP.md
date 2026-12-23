@@ -158,7 +158,7 @@ Require at least 80% of measurements to preserve **zero net charge** (positive a
 
 ## Changes since v1.9.6
 
-- From Gemini's newcomer read of v1.9.6, applied by Grok (brief MA) and checked by Claude: finished CE-v1/CF-v1 and CG-v1 rows moved to Finished results; the one-minute Gas summary notes CG-v1; the CG-v1 margin is glossed in plain words; the CH-v1 row states the actual rule, says why blind matters and links the frozen registration; new Jan 19 row for an outside volunteer reproduction. Claude kept the rule in words (a bare `|m|` breaks the table). CH-v1 ran once after the freeze: CONFIRM.
+- From Gemini's newcomer read of v1.9.6, applied by Grok (brief MA) and checked by Claude: finished CE-v1/CF-v1 and CG-v1 rows moved to Finished results; the one-minute Gas summary notes CG-v1; the CG-v1 margin is glossed in plain words; the CH-v1 row states the actual rule, says why blind matters and links the frozen registration; new Jan 19 row for an outside volunteer reproduction. Claude kept the rule in words (a bare `|m|` breaks the table). CH-v1 ran once after the freeze: CONFIRM. The Schwinger hardware run (schwinger-n4-v1) ran once on IBM Kingston: registered FAIL, 16 of 17.
 
 ## Changes since v1.9.5
 
@@ -336,7 +336,7 @@ The **Schwinger model** describes charges interacting through an electric field 
 | 3.1–3.8 Worker checks | Local sampling, cost, whole-box repair and single-source penalties passed. Two-source shortcut failed detection. Overlapping repairs, planted regional errors, replacement settlement and network trial open | Evidence §3 |
 | 4.1–4.6 Waves, energy and gravity | All six unrun | Evidence §4 |
 | 5.1 and 5.3 Walks and replay | Basic walk and independent record checks passed. Interference split | Evidence §5, [Kingston](../runs/2026-12-13_walk_momentum_ibm_kingston.md) and [Fez](../runs/2026-12-14_walk_momentum_v2_ibm_fez.md) |
-| 5.2 Schwinger model of charges on a line | Noise simulation passed 17 of 17 checks with little room for additional error on the limiting checks. Separate hardware run awaits approval | Evidence §5 |
+| 5.2 Schwinger model of charges on a line | Noise simulation passed 17 of 17 checks with little room for additional error on the limiting checks. Hardware run 2026-12-23 on IBM Kingston: **registered FAIL, 16 of 17** (tick-4 density off by 0.040, allowed 0.037; field and closeness tests all passed; [run note](../runs/2026-12-23_schwinger_v1_ibm_kingston.md)) | Evidence §5 |
 | 5 Supplier influence and registration | No changed outcomes in paired tests. Six simulated blocks replayed with real, already published pulses. Advance publication remains unproved | [Paired tests](../runs/2026-12-17_qblock_steer_v7.md) and [registration](../runs/2026-12-17_qblock_registration6_beacon_attack.md) |
 | 5 Hardware rules | Initial 23 tests passed. Revised suites passed 72 including refusal of edited counts. Simulated device only | [First draft](../runs/2026-12-18_qrg6_hardware_profile.md) and [revision](../runs/2026-12-19_qrg6_hw_v0.2.md) |
 | 5 Independent retrieval | 46 offline tests. No live read, new job or registered hardware block | [Rehearsal](../runs/2026-12-19_ibm_readonly_rehearsal.md) |

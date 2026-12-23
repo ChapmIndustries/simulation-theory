@@ -1,0 +1,18 @@
+qiskit_runtime_service._discover_account:WARNING:2026-12-23 10:13:59,063: Loading account with the given token. A saved account will not be used.
+qiskit_runtime_service.__init__:WARNING:2026-12-23 10:14:04,459: Instance was not set at service instantiation. Free and trial plan instances will be prioritized. Based on the following filters: (tags: None, region: us-east, eu-de), and available plans: (open), the available account instances are: open-instance. If you need a specific instance set it explicitly either by using a saved account with a saved default instance or passing it in directly to QiskitRuntimeService(). Alternatively, pass instance='auto' or save it to your account for auto-selection without warning.
+qiskit_runtime_service.backends:WARNING:2026-12-23 10:14:04,459: Loading instance: open-instance, plan: open
+manifest of 18 circuits written to runs/quantum/2026-12-23_schwinger_v1_ibm.jsonl.state.json; device ibm_kingston chosen from [['ibm_fez', 11], ['ibm_kingston', 0]]
+qiskit_runtime_service.backends:WARNING:2026-12-23 10:14:07,486: Using instance: open-instance, plan: open
+submitted job dcluafu3bgfs73dsjv50; waiting (this script never cancels a job)
+records: runs/quantum/2026-12-23_schwinger_v1_ibm.jsonl; calibration: runs/quantum/2026-12-23_schwinger_v1_ibm.calibration.json.gz; state: runs/quantum/2026-12-23_schwinger_v1_ibm.jsonl.state.json
+
+-- ibm_kingston (hardware), job dcluafu3bgfs73dsjv50, 16384 shots per circuit --
+tick  2q gates  kept   discarded  density raw/kept/exact   |dev|    TV to model raw/kept   S        A     B     C
+   2        22  14390      0.122  0.492/0.494/0.500        0.0059   0.122/0.020            -0.0368  PASS  -     PASS
+   3        38  14319      0.126  0.398/0.389/0.358        0.0306   0.131/0.052            -0.1029  PASS  PASS  PASS
+   4        54  13881      0.153  0.268/0.237/0.197        0.0401   0.174/0.072            -0.1006  fail  PASS  PASS
+   5        70  13454      0.179  0.325/0.294/0.265        0.0291   0.205/0.060            -0.1250  PASS  PASS  PASS
+   6        86  12986      0.207  0.402/0.381/0.378        0.0028   0.221/0.053            -0.1572  PASS  PASS  PASS
+   7       102  12690      0.225  0.394/0.373/0.351        0.0223   0.232/0.047            -0.1109  PASS  PASS  PASS
+run verdict (hardware; registration 'schwinger-n4-v1'): FAIL
+exit=0

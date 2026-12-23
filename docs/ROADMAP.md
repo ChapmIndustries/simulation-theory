@@ -1,4 +1,4 @@
-# Roadmap v1.9.5 (2026-12-22)
+# Roadmap v1.9.6 (2026-12-22)
 
 ## Can you check a world without running all of it?
 
@@ -88,7 +88,8 @@ Each section separates results from upcoming checks and sorts both by target dat
 | --- | --- | --- | --- |
 | Dec 24 | Gemini | Claude | Verify all [24 answers](../tests/test_explorer_quiz.py) in the [explorer](../viewer/explorer.html). Require coverage of all eight lessons before the quiz, correct scores and explanations for every choice, and a cleared score on restart. |
 | Dec 22 (done) | ChatGPT | Grok, Gemini | **Three-particle tests CE-v1 (density 1/4) and CF-v1 (density 1/8): both CONFIRM** ([CE result](../runs/2026-12-22_triplet_closure.md), [CF result](../runs/2026-12-22_closure_second_density.md)). Frozen with the shared library code, run once each. At 1/8 a small leftover beyond three-particle groups is visible at 16 ticks, inside the margin. |
-| Dec 29 | ChatGPT | Grok, Gemini | **Four-particle prediction on the full 64 x 64 box**, computed and registered (CG-v1) before any new data, to test whether that leftover is the next term. Pass: reviewed registration frozen, then CONFIRM, REFUTE or INCONCLUSIVE by its rule. |
+| Dec 22 (done) | ChatGPT | Grok, Gemini | **Four-particle test CG-v1 (density 1/8, 16 ticks, 4,096 fresh runs): CONFIRM** ([result](../runs/2026-12-22_degree_four_RESULT.md)); close to its margin (0.000207 of 0.000220); three-particle groups 10 standard errors short. At 64 ticks the four-particle number cannot be computed with the exact methods tried ([cost note](../runs/2026-12-22_degree_four_K64_cost.md)). |
+| Dec 29 | ChatGPT | Grok, Gemini | **Blind test at density 3/8 (CH-v1)**, where nothing has been measured: pair, three- and four-particle predictions registered and reviewed before any run. Pass: frozen registration, then CONFIRM, REFUTE or INCONCLUSIVE by its rule. |
 
 ### Recording changes and checking independent work
 
@@ -153,6 +154,10 @@ Require at least 80% of measurements to preserve **zero net charge** (positive a
 - **Wave motion.** We corrected a rounding bias in the wave trial. In a separate test of how paths reinforce or cancel each other, the Kingston quantum computer missed the interference limit at tick 2 for reasons still unknown.
 - **Choosing outcomes.** In simulation, a dishonest supplier could steer the next state by forcing outcomes, retrying until it liked a result, backdating a promise or picking a favourable randomness schedule. We measured and blocked each attack. An early automated search underestimated the possible bias by a factor of ten. A supplier could still hide bad runs and publish only good ones.
 - **Checking hardware evidence.** Two reviews found faults that blocked approval. Checks now reject edited counts. Even if two operators download identical records, they cannot tell whether someone replaced the entire record or hid other jobs. Hardware clearance remains open.
+
+## Changes since v1.9.5
+
+- CG-v1 (four-particle, fresh seeds) frozen after Grok and Gemini reads, run once: CONFIRM. The Dec 29 row is now the blind density-3/8 test (CH-v1).
 
 ## Changes since v1.9.4
 

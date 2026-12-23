@@ -42,6 +42,6 @@ measurement, so d = 1/4 cannot tell them apart at any affordable sample size (ab
 
 ## Next
 
-CG-v1 draft v2 (runs/2026-12-22_degree_four_REGISTRATION_DRAFT.md, runner experiments/fhp_degree_four.py):
+CG-v1 draft v2 (runs/2026-12-22_degree_four_REGISTRATION.md, frozen 2026-12-22, runner experiments/fhp_degree_four.py):
 a fresh-seed replication at d = 1/8, K = 16 that can refute degree four (power about 94% if it is right,
 certain REFUTE if degree three is right). Needs Grok and Gemini reads before freeze.

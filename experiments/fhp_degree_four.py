@@ -1,6 +1,6 @@
 """CG-v1: fresh-seed test of the degree-four closure at density 1/8, K = 16 only. Run with PYTHONPATH=src.
 
-DRAFT until the registration in runs/2026-12-22_degree_four_REGISTRATION_DRAFT.md is frozen.
+Registration FROZEN 2026-12-22: runs/2026-12-22_degree_four_REGISTRATION.md.
 --theory recomputes the target (64 x 64, about 3 min and 8 GiB); --smoke runs seeds 9000 and 9001.
 Never run --registered before the freeze commit.
 """

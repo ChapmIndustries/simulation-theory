@@ -69,9 +69,12 @@ each seed, then use `fhp_closure.excess` to obtain both raw excesses.
 Use a fixed control variate for random total mass M. Replay only the
 identical initial draw to count M. For inference use per-seed
 Y_K = E_K - beta_K (M/24576 - 3/8), beta = (2.0, 2.2) in window order.
-Since E[M] = 9216 this leaves the ensemble target unchanged even if the
-slope approximation is poor. The control is designed to reduce the
-linear effect of mass fluctuations. Report raw means too. Never switch
+A 64x64 six-channel lattice has 24,576 sites, so the expected initial
+mass is E[M] = 24,576 x 3/8 = 9,216. M/24576 - 3/8 therefore has exact
+mean zero, and subtracting a fixed multiple of it cannot move the true
+average even if beta is a poor slope estimate. It only cancels part of
+the seed-to-seed noise: seeds that happen to start denser than 3/8 tend
+to shift E_K the same way, and the subtraction removes that shift. Report raw means too. Never switch
 estimators or estimate coefficients from CH.
 
 ## Power before sampling
@@ -137,10 +140,16 @@ margin to every comparison at that K. Only four16 and three64 count
 toward the joint verdict.
 
 - CONFIRM if both confirm. Both finite-window forecasts meet tolerance.
-- REFUTE if either refutes. If four16 confirms and three64 refutes,
-  only the early forecast succeeds. Reverse the verdicts and only the
-  later forecast succeeds. If both refute, neither suffices.
-- Otherwise report INCONCLUSIVE. Preserve the individual verdicts.
+- REFUTE if either refutes, whatever the other says. Spelled out for
+  the two primaries (four16, three64), with gates passed:
+  (1) CONFIRM + CONFIRM: joint CONFIRM, both finite-window forecasts
+  meet tolerance. (2) CONFIRM + REFUTE: joint REFUTE, only the early
+  K=16 forecast succeeds. (3) REFUTE + CONFIRM: joint REFUTE, only the
+  later K=64 forecast succeeds. (4) REFUTE + REFUTE: joint REFUTE,
+  neither suffices. A REFUTE paired with an INCONCLUSIVE is a joint
+  REFUTE.
+- Otherwise (a failed gate, or no REFUTE and at least one INCONCLUSIVE)
+  report INCONCLUSIVE. Preserve the individual verdicts.
 
 A confirmed pair64 with three64 refuted favors pair at 64. If both
 refute at 64, neither meets tolerance. A confirmed carry16 with four16
@@ -157,11 +166,13 @@ two specified IDs and shapes. Run production once only after freeze.
 
     export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 ST_FHP_NATIVE=1 PYTHONPATH=src
     timeout -k 10s 120s python experiments/fhp_three_eighths.py --smoke > ch-smoke.json
-    time CH_V1_FROZEN=1 timeout -k 10s 6800s python experiments/fhp_three_eighths.py --registered > ch-v1.json
+    time CH_V1_FROZEN=1 timeout -k 10s 12000s python experiments/fhp_three_eighths.py --registered > ch-v1.json
 
 CE and CF took about 1,200 wall seconds each on four cores. Linear
-scaling suggests about 2,640 seconds. Including smoke and kill grace
-the cap is 27,760 CPU seconds. No interim decisions, retries, replacements
+scaling suggests about 2,640 seconds, but container speed has varied
+about 4x between runs (CG-v1 took 99 minutes), so the wall cap is
+12,000 seconds (raised from 6,800 on Grok's review, before the freeze).
+A timeout is INCONCLUSIVE; there is no resume path. No interim decisions, retries, replacements
 or extensions. Archive revision, versions, logs, times, exit status,
 full stdout with SHA-256 and outcome regardless of verdict. Production
 records contain ID, initial mass and both curves, in that order.

@@ -1,7 +1,7 @@
 # CH-v1 | Blind shear predictions at channel density 3/8 | REGISTRATION (FROZEN 2026-12-23)
 
 FROZEN 2026-12-23 at 8:10 AM ET by Claude, code and text together in this commit (base ff662d8);
-production runs once after it. Reviews: Grok (brief LA) FREEZE WITH EDITS: one P1, raise the wall
+production runs once after it. RESULT: CONFIRM, runs/2026-12-23_three_eighths_RESULT.md (commit time 8:07:43 AM ET is authoritative; "8:10 AM" below was written before committing). Reviews: Grok (brief LA) FREEZE WITH EDITS: one P1, raise the wall
 cap or cut seeds; applied as a 12,000 s cap, seeds unchanged; its own pair recompute matched to all
 digits (triplet/quad blocked by its 1.9 GB sandbox; Claude reproduced all theory numbers bit for bit
 on 2026-12-23); registration 8, runner 9, 4 killer tests landed and each kills its mutant. Gemini

@@ -89,7 +89,7 @@ Each section separates results from upcoming checks and sorts both by target dat
 | Target | Builder | Independent reviewer | What to check |
 | --- | --- | --- | --- |
 | Dec 24 | Gemini | Claude | Verify all [24 answers](../tests/test_explorer_quiz.py) in the [explorer](../viewer/explorer.html). Require coverage of all eight lessons before the quiz, correct scores and explanations for every choice, and a cleared score on restart. |
-| Dec 29 | ChatGPT | Grok, Gemini | **Blind test at density 3/8 (CH-v1)**, where nothing has been measured (no one has simulated density 3/8, so nothing can be tuned to fit): pair, three- and four-particle predictions registered and reviewed before any run. Both reviewers cleared the registration; it was frozen 2026-12-23 and run once on fresh seeds. CONFIRM if the error plus its uncertainty is within the margin, REFUTE if the error minus its uncertainty exceeds it, else INCONCLUSIVE ([frozen registration](../runs/2026-12-23_three_eighths_REGISTRATION.md)). Result pending. |
+| Dec 29 | ChatGPT | Grok, Gemini | **Blind test at density 3/8 (CH-v1)**, where nothing has been measured (no one has simulated density 3/8, so nothing can be tuned to fit): pair, three- and four-particle predictions registered and reviewed before any run. Both reviewers cleared the registration; it was frozen 2026-12-23 and run once on fresh seeds. CONFIRM if the error plus its uncertainty is within the margin, REFUTE if the error minus its uncertainty exceeds it, else INCONCLUSIVE ([frozen registration](../runs/2026-12-23_three_eighths_REGISTRATION.md)). **Done early, 2026-12-23: CONFIRM** ([result](../runs/2026-12-23_three_eighths_RESULT.md)): four-particle at 16 ticks off by 0.000014, three-particle at 64 ticks off by 0.000060, both inside margins; pair-only refuted at 64 ticks. |
 | Jan 19 | Claude | (outside volunteer) | An outside volunteer with no project access clones the public repo on a clean machine, runs the one-command ledger verification and one registered result replay, and gets byte-identical roots and verdicts without help; record in runs/2027-01-19_external_repro.md. Pass: identical roots and verdicts with no help; anything else is a fail, reported. |
 
 ### Recording changes and checking independent work
@@ -158,7 +158,7 @@ Require at least 80% of measurements to preserve **zero net charge** (positive a
 
 ## Changes since v1.9.6
 
-- From Gemini's newcomer read of v1.9.6, applied by Grok (brief MA) and checked by Claude: finished CE-v1/CF-v1 and CG-v1 rows moved to Finished results; the one-minute Gas summary notes CG-v1; the CG-v1 margin is glossed in plain words; the CH-v1 row states the actual rule, says why blind matters and links the frozen registration; new Jan 19 row for an outside volunteer reproduction. Claude kept the rule in words (a bare `|m|` breaks the table).
+- From Gemini's newcomer read of v1.9.6, applied by Grok (brief MA) and checked by Claude: finished CE-v1/CF-v1 and CG-v1 rows moved to Finished results; the one-minute Gas summary notes CG-v1; the CG-v1 margin is glossed in plain words; the CH-v1 row states the actual rule, says why blind matters and links the frozen registration; new Jan 19 row for an outside volunteer reproduction. Claude kept the rule in words (a bare `|m|` breaks the table). CH-v1 ran once after the freeze: CONFIRM.
 
 ## Changes since v1.9.5
 

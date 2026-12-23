@@ -1,4 +1,4 @@
-# Roadmap v1.9.6 (2026-12-22)
+# Roadmap v1.9.7 (2026-12-23)
 
 ## Can you check a world without running all of it?
 
@@ -9,7 +9,7 @@ How far away could you change something and still affect that turn? Try the [exp
 ## Where we are today, in one minute
 
 - **0. Rules.** Computers can check the same history independently. This toy world cannot tell us whether our universe is simulated.
-- **1. Gas.** Sound and friction passed their tests. A larger follow-up still could not settle whether leftover memory changes with box size. A registered prediction (fixed in public before the test ran) about pairs of particles was confirmed: it accounts for about 97% of the extra friction over the first 64 ticks, and it held at later times too. A finer prediction that also tracks groups of three particles was then confirmed at two densities (1/4 and 1/8), each in a single registered run.
+- **1. Gas.** Sound and friction passed their tests. A larger follow-up still could not settle whether leftover memory changes with box size. A registered prediction (fixed in public before the test ran) about pairs of particles was confirmed: it accounts for about 97% of the extra friction over the first 64 ticks, and it held at later times too. A finer prediction that also tracks groups of three particles was then confirmed at two densities (1/4 and 1/8), each in a single registered run. The four-particle test CG-v1 at density 1/8 also confirmed, close to its margin (0.000207 of 0.000220).
 - **2. Speed.** Local answers match the whole flat grid. Looking too far back erases the saving. Both attempts to skip the search for changed cells lost time.
 - **3. Shared work.** Local checks caught many cheats. Copying still paid. The replacement payment code and a real network trial remain open.
 - **4. Light and gravity.** A trial tracked a wave along a line. The main tests remain open.
@@ -81,15 +81,16 @@ Each section separates results from upcoming checks and sorts both by target dat
 | Dec 21 | Claude | Grok, Gemini | **Later-time pair test CONFIRM.** Both reviewers cleared the [registration](../runs/2026-12-21_pair_closure_long_lag_REGISTRATION.md) (Grok FREEZE, Gemini three wording edits, all made); then one run, 24 minutes on 4 cores. The [result](../runs/2026-12-21_pair_closure_long_lag.md): shear memory (how long a push between layers is remembered) lost between ticks 65–96 and 161–256 was 0.000537 ± 0.000094, predicted 0.000502, inside the margin of 0.000150. Pass meant the error plus its uncertainty stayed under the margin. |
 | Dec 22 (done early) | Claude | Grok | **Original Q2 INCONCLUSIVE.** [Counts, finite values, conservation and sums](#gas-memory) checked out. The largest of three differences between widths 128 and 64 reached +2.21 standard errors. A signal needed more than 3 in magnitude. |
 | Dec 23 (done early) | Claude | Grok | **Q4 PASS.** Do turns agree too often or too rarely? The [screen](#collision-choices) caught deliberate copies at +0.5 excess agreement and raised zero alarms in 64 fresh comparisons, as required. |
+| Dec 22 (done) | ChatGPT | Grok, Gemini | **Three-particle tests CE-v1 (density 1/4) and CF-v1 (density 1/8): both CONFIRM** ([CE result](../runs/2026-12-22_triplet_closure.md), [CF result](../runs/2026-12-22_closure_second_density.md)). Frozen with the shared library code, run once each. At 1/8 a small leftover beyond three-particle groups is visible at 16 ticks, inside the margin. |
+| Dec 22 (done) | ChatGPT | Grok, Gemini | **Four-particle test CG-v1 (density 1/8, 16 ticks, 4,096 fresh runs): CONFIRM** ([result](../runs/2026-12-22_degree_four_RESULT.md)); close to its margin (0.000207 of 0.000220; leftover error plus uncertainty stayed just under the allowed 0.000220); three-particle groups 10 standard errors short. At 64 ticks the four-particle number cannot be computed with the exact methods tried ([cost note](../runs/2026-12-22_degree_four_K64_cost.md)). |
 
 **Upcoming checks**
 
 | Target | Builder | Independent reviewer | What to check |
 | --- | --- | --- | --- |
 | Dec 24 | Gemini | Claude | Verify all [24 answers](../tests/test_explorer_quiz.py) in the [explorer](../viewer/explorer.html). Require coverage of all eight lessons before the quiz, correct scores and explanations for every choice, and a cleared score on restart. |
-| Dec 22 (done) | ChatGPT | Grok, Gemini | **Three-particle tests CE-v1 (density 1/4) and CF-v1 (density 1/8): both CONFIRM** ([CE result](../runs/2026-12-22_triplet_closure.md), [CF result](../runs/2026-12-22_closure_second_density.md)). Frozen with the shared library code, run once each. At 1/8 a small leftover beyond three-particle groups is visible at 16 ticks, inside the margin. |
-| Dec 22 (done) | ChatGPT | Grok, Gemini | **Four-particle test CG-v1 (density 1/8, 16 ticks, 4,096 fresh runs): CONFIRM** ([result](../runs/2026-12-22_degree_four_RESULT.md)); close to its margin (0.000207 of 0.000220); three-particle groups 10 standard errors short. At 64 ticks the four-particle number cannot be computed with the exact methods tried ([cost note](../runs/2026-12-22_degree_four_K64_cost.md)). |
-| Dec 29 | ChatGPT | Grok, Gemini | **Blind test at density 3/8 (CH-v1)**, where nothing has been measured: pair, three- and four-particle predictions registered and reviewed before any run. Pass: frozen registration, then CONFIRM, REFUTE or INCONCLUSIVE by its rule. |
+| Dec 29 | ChatGPT | Grok, Gemini | **Blind test at density 3/8 (CH-v1)**, where nothing has been measured (no one has simulated density 3/8, so nothing can be tuned to fit): pair, three- and four-particle predictions registered and reviewed before any run. Both reviewers cleared the registration; it was frozen 2026-12-23 and run once on fresh seeds. CONFIRM if the error plus its uncertainty is within the margin, REFUTE if the error minus its uncertainty exceeds it, else INCONCLUSIVE ([frozen registration](../runs/2026-12-23_three_eighths_REGISTRATION.md)). Result pending. |
+| Jan 19 | Claude | (outside volunteer) | An outside volunteer with no project access clones the public repo on a clean machine, runs the one-command ledger verification and one registered result replay, and gets byte-identical roots and verdicts without help; record in runs/2027-01-19_external_repro.md. Pass: identical roots and verdicts with no help; anything else is a fail, reported. |
 
 ### Recording changes and checking independent work
 
@@ -154,6 +155,10 @@ Require at least 80% of measurements to preserve **zero net charge** (positive a
 - **Wave motion.** We corrected a rounding bias in the wave trial. In a separate test of how paths reinforce or cancel each other, the Kingston quantum computer missed the interference limit at tick 2 for reasons still unknown.
 - **Choosing outcomes.** In simulation, a dishonest supplier could steer the next state by forcing outcomes, retrying until it liked a result, backdating a promise or picking a favourable randomness schedule. We measured and blocked each attack. An early automated search underestimated the possible bias by a factor of ten. A supplier could still hide bad runs and publish only good ones.
 - **Checking hardware evidence.** Two reviews found faults that blocked approval. Checks now reject edited counts. Even if two operators download identical records, they cannot tell whether someone replaced the entire record or hid other jobs. Hardware clearance remains open.
+
+## Changes since v1.9.6
+
+- From Gemini's newcomer read of v1.9.6, applied by Grok (brief MA) and checked by Claude: finished CE-v1/CF-v1 and CG-v1 rows moved to Finished results; the one-minute Gas summary notes CG-v1; the CG-v1 margin is glossed in plain words; the CH-v1 row states the actual rule, says why blind matters and links the frozen registration; new Jan 19 row for an outside volunteer reproduction. Claude kept the rule in words (a bare `|m|` breaks the table).
 
 ## Changes since v1.9.5
 

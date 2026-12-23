@@ -1,7 +1,7 @@
 # CG-v1 | Degree-four shear closure, fresh seeds, density 1/8, K = 16 | REGISTRATION (FROZEN 2026-12-22)
 
-FROZEN 2026-12-22 about 8:30 PM ET by Claude, code and text together in this commit (base fd5eb3a);
-production runs once after it. Reviews of v2: Gemini FREEZE WITH EDITS (two applied in fd5eb3a; its gloss
+FROZEN 2026-12-22 at 8:06 PM ET by Claude (header first said "about 8:30 PM"; corrected when the result was added), code and text together in this commit (base fd5eb3a);
+production runs once after it. RESULT: CONFIRM, runs/2026-12-22_degree_four_RESULT.md (launch record there). Reviews of v2: Gemini FREEZE WITH EDITS (two applied in fd5eb3a; its gloss
 on 3d(1-d) not adopted), Grok FREEZE with no edits (independent recomputation of the degree-four excess
 on L = 6, d = 1/8, lag 16 matched quad_prediction to 2.6e-16; runner checked against the written rule;
 registration 9). Nothing in the text below changed at freeze except this header and the file name.

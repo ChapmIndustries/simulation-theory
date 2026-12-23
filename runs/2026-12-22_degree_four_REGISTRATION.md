@@ -1,8 +1,12 @@
-# CG-v1 | Degree-four shear closure, fresh seeds, density 1/8, K = 16 | DRAFT v2 | 2026-12-22
+# CG-v1 | Degree-four shear closure, fresh seeds, density 1/8, K = 16 | REGISTRATION (FROZEN 2026-12-22)
 
-**DRAFT. Not frozen. Do not run --registered.** Gemini read v2: FREEZE WITH EDITS (two applied; its gloss
-on 3d(1-d) not adopted). Freeze only after Grok also reads this
-version (FREEZE or FREEZE WITH EDITS) and the edits are applied in one commit.
+FROZEN 2026-12-22 about 8:30 PM ET by Claude, code and text together in this commit (base fd5eb3a);
+production runs once after it. Reviews of v2: Gemini FREEZE WITH EDITS (two applied in fd5eb3a; its gloss
+on 3d(1-d) not adopted), Grok FREEZE with no edits (independent recomputation of the degree-four excess
+on L = 6, d = 1/8, lag 16 matched quad_prediction to 2.6e-16; runner checked against the written rule;
+registration 9). Nothing in the text below changed at freeze except this header and the file name.
+Seed-domain check, git grep -n 'CG-v1/' at freeze outside handoff/: experiments/fhp_degree_four.py
+(DOMAIN), tests/test_fhp_degree_four.py and this file.
 
 History. v1 (ChatGPT, brief IA, base b8f85b6) proposed a two-endpoint test whose density was chosen by
 which of CE-v1 / CF-v1 refuted, with the K = 64 targets left pending. Both CE-v1 and CF-v1 then

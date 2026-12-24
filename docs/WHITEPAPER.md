@@ -4,7 +4,7 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [https://github.com/ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.22** · 2026-12-23 · Revision of v1.0: registered closure results (three- and four-particle memory, blind density 3/8), the Schwinger hardware result and newcomer fixes. See Appendix D for changes and credits.
+**White paper v1.0.23** · 2026-12-24 · Revision of v1.0: rewritten related work with checked references, registered closure results (three- and four-particle memory, blind density 3/8), the Schwinger hardware result and newcomer fixes. See Appendix D for changes and credits.
 
 > **The idea in one minute**
 >
@@ -460,7 +460,7 @@ The registered tests below explain most of this excess at 16 and 64 ticks. The l
 - **Pairs (degree two).** A [pair-correlation calculation](research/excess_viscosity_v0.1.md) predicted the excess after 16 and 64 ticks. The [registered test](../runs/2026-12-21_excess_viscosity.md) (512 runs, 128 × 128 box, density 1/4) **confirmed** it: measured 0.0205 and 0.0338 against 0.0201 and 0.0327 predicted. Pairs explain about 97% of the 64-tick excess. A [second registered test](../runs/2026-12-21_pair_closure_long_lag.md) (4,096 runs, 64 × 64) **confirmed** how much shear memory fades between ticks 65–96 and 161–256: 0.000537 ± 0.000094 against 0.000502 predicted. In a finite box the pair sum keeps creeping upward at long lags because total momentum is conserved, so on its own it cannot give a long-wave viscosity ([long-lag calculation](../experiments/fhp_pair_closure_long_lag.py)).
 - **Triplets (degree three), density 1/4: CE-v1, CONFIRM.** On a 64 × 64 box the three-particle model predicted the excess within its registered margins: measured 0.020464 against 0.020451 predicted at 16 ticks, and 0.033875 against 0.033831 at 64 ticks ([result](../runs/2026-12-22_triplet_closure.md)).
 - **Triplets at a lower density, 1/8: CF-v1, CONFIRM.** Predicted 0.062646 (16 ticks) and 0.205567 (64 ticks); measured 0.063110 and 0.206042. Degree three covers 92% and 97% of what the pair model misses ([result](../runs/2026-12-22_closure_second_density.md)).
-- **Post hoc, not part of any registered rule.** Looking closer after CF-v1, degree three is not exact at density 1/8: it falls 8.8 standard errors short at 16 ticks. A degree-four calculation, computed from the collision rule before the CF-v1 measurement was published, gives 0.063091, leaving 0.35 standard errors ([note](../runs/2026-12-22_degree_four.md)). On a tiny 4 × 4 box, however, degree four still fails badly, so this ladder is an approximation rather than an exact law.
+- **Post hoc, not part of any registered rule.** Looking closer after CF-v1, degree three (the three-particle model) is not exact at density 1/8: it falls 8.8 standard errors short at 16 ticks, far outside random measurement noise. A degree-four calculation, computed from the collision rule before the CF-v1 measurement was published, gives 0.063091, leaving 0.35 standard errors ([note](../runs/2026-12-22_degree_four.md)). On a tiny 4 × 4 box, however, degree four still fails badly, so this ladder is an approximation rather than an exact law.
 - **Quadruplets (degree four), fresh seeds: CG-v1, CONFIRM.** Because the degree-four agreement was first seen after the fact, it was registered for a replication on 4,096 fresh runs at density 1/8 and 16 ticks, with a margin of 0.000220 (half the gap between degree three and four). It **confirmed**: measured 0.063180 against 0.063091 predicted (difference +0.000088, combined uncertainty 0.000119, together just inside the margin), while degree three is 10 standard errors short on these fresh runs. The first launch was cut off by a tool time limit before it produced any output and was rerun unchanged; the record is in the result note ([registration](../runs/2026-12-22_degree_four_REGISTRATION.md), [result](../runs/2026-12-22_degree_four_RESULT.md)).
 
 All of these check our simulator against our own calculations in one or two box sizes; published FHP measurements disagree with one another and are compared in a [literature note](research/fhp_viscosity_literature_v0.1.md). The long-wave plateau near 0.704 was not tested.
@@ -541,7 +541,7 @@ Their total momentum is zero.
 
 A permitted collision redirects them into one of two alternative outgoing pairs.
 
-The seed identifies the run, the tick tells us when and the coordinates tell us where. Every computer combines all three into the same fingerprint and takes a single 0-or-1 digit from it (one fixed binary digit of the fingerprint), a coin toss that every computer gets the same way. A 0 turns the pair one step around the hexagon in the direction of decreasing channel numbers. A 1 turns it the other way. We aim for a fair coin toss whenever a collision needs a choice. Even if the two outcomes are equally likely, knowing one toss might still help predict another. We have no proof that the choices are independent. An auditor can recompute one cell's collision step and its streaming step separately from the published post-collision and post-streaming states.
+The seed identifies the run, the tick tells us when and the coordinates tell us where. Every computer combines all three into the same fingerprint and takes a single 0-or-1 digit from it (one fixed binary digit of the fingerprint), a coin toss that every computer gets the same way. The six directions are numbered 0 to 5 around the hexagon (Appendix E shows the numbering). A 0 turns the pair one step around the hexagon in the direction of decreasing channel numbers. A 1 turns it the other way. We aim for a fair coin toss whenever a collision needs a choice. Even if the two outcomes are equally likely, knowing one toss might still help predict another. We have no proof that the choices are independent. An auditor can recompute one cell's collision step and its streaming step separately from the published post-collision and post-streaming states.
 
 The particles then stream to neighboring cells.
 
@@ -694,7 +694,7 @@ Its procedure is frozen.
 
 Simulated-hardware rehearsals passed with narrow margins.
 
-The real hardware run is still pending at this revision. Only the rehearsals passed.
+The frozen v1 test then ran once on IBM Kingston on 2026-12-23: registered FAIL, 16 of 17 tests passed (the tick-4 density was off by 0.040 against 0.037 allowed). A second-device registration (v2, any eligible device except Kingston) is frozen and has not yet run. A classical noise-model control (`schwinger-n4-noise-v1`) is drafted.
 
 #### From quantum evidence to quantum state selection
 
@@ -786,7 +786,7 @@ A cartel is a group of workers that secretly agree to approve each other's wrong
 | Who pays for false inputs? | Each source signs its reply so a worker can prove who supplied bad data. In the 256-cell test the lying source’s deposit covered refunds in 489 of 489 cases where bad data cost a worker its deposit. None of the forged claims succeeded (0 of 1,200). About 70% of wrong regions still became final when workers skipped checks. |
 | What deposit deters a lying source? | The required bond grows with the gain, the fee and the risk of a late claim. Holding fees back failed to reduce it. Nine identities taking turns kept every fee. |
 | Can programs recover from failures? | Three programs on one computer passed 14 of 14 registered checks. A stopped worker recovered its claim 300 times out of 300. With authenticated messages, 600 of 600 attacked ticks ended unharmed. Separate machines remain untested. |
-| Did the rewards cover costs? | The settlement test spent 8,517 credits per 256-cell region against 7,500 issued. When the system also paid auditors, it issued 9,045 credits in total and covered costs. At those prices verification cost 16.6 times a bare recomputation, mostly because of the large one-time signatures (signatures built only from hashes, each key usable once) used in the test. An honest worker broke even only below about a 1.35% crash rate. |
+| Did the rewards cover costs? | In the simulated economy (play credits with no cash value), the settlement test spent 8,517 credits per 256-cell region against 7,500 issued. When the system also paid auditors, it issued 9,045 credits in total and covered costs. At those prices verification cost 16.6 times a bare recomputation, mostly because of the large one-time signatures (signatures built only from hashes, each key usable once) used in the test. An honest worker broke even only below about a 1.35% crash rate. |
 | Can someone willing to lose money still cheat? | Yes. Appendix B calculates the expected price of each wrong region that becomes final. |
 
 - **Known weaknesses.** Two workers can agree to give the same wrong answer. We propose pairing workers randomly every tick and doubling the duplication rate for low-credit workers. Auditors may stop checking if they never find mistakes. Teutsch and Reitwießner call this the **verifier’s dilemma** in their 2017 TrueBit paper. Their remedy is to plant deliberate mistakes (**forced errors**). We propose starting with about 1% of regions, rewarding auditors who catch them and docking credit from those who miss them. See Section 10.
@@ -863,21 +863,53 @@ At 40,000 cells, spot checks took about 1.2% of worker time. Duplicating 10% of 
 *In plain words: what is borrowed, what may be new, what this project cannot show (it cannot show that we live in a simulation), where it could fail, and the four narrower questions it can answer, with the answers so far.*
 
 ### 9.1 What already exists (we stand on these)
-- **Space as computation:** Konrad Zuse, *Calculating Space* (1969); Fredkin's digital physics; Wolfram's cellular automata and the Wolfram Physics Project (2020); 't Hooft's cellular automaton interpretation of quantum mechanics (2016).
-- **Lattice physics that works:** lattice gas automata (HPP 1973, FHP 1986), lattice Boltzmann methods, the Yee FDTD scheme (1966), lattice QCD (the main way particle physicists compute the strong force).
-- **Quantum cellular automata and quantum walks**, including Dirac-equation QCAs, and small lattice gauge simulations already run on quantum hardware.
-- **Useful proof of work:** Primecoin (prime chains), Gridcoin (rewards BOINC science), Ofelimos, HEPchain (a proposal for high-energy physics), and analyses of why proof of useful work (PoUW) is hard (arXiv 2209.03865, 2404.15735). Proof of quantum work (arXiv 2503.14462).
-- **Verifiable computation:** optimistic rollups and fraud proofs; zero-knowledge virtual machines that prove a program ran correctly; public randomness beacons (drand).
+
+Two computers can agree on every particle in a simulated pond and still send ripples east faster than north. Did they follow the rules? Do the rules describe water? We can test each question separately.
+
+**Local rules.** In *Calculating Space*, Konrad Zuse (1969) explored cellular automata, grids where neighbouring cells exchange information as they update. Edward Fredkin (1990) asked whether one rule could describe all microscopic physics. Gerard ’t Hooft (2016) proposed a cellular automaton interpretation of quantum mechanics. In the Wolfram Physics Project (2020), space itself could emerge from a changing network. We supply the grid and measure its effects.
+
+**Why six directions?** In the lattice gas of Hardy, Pomeau and de Pazzis (HPP, 1973), particles move in four directions on a square grid. Each row keeps its own horizontal momentum (Margolus, Toffoli and Vichniac, 1985). Real fluids transport momentum across rows.
+
+Frisch, Hasslacher and Pomeau (FHP, 1986) used a triangular grid. Each site has six neighbours arranged around a hexagon. A head-on pair can turn either way and still conserve momentum. At low speeds and large scales, the six directions give enough symmetry to recover the form of the Navier–Stokes equations for incompressible flow.
+
+Wolfram (1986) derived fluid equations from particle rules. One shortcut treats particles about to collide as independent. What if they met earlier? Section 4.1 measures how much those encounters matter for viscosity. Zanetti (1989) identified three extra quantities the grid conserves. Including them helped Kadanoff, McNamara and Zanetti (1989) explain the logarithmic rise in viscosity they observed. Our own prediction for the rate of growth failed its registered test (Appendix A).
+
+Lattice Boltzmann methods track populations moving in each direction (d’Humières et al., 2002). Yee’s finite-difference time-domain method (1966) places electric and magnetic fields at different grid positions. Dürr et al. (2008) used lattice quantum chromodynamics to calculate proton and neutron masses.
+
+**Quantum rules and hardware.** Paths in a quantum walk can reinforce or cancel each other (Kempe, 2003). Bisio, D’Ariano and Tosini (2015) showed how a quantum cellular automaton can approximate the free Dirac equation in one dimension. The Schwinger model describes charged particles interacting with an electric field along a line.
+
+Martinez et al. (2016) used four trapped-ion qubits to follow the creation of particle–antiparticle pairs. In separate IBM experiments, Farrell and colleagues prepared the model’s vacuum on up to 100 qubits (2024a) and tracked a localised disturbance called a hadron wave packet on 112 qubits (2024b). Our four-site test on IBM Kingston required 17 passes. The particle density missed its limit at tick 4. With 16 passes, the [registered verdict](../runs/2026-12-23_schwinger_v1_ibm_kingston.md) was **FAIL**.
+
+**How much work should a checker repeat?** Anderson (2020) describes the volunteer computing platform BOINC sending a job to two unrelated computers. Disagreement prompts further runs until enough answers agree or a limit is reached. Adaptive replication reduces copying after successive validated results on the same computer and program version. Two machines can still share a mistake.
+
+Sarmenta (2001) mixes in test jobs with checkable answers. A failure invalidates that worker’s earlier results. Golle and Mironov (2001) hide extra targets called ringers in a search. Payment requires finding them all. In the basic scheme, the worker can stop after finding the last ringer.
+
+We sample the actual job after the worker commits to an answer. In the model for Section 8’s [uniform audit](../runs/2026-12-13_pos_audit_region.md), 64 distinct checks among 40,000 cells find a single wrong cell with probability 0.16%. An independent 10% chance of full recomputation by an honest worker raises detection to 10.144%. The simulation caught 182 errors in 2,000 trials. A deposit changes the cost of getting caught without changing those odds. Our current audit reserves half the checks for cells active before the tick (Appendix B).
+
+**Who settles a disagreement?** Canetti, Riva and Rothblum (2011, Protocol II) show how a referee can recover the right answer if at least one server is honest and matching fingerprints for different states are hard to produce. Repeatedly halving the disputed stretch leaves one step to check.
+
+In TrueBit’s verification game, a challenger can expose a wrong step. Teutsch and Reitwießner (2017) propose occasional forced errors and rewards to keep checking worthwhile. Optimistic rollups allow time for challenges. Arbitrum’s BoLD protocol narrows a dispute to one execution step. Within a tick we narrow the search in space, down to one cell anyone can recompute.
+
+RISC Zero’s zero-knowledge virtual machine supplies a verifiable receipt for a program’s execution and public outputs. A public randomness beacon such as drand can supply a draw for choosing checks. The draw alone says nothing about the answers.
+
+**Can useful work also choose the next block?** Hoffmann (2022) and Merlina, Garrett and Vitenberg (2024) examine two requirements for useful proof of work. Can we adjust the difficulty? Can others check answers cheaply?
+
+Primecoin miners search for chains of numbers tied to a block fingerprint. Other computers test the numbers for probable primality (King, 2013). Gridcoin rewards approved BOINC work and secures its ledger by proof of stake. HEPchain (Hoffmann and Kebschull, 2023) proposes mining through particle physics simulations. Amin et al. (2025) demonstrated a mining prototype on four quantum annealers.
+
+Ofelimos (Fitzi et al., 2022) builds a search for better solutions into mining. Under stated assumptions the ledger keeps growing and settled entries persist. How good a solution the search finds is a separate question. In cuPOW, miners choose matrices to multiply (Komargodski and Weinstein, 2025). The basic verifier repeats the work. Whether a dishonest miner can gain a significant advantage for equal effort remains open.
 
 ### 9.2 What is plausibly new here
-The proposed combination, aimed at education: a **public, replayable ledger whose accounts are the lattice cells**, whose block production is **paid for by computing physics**, whose genesis is a **seed that can be lazily rendered along light cones**, and which investigates **a role for quantum hardware in supplying evidence for quantum contracts**. The present quantum-block implementation advances the physical state independently of its measurement evidence, and quantum mining remains a research goal rather than a demonstrated capability. Gemini's prior-work search found no project combining all four. The nearest neighbours each have one piece: on-chain grid worlds and "autonomous worlds" (the MUD framework, Dark Forest) store grid cells in contract storage but do not run conservation-law physics as consensus work; useful-work chains (Gridcoin, HEPchain, proof of quantum work) reward science but do not make the ledger state itself the simulation; procedural games generate worlds lazily from a seed but do not commit verifiable light-cone layers. One AI's search is not a literature review, so we will say "we found no prior system that combines these" rather than "this is new".
+
+The MUD framework helps developers build worlds on Ethereum. In the procedurally generated game Dark Forest, players can prove moves while keeping planet locations private. Our aim is to let a learner trace a ripple back to the cells that made it.
+
+In our design each cell is an account in a public, replayable ledger. From one seed we can compute an observation’s past light cone and compare the result with a full replay. We model rewards for computing the physics. A coordinator assembles blocks. In software tests, simulated quantum measurements supply evidence. A scheduled draw from the model’s probabilities chooses the next state. We found no such combination in the works reviewed here. Who tried it first remains open. Independent deployment and quantum mining remain project goals.
 
 ### 9.3 What this cannot tell us
 - **It cannot prove our universe is a simulation or a blockchain.** It shows how locality and a finite update speed produce light-cone behaviour. That a model reproduces relativity-like effects shows those effects are consistent with a computational picture, not that the picture is true.
 - **A grid can give away its directions.** The laws of physics look the same in every direction and for observers moving at different constant velocities (Lorentz invariance). A grid breaks that symmetry at small scales. The grid is not claimed to be the Planck scale, and its artifacts break exact Lorentz symmetry. Hexagonal or weighted grids can look direction-independent for long waves to a first approximation, but the symmetry is still incomplete.
   - Could higher-energy light travel a little more slowly and arrive later? The Fermi telescope timed light from gamma-ray burst GRB 090510. If the slowdown grows in direct proportion to energy, the timing leaves room for only a tiny effect. Physicists describe its strength using an energy scale where a larger scale means a smaller delay. That scale must exceed about 1.2 times the Planck energy, a reference energy derived from fundamental constants (Abdo et al., Nature 2009).
   - This limit applies only to particular models of how the symmetry might break. The comparison with our grid is an analogy. Our cells are enormously larger than the Planck length, so the grid leaves large effects by design. Measuring those effects is part of the lesson.
-- **Quantum on classical hardware does not scale.** Past about 30 interacting qubits, only quantum hardware can run quantum contracts exactly, and today's hardware is noisy. Expect small, demonstrative quantum runs, not a quantum universe.
+- **Quantum on classical hardware does not scale.** Past about 30 interacting qubits, storing the full quantum state on one classical machine becomes impractical (Appendix C gives the memory estimate), so exact classical runs of general quantum contracts stop there, and today's hardware is noisy. Expect small, demonstrative quantum runs, not a quantum universe.
 - **Scale.** A GPU universe will be millions to billions of cells. The observable universe (about 3.6 × 10^80 cubic metres) divided into Planck-length cells (1.6 × 10^-35 m on a side) would need roughly 10^185 cells. This is a teaching and research toy, and it should say so.
 
 ### 9.4 Biggest risks
@@ -1772,6 +1804,8 @@ No hardware access is required to replay these software attack experiments.
 
 ## Appendix D: change lists
 
+**Changes since v1.0.22 (2026-12-24).** Sections 9.1 and 9.2 are replaced by ChatGPT's related-work rewrite (brief PD, file SHA-256 2df6c85c...; all 40 references opened; Claude re-derived the 0.16% and 10.144% audit figures). It separates the 100-qubit vacuum study (Farrell 2024a) from the 112-qubit hadron-dynamics run (2024b). From Gemini's newcomer read of v1.0.22 (whole 8.2): every stale "Schwinger pending" line (section 4.3, the closing status list, Appendices D and E) now records the 2026-12-23 Kingston FAIL and the frozen second-device retry; the six directions are numbered where the tie bit is introduced; "8.8 standard errors" is glossed; credits are called play credits. Section 9.4 no longer says only quantum hardware can run quantum contracts past 30 qubits; it gives the narrower memory limit. Still to do: merge ChatGPT's 40-entry reference table and line-level citation map into Sources. Claude.
+
 **Changes since v1.0.21 (2026-12-23).** From Gemini's newcomer read of v1.0.21 (clarity 8.5, honesty 9.5, overall 8.5): the CH-v1 conclusion in section 4.1 is scoped to the one density, box and ticks tested; "running viscosity" is defined in words where it first appears; section 6.2 glosses "cartel" before its table; the Quantum row of the question table states the fixed-schedule result precisely and records the Schwinger FAIL; the open-items list in section 1 no longer calls the Schwinger hardware test pending. Gemini's fix to split the ladder paragraph into labelled bullets was already in place. No number changed. Claude.
 
 **Changes since v1.0.20 (2026-12-23).** From Gemini's newcomer read of v1.0.20, applied by Grok (brief MA) and checked by Claude: section 4.1 glosses "e-fold" and gives a plain picture of staggered momentum (checkerboard sign pattern); section 4.3.1 says why a classically checked block is still called a quantum block; section 6.2 glosses "one-time signature"; section 9.3 says the grid is not claimed to be the Planck scale and that its artifacts break exact Lorentz symmetry. Section 4.1 adds the blind density-3/8 result (CH-v1, CONFIRM). The Schwinger contract section records the hardware run: registered FAIL on IBM Kingston, 16 of 17. Claude.
@@ -1796,7 +1830,7 @@ Research priorities in order were fluid memory (four-point correlations versus t
 
 Novelty and local noise remain provisional (Sections 9.2 and 7.2). Axial addressing is settled (Section 4.1.1). Before speed claims, justify conservation and nonnegative balances after rounding and test 3D shear and sound. Derive the energy measure for the integer Yee grid and balance field and particle energy in the proposed gravity model (Appendices C and E).
 
-The quantum plan started with simulated walks and Dirac cellular automata, then a 4 to 12 qubit Schwinger model with neighbouring gates, pair production and a charge check on IBM Open Plan or Braket. A tilted-field Ising chain was an alternative. Earlier IBM work used 100 qubits for vacuum preparation and 112 for hadron dynamics (Farrell et al., 2024). A comparable walk used 34 seconds. Only the separate frozen Schwinger job awaits Chris’s approval for about 80 seconds on IBM. Before quantum-block hardware use, reconcile chain 5 with proposed contract v0.6 and independently review both, including advance registration, beacon trust, device evidence and selective reporting (Appendix C).
+The quantum plan started with simulated walks and Dirac cellular automata, then a 4 to 12 qubit Schwinger model with neighbouring gates, pair production and a charge check on IBM Open Plan or Braket. A tilted-field Ising chain was an alternative. Earlier IBM work used 100 qubits for vacuum preparation and 112 for hadron dynamics (Farrell et al., 2024). A comparable walk used 34 seconds. (Historical, as of 2026-12-21: the separate frozen Schwinger job then awaited Chris’s approval. It ran on 2026-12-23 and failed 16 of 17; see section 4.3.) Before quantum-block hardware use, reconcile chain 5 with proposed contract v0.6 and independently review both, including advance registration, beacon trust, device evidence and selective reporting (Appendix C).
 
 **Changes since v1.0.12 (2026-12-20).** Shortened the research summaries, moved calculations and review references into appendices, distinguished the runs behind similar numbers and updated design B references to proposed contract v0.6. Appendix F records two pilot registrations and their results. A fourth verify tool, in JavaScript on the same ledger code the browser explorer runs (`viewer/stledger_verify.js`, written by ChatGPT), now passes all 510 validation cases under node and in CI; an in-page browser verifier is still not built.
 
@@ -1968,7 +2002,7 @@ The main text of sections 1 to 4 is written for a first-time reader. This append
 | **Registered failure** | Predictions concerning the growth of viscosity with wavelength and the dependence of long-lived stress correlations on box size were not confirmed by their registered tests. These failures are part of the scientific record. |
 | **Simulation only** | The proposed system for rewarding useful computation and penalizing dishonest results has been tested in simulations and between processes on one machine. Its economic results depend on assumed costs and rewards. |
 | **Simulation only** | A quantum block now advances a small region according to publicly selected quantum probabilities and records whether the submitted measurement counts pass its checks. Chain 5 has been tested with synthetic counts and simulated random values, but its advance-registration and beacon-trust requirements remain open; no quantum-block chain has run on hardware. |
-| **Frozen** | A registered experiment for charged quantum matter and its electric field, based on the Schwinger model, awaits hardware execution. |
+| **Ran, FAIL** | A registered experiment for charged quantum matter and its electric field, based on the Schwinger model, ran on IBM Kingston on 2026-12-23: 16 of 17 tests passed, registered FAIL. A retry on a second device is frozen and not yet run. |
 | **Open** | Large-scale GPU computation, a fully developed three-dimensional universe, realistic electromagnetic and gravitational dynamics, a network of independent participating machines, observer accounts and unresolved questions about fluid behavior. |
 
 #### Section 2: Why a ledger at all?
@@ -2117,7 +2151,7 @@ Source for all Kingston measurements and limits: `runs/2026-12-13_walk_momentum_
 
 * **Schwinger model specs:**
 * Sets 17 checks on a 4-site system, including results filtered to the charge-neutral sector.
-* Simulated noise runs have happened, but the real quantum-chip test has not run yet, so results are unknown. Estimated to take about 80 seconds of IBM free-plan time.
+* Simulated noise runs passed. The real quantum-chip test ran on IBM Kingston on 2026-12-23 (about 80 seconds) and missed by one check: 16 of 17 passed, registered FAIL. A retry on another device is frozen and not yet run.
 
 
 * **Quantum block software demo & selection rule history:**
@@ -2154,7 +2188,7 @@ Source for all Kingston measurements and limits: `runs/2026-12-13_walk_momentum_
 
 #### Section 1 (What has been built?)
 - On quantum hardware, a quantum walk passed its position-distribution tests on IBM Fez and IBM Kingston, while a phase-sensitive test passed on Fez and failed on Kingston.
-- A registered Schwinger-model experiment is frozen awaiting hardware execution, and large-scale GPU runs, a full 3D universe, realistic electromagnetism and gravity, independent multi-machine networks, observer accounts, and remaining fluid puzzles are still open.
+- The registered Schwinger-model experiment failed narrowly on IBM Kingston (16 of 17), its second-device retry is frozen and not yet run, and large-scale GPU runs, a full 3D universe, realistic electromagnetism and gravity, independent multi-machine networks, observer accounts, and remaining fluid puzzles are still open.
 
 #### Section 4.1 (3D fluid tracks)
 - **3D tracks (open):** Full 3D uses two separate tracks: an exact-conservation teaching baseline (**FCHC**, a 24-velocity lattice gas) and a smoother **lattice Boltzmann method** track using wide integer arithmetic with conservative rounding leftovers. Neither conserves kinetic energy collision by collision.

@@ -88,7 +88,10 @@ def test_first_failure_refuses_bad_rows(bad):
         N.first_failure(P, bad)
 
 
-def test_frozen_run_refused_while_draft(runner, tmp_path):
+def test_frozen_run_refused_while_draft(runner, tmp_path, monkeypatch):
+    # inject a draft so this test can never reach the production path after the freeze (review QG, A13)
+    monkeypatch.setattr(N, "PREREG_NOISE", dict(N.PREREG_NOISE, status="DRAFT"))
+    monkeypatch.setattr(runner, "prepare", lambda *a: pytest.fail("sampling attempted while DRAFT"))
     with pytest.raises(SystemExit, match="DRAFT"):
         runner.run(tmp_path / "out")
     assert not (tmp_path / "out").exists()

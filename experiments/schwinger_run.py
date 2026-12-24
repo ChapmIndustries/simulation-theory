@@ -105,6 +105,7 @@ def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any,
                     provider's job list and edited the state file (the exit message says how).
       SUBMITTED     the job id is known; wait for that job, whatever the network does.
       ERROR, CANCELLED, DONE_PARTIAL   provider-confirmed ends that allow a new submission (3 in total).
+      DONE_OVERSIZED  DONE with more results than circuits: kept, the script stops, no new submission.
       DONE          full result; raw counts saved with it. A restart returns the saved counts and submits nothing.
     """
     attempts: list[dict[str, str]] = state["attempts"]
@@ -161,7 +162,14 @@ def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any,
                              "submitted. Run the same command again later to resume this job.")
                 sleep(POLL_SECONDS)
                 continue
-            if len(counts) != expected:
+            if len(counts) > expected:                    # outside the registered retry conditions: stop
+                cur["state"] = "DONE_OVERSIZED"
+                state.setdefault("oversized", {})[cur["job"]] = counts
+                save(state)
+                sys.exit(f"job {cur['job']} returned {len(counts)} results, more than the {expected} submitted; "
+                         "the registration allows no new submission for this case. The counts are kept in the "
+                         "state file; nothing is submitted. Investigate and publish this log.")
+            if len(counts) < expected:
                 cur["state"] = "DONE_PARTIAL"
                 state.setdefault("partial", {})[cur["job"]] = counts
                 break
@@ -256,6 +264,9 @@ def run_snapshot(name: str, prereg: dict[str, Any], out_path: str | None) -> str
           "retrieved_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     records = records_from(blocks, counts, bk, hw.software_info(), prereg)
     if out_path:
+        for existing in (out_path, R.calibration_path(out_path)):
+            if os.path.exists(existing):
+                sys.exit(f"{existing} exists: stored records are never overwritten; choose a new --out")
         os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
         R.dump(records, out_path)
         with gzip.GzipFile(R.calibration_path(out_path), "wb", mtime=0) as gz:
@@ -265,8 +276,12 @@ def run_snapshot(name: str, prereg: dict[str, Any], out_path: str | None) -> str
 
 
 def finish(records: list[dict[str, Any]], prereg: dict[str, Any], calib: bytes | None, label: str) -> str:
-    report(records, prereg)
-    verdict, problems = V.accept(records, prereg, calibration=calib)
+    try:
+        verdict, problems = V.accept(records, prereg, calibration=calib)   # validate before anything is printed
+    except (KeyError, TypeError, ValueError, IndexError) as exc:
+        verdict, problems = "INVALID", [f"malformed records: {type(exc).__name__}: {exc}"]
+    if verdict != "INVALID":
+        report(records, prereg)
     audit_problems = hardware_audit(records, prereg)
     if audit_problems:
         verdict, problems = "INVALID", problems + audit_problems
@@ -292,7 +307,12 @@ def report(records: list[dict[str, Any]], prereg: dict[str, Any]) -> None:
 def check(path: str, prereg: dict[str, Any] | None = None) -> str:
     """The hardware audit of a stored run: accept() and a fresh simulation of every stored circuit. Fails closed."""
     records = R.load(path)
-    prereg = records[0]["prereg"] if prereg is None and records else prereg
+    stored = records[0]["prereg"] if records else None
+    if prereg is not None and stored is not None and \
+            {k: v for k, v in stored.items() if k != "status"} != {k: v for k, v in prereg.items() if k != "status"}:
+        print(f"audit: INVALID; the records are under {stored.get('id')}, not the selected {prereg['id']}")
+        return "INVALID"
+    prereg = stored if prereg is None else prereg
     known = [{k: v for k, v in p.items() if k != "status"} for p in V.REGISTRATIONS.values()]
     if prereg is None or {k: v for k, v in prereg.items() if k != "status"} not in known:
         print("audit: INVALID; the records are not under this registration")
@@ -310,22 +330,29 @@ def main() -> None:
     ap.add_argument("--out", default=None)
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--check", default=None, metavar="RECORDS")
-    ap.add_argument("--registration", choices=tuple(V.REGISTRATIONS), default="v2",
-                    help="v2 (default): schwinger-n4-v2; v1: both closed after their one hardware run (--check still works)")
+    ap.add_argument("--registration", choices=tuple(V.REGISTRATIONS), default=None,
+                    help="v2 (default for snapshots) or v1; both are closed after their one hardware run. With "
+                         "--check, the stored records' own registration is audited unless one is named here")
     args = ap.parse_args()
-    prereg = dict(V.REGISTRATIONS[args.registration])
-    print(f"registration {prereg['id']}, hash {R.blake(R.canonical(prereg))}")
     if args.check:
-        sys.exit(1 if check(args.check) == "INVALID" else 0)
+        chosen = dict(V.REGISTRATIONS[args.registration]) if args.registration else None
+        if chosen:
+            print(f"registration {chosen['id']}, hash {R.blake(R.canonical(chosen))}")
+        # exit 1 only for INVALID records: a valid scientific FAIL is a publishable result and exits 0
+        sys.exit(1 if check(args.check, chosen) == "INVALID" else 0)
+    prereg = dict(V.REGISTRATIONS[args.registration or "v2"])
+    print(f"registration {prereg['id']}, hash {R.blake(R.canonical(prereg))}")
     if args.quick:
         if args.backend == "ibm":
             sys.exit("--quick is for snapshots only")
         prereg.update(shots=2048, id=prereg["id"] + "-quick")
         args.out = None
     if args.backend == "ibm":
-        run_hardware(prereg, args.out)
+        verdict = run_hardware(prereg, args.out)
     else:
-        run_snapshot(args.backend, prereg, args.out)
+        verdict = run_snapshot(args.backend, prereg, args.out)
+    if verdict == "INVALID":                              # FAIL is a valid result (exit 0); INVALID records are not
+        sys.exit("run verdict INVALID: the records do not satisfy the registration's own checks")
 
 
 if __name__ == "__main__":

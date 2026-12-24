@@ -1,4 +1,35 @@
-"""Schwinger draft. Charge postselection precedes agreement and field tests."""
+"""Quantum records for the Schwinger automaton: the pass rule and how anyone re-checks a run.
+
+Same idea as simtheory.quantum.record (the quantum walk's blocks): the verdict is statistical, but
+it is recomputed byte for byte on any machine, because the targets are exact fractions from the
+integer contract (simtheory.contracts.schwinger) and the bootstrap draws from a counter-based
+SplitMix64 stream. No qiskit, no numpy.
+
+STATUS: DRAFT, SUPERSEDED. PREREG_DRAFT below was a proposal built from snapshot dry runs
+(runs/2026-12-12_schwinger_plan.md). The contract owner's review (2026-12-13) withheld the freeze: the
+bootstrap bound described below is not a coverage guarantee, and five more findings. The rule for any
+hardware run is simtheory.quantum.schwinger_v1. This module stays so that the draft's dry-run records
+still verify, and because v1 reuses its exact targets. No hardware data is valid under it.
+
+Two tests per circuit, on the shots whose total charge is 0 (charge is conserved by every gate, so
+any other shot is a detected error; the discarded fraction is recorded, and a circuit that discards
+more than `max_discard` fails outright):
+
+  A, agreement.     |density(hardware) - density(exact)| has a bootstrap upper bound below `margin`.
+                    The margin (1/20) is smaller than the smallest gap between the model and the
+                    same model with the electric field switched off at any registered tick (0.076),
+                    so passing A at a tick also rules out the field-free model at that tick.
+  B, the field.     S = TV(p_hw, q) - ratio * TV(p_hw, f) has a bootstrap upper bound below 0, where q
+                    is the exact distribution and f the exact field-free one: the device output is
+                    clearly closer to quantum electrodynamics than to free fermions. Registered
+                    only at ticks where q and f are far apart.
+
+Both bounds are the largest value among `bootstrap` resamples of the raw shots (discarded shots
+included, so the kept count varies between resamples). Why the largest: the k-th smallest of B
+resamples is exceeded with probability (B + 1 - k) / (B + 1), so the 999th of 1000, the usual reading
+of "99.9%", really is a 99.8% bound (0.21% false passes were measured with it); the largest of 1000 is
+the honest 99.9% bound (expected 1/1001). Grok's review of PR 34 asked for this to be tightened.
+"""
 
 from __future__ import annotations
 
@@ -132,8 +163,15 @@ def build(tick: int, raw_counts: dict[str, int], backend: dict[str, Any], circui
                          PREREG_DRAFT if prereg is None else prereg, software)
 
 
-def run_verdict(records: list[dict[str, Any]]) -> bool:
-    return _ENGINE.run_verdict(records)
+def run_verdict(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None) -> bool:
+    """Every registered tick is present and passes, and the records verify under `prereg` (the draft by default).
+
+    Never True for records that fail verify(): stored pass flags are not trusted (review finding P1-SCHW-07).
+    """
+    if not records or verify(records, prereg):
+        return False
+    passed = {r["ticks"]: r["result"]["pass"] for r in records}
+    return all(passed.get(t) is True for t in records[0]["prereg"]["ticks"])
 
 
 def verify(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None, recompute: bool = True,

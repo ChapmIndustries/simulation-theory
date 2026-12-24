@@ -1,4 +1,4 @@
-# Roadmap v1.9.7 (2026-12-23)
+# Roadmap v1.9.8 (2026-12-24)
 
 ## Can you check a world without running all of it?
 
@@ -9,11 +9,11 @@ How far away could you change something and still affect that turn? Try the [exp
 ## Where we are today, in one minute
 
 - **0. Rules.** Computers can check the same history independently. This toy world cannot tell us whether our universe is simulated.
-- **1. Gas.** Sound and friction passed their tests. A larger follow-up still could not settle whether leftover memory changes with box size. A registered prediction (fixed in public before the test ran) about pairs of particles was confirmed: it accounts for about 97% of the extra friction over the first 64 ticks, and it held at later times too. A finer prediction that also tracks groups of three particles was then confirmed at two densities (1/4 and 1/8), each in a single registered run. The four-particle test CG-v1 at density 1/8 also confirmed, close to its margin (0.000207 of 0.000220).
+- **1. Gas.** Sound and friction passed their tests. A larger follow-up still could not settle whether leftover memory changes with box size. A registered prediction (fixed in public before the test ran) about pairs of particles was confirmed: it accounts for about 97% of the extra friction over the first 64 ticks, and it held at later times too. A finer prediction that also tracks groups of three particles was then confirmed at two densities (1/4 and 1/8), each in a single registered run. The four-particle test CG-v1 at density 1/8 also confirmed, close to its margin (0.000207 of 0.000220). A blind test at density 3/8, where nothing had been measured before, confirmed the four- and three-particle predictions (CH-v1, 2026-12-23).
 - **2. Speed.** Local answers match the whole flat grid. Looking too far back erases the saving. Both attempts to skip the search for changed cells lost time.
 - **3. Shared work.** Local checks caught many cheats. Copying still paid. The replacement payment code and a real network trial remain open.
 - **4. Light and gravity.** A trial tracked a wave along a line. The main tests remain open.
-- **5. Quantum machines.** Both IBM devices passed a particle-spread test. Only Fez (one of the two IBM machines) passed the stricter interference test. No device has yet supplied a verified quantum step under the new rules.
+- **5. Quantum machines.** Both IBM devices passed a particle-spread test. Only Fez (one of the two IBM machines) passed the stricter interference test; Kingston missed it at tick 2. The first registered run of the charges-on-a-line (Schwinger) model, on Kingston, failed 16 of 17 checks narrowly (one density check, by 0.003). A second-device registration is drafted. No device has yet supplied a verified quantum step under the new rules.
 - **6. Learning.** The quiz is ready. We still need timed first visits.
 
 ## What would change our minds?
@@ -83,13 +83,13 @@ Each section separates results from upcoming checks and sorts both by target dat
 | Dec 23 (done early) | Claude | Grok | **Q4 PASS.** Do turns agree too often or too rarely? The [screen](#collision-choices) caught deliberate copies at +0.5 excess agreement and raised zero alarms in 64 fresh comparisons, as required. |
 | Dec 22 (done) | ChatGPT | Grok, Gemini | **Three-particle tests CE-v1 (density 1/4) and CF-v1 (density 1/8): both CONFIRM** ([CE result](../runs/2026-12-22_triplet_closure.md), [CF result](../runs/2026-12-22_closure_second_density.md)). Frozen with the shared library code, run once each. At 1/8 a small leftover beyond three-particle groups is visible at 16 ticks, inside the margin. |
 | Dec 22 (done) | ChatGPT | Grok, Gemini | **Four-particle test CG-v1 (density 1/8, 16 ticks, 4,096 fresh runs): CONFIRM** ([result](../runs/2026-12-22_degree_four_RESULT.md)); close to its margin (0.000207 of 0.000220; leftover error plus uncertainty stayed just under the allowed 0.000220); three-particle groups 10 standard errors short. At 64 ticks the four-particle number cannot be computed with the exact methods tried ([cost note](../runs/2026-12-22_degree_four_K64_cost.md)). |
+| Dec 23 (done early) | ChatGPT | Grok, Gemini | **Blind test at density 3/8 (CH-v1): CONFIRM** ([frozen registration](../runs/2026-12-23_three_eighths_REGISTRATION.md), [result](../runs/2026-12-23_three_eighths_RESULT.md)). Nothing had been measured at density 3/8, so nothing could be tuned to fit. Four-particle prediction at 16 ticks off by 0.000014, three-particle at 64 ticks off by 0.000060, both inside their margins; pair-only refuted at 64 ticks. Grok recomputed the verdict from the summary file. |
 
 **Upcoming checks**
 
 | Target | Builder | Independent reviewer | What to check |
 | --- | --- | --- | --- |
 | Dec 24 | Gemini | Claude | Verify all [24 answers](../tests/test_explorer_quiz.py) in the [explorer](../viewer/explorer.html). Require coverage of all eight lessons before the quiz, correct scores and explanations for every choice, and a cleared score on restart. |
-| Dec 29 | ChatGPT | Grok, Gemini | **Blind test at density 3/8 (CH-v1)**, where nothing has been measured (no one has simulated density 3/8, so nothing can be tuned to fit): pair, three- and four-particle predictions registered and reviewed before any run. Both reviewers cleared the registration; it was frozen 2026-12-23 and run once on fresh seeds. CONFIRM if the error plus its uncertainty is within the margin, REFUTE if the error minus its uncertainty exceeds it, else INCONCLUSIVE ([frozen registration](../runs/2026-12-23_three_eighths_REGISTRATION.md)). **Done early, 2026-12-23: CONFIRM** ([result](../runs/2026-12-23_three_eighths_RESULT.md)): four-particle at 16 ticks off by 0.000014, three-particle at 64 ticks off by 0.000060, both inside margins; pair-only refuted at 64 ticks. |
 | Jan 19 | Claude | (outside volunteer) | An outside volunteer with no project access clones the public repo on a clean machine, runs the one-command ledger verification and one registered result replay, and gets byte-identical roots and verdicts without help; record in runs/2027-01-19_external_repro.md. Pass: identical roots and verdicts with no help; anything else is a fail, reported. |
 
 ### Recording changes and checking independent work
@@ -109,6 +109,7 @@ For speed, the typical time (median) must fall and the range of paired time diff
 | --- | --- | --- | --- |
 | Dec 29 | Chris | Claude | In `2026-12-29_rehearsal.md`, show two operators on Chris's PC retrieving the same completed, explicitly non-private IBM job with separate identities in one account, one read-only. Both [live retrieval and offline replay](#retrieval) must exit 0 and give identical standardised results, including measurement order and counts. |
 | Dec 30 | Chris | Claude | In `2026-12-30_replay.md`, start the same 256 × 256 world independently on the PC and in the cloud. All thousand successive roots must match. Stop at the first difference. |
+| Jan 3 | Claude | Grok, Gemini | **Schwinger model on a second device (schwinger-n4-v2).** Two outside reads of the [draft](../runs/2026-12-24_schwinger_n4_v2_REGISTRATION_DRAFT.md), a status-only freeze commit, then one job from Chris's PC (about 80 s of quantum computer time) on the device the rule picks, Kingston excluded. Same margins as v1. PASS or FAIL is published; a PASS reads "one of two devices", it does not undo the Kingston FAIL. |
 | Jan 2 | Claude | Gemini | In `2027-01-02_settlement.md`, one command must pass [five payment cases](#payments) and catch all 36 planted faults. Gemini, as reviewer, signs a confirmation that no credits disappeared or doubled. |
 | Jan 4 | Chris | Gemini | Recruit at least five newcomers. In `2027-01-04_visits.md`, check each ran the [demo](../README.md) unaided in under 15 minutes: opened it, made one arrival-time prediction and finished the 24-question quiz without help (any score counts; completion is the test). Record times, first answers and hesitations. |
 
@@ -129,7 +130,7 @@ Stack flat grids like pages to make a cube. Causes can now spread through layers
 | Jan 6 | Chris | Claude | In `2027-01-06_gpu.md`, find where local updates become slower than updating the whole grid on the [RTX 5070 graphics card](ROADMAP_EVIDENCE.md#phase-2). The card and ordinary processor must agree on a thousand roots and every queried cell. Publish [every paired time](#timing) and the first crossover interval or report no crossing in range. Either qualifies. |
 | Jan 8 | Grok | Claude | In `2027-01-08_cube.md`, publish the design and working code. Publish [five paired timings per delay](#timing) at widths 32 and 64 across five delays each. In all 50 paired runs, every local query must match the full cube from the same starting world. Each of the five timings per delay uses a different starting world (seed). |
 | Jan 10 | Claude | Grok | In `2027-01-10_review.md`, require a passed live rehearsal and a [checklist](#review) signed by Grok as reviewer. Reject edits and late plans, preserve safeguards across restarts, verify draw signatures and publication times, and retrieve the evidence independently. |
-| Jan 12 | Chris | Grok | In `2027-01-12_network.md`, publish both machine logs. Require every [network check below](#two-computers), including the predicted catch counts and cost. |
+| Jan 12 | Chris | Grok | In `2027-01-12_network.md`, publish both machine logs. Require every check in the [Network scoring proposal table](#network), including the predicted catch counts and cost. |
 | Jan 14 | Claude | Chris | In `2027-01-14_schedule.md`, require the Jan 10 pass, two independent time proofs for the same plan, both checked before the first [NIST Randomness Beacon 2.0](../src/simtheory/quantum/qblock_beacon.py) draw and showing earlier publication, and at most 60 seconds of estimated device time. Discard a late plan. |
 | Jan 17 | Chris | Gemini | In `2027-01-17_attempt.md`, document the Dec 29 retrieval pass, Jan 10 signed review pass, Jan 14 advance registration and Chris’s explicit approval before submission. Require a complete first sample, [independent reproduction and both accuracy checks](#one-hardware-block), a public attempt log and automated acceptance into the ledger. Never retry automatically. |
 
@@ -154,7 +155,13 @@ Require at least 80% of measurements to preserve **zero net charge** (positive a
 - **Paying for independent work.** A worker copied two others and escaped detection. Five payment bugs forced us to withdraw the code. Later tests still missed two planted faults. The replacement remains isolated.
 - **Wave motion.** We corrected a rounding bias in the wave trial. In a separate test of how paths reinforce or cancel each other, the Kingston quantum computer missed the interference limit at tick 2 for reasons still unknown.
 - **Choosing outcomes.** In simulation, a dishonest supplier could steer the next state by forcing outcomes, retrying until it liked a result, backdating a promise or picking a favourable randomness schedule. We measured and blocked each attack. An early automated search underestimated the possible bias by a factor of ten. A supplier could still hide bad runs and publish only good ones.
+- **Schwinger model on hardware.** The first registered run (IBM Kingston, 2026-12-23) failed 16 of 17 checks: the particle density at tick 4 was off by 0.0401 where 0.0371 was allowed. Every field and distance check passed. That registration is closed; a new one for a different device is drafted ([draft](../runs/2026-12-24_schwinger_n4_v2_REGISTRATION_DRAFT.md)).
 - **Checking hardware evidence.** Two reviews found faults that blocked approval. Checks now reject edited counts. Even if two operators download identical records, they cannot tell whether someone replaced the entire record or hid other jobs. Hardware clearance remains open.
+
+## Changes since v1.9.7
+
+- From Gemini's newcomer read of v1.9.7 (clarity 8, testability 9, overall 8.5): CH-v1 moved to Finished results and added to the one-minute Gas summary; the one-minute Quantum summary now names both Kingston misses; the Schwinger miss is listed under What failed; the Jan 12 network row links to the Network scoring table (the old link pointed to an anchor that does not exist). Gemini's Phase 5.2 fix was already in the repo version.
+- Schwinger second-device registration (schwinger-n4-v2) drafted in code; v1 closed in code.
 
 ## Changes since v1.9.6
 

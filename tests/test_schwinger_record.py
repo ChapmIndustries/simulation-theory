@@ -95,7 +95,7 @@ def rehash(records):
 def test_round_trip_verifies_and_passes():
     records = make_run()
     assert SR.verify(records, SMALL, calibration=b"cal") == []
-    assert SR.run_verdict(records) and not SR.run_verdict(records[:1]) and not SR.run_verdict([])
+    assert SR.run_verdict(records, SMALL) and not SR.run_verdict(records[:1], SMALL) and not SR.run_verdict([])
     assert any("calibration" in p for p in SR.verify(records, SMALL, calibration=b"other"))
 
 

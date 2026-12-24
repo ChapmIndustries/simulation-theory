@@ -122,11 +122,11 @@ CLOSED: dict[str, str] = {
 # used. Nothing is loosened because v1 failed. Drafted by Grok (brief NA, 2026-12-23) and put into code by
 # Claude; the device rule follows the precedent of hwalk-momentum-L-v2 (fewest pending jobs, the failed
 # device excluded) rather than Grok's lowest-two-qubit-error rule, which needs a calibration field whose name
-# differs between device families. DRAFT: not frozen, so the runner refuses hardware for it.
+# differs between device families. Frozen 2026-12-24 by a status-only commit after two outside reads.
 PREREG_V2: dict[str, Any] = {
     **PREREG,
     "id": "schwinger-n4-v2",
-    "status": "DRAFT 2026-12-24: not frozen; needs two outside reads before a status-only freeze commit",
+    "status": "FROZEN 2026-12-24 after two outside reads (Grok: freeze; Gemini: freeze with three wording edits, applied)",
     "selection": ("fewest pending jobs at submission among the eligible devices that the executing account and "
                   "instance can reach, excluding every device named in 'exclude'; ties by device name in "
                   "ascending order; if none is eligible nothing is submitted and the run is postponed"),

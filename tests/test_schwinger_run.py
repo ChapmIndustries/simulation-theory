@@ -218,8 +218,8 @@ def test_hardware_is_refused_while_the_registration_is_a_candidate_and_without_a
     with pytest.raises(SystemExit, match="is closed"):
         run.run_hardware(V.PREREG, str(tmp_path / "x.jsonl"))       # v1: used once on hardware, closed
     with pytest.raises(SystemExit, match="not frozen"):
-        run.run_hardware(V.PREREG_V2, str(tmp_path / "x.jsonl"))
-    frozen = dict(V.PREREG_V2, status="FROZEN test")
+        run.run_hardware(dict(V.PREREG_V2, status="DRAFT test"), str(tmp_path / "x.jsonl"))
+    frozen = V.PREREG_V2
     with pytest.raises(SystemExit, match="needs --out"):
         run.run_hardware(frozen, None)
     (tmp_path / "x.jsonl").write_text("done")

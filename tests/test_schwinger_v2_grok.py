@@ -68,16 +68,16 @@ def test_v1_cannot_verify_under_v2_and_exclude_blocks_kingston_record():
     assert any("exclud" in p.lower() for p in probs)
 
 
-def test_registration_hash_v1_stable_and_v2_draft_not_frozen():
-    """Mutant that alters v1 fields or freezes v2 early fails this."""
+def test_registration_hash_v1_stable_and_v2_frozen():
+    """Mutant that alters v1 fields or unfreezes v2 fails this (updated by Claude at the freeze commit)."""
     assert (
         R.blake(R.canonical(V.PREREG))
         == "12da7e5a4300ee449580a434eff7ab2e6d9671f7ee4a8fd9978ba0b11626d2fb"
     )
-    assert not V.frozen(V.PREREG_V2)
+    assert V.frozen(V.PREREG_V2)
     assert V.PREREG_V2["exclude"] == ["ibm_kingston"]
     assert V.PREREG_V2["id"] == "schwinger-n4-v2"
-    assert V.PREREG_V2["status"].startswith("DRAFT")
+    assert V.PREREG_V2["status"].startswith("FROZEN")
 
 
 def test_check_accepts_known_registrations_only():

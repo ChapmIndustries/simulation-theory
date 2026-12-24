@@ -12,6 +12,7 @@ from simtheory.quantum import schwinger_v1 as V
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V1_RUN = os.path.join(ROOT, "runs", "quantum", "2026-12-23_schwinger_v1_ibm.jsonl")
 V1_HASH = "12da7e5a4300ee449580a434eff7ab2e6d9671f7ee4a8fd9978ba0b11626d2fb"
+V2_FROZEN_HASH = "e45a386b57857a19437794deab5428db894f5c2c273769b59ee014b7d6dcfbc2"
 CHANGED = {"id", "status", "selection", "exclude", "prior", "reading"}
 
 
@@ -46,8 +47,9 @@ def test_v2_changes_nothing_but_id_status_and_device_rule():
     assert V.PREREG_V2["exclude"] == ["ibm_kingston"]
 
 
-def test_v2_draft_is_not_frozen_so_hardware_is_refused():
-    assert not V.frozen(V.PREREG_V2)
+def test_v2_is_frozen_and_its_hash_is_pinned():
+    assert V.frozen(V.PREREG_V2) and not V.closed(V.PREREG_V2)
+    assert R.blake(R.canonical(V.PREREG_V2)) == V2_FROZEN_HASH
 
 
 def test_v1_records_do_not_verify_under_v2():

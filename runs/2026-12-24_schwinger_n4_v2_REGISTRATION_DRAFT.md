@@ -1,9 +1,10 @@
-# schwinger-n4-v2: registration DRAFT (second device) | 2026-12-24
+# schwinger-n4-v2: registration, FROZEN (second device) | 2026-12-24
 
-**Status: DRAFT, not frozen.** The registration is `PREREG_V2` in `src/simtheory/quantum/schwinger_v1.py`
-(draft hash `9e105c7f6d467dbca825ebfe59b9e06e46b0891023786dec0e6773f5dbecfd59`; the hash changes once, at the
-status-only freeze commit). `python experiments/schwinger_run.py --backend ibm --registration v2` refuses to
-submit until the status reads FROZEN. Text drafted by Grok (brief NA, 2026-12-23; review in
+**Status: FROZEN 2026-12-24.** The registration is `PREREG_V2` in `src/simtheory/quantum/schwinger_v1.py`
+(frozen hash `e45a386b57857a19437794deab5428db894f5c2c273769b59ee014b7d6dcfbc2`). Grok read the protocol and said FREEZE with no edits
+(`docs/reviews/REVIEW_SchwingerV2_Freeze_Grok_2026-12-24.md`); Gemini read the wording and said FREEZE WITH EDITS
+(three wording edits, applied before the status-only freeze commit; Drive 04_Research_Notes,
+REVIEW_SchwingerV2_Registration_Gemini_2026-12-24). The runner now accepts `--registration v2` for one hardware job. Text drafted by Grok (brief NA, 2026-12-23; review in
 `docs/reviews/REVIEW_SchwingerFAIL_v2Draft_Grok_2026-12-23.md`), put into code by Claude.
 
 ## Prior result, cited
@@ -48,7 +49,7 @@ Either result is published.
 One id, one hardware job. Re-running until a pass appears selects on the outcome and breaks the 1/100
 false-pass bound. A new attempt needs a new id; this draft is that id, and it cites the failure.
 
-## Before freeze
-Two outside reads (one statistics/protocol, one newcomer wording), then a status-only freeze commit, then one
-job from Chris's PC with his typed go-ahead in the work-run thread (about 80 s of QPU; roughly 370 of 600 s
-left this month). Do not submit anything from this draft.
+## Next
+One hardware job from Chris's PC, only with his typed go-ahead in the work-run thread (about 80 s of QPU;
+roughly 370 of 600 s left this month): `python experiments/schwinger_run.py --backend ibm --registration v2
+--out runs/quantum/<date>_schwinger_v2_ibm.jsonl`, then `--check` on the result. Published whatever it shows.

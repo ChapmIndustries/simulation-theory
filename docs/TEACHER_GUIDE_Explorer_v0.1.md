@@ -1,0 +1,134 @@
+# Can a wrong move keep the right totals?
+
+**Explorer teacher guide v0.1 · Grades 9–12 · 45 minutes · Quiz v0.2**
+
+Draw two arrows pointing in opposite directions. Slide one arrow an extra square without turning it. Ask the class, “If I only tell you how many arrows I have and which way they point, could you tell I moved one?” Save the vote. Students will try the move on a simulated gas and decide what evidence would settle the question.
+
+## Before class
+
+- Put one browser and a sheet of paper between each pair. Open [the explorer](../viewer/explorer.html) locally with `stledger.js` beside it in the same folder. The quiz is built into the page. No account, server or internet connection is needed.
+- Select **Gas, 40 x 40, density 1/4**. Use the seed `hello universe`, press **New genesis** and leave the simulation paused. The button should read **Play**. Check that **Latest block** shows height 0 and total mass 2400.
+- One partner operates the controls. The other writes a prediction before each trial and records the evidence afterward. Swap jobs between activities. With one projector, collect individual predictions before a volunteer clicks.
+- Label three columns on the board **Prediction**, **What we saw** and **What that tells us**. Students can describe arrow directions and read the numbers aloud. Color is never the only clue.
+
+### Learning goals
+
+By the end, students can sketch a collision that preserves mass and momentum, explain why a small region can give an exact answer, and use evidence to distinguish replaying a rule from sampling a few results. They can also apply a pass rule written before an experiment.
+
+| Minutes | Work | Evidence to collect |
+|---|---|---|
+| 0–4 | Opening vote and vocabulary | A prediction about the extra move |
+| 4–12 | 1. Turn a pair of particles | Two sketches and the valid state root |
+| 12–21 | 2. Predict a single cell | Two comparisons of local and full calculations |
+| 21–30 | 3. Test three forged blocks | A reason for each rejection |
+| 30–39 | Six quiz questions and pair discussion | A calculation and a verdict |
+| 39–45 | Return to the vote and collect exit tickets | Two short individual answers |
+
+## 0–4 minutes · Opening vote
+
+Use the arrow demonstration above. A **cell** is one place. A **tick** is one step in time. A **block** records the result. In this gas, mass counts particles. Momentum adds their arrows, so opposite arrows cancel. A **state root** is a short fingerprint of the whole arrangement, including where the arrows are.
+
+## 4–12 minutes · 1. Which way can the pair turn?
+
+1. Open **3. Laws as contracts**. In **Collision lab**, choose **pair** and set **tie bit** to **0**. Sketch the incoming and outgoing arrows. Predict what will stay the same when you choose **1**.
+2. Choose **1** and draw the second result. Ask, “Can both drawings be legal even though the arrows point in different directions?”
+3. Press **Collide only**, then **Step** once. Have the recorder save the height, mass, momentum and first eight characters of the **state root** under **Latest block**. Save these for activity 3.
+
+**Look for** two opposite arrows rotating 60° in one direction or the other. Both have mass 2 and momentum (0, 0). The tie-bit menu changes the illustration. The live grid calculates its own choice from the seed, tick and coordinates.
+
+**Collide only** leaves the height at 0. **Step** finishes streaming to neighbors and produces a valid block 1. With the setup above, the whole grid has mass 2400, momentum (−35, −38) and a state root starting `e12372c2`. The pair’s zero momentum describes just those two particles.
+
+## 12–21 minutes · 2. How much of the box matters?
+
+1. Press **New genesis**, then **6. Light cones**. Leave the center cell (20, 20) selected. Ask, “Could a change three steps away affect this cell in two ticks?” Have students draw a center hexagon and the two rings around it.
+2. Set **T** to **1**. Press **Compute picked cell at tick 0 + 1 from its cone only**. Record both bytes and both collision counts. A byte here encodes the directions occupied in a cell.
+3. Change **T** to **2**. Predict how many starting cells are in reach, then press the compute button again. Stay at block 0 for the next activity.
+
+| T | Starting cells in reach | Byte from cone / box | Collision calculations in cone / box |
+|---|---|---|---|
+| 1 | 7 | 36 / 36 | 7 / 1,600 |
+| 2 | 19 | 4 / 4 | 26 / 3,200 |
+
+**Ask** why 19 becomes 26. The starting layer needs 1 + 6 + 12 cells. The next layer needs 7. That makes 26 collisions. The final cell brings the display to 27 cell-ticks, but collecting its result needs no further collision.
+
+**Look for** the word **Identical** twice. A signal moves at most one neighbor per tick, so all possible causes fit inside the cone. A change three steps away cannot arrive in two ticks. The counts measure work. A stopwatch would be needed to compare time. If the bytes differ from this table, check the seed, height and center cell.
+
+## 21–30 minutes · 3. Which check catches the extra move?
+
+1. Open **5. Cheat and get caught**. Answer its prediction before trying the buttons. Ask partners to say which number, if any, they expect to change.
+2. Try each button once without stepping between attempts. Read the reason below **Latest block**. Each attempt proposes block 1 from the same starting point. Rejected candidates stay out of the history.
+
+| Button | Expected observation | Reason the validator reports |
+|---|---|---|
+| **Create a particle** | Mass rises to 2401. | Mass changed. |
+| **Turn a particle 60 degrees** | Mass stays 2400. Momentum becomes (−36, −37). | Momentum plus obstacle impulse changed. |
+| **Move a particle one cell** | Mass and momentum match the valid block. The submitted root starts `8dc84877`. | The state root differs from the replay. |
+
+3. For the last attempt, compare **expected** and **submitted** under **Picked cell**. Press **Step**. The valid root should start `e12372c2` again. Ask, “If you were allowed to see only the totals, which wrong move would you accept?”
+
+**Teaching point.** The extra move leaves the same arrow pointing the same way at a different address. The validator starts from the previous block, reruns the rule and compares fingerprints. A fingerprint supplied by the worker alone cannot tell us whether the move was legal.
+
+## 30–39 minutes · Quiz and discussion
+
+Open **9. Quiz**. Use the **Question** menu to visit **2, 9, 27, 7, 30, 25** in that order. Allow a minute per question and three minutes to discuss the audit and the hardware result. Pause before question 25 for the rule below. Each student writes a letter before the pair clicks. Ask each pair to explain one choice using an observation. Only answered questions count. Answers lock on the first click. **Start again** clears the quiz.
+
+- **Q27.** Imagine a separate job with one wrong cell among 40,000. Why would checking 64 different cells at random usually miss it? Each cell has the same chance of selection. The chance is 64 ÷ 40,000 = 0.0016 = **0.16%**. In activity 3 the browser replayed the full block. Moving a particle changed two cells, its origin and destination.
+- **Q30 and Q25.** Before opening question 25, give the class the rule for a real test of charges on a line. All 17 checks must pass. Now open the question. IBM Kingston passed 16. At tick 4 the particle density error was 0.0401 against 0.0371 allowed. Ask, “What should the headline say? What do we still want to know?” Keep both the **FAIL** and the 16 successes. The result alone cannot identify the cause.
+
+If time is short, prioritize 7, 27 and 25. For later work, ask students to explain why a simulated failure cannot settle what happened on a device (26), when a checker chooses the work to inspect (28) and what made a new prediction blind (29).
+
+## 39–45 minutes · Exit ticket
+
+Repeat the opening vote. Give each student the last four minutes to answer independently.
+
+1. “A proposed block has the right mass and momentum. Give a wrong move that could slip through and explain how to detect it.”
+2. “You need the exact value at one place in two ticks. Would you check 19 cells in its cone or 19 cells at random? Explain.”
+
+**Score out of four.** Award one point each for a same-direction extra move, replay and comparison of the resulting state or root, choosing the cone, and explaining the one-step-per-tick limit. If students choose random cells, ask them to point to a neighbor the sample might leave out.
+
+## Five common misconceptions to listen for
+
+| If a student says… | Follow up with… |
+|---|---|
+| “Changing the tie bit adds a particle.” | “Count the arrows in each sketch. Which property changed?” |
+| “Equal totals mean the block is valid.” | “Which roots did you record for the honest and moved versions of block 1?” |
+| “A cone is just a good guess.” | “Show me a path from three steps away that gets here in two ticks.” |
+| “Checking 64 cells will catch nearly anything.” | “What fraction of the 40,000 possible locations did we actually check?” |
+| “Registered means it passed.” | “When was the rule written, and what happened at tick 4?” |
+
+## Teacher answer key · All 30 questions
+
+| Q | Key | Reason to accept |
+|---|---|---|
+| 1 | B | Six directions reduce directional bias. Some grid effects remain. |
+| 2 | D | Collide locally, then stream one step. |
+| 3 | B | The predicted growth rate failed. Viscosity leveled near 0.704. |
+| 4 | B | The box-size effect stayed smaller than predicted with measured inputs. |
+| 5 | C | Integer bookkeeping avoids differences from floating-point rounding. |
+| 6 | C | A cell keeps its address while rules change its balance. |
+| 7 | D | An extra move can preserve both totals. Replay exposes the wrong location. |
+| 8 | A | Computing a full state root raised the original time per tick from 4.56 to 95.7 ms. |
+| 9 | D | The cone includes all possible causes of the target state. |
+| 10 | D | At the allowed speed, earlier cones fit inside the last one for a fixed view. |
+| 11 | C | Saving two outer rings per layer avoided repeating work in the tests. |
+| 12 | C | The tested CPU crossover occurred at about 0.4–0.8 times box width in ticks. |
+| 13 | A | Committing first prevents tailoring the result to known audit cells. |
+| 14 | B | An honest full redo can expose a lone error outside the random sample. |
+| 15 | D | The empty guess gained 349 credits over honest work per region and tick. 70% of wrong regions became final. |
+| 16 | A | One computer and simulated credits. Rotating identities defeated the fee hold. |
+| 17 | B | Both devices passed five position tests. Phase needed a separate test. |
+| 18 | A | Fez passed. Kingston’s tick-2 upper bound exceeded the limit. |
+| 19 | B | Public draws choose the state. Picking a schedule late can bias the draw used. |
+| 20 | C | Kingston passed 16 of 17 checks. The tick-4 density check failed. |
+| 21 | D | A working model cannot establish the underlying mechanism of nature. |
+| 22 | A | A fixed grid has preferred directions and a rest frame. |
+| 23 | C | Divide the observable volume by the volume of a tiny cube to get roughly 10^185. |
+| 24 | A | The review found no matching combination. Who tried it first remains open. |
+| 25 | A | The rule required all 17 checks, so one miss gives FAIL. |
+| 26 | D | A simulated miss can show what is possible under that noise model. Its cause on the device remains unknown. |
+| 27 | B | 64 distinct uniform checks cover 0.16% of 40,000 cells. |
+| 28 | D | Ringers are extra hidden targets. Here actual cells are sampled after commitment. |
+| 29 | A | At density 3/8, four-particle memory at 16 ticks and three-particle memory at 64 met the margins. Pairs alone missed at 64. |
+| 30 | C | The team records predictions and scoring rules before collecting the data. |
+
+**For preparation** · [White paper v1.0.23](WHITEPAPER.md), especially §§3–7 and 9, and [Roadmap v1.9.9](ROADMAP.md). The [Kingston report](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), [draft noise control](../runs/2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md) and [blind density test](../runs/2026-12-23_three_eighths_RESULT.md) give the experimental details. The browser activities use the gas model. The quiz also asks about experiments conducted separately.

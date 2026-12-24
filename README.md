@@ -24,7 +24,10 @@ or clone the repo, then double-click the file; no install, no server, no network
 in JavaScript, block hashes identical to the Python reference, with seven short lessons: accounts, tokens,
 laws as contracts, blocks, *cheat and get caught* (forge a block three ways and watch which rule rejects
 it), light cones, and driven flow (a channel pushed by a body force that is part of the chain), plus a closing
-summary and a 24-question quiz drawn from the white paper (`viewer/quiz_v0.1.json`, checked by `tests/test_explorer_quiz.py`). `tests/test_js_viewer.py`
+summary and a [30-question quiz](viewer/quiz_v0.2.json) based on the white paper and roadmap.
+The [45-minute teacher guide](docs/TEACHER_GUIDE_Explorer_v0.1.md) includes three activities and an answer key.
+Use the **Question** menu in **9. Quiz** to jump to any item. `tests/test_explorer_quiz.py` checks the quiz,
+and `tests/test_js_viewer.py`
 checks the JavaScript against the Python golden vectors in CI, including 1,000 blocks on a 32 x 32 box, and
 `viewer/check_forced_chains.js` rebuilds the four published 5,136-block forced chains to their published hashes.
 The driven-flow lesson explains why the flow is a parabola, draws a prediction with nothing fitted, and shows a
@@ -63,7 +66,7 @@ impl/go/                  fourth ledger implementation, written by Grok from the
 
 ## Roadmap
 
-The current plan is `docs/ROADMAP.md` (v1.3.1, written for a first-time reader) with its technical record in `docs/ROADMAP_EVIDENCE.md` (older long-form text and change lists are in `docs/HISTORY.md`), which gives the status of every exit
+The current plan is `docs/ROADMAP.md` (v1.9.10, written for a first-time reader) with its technical record in `docs/ROADMAP_EVIDENCE.md` (older long-form text and change lists are in `docs/HISTORY.md`), which gives the status of every exit
 test. In short: Phase 1, the exact 2D lattice-gas ledger with preregistered physics tests, is done apart
 from one cross-machine replay at full size; Phase 2 (lazy light-cone rendering) is done on CPU in 2D, with
 the GPU engine and 3D not started; Phase 3 (Proof of Simulation) passes its tests in simulation and has not

@@ -1,6 +1,6 @@
 # CONTRACT_Schwinger_v0.1 (DRAFT, Claude, 2026-12-12)
 
-Status: draft written by Claude so that the second quantum contract is ready before hardware access arrives. Reviewed by Grok (`docs/reviews/REVIEW_Schwinger_PR34_Grok.md`: no defect found in physics, exactness or verifier; its one P1, the error rate of the pass rule, is answered in section 7). Awaiting ChatGPT's physics review as contract owner before the test is frozen. Code: `src/simtheory/contracts/schwinger.py`, circuit: `src/simtheory/quantum/schwinger_circuit.py`, records and draft pass rule: `src/simtheory/quantum/schwinger_record.py`, tests: `tests/test_schwinger.py`, `tests/test_schwinger_circuit.py`, `tests/test_schwinger_record.py`, plan and dry runs: `runs/2026-12-12_schwinger_plan.md`.
+Status: draft written by Claude so that the second quantum contract is ready before hardware access arrives. Reviewed by Grok (`docs/reviews/REVIEW_Schwinger_PR34_Grok.md`: no defect found in physics, exactness or verifier; its one P1, the error rate of the pass rule, is answered in section 7). The subsequent [contract review](../reviews/REVIEW_Schwinger_Contract_ChatGPT_2026-12-13.md) withheld the freeze. See [the archive](../ARCHIVE.md#schwinger-bootstrap-draft-pr-104-review) for replay and [the successor contract](CONTRACT_Schwinger_v0.2.md) for hardware. Code: `src/simtheory/contracts/schwinger.py`, circuit: `src/simtheory/quantum/schwinger_circuit.py`, records and draft pass rule: [`archived: src/simtheory/quantum/schwinger_record.py`](https://github.com/ChapmIndustries/simulation-theory/blob/0315e2546d1b20243378f26db353bfbd2b9b391d/src/simtheory/quantum/schwinger_record.py), tests: `tests/test_schwinger.py`, `tests/test_schwinger_circuit.py`, [`archived: tests/test_schwinger_record.py`](https://github.com/ChapmIndustries/simulation-theory/blob/0315e2546d1b20243378f26db353bfbd2b9b391d/tests/test_schwinger_record.py), plan and dry runs: `runs/2026-12-12_schwinger_plan.md`.
 
 ## 1. Purpose
 
@@ -73,7 +73,7 @@ X on even qubits prepares the vacuum. Per tick: `XXPlusYYGate(2θ)` on each bond
 - **Test B, the field:** the same kind of bound on S = TV(hardware, model) − ½ TV(hardware, field-free model) is below 0, at ticks 3 to 7.
 - **Run rule:** every registered test passes. Published whatever it shows.
 
-The verdict is recomputed exactly by `schwinger_record.verify` with no quantum software. Hardware data under the draft is refused by both the runner and the verifier. Freezing needs: this contract reviewed, the open questions below answered, and a frozen pre-registration committed before any hardware time.
+In the archived worktree the verdict is recomputed exactly by `schwinger_record.verify` with no quantum software. Hardware data under the draft is refused by both the runner and the verifier. Freezing needs: this contract reviewed, the open questions below answered, and a frozen pre-registration committed before any hardware time.
 
 ## 8. Open questions for reviewers
 

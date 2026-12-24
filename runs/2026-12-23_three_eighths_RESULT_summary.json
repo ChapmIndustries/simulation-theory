@@ -1,0 +1,71 @@
+{
+ "domain": "CH-v1/d0375/",
+ "density": 0.375,
+ "L": 64,
+ "ticks": 4000000,
+ "verdict": "CONFIRM",
+ "gate": true,
+ "max_early_error": 5.4077837895460945e-06,
+ "windows": [
+  16,
+  64
+ ],
+ "four16": {
+  "target": 0.019253608852939,
+  "delta": -1.3956514670506598e-05,
+  "margin": 0.0001,
+  "verdict": "CONFIRM"
+ },
+ "three64": {
+  "target": 0.036821621249958,
+  "delta": 5.9634173295464166e-05,
+  "margin": 0.00029,
+  "verdict": "CONFIRM"
+ },
+ "carry16": {
+  "target": 0.02044337491397,
+  "delta": -0.0012037225757015081,
+  "margin": 0.0001,
+  "verdict": "REFUTE"
+ },
+ "pair64": {
+  "target": 0.036231247504303,
+  "delta": 0.0006500079189504585,
+  "margin": 0.00029,
+  "verdict": "REFUTE"
+ },
+ "pair16": {
+  "target": 0.019288272939657,
+  "delta": -4.8620601388507656e-05,
+  "margin": 0.0001,
+  "verdict": "CONFIRM"
+ },
+ "three16": {
+  "target": 0.019245871907964,
+  "delta": -6.219569695507798e-06,
+  "margin": 0.0001,
+  "verdict": "CONFIRM"
+ },
+ "raw": [
+  0.019254101846370386,
+  0.036897149882165504
+ ],
+ "beta": [
+  2.0,
+  2.2
+ ],
+ "estimate": [
+  0.019239652338268493,
+  0.03688125542325346
+ ],
+ "sd": [
+  0.001814754282857422,
+  0.004423338384810611
+ ],
+ "half": [
+  4.3040676955311856e-05,
+  0.00010490868118238909
+ ],
+ "stdout_sha256": "93ab6cc2f4c2ad8703e6129b443a5bcc7df78fa922cd6ee0e6d41e1e9d9fcf85",
+ "stdout_gz": "project files data/ch_v1_three_eighths_stdout_2026-12-23.json.gz sha256 7424e87d9d2e3355dba83cbe9cd4c0ad7f936be0d698320301419b67c4bd560e"
+}

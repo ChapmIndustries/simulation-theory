@@ -53,3 +53,30 @@ def reference_amplitudes(ticks: int, params: sw.Params | None = None,
     """The contract's exact amplitudes as floats, indexed like a qiskit statevector."""
     s = sw.run(ticks, params, final_diagonal=final_diagonal)
     return {z: complex(re / s.den, im / s.den) for z, (re, im) in s.amps.items()}
+
+
+def circuit_from_gates(gates: list[list[object]], sites: int, triple: tuple[int, int, int]) -> QuantumCircuit:
+    """Build the measured circuit from a registered gate list (simtheory.quantum.schwinger_v1.logical_gates).
+
+    The gate list is what the record checker regenerates without qiskit, so a circuit built here is tied to
+    the registration by construction. Angles are exact rational multiples of alpha, as strings.
+    """
+    from fractions import Fraction
+
+    al = math.atan2(triple[1], triple[0])
+    qc = QuantumCircuit(sites, sites, name="schwinger_registered")
+    for name, qubits, angle in gates:
+        qs = [int(q) for q in qubits]  # type: ignore[attr-defined]
+        th = al * float(Fraction(str(angle)))
+        if name == "x":
+            qc.x(qs[0])
+        elif name == "hop":
+            qc.append(XXPlusYYGate(2 * th), qs)
+        elif name == "rz":
+            qc.rz(th, qs[0])
+        elif name == "rzz":
+            qc.rzz(th, qs[0], qs[1])
+        else:
+            raise ValueError(f"unknown registered gate {name!r}")
+    qc.measure(range(sites), range(sites))
+    return qc

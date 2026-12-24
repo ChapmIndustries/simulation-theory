@@ -6,20 +6,18 @@ import pytest
 
 from simtheory.quantum import momentum_record as M
 from simtheory.quantum import record as W
-from simtheory.quantum import schwinger_record as S
 
 # Small test registrations keep full recomputation cheap. Never edit a registration in place.
 IDEAL = {
     W: {0: 64, 2: 320, 4: 64, 6: 64},
-    S: {3: 85, 5: 84, 6: 113, 9: 113, 10: 84, 12: 33},
     M: {0: 128, 3: 128, 4: 64, 5: 64, 6: 64, 7: 64},
 }
 
 
 def sample(mod, patch, case="valid"):
     t = 3 if mod is W else 2
-    width = 4 if mod is S else 3
-    pre = dict({W: W.PREREG, M: M.PREREG_V2, S: S.PREREG_DRAFT}[mod],
+    width = 3
+    pre = dict({W: W.PREREG, M: M.PREREG_V2}[mod],
                ticks=[t], shots=512, bootstrap=4)
     extra = {}
     wire = list(range(width))
@@ -97,22 +95,6 @@ tick 1848 ae7142076088ecddaad518c263b9be6f8d2c3c563552d715e9c9853c76e01599 INVAL
 hardware 1932 a9888a82024a21eb1083e03b4adca752e525c93d29bf1fc7dcf9a2dfe28422fb PASS
 cal 1877 f324300695eed6ab9505516f3cefe84adc5017d254103a28546b01c19a8606ca INVALID
 """,
-    S: """
-valid 2935 dc0284684b5ad034200cb3d19e6b394e0f1ffbf1f8cf95ac9718baeabbb72eef PASS
-fail 2506 a353f1f11899186c6edb73d2c507d5b38c11ff66c11aa5a84f426e66f6c9ac73 FAIL
-one 2518 30e1112abee888f2cf4f8caf07c7f877ea7fcd352d2a125b87ebef142c7ead06 FAIL
-tamper 2930 6d1762b684f3b479ea8a96b24f5c2bf2d46b983fc3a11a066bf11bf3ed2c975f INVALID
-header 2790 dbd2f60f99d600b85133c840a46865a35a5d19a31e1579cabeeec41b5f29e361 INVALID
-zero 2944 915aaef20ad9fa7766250959d43be3097b7652e017aabe8d80ce1e88540ee278 INVALID
-short 2883 aa003304853b615c2ef414a47191475c0b4e7c832821eb49a87e22ee60c0a484 INVALID
-shots 2884 b304bf01ba9902f8255e94c93ddff8c23b7ebbf9e2c1f048f3291ff2a07e830d INVALID
-texts 2921 a100d4614fce78e0cddb63e27b9247a93eb1de91d44b6b92070590f79969cbc9 INVALID
-readout 2935 9d06b16ca95150a24c93875396e2a6b54d2c259f6e9a676c91160f46d58eccfc INVALID
-result 2936 3d1866e7cff9a18833ea6517751d7f2960d20d5db730f39ff94997f242553810 INVALID
-tick 2881 9fc915427a03eafea12e1437330b33a42576102ffdd335e80b19ad36655647f9 INVALID
-hardware 2990 9e749e30652d253bfe6198537d9916b3335d26501eaa9f55a420712538b7420e INVALID
-cal 2935 dc0284684b5ad034200cb3d19e6b394e0f1ffbf1f8cf95ac9718baeabbb72eef INVALID
-""",
     M: """
 valid 4375 1ee9a483746ff5a446c88f5a4324cdbdd8917b7ff11eb574691f18699af09c25 PASS
 fail 4323 e9370296701949debb80ab70e4701512a21a15c70a05b35bd7d0bbcba0c01a44 FAIL
@@ -138,10 +120,9 @@ ROWS = [(m, *line.split()) for m, block in PINS.items() for line in block.strip(
 def test_record(mod, case, size, digest, verdict, monkeypatch):
     n, h, status, errors = check(mod, monkeypatch, case)
     assert (n, h, status) == (int(size), digest, verdict)
-    width = 4 if mod is S or (case == "tick" and mod is W) else 3
+    width = 4 if case == "tick" and mod is W else 3
     bits = f"raw counts are not {width}-bit strings with positive integer counts"
     tick = "tick is not registered"
-    draft = "hardware data recorded under a draft pre-registration"
     reasons = {
         "tamper": ["record hash mismatch"],
         "header": ["unknown schema", "parent link broken", "prereg hash mismatch"] + (
@@ -151,9 +132,9 @@ def test_record(mod, case, size, digest, verdict, monkeypatch):
         "texts": [k + " circuit text missing or does not match its hash" for k in ("logical", "transpiled")],
         "readout": ["readout calibration is not for this circuit's physical qubits"],
         "result": ["result does not follow from the counts"],
-        "tick": {W: [bits], S: [bits, tick], M: [tick]}[mod],
-        "hardware": {W: [], S: [draft], M: ["device ibm_kingston is excluded by this registration",
-                                           "this job belongs to another registration"]}[mod],
+        "tick": {W: [bits], M: [tick]}[mod],
+        "hardware": {W: [], M: ["device ibm_kingston is excluded by this registration",
+                                "this job belongs to another registration"]}[mod],
     }
     t = 7 if case == "tick" else 3 if mod is W else 2
     want = [f"record 0 (t={t}): {s}" for s in reasons.get(case, [])]

@@ -133,7 +133,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install numpy qiskit qiskit-aer qiskit-ibm-runtime
+      - run: pip install numpy qiskit qiskit-aer qiskit-ibm-runtime qiskit-qasm3-import
       # Same code path as the hardware run, on a calibration snapshot; quick mode (1024 shots).
       - run: PYTHONPATH=src python experiments/walk_hardware_run.py --backend fake_fez --quick --out /tmp/q.jsonl
       - run: PYTHONPATH=src python experiments/quantum_bootstrap_coverage.py --quick
@@ -141,3 +141,8 @@ jobs:
       - run: pip install pytest && python -m pytest -q tests/test_momentum_circuit.py tests/test_momentum_record.py
       - run: PYTHONPATH=src python experiments/walk_momentum_plan.py --quick
       - run: PYTHONPATH=src python experiments/walk_momentum_plan.py --quick --registration v2
+      - run: PYTHONPATH=src python experiments/schwinger_wrong_models.py
+      - run: PYTHONPATH=src python experiments/schwinger_run.py --backend fake_fez --quick
+      - run: PYTHONPATH=src python experiments/schwinger_run.py --check runs/quantum/2026-12-13_schwinger_v1_fake_torino.jsonl
+      # The hardware audit and the retry rule (fake jobs, no network); skipped in the pytest jobs, which have no qiskit.
+      - run: pip install pytest && PYTHONPATH=src python -m pytest -q -rs tests/test_schwinger_run.py tests/test_schwinger_v1.py

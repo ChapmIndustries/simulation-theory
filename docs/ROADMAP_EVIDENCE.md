@@ -64,7 +64,7 @@ Test 5 covers [repair](../runs/2026-12-12_pos_window.md) with overlapping depend
 
 ## Phase 5
 
-[Original §5](https://github.com/ChapmIndustries/simulation-theory/blob/5611d2136c8b1b9fbe6f1f34df52b1e50ffde6dc/docs/ROADMAP_EVIDENCE.md#phase-5-quantum-contracts). Tests 1 and 3 cover the [Fez](../runs/2026-12-12_walk_hardware_ibm_fez.md) and [Kingston](../runs/2026-12-13_walk_replication_ibm_kingston.md) walks and replay. The [Kingston interference miss](../runs/2026-12-13_walk_momentum_ibm_kingston.md) and [Fez pass](../runs/2026-12-14_walk_momentum_v2_ibm_fez.md) leave test 1 partial. Test 2 is the separate [16,384-shot experiment](../runs/2026-12-12_schwinger_plan.md). The proposed 4,096-measurement block follows the [hardware contract](CONTRACT_QRG6_Hardware_v0.2.md).
+[Original §5](https://github.com/ChapmIndustries/simulation-theory/blob/5611d2136c8b1b9fbe6f1f34df52b1e50ffde6dc/docs/ROADMAP_EVIDENCE.md#phase-5-quantum-contracts). Tests 1 and 3 cover the [Fez](../runs/2026-12-12_walk_hardware_ibm_fez.md) and [Kingston](../runs/2026-12-13_walk_replication_ibm_kingston.md) walks and replay. The [Kingston interference miss](../runs/2026-12-13_walk_momentum_ibm_kingston.md) and [Fez pass](../runs/2026-12-14_walk_momentum_v2_ibm_fez.md) leave test 1 partial. Test 2 is the separate [16,384-shot Schwinger run](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), which failed the density test at tick 4. The proposed 4,096-measurement block follows the [hardware contract](CONTRACT_QRG6_Hardware_v0.2.md).
 
 ### Review accounting
 

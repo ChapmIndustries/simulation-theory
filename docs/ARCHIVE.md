@@ -51,7 +51,7 @@ steering v7 (`runs/2026-12-17_qblock_steer_v7.md`). A rerun against QRG6 would b
   `tests/test_qblock_steering.py`, `tests/test_qblock_steer_v6.py`: they exercise the current code.
 - `experiments/golden/nist_beacon_chain2_pulses_2066072_2066091.json`: "chain2" there names a NIST beacon
   chain, not the retired quantum chain 2. Four current files use it.
-- Every run note and result file under `runs/`.
+- At that cleanup, every run note and result file under `runs/`. The later Schwinger retirement is listed below.
 
 ## Frozen benchmark baseline (20 December 2026)
 
@@ -61,3 +61,27 @@ steering v7 (`runs/2026-12-17_qblock_steer_v7.md`). A rerun against QRG6 would b
 up"); the benchmark now reads that file from git at the pinned commit and checks its SHA-256. The registered
 sparse-root run (`runs/2026-12-20_sparse_root.md`) used the copy, so its numbers stay attributed to that
 identical code.
+
+## Schwinger bootstrap draft (PR 104 review)
+
+**Snapshot commit:** `0315e2546d1b20243378f26db353bfbd2b9b391d` is the last replay point for the draft.
+The two 12 December passes were Aer simulations of calibration snapshots. They belong to the
+bootstrap rule, which never qualified for hardware. The registered [Kingston run](../runs/2026-12-23_schwinger_v1_ibm_kingston.md)
+used the finite-sample rule and failed at tick 4. Its records and calibration remain in the live tree.
+
+| Design | Retired files (snapshot paths) | Replaced by | Run note |
+|---|---|---|---|
+| Schwinger bootstrap draft | `src/simtheory/quantum/schwinger_record.py`, `tests/test_schwinger_record.py`, `runs/quantum/2026-12-12_schwinger_fake_fez.jsonl`, `runs/quantum/2026-12-12_schwinger_fake_torino.jsonl` | `src/simtheory/quantum/schwinger_v1.py` | `runs/2026-12-12_schwinger_plan.md` |
+
+The snapshot also holds the draft rows of `tests/test_record_characterization.py`, the draft verdict test
+in `tests/test_schwinger_v1.py` and the original record writer and boundary trials in
+`experiments/schwinger_plan.py`. The live plan retains the exact tables, half-field comparison and
+six-site exploration. The walk calibration files used by the draft remain available.
+
+To verify the two archived records without Qiskit, run these commands from a clone with history.
+
+```sh
+git worktree add --detach ../schwinger-bootstrap 0315e2546d1b20243378f26db353bfbd2b9b391d
+cd ../schwinger-bootstrap
+python -m pytest -q tests/test_schwinger_record.py
+```

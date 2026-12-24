@@ -14,8 +14,8 @@ density, the "expansion" would only be tokens spreading at light speed, and real
 also start shortly after the Big Bang from a nearly uniform, fluctuating state (white paper section 7). Both choices were decided by the team; Chris may override. See `docs/WHITEPAPER.md`.
 
 Because every law is local, we never need to compute the whole universe at once: one region's history
-needs only that region's past light cone. Quantum-mechanical pieces (an exact integer quantum walk, run once on IBM hardware; an exact Schwinger
-model, not yet run) go to quantum hardware with verifiable run records.
+needs only that region's past light cone. The exact integer quantum walk and the four-site Schwinger model both
+have [verifiable hardware records](runs/quantum/).
 
 ## Explore it in your browser
 
@@ -67,8 +67,9 @@ The current plan is `docs/ROADMAP.md` (v1.3.1, written for a first-time reader) 
 test. In short: Phase 1, the exact 2D lattice-gas ledger with preregistered physics tests, is done apart
 from one cross-machine replay at full size; Phase 2 (lazy light-cone rendering) is done on CPU in 2D, with
 the GPU engine and 3D not started; Phase 3 (Proof of Simulation) passes its tests in simulation and has not
-yet run on separate machines; the first quantum contract has passed on IBM hardware and the second (the
-Schwinger model) is built but not run. Ethereum is optional.
+yet run on separate machines; the position walk passed on IBM hardware. The [Schwinger v1 run](runs/2026-12-23_schwinger_v1_ibm_kingston.md)
+failed the density test at tick 4. The [archived bootstrap study](docs/ARCHIVE.md#schwinger-bootstrap-draft-pr-104-review)
+used calibration snapshots only. Ethereum is optional.
 
 ## Getting started
 
@@ -131,10 +132,11 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Pre-registered quantum-hardware run as verifiable quantum blocks (dry run on IBM snapshots) | `python experiments/walk_hardware_run.py --backend fake_fez` (needs `.[hardware-plan]`; `--backend ibm` with `QISKIT_IBM_TOKEN` for hardware) | `runs/2026-12-12_walk_hardware_run.md` | ~1 min |
 | Replication of the hardware run on a second IBM device (IBM Kingston, 5 of 5 pass) | `python experiments/walk_hardware_run.py --backend ibm --replication` (needs an IBM account; re-check the records with `record.verify_replication`, no account needed) | `runs/2026-12-13_walk_replication_ibm_kingston.md` | ~1.5 min |
 | Phase-sensitive walk witness: momentum measurement and interference contrast (frozen registration, dry runs on IBM snapshots, boundary rates) | `python experiments/walk_momentum_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-13_walk_momentum_plan.md` | ~3 min |
-| Same witness as one recorded run | `python experiments/walk_momentum_run.py --backend fake_fez` (`--backend ibm` with `QISKIT_IBM_TOKEN` for hardware) | `runs/2026-12-13_walk_momentum_plan.md` | ~1 min |
+| Same witness as one recorded run | `python experiments/walk_momentum_run.py --backend fake_fez` (both hardware registrations are closed) | `runs/2026-12-13_walk_momentum_plan.md` | ~1 min |
 | Phase-sensitive witness on IBM Kingston: registered verdict FAIL (contrast passes at all five ticks, distance to the prediction fails at t = 2) | re-check the records with `momentum_record.verify`, no account needed | `runs/2026-12-13_walk_momentum_ibm_kingston.md` | seconds |
-| Second registration of the phase-sensitive witness (`hwalk-momentum-L-v2`: same limits, a device other than Kingston, a phase check in the same job); dry runs on three IBM snapshots | `python experiments/walk_momentum_plan.py --registration v2 --backends fake_fez,fake_torino,fake_marrakesh` (hardware: `python experiments/walk_momentum_run.py --backend ibm`) | `runs/2026-12-14_walk_momentum_v2_registration.md` | ~3 min |
+| Second registration of the phase-sensitive witness (`hwalk-momentum-L-v2`: same limits, a device other than Kingston, a phase check in the same job); dry runs on three IBM snapshots | `python experiments/walk_momentum_plan.py --registration v2 --backends fake_fez,fake_torino,fake_marrakesh` | `runs/2026-12-14_walk_momentum_v2_registration.md` | ~3 min |
 | Phase-sensitive witness, second registration, on IBM Fez: registered verdict PASS at t = 2, 3, 4 (one of two devices; Kingston failed) | re-check the records with `momentum_record.verify(recs, PREREG_V2)`, no account needed | `runs/2026-12-14_walk_momentum_v2_ibm_fez.md` | seconds |
+| Schwinger v1 on IBM Kingston, 16 of 17 tests passed, registered verdict FAIL | `python experiments/schwinger_run.py --registration v1 --check runs/quantum/2026-12-23_schwinger_v1_ibm.jsonl` (needs `.[hardware-plan]`, no account) | `runs/2026-12-23_schwinger_v1_ibm_kingston.md` | seconds |
 | Bootstrap coverage of the quantum pass rule at its boundary | `python experiments/quantum_bootstrap_coverage.py` | `runs/2026-12-12_walk_hardware_run.md` | ~20 s |
 | Integer Yee: checkerboard mode at Courant 1 | `python experiments/integer_yee_1d.py` | `docs/WHITEPAPER.md` section 4.2 | ~1 min |
 | Integer Yee: rounding bias causes the drift | `python experiments/integer_yee_rounding.py` | `docs/WHITEPAPER.md` section 4.2 | ~45 s |

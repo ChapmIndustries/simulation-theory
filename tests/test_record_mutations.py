@@ -11,10 +11,10 @@ import test_record_characterization as cases
 from simtheory.quantum import record_engine
 
 MUTANTS = [
-    ("accept_zero", "v > 0", "v >= 0", cases.S, "zero"),
+    ("accept_zero", "v > 0", "v >= 0", cases.W, "zero"),
     ("skip_parent", 'r.get("parent") != parent', "False", cases.M, "header"),
     ("strict_quorum", ">= need", "> need", cases.W, "valid"),
-    ("trust_result", "if recompute and not errors", "if False and not errors", cases.S, "result"),
+    ("trust_result", "if recompute and not errors", "if False and not errors", cases.M, "result"),
     ("shift_stream", "seed, base + k", "seed, base + k + 1", cases.M, "valid"),
 ]
 

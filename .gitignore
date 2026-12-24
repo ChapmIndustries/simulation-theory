@@ -12,3 +12,4 @@ runs/fhp_tail_box3.raw/
 
 # Per-seed experiment checkpoints (kept in the project shared files, not git)
 runs/*.raw/
+tmp*/

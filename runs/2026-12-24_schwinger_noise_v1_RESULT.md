@@ -1,6 +1,6 @@
 # Classical noise control for the four-site Schwinger test: result
 
-**schwinger-n4-noise-v1, run once 24 December 2026** (about 3 PM ET) from clean commit `e14f770` after the
+**schwinger-n4-noise-v1, run once 24 December 2026** (about 2:15 PM ET) from clean commit `e14f770` after the
 status-only freeze (hash `88aa82eb...daaea`). Registration: [note](2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md).
 Local Aer density-matrix simulation only; no quantum hardware was used. Records, calibrations or channel
 descriptions and state files: `runs/quantum/schwinger-n4-noise-v1/`; console output: `run_output.log` there.

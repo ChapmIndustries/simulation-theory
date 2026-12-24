@@ -696,7 +696,7 @@ Its procedure is frozen.
 
 Simulated-hardware rehearsals passed with narrow margins.
 
-The frozen v1 test then ran once on IBM Kingston on 2026-12-23: [registered FAIL](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), 16 of 17 tests passed (the tick-4 density was off by 0.040 against 0.037 allowed). On 2026-12-24 the second-device retry (v2) ran once on IBM Fez: also [registered FAIL](../runs/2026-12-24_schwinger_v2_ibm_fez.md), 16 of 17 (the tick-6 distance to the predicted distribution was 0.096 against 0.080 allowed; every density and field test passed). A classical noise-model control (`schwinger-n4-noise-v1`) is drafted.
+The frozen v1 test then ran once on IBM Kingston on 2026-12-23: [registered FAIL](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), 16 of 17 tests passed (the tick-4 density was off by 0.040 against 0.037 allowed). On 2026-12-24 the second-device retry (v2) ran once on IBM Fez: also [registered FAIL](../runs/2026-12-24_schwinger_v2_ibm_fez.md), 16 of 17 (the tick-6 distance to the predicted distribution was 0.096 against 0.080 allowed; every density and field test passed). A classical noise-model control (`schwinger-n4-noise-v1`), frozen after two outside reads and run on 2026-12-24, found that all four saved IBM calibrations pass all 17 checks although the devices did not, and that with two-qubit depolarizing noise alone the test passes at an average gate error of 0.004 and fails at 0.008 ([result](../runs/2026-12-24_schwinger_noise_v1_RESULT.md)). The calibration models therefore under-predict the devices on the days they ran.
 
 #### From quantum evidence to quantum state selection
 
@@ -1837,7 +1837,7 @@ No hardware access is required to replay these software attack experiments.
 
 ## Appendix D: change lists
 
-**Changes since v1.0.23 (2026-12-24).** ChatGPT (brief QC) merged the 40 references from brief PD with the existing sources and added citations beside the claims they support. Project measurements point to run notes. The two Farrell studies now have separate year labels throughout. The text qualifies the claims about useful work and Galilean invariance, compares the cell search with BoLD bisection and limits the example of a three-dimensional velocity set to D3Q19. Sections 9.1 and 9.2 and all project results are unchanged.
+**Changes since v1.0.23 (2026-12-24).** Claude added the noise-control result (section 4.3), applied Gemini's newcomer fixes to sections 9.1 and 9.2 (row momentum, ringers, bisection, the beacon) and linked both Schwinger hardware notes. Earlier in this version: ChatGPT (brief QC) merged the 40 references from brief PD with the existing sources and added citations beside the claims they support. Project measurements point to run notes. The two Farrell studies now have separate year labels throughout. The text qualifies the claims about useful work and Galilean invariance, compares the cell search with BoLD bisection and limits the example of a three-dimensional velocity set to D3Q19. ChatGPT left sections 9.1 and 9.2 and all project results unchanged.
 
 **Earlier review credits.** The project repository linked at the start of the paper holds the experiments, including `experiments/integer_yee_1d.py`, and the paper under `docs/`. The v0.3 review record names `REVIEW_Physics_v0.3_ChatGPT_2026-12-12`, `REVIEW_FactCheck_v0.3_Gemini_2026-12-12` and `REVIEW_Engineering_v0.3_Grok_2026-12-12` in the project Drive folder. The repository’s `docs/reviews/` directory contains outside reviews by ChatGPT, Grok and Gemini incorporated in v0.8 and v1.0.
 

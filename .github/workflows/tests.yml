@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
+# shell: bash makes GitHub run every step with -eo pipefail, so `pytest | tee | grep` fails when pytest fails
+defaults:
+  run:
+    shell: bash
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -75,11 +79,11 @@ jobs:
       - run: test -z "$(gofmt -l impl/go)"
       - run: ST_GO_FULL=1 python -m pytest -q -rs tests/test_go_impl.py
       - name: Go validator passes all 510 cases of the file of tampered chains (must not be skipped)
-        run: python -m pytest -q -rs tests/test_tamper_vectors.py -k 'go_validator or go_tool' | tee /dev/stderr | grep -q '4 passed'
+        run: python -m pytest -q -rs tests/test_tamper_vectors.py -k 'go_validator or go_tool' | tee /dev/stderr | grep -qE '(^| )4 passed'
       - name: Go quantum block verifier (written by ChatGPT) reproduces the golden file (must not be skipped)
-        run: python -m pytest -q -rs tests/test_go_qblock.py | tee /dev/stderr | grep -q '9 passed'
+        run: python -m pytest -q -rs tests/test_go_qblock.py | tee /dev/stderr | grep -qE '(^| )9 passed'
       - name: Go chain 5 verifier (written by Grok) replays the chain 5 golden file, 150 checks (must not be skipped)
-        run: python -m pytest -q -rs tests/test_qblock5_go.py | tee /dev/stderr | grep -q '1 passed'
+        run: python -m pytest -q -rs tests/test_qblock5_go.py | tee /dev/stderr | grep -qE '(^| )1 passed'
   pytest:
     runs-on: ubuntu-latest
     strategy:
@@ -133,7 +137,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install numpy qiskit qiskit-aer qiskit-ibm-runtime qiskit-qasm3-import
+      - run: pip install numpy qiskit==2.6.3 qiskit-aer==0.18.4 qiskit-ibm-runtime==0.52.1 qiskit-qasm3-import==0.6.0  # the registered versions
       # Same code path as the hardware run, on a calibration snapshot; quick mode (1024 shots).
       - run: PYTHONPATH=src python experiments/walk_hardware_run.py --backend fake_fez --quick --out /tmp/q.jsonl
       - run: PYTHONPATH=src python experiments/quantum_bootstrap_coverage.py --quick
@@ -145,4 +149,4 @@ jobs:
       - run: PYTHONPATH=src python experiments/schwinger_run.py --backend fake_fez --quick
       - run: PYTHONPATH=src python experiments/schwinger_run.py --check runs/quantum/2026-12-13_schwinger_v1_fake_torino.jsonl
       # The hardware audit and the retry rule (fake jobs, no network); skipped in the pytest jobs, which have no qiskit.
-      - run: pip install pytest && PYTHONPATH=src python -m pytest -q -rs tests/test_schwinger_run.py tests/test_schwinger_v1.py
+      - run: pip install pytest && PYTHONPATH=src python -m pytest -q -rs tests/test_schwinger_run.py tests/test_schwinger_v1.py tests/test_schwinger_v2.py tests/test_schwinger_noise.py tests/test_device_rules_property.py tests/test_record_threats.py

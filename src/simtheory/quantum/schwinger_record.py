@@ -164,11 +164,13 @@ def build(tick: int, raw_counts: dict[str, int], backend: dict[str, Any], circui
 
 
 def run_verdict(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None) -> bool:
-    """Every registered tick is present and passes, and the records verify under `prereg` (the draft by default).
+    """Every registered tick is present and passes, and the records verify under `prereg` (by default the
+    registration the records carry, which verify() checks against their stored hash).
 
     Never True for records that fail verify(): stored pass flags are not trusted (review finding P1-SCHW-07).
+    This draft rule carries no hardware verdict; schwinger_v1.accept() is the one verdict for hardware runs.
     """
-    if not records or verify(records, prereg):
+    if not records or verify(records, records[0].get("prereg") if prereg is None else prereg):
         return False
     passed = {r["ticks"]: r["result"]["pass"] for r in records}
     return all(passed.get(t) is True for t in records[0]["prereg"]["ticks"])

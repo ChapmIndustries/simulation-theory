@@ -234,7 +234,7 @@ def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
     records = records_from(state["blocks"], counts, bk, software, prereg)
     tmp_path = out_path + ".partial"
     R.dump(records, tmp_path)                             # written before it is evaluated or printed
-    with open(tmp_path, "rb") as f:
+    with open(tmp_path, "r+b") as f:                     # Windows refuses fsync on a read-only handle (EBADF)
         os.fsync(f.fileno())
     os.replace(tmp_path, out_path)                        # an interrupted write leaves no truncated result file
     print(f"records: {out_path}; calibration: {R.calibration_path(out_path)}; state: {state_path}")

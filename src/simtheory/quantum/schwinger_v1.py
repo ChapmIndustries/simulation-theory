@@ -135,8 +135,8 @@ PREREG_V2: dict[str, Any] = {
               "the only miss was test A at tick 4 (0.0401 against 0.0371); that id is closed and never rerun"),
     "reading": ("PASS shows postselected agreement on one more device and calibration, nothing more, and does not "
                 "undo the v1 FAIL: the headline would be one of two devices. FAIL on a second device would say that "
-                "4-site, 7-tick circuits at these margins are beyond unmitigated Heron devices today. Either result "
-                "is published"),
+                "4-site, 7-tick circuits at these margins are beyond the two unmitigated Heron devices tested so far "
+                "at this circuit depth and shot count. Either result is published"),
 }
 
 REGISTRATIONS: dict[str, dict[str, Any]] = {"v1": PREREG, "v2": PREREG_V2}

@@ -1,7 +1,7 @@
 # schwinger-n4-v2: registration DRAFT (second device) | 2026-12-24
 
 **Status: DRAFT, not frozen.** The registration is `PREREG_V2` in `src/simtheory/quantum/schwinger_v1.py`
-(draft hash `d23394238ead6a6a2dea3393c3a63b6ec303b56a4592107d077f8be2164e1eda`; the hash changes once, at the
+(draft hash `9e105c7f6d467dbca825ebfe59b9e06e46b0891023786dec0e6773f5dbecfd59`; the hash changes once, at the
 status-only freeze commit). `python experiments/schwinger_run.py --backend ibm --registration v2` refuses to
 submit until the status reads FROZEN. Text drafted by Grok (brief NA, 2026-12-23; review in
 `docs/reviews/REVIEW_SchwingerFAIL_v2Draft_Grok_2026-12-23.md`), put into code by Claude.
@@ -24,7 +24,7 @@ the retry rule. `tests/test_schwinger_v2.py` checks that every one of these fiel
 | field | v1 | v2 |
 |---|---|---|
 | id | schwinger-n4-v1 | schwinger-n4-v2 |
-| device rule | fewest pending jobs among eligible Heron r2+ devices | the same, **excluding ibm_kingston** |
+| device rule | fewest pending jobs among eligible Heron r2+ devices | the same, **excluding ibm_kingston** (already tested in v1; v2 tests a second, distinct device) |
 | prior | (none) | the v1 FAIL, cited |
 | reading | (none) | what PASS and FAIL would and would not show (below) |
 
@@ -38,10 +38,10 @@ contains an excluded device.
 PASS: the kept (charge-0) Z-basis distribution agrees with the exact contract within the registered margins
 at every tick, on one more device and calibration. It does not undo the v1 FAIL: the headline would be "one of
 two devices". It does not identify the unitary (both signs reversed, or the phase layer first, give the same
-Z-basis distributions) and says nothing about unconditional fidelity.
+Z-basis distributions) and says nothing about overall fidelity before postselection (including discarded runs).
 
 FAIL: a second device misses at least one of the 17 tests. That would say 4-site, 7-tick circuits at these
-margins are beyond unmitigated Heron devices today. It would not show the model or the circuit is wrong.
+margins are beyond the two unmitigated Heron devices tested so far at this circuit depth and shot count. It would not show the model or the circuit is wrong.
 Either result is published.
 
 ## Why not rerun until it passes

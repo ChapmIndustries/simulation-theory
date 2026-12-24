@@ -14,5 +14,5 @@ Clone https://github.com/ChapmIndustries/simulation-theory and check out e7d1384
 3. ChatGPT's docs/THREAT_MODEL_QuantumRecords.md: are its 8 strict xfail gaps the right ones? Name any threat it misses.
 4. Scores: WHOLE quantum-integration and WHOLE engineering-quality, 1-10, with sub-scores, and what each needs for a 9.
 
-Paste real output. Any new test COMPLETE after FILE: path, one fenced block, SHA-256; no , no placeholders.
+Paste real output. Any new test COMPLETE after FILE: path, one fenced block, SHA-256; no `assert True`, no placeholders.
 You cannot write to Drive or GitHub; give everything in this chat. Do not submit any IBM job.

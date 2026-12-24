@@ -311,7 +311,7 @@ def main() -> None:
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--check", default=None, metavar="RECORDS")
     ap.add_argument("--registration", choices=tuple(V.REGISTRATIONS), default="v2",
-                    help="v2 (default): schwinger-n4-v2, the open draft; v1: closed after its one hardware run")
+                    help="v2 (default): schwinger-n4-v2; v1: both closed after their one hardware run (--check still works)")
     args = ap.parse_args()
     prereg = dict(V.REGISTRATIONS[args.registration])
     print(f"registration {prereg['id']}, hash {R.blake(R.canonical(prereg))}")

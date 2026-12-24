@@ -116,6 +116,9 @@ CLOSED: dict[str, str] = {
     "schwinger-n4-v1": ("run once 2026-12-23 on ibm_kingston, job dcluafu3bgfs73dsjv50: registered FAIL, 16 of 17 "
                         "(test A, density, at tick 4: deviation 0.0401 against a limit of 0.0371); "
                         "runs/2026-12-23_schwinger_v1_ibm_kingston.md"),
+    "schwinger-n4-v2": ("run once 2026-12-24 on ibm_fez, job dcmi4me3bgfs73dtg670: registered FAIL, 16 of 17 "
+                        "(test C, distance, at tick 6: total variation 0.0963 against a limit of 0.0797); "
+                        "runs/2026-12-24_schwinger_v2_ibm_fez.md"),
 }
 
 # schwinger-n4-v2: the same model, circuits, shots, tests and margins as v1, on a device other than the one v1

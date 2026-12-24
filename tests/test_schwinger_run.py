@@ -217,9 +217,12 @@ def test_an_inconsistent_log_or_an_unknown_state_is_never_followed_by_a_submissi
 def test_hardware_is_refused_while_the_registration_is_a_candidate_and_without_an_output_file(tmp_path):
     with pytest.raises(SystemExit, match="is closed"):
         run.run_hardware(V.PREREG, str(tmp_path / "x.jsonl"))       # v1: used once on hardware, closed
+    with pytest.raises(SystemExit, match="is closed"):
+        run.run_hardware(V.PREREG_V2, str(tmp_path / "x.jsonl"))    # v2: used once on hardware, closed
+    open_id = dict(V.PREREG_V2, id="schwinger-n4-test")             # an unused id exercises the remaining guards
     with pytest.raises(SystemExit, match="not frozen"):
-        run.run_hardware(dict(V.PREREG_V2, status="DRAFT test"), str(tmp_path / "x.jsonl"))
-    frozen = V.PREREG_V2
+        run.run_hardware(dict(open_id, status="DRAFT test"), str(tmp_path / "x.jsonl"))
+    frozen = open_id
     with pytest.raises(SystemExit, match="needs --out"):
         run.run_hardware(frozen, None)
     (tmp_path / "x.jsonl").write_text("done")
@@ -237,7 +240,7 @@ def test_hardware_refuses_a_device_without_calibration_data(tmp_path, monkeypatc
     monkeypatch.setattr(run, "pick_device", lambda service, exclude=(): (B(), [["ibm_fez", 0]]))
     monkeypatch.setattr(run, "prepare", lambda backend, prereg: ([], [], {"circuits": []}))
     monkeypatch.setattr(run.hw, "calibration_blob", lambda backend: b"{}")
-    frozen = dict(V.PREREG_V2, status="FROZEN test")
+    frozen = dict(V.PREREG_V2, id="schwinger-n4-test", status="FROZEN test")
     with pytest.raises(SystemExit, match="no calibration data"):
         run.run_hardware(frozen, str(tmp_path / "x.jsonl"))
     assert not (tmp_path / "x.jsonl.state.json").exists()

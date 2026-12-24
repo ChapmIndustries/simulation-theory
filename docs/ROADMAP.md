@@ -13,7 +13,7 @@ How far away could you change something and still affect that turn? Try the [exp
 - **2. Speed.** Local answers match the whole flat grid. Looking too far back erases the saving. Both attempts to skip the search for changed cells lost time.
 - **3. Shared work.** Local checks caught many cheats. Copying still paid. The replacement payment code and a real network trial remain open.
 - **4. Light and gravity.** A trial tracked a wave along a line. The main tests remain open.
-- **5. Quantum machines.** Both IBM devices passed a particle-spread test. Only Fez (one of the two IBM machines) passed the stricter interference test; Kingston missed it at tick 2. The first registered run of the charges-on-a-line (Schwinger) model, on Kingston, missed its pass bar by a single check (16 of 17 passed; one density check missed by 0.003), so its registered verdict is FAIL. A retry on a second device is frozen (both outside reads done) and waits for one job from Chris's PC. A classical noise-model control is drafted. No device has yet supplied a verified quantum step under the new rules.
+- **5. Quantum machines.** Both IBM devices passed a particle-spread test. Only Fez (one of the two IBM machines) passed the stricter interference test; Kingston missed it at tick 2. The first registered run of the charges-on-a-line (Schwinger) model, on Kingston, missed its pass bar by a single check (16 of 17 passed; one density check missed by 0.003), so its registered verdict is FAIL. The retry on IBM Fez (2026-12-24) also failed, 16 of 17, on a different test (distance at tick 6, 0.096 against 0.080). A classical noise-model control is drafted. No device has yet supplied a verified quantum step under the new rules.
 - **6. Learning.** The quiz is ready. We still need timed first visits.
 
 ## What would change our minds?
@@ -109,7 +109,7 @@ For speed, the typical time (median) must fall and the range of paired time diff
 | --- | --- | --- | --- |
 | Dec 29 | Chris | Claude | In `2026-12-29_rehearsal.md`, show two operators on Chris's PC retrieving the same completed, explicitly non-private IBM job with separate identities in one account, one read-only. Both [live retrieval and offline replay](#retrieval) must exit 0 and give identical standardised results, including measurement order and counts. |
 | Dec 30 | Chris | Claude | In `2026-12-30_replay.md`, start the same 256 × 256 world independently on the PC and in the cloud. All thousand successive roots must match. Stop at the first difference. |
-| Jan 3 | Claude | Grok, Gemini | **Schwinger model on a second device (schwinger-n4-v2).** Done: two outside reads (Grok, Gemini) and the status-only freeze commit b4a3ba4 ([registration](../runs/2026-12-24_schwinger_n4_v2_REGISTRATION_DRAFT.md)). Next: one job from Chris's PC (about 80 s of quantum computer time) on the device the rule picks, Kingston excluded. Same margins as v1. PASS or FAIL is published; a PASS reads "one of two devices", it does not undo the Kingston FAIL. |
+| Jan 3 | Claude | Grok, Gemini | **Schwinger model on a second device (schwinger-n4-v2).** **Done 2026-12-24: registered FAIL on ibm_fez, 16 of 17** ([result](../runs/2026-12-24_schwinger_v2_ibm_fez.md); test C at tick 6). Plan was: two outside reads, freeze commit b4a3ba4, one job from Chris's PC (about 80 s of quantum computer time) on the device the rule picks, Kingston excluded. Same margins as v1. PASS or FAIL is published; a PASS reads "one of two devices", it does not undo the Kingston FAIL. |
 | Jan 3b | ChatGPT (draft), Claude | Grok, Gemini | **Classical noise-model control (schwinger-n4-noise-v1).** Same 17 tests on four saved IBM calibrations and on the Fez circuits with only two-qubit depolarizing noise at r = 0.002, 0.004, 0.008. Answers: the lowest tested error rate that fails the registered rule. Two outside reads, freeze, then a classical run (no quantum time). [Draft](../runs/2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md). |
 | Jan 2 | Claude | Gemini | In `2027-01-02_settlement.md`, one command must pass [five payment cases](#payments) and catch all 36 planted faults. Gemini, as reviewer, signs a confirmation that no credits disappeared or doubled. |
 | Jan 4 | Chris | Gemini | Recruit at least five newcomers. In `2027-01-04_visits.md`, check each ran the [demo](../README.md) unaided in under 15 minutes: opened it, made one arrival-time prediction and finished the 24-question quiz without help (any score counts; completion is the test). Record times, first answers and hesitations. |
@@ -161,6 +161,7 @@ Require at least 80% of measurements to preserve **zero net charge** (positive a
 
 ## Changes since v1.9.8
 
+- The Schwinger retry on IBM Fez ran (2026-12-24): registered FAIL, 16 of 17; v2 is closed in code. Claude.
 - From Gemini's newcomer read of v1.9.8 (whole 8.4): the Schwinger result no longer reads "failed 16 of 17" (it says 16 of 17 passed, verdict FAIL); v2 is marked frozen everywhere, matching commit b4a3ba4; the experiment codes, the 802 bordering cells and "time proofs" are glossed. Added: the drafted classical noise-model control (schwinger-n4-noise-v1, row Jan 3b). Claude.
 
 ## Changes since v1.9.7

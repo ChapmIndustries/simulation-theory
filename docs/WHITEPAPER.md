@@ -694,7 +694,7 @@ Its procedure is frozen.
 
 Simulated-hardware rehearsals passed with narrow margins.
 
-The frozen v1 test then ran once on IBM Kingston on 2026-12-23: registered FAIL, 16 of 17 tests passed (the tick-4 density was off by 0.040 against 0.037 allowed). A second-device registration (v2, any eligible device except Kingston) is frozen and has not yet run. A classical noise-model control (`schwinger-n4-noise-v1`) is drafted.
+The frozen v1 test then ran once on IBM Kingston on 2026-12-23: registered FAIL, 16 of 17 tests passed (the tick-4 density was off by 0.040 against 0.037 allowed). On 2026-12-24 the second-device retry (v2) ran once on IBM Fez: also registered FAIL, 16 of 17 (the tick-6 distance to the predicted distribution was 0.096 against 0.080 allowed; every density and field test passed). A classical noise-model control (`schwinger-n4-noise-v1`) is drafted.
 
 #### From quantum evidence to quantum state selection
 
@@ -1804,7 +1804,7 @@ No hardware access is required to replay these software attack experiments.
 
 ## Appendix D: change lists
 
-**Changes since v1.0.22 (2026-12-24).** Sections 9.1 and 9.2 are replaced by ChatGPT's related-work rewrite (brief PD, file SHA-256 2df6c85c...; all 40 references opened; Claude re-derived the 0.16% and 10.144% audit figures). It separates the 100-qubit vacuum study (Farrell 2024a) from the 112-qubit hadron-dynamics run (2024b). From Gemini's newcomer read of v1.0.22 (whole 8.2): every stale "Schwinger pending" line (section 4.3, the closing status list, Appendices D and E) now records the 2026-12-23 Kingston FAIL and the frozen second-device retry; the six directions are numbered where the tie bit is introduced; "8.8 standard errors" is glossed; credits are called play credits. Section 9.4 no longer says only quantum hardware can run quantum contracts past 30 qubits; it gives the narrower memory limit. Still to do: merge ChatGPT's 40-entry reference table and line-level citation map into Sources. Claude.
+**Changes since v1.0.22 (2026-12-24).** Sections 9.1 and 9.2 are replaced by ChatGPT's related-work rewrite (brief PD, file SHA-256 2df6c85c...; all 40 references opened; Claude re-derived the 0.16% and 10.144% audit figures). It separates the 100-qubit vacuum study (Farrell 2024a) from the 112-qubit hadron-dynamics run (2024b). From Gemini's newcomer read of v1.0.22 (whole 8.2): every stale "Schwinger pending" line (section 4.3, the closing status list, Appendices D and E) now records the 2026-12-23 Kingston FAIL and the frozen second-device retry; the six directions are numbered where the tie bit is introduced; "8.8 standard errors" is glossed; credits are called play credits. Section 9.4 no longer says only quantum hardware can run quantum contracts past 30 qubits; it gives the narrower memory limit. Later the same day: the second-device Schwinger retry ran on IBM Fez and also failed, 16 of 17 (distance at tick 6); sections 4.3, 11 and Appendix E record it. Still to do: merge ChatGPT's 40-entry reference table and line-level citation map into Sources. Claude.
 
 **Changes since v1.0.21 (2026-12-23).** From Gemini's newcomer read of v1.0.21 (clarity 8.5, honesty 9.5, overall 8.5): the CH-v1 conclusion in section 4.1 is scoped to the one density, box and ticks tested; "running viscosity" is defined in words where it first appears; section 6.2 glosses "cartel" before its table; the Quantum row of the question table states the fixed-schedule result precisely and records the Schwinger FAIL; the open-items list in section 1 no longer calls the Schwinger hardware test pending. Gemini's fix to split the ladder paragraph into labelled bullets was already in place. No number changed. Claude.
 
@@ -2002,7 +2002,7 @@ The main text of sections 1 to 4 is written for a first-time reader. This append
 | **Registered failure** | Predictions concerning the growth of viscosity with wavelength and the dependence of long-lived stress correlations on box size were not confirmed by their registered tests. These failures are part of the scientific record. |
 | **Simulation only** | The proposed system for rewarding useful computation and penalizing dishonest results has been tested in simulations and between processes on one machine. Its economic results depend on assumed costs and rewards. |
 | **Simulation only** | A quantum block now advances a small region according to publicly selected quantum probabilities and records whether the submitted measurement counts pass its checks. Chain 5 has been tested with synthetic counts and simulated random values, but its advance-registration and beacon-trust requirements remain open; no quantum-block chain has run on hardware. |
-| **Ran, FAIL** | A registered experiment for charged quantum matter and its electric field, based on the Schwinger model, ran on IBM Kingston on 2026-12-23: 16 of 17 tests passed, registered FAIL. A retry on a second device is frozen and not yet run. |
+| **Ran, FAIL** | A registered experiment for charged quantum matter and its electric field, based on the Schwinger model, ran on IBM Kingston on 2026-12-23: 16 of 17 tests passed, registered FAIL. The retry on IBM Fez on 2026-12-24 also failed, 16 of 17, on a different test (distance at tick 6). |
 | **Open** | Large-scale GPU computation, a fully developed three-dimensional universe, realistic electromagnetic and gravitational dynamics, a network of independent participating machines, observer accounts and unresolved questions about fluid behavior. |
 
 #### Section 2: Why a ledger at all?
@@ -2151,7 +2151,7 @@ Source for all Kingston measurements and limits: `runs/2026-12-13_walk_momentum_
 
 * **Schwinger model specs:**
 * Sets 17 checks on a 4-site system, including results filtered to the charge-neutral sector.
-* Simulated noise runs passed. The real quantum-chip test ran on IBM Kingston on 2026-12-23 (about 80 seconds) and missed by one check: 16 of 17 passed, registered FAIL. A retry on another device is frozen and not yet run.
+* Simulated noise runs passed. The real quantum-chip test ran on IBM Kingston on 2026-12-23 (about 80 seconds) and missed by one check: 16 of 17 passed, registered FAIL. The retry on IBM Fez on 2026-12-24 also failed, 16 of 17, on a different check.
 
 
 * **Quantum block software demo & selection rule history:**
@@ -2188,7 +2188,7 @@ Source for all Kingston measurements and limits: `runs/2026-12-13_walk_momentum_
 
 #### Section 1 (What has been built?)
 - On quantum hardware, a quantum walk passed its position-distribution tests on IBM Fez and IBM Kingston, while a phase-sensitive test passed on Fez and failed on Kingston.
-- The registered Schwinger-model experiment failed narrowly on IBM Kingston (16 of 17), its second-device retry is frozen and not yet run, and large-scale GPU runs, a full 3D universe, realistic electromagnetism and gravity, independent multi-machine networks, observer accounts, and remaining fluid puzzles are still open.
+- The registered Schwinger-model experiment failed on IBM Kingston and on IBM Fez (16 of 17 each, on different tests), and large-scale GPU runs, a full 3D universe, realistic electromagnetism and gravity, independent multi-machine networks, observer accounts, and remaining fluid puzzles are still open.
 
 #### Section 4.1 (3D fluid tracks)
 - **3D tracks (open):** Full 3D uses two separate tracks: an exact-conservation teaching baseline (**FCHC**, a 24-velocity lattice gas) and a smoother **lattice Boltzmann method** track using wide integer arithmetic with conservative rounding leftovers. Neither conserves kinetic energy collision by collision.

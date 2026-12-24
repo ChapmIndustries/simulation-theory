@@ -1,0 +1,10 @@
+schwinger-n4-noise-v1 FROZEN 2026-12-24 after two outside reads (Grok QA: freeze; Gemini QB: freeze with three wording edits to the note, applied) 88aa82eb90fed60a6602dd6c29ad4586088e0c33adc05919b3e52b44768daaea
+model              2q error   tests passed   verdict
+fake_fez           0.002419   17/17          PASS
+fake_torino        0.002973   17/17          PASS
+fake_marrakesh     0.001142   17/17          PASS
+fake_kingston      0.001231   17/17          PASS
+depol_0.002        0.002      17/17          PASS
+depol_0.004        0.004      17/17          PASS
+depol_0.008        0.008      10/17          FAIL
+First tested failing CZ error: 0.008

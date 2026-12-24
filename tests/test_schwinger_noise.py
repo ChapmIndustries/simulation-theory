@@ -130,3 +130,8 @@ def test_synthetic_path_runs_and_audits(runner, tmp_path):
     rate, passed, verdict = runner.run_model(S, tmp_path, p, software, prepared, "depol_0.004", "0.004")
     assert rate == "0.004" and verdict in ("PASS", "FAIL") and 0 <= passed <= 17
     assert (tmp_path / "depol_0.004.jsonl").exists()
+
+
+def test_frozen_registration_hash():
+    assert V.frozen(P)
+    assert R.blake(R.canonical(P)) == "88aa82eb90fed60a6602dd6c29ad4586088e0c33adc05919b3e52b44768daaea"

@@ -1,7 +1,8 @@
 # How much simulated noise can the four-site test tolerate?
 
-**DRAFT, 24 December 2026.** The control is `schwinger-n4-noise-v1`. Two outside
-reads must precede a freeze. No control result is claimed here. The Kingston
+**FROZEN, 24 December 2026** (status-only commit after two outside reads: Grok
+freeze, Gemini freeze with three wording edits, applied; the file keeps its draft
+name so links stay valid). The control is `schwinger-n4-noise-v1`. No control result is claimed here. The Kingston
 hardware v1 failure and the earlier Fez and Torino snapshot rehearsals were
 already known. This control leaves both hardware registrations unchanged.
 

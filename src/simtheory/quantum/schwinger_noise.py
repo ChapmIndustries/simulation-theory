@@ -14,7 +14,7 @@ _SHARED = V.PREREG.keys() - _LOCAL
 PREREG_NOISE: dict[str, Any] = {
     **deepcopy({k: V.PREREG[k] for k in _SHARED}),
     "id": "schwinger-n4-noise-v1",
-    "status": "DRAFT",
+    "status": "FROZEN 2026-12-24 after two outside reads (Grok QA: freeze; Gemini QB: freeze with three wording edits to the note, applied)",
     "device": "local Aer only",
     "selection": "all snapshots in order, then all CZ rates in increasing order",
     "snapshots": ["fake_fez", "fake_torino", "fake_marrakesh", "fake_kingston"],

@@ -38,7 +38,6 @@ from typing import Any
 import numpy as np
 
 from simtheory.contracts import schwinger as sw
-from simtheory.quantum import schwinger_record as SR
 from simtheory.quantum import schwinger_v1 as V
 
 
@@ -98,7 +97,7 @@ def continuous(n: int, ticks: int, theta: float, mu: float, kappa: float) -> np.
 def limit_stats(p: np.ndarray, tick: int, prereg: dict[str, Any]) -> dict[str, float]:
     """The registered statistics on the exact output distribution p (unlimited shots), after postselection."""
     n = prereg["sites"]
-    q, f, nu = SR.targets(tick, prereg)
+    q, f, nu = V.targets(tick, prereg)
     keep = np.array([sw.charge(z, n) == 0 for z in range(1 << n)])
     kept = float(p[keep].sum())
     if kept <= 0:
@@ -142,7 +141,7 @@ def decay(p: np.ndarray, n: int, e: float, qubits: list[int] | None = None) -> n
 
 
 def models(prereg: dict[str, Any]) -> list[tuple[str, Any]]:
-    p = SR.params_of(prereg)
+    p = V.params_of(prereg)
     a, b, _ = p.triple
     al = math.atan2(b, a)
     n, th, mu, ka = p.sites, p.hop * al, p.mass * al, p.field * al
@@ -209,7 +208,7 @@ def main() -> None:
     all_models = models(prereg)
     worst = 0.0
     for t in ticks:                                   # the simulator against the exact contract
-        q, _, _ = SR.targets(t, prereg)
+        q, _, _ = V.targets(t, prereg)
         p = all_models[0][1](t)
         worst = max(worst, max(abs(p[z] - float(q.get(z, 0))) for z in range(1 << n)))
     print(f"simulator check: largest difference from the exact contract over all ticks and outcomes = {worst:.1e}")

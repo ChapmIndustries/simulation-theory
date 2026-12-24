@@ -12,9 +12,13 @@ from simtheory.contracts import lattice_gas as lg
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = sorted((ROOT / "docs").rglob("*.md")) + sorted((ROOT / "runs").glob("*.md")) + [ROOT / "README.md"]
-PATH_RE = re.compile(r"`((?:src|experiments|tests|docs|runs)/[\w./-]+\.(?:py|md|json))`")
+PATH_RE = re.compile(r"`((?:src|experiments|tests|docs|runs)/[\w./-]+\.(?:py|md|json|jsonl))`")
 ARCHIVE = ROOT / "docs/ARCHIVE.md"
-SNAPSHOT = "4df834e3325c83b444f16a06d3c370119848b2b9"
+SNAPSHOTS = {
+    "4df834e3325c83b444f16a06d3c370119848b2b9": 39,
+    "0315e2546d1b20243378f26db353bfbd2b9b391d": 4,
+}
+SNAPSHOT_RE = re.compile(r"^\*\*Snapshot commit:\*\* `([0-9a-f]{40})`")
 ARCHIVED_RE = re.compile(r"\[`archived: ([\w./-]+)`\]\(https://github\.com/ChapmIndustries/simulation-theory/blob/([0-9a-f]{40})/([\w./-]+)\)")
 
 
@@ -47,9 +51,22 @@ def test_every_experiment_has_a_run_note_or_ci_step():
     assert not orphans, f"experiments with no run note: {orphans}"
 
 
-def _archive_table_paths() -> set[str]:
-    rows = [line for line in ARCHIVE.read_text().splitlines() if line.startswith("| ") and "Retired files" not in line]
-    return {ref for line in rows for ref in PATH_RE.findall(line.split("|")[2])}
+def _archive_table_paths() -> dict[str, str]:
+    """Associate each retired path with the snapshot above its table."""
+    paths = {}
+    snapshot = None
+    for line in ARCHIVE.read_text().splitlines():
+        if line.startswith("## "):
+            snapshot = None
+        if match := SNAPSHOT_RE.match(line):
+            snapshot = match.group(1)
+            assert snapshot in SNAPSHOTS
+        if line.startswith("| ") and "Retired files" not in line:
+            assert snapshot is not None
+            for path in PATH_RE.findall(line.split("|")[2]):
+                assert path not in paths, path
+                paths[path] = snapshot
+    return paths
 
 
 def test_archived_links_point_at_the_snapshot_and_are_listed():
@@ -58,24 +75,25 @@ def test_archived_links_point_at_the_snapshot_and_are_listed():
     bad = []
     for doc in DOCS:
         for shown, sha, target in ARCHIVED_RE.findall(doc.read_text()):
-            if shown != target or sha != SNAPSHOT or shown not in listed:
+            if shown != target or listed.get(shown) != sha:
                 bad.append(f"{doc.relative_to(ROOT)} -> {shown}")
     assert not bad, "\n".join(bad)
 
 
-def test_archived_files_are_retired_and_kept_in_the_snapshot():
+@pytest.mark.parametrize("snapshot,count", SNAPSHOTS.items())
+def test_archived_files_are_retired_and_kept_in_the_snapshot(snapshot, count):
     """A retired file is gone from the live tree and present, unchanged, in the snapshot commit."""
-    listed = _archive_table_paths()
-    assert len(listed) == 39
+    listed = {p for p, sha in _archive_table_paths().items() if sha == snapshot}
+    assert len(listed) == count
     still_live = sorted(p for p in listed if (ROOT / p).exists())
     assert not still_live, f"listed as retired but still in the tree: {still_live}"
-    have = subprocess.run(["git", "cat-file", "-e", f"{SNAPSHOT}^{{commit}}"], cwd=ROOT, capture_output=True)
+    have = subprocess.run(["git", "cat-file", "-e", f"{snapshot}^{{commit}}"], cwd=ROOT, capture_output=True)
     if have.returncode != 0:
         if os.environ.get("GITHUB_ACTIONS"):
             pytest.fail("snapshot commit not fetched: the CI checkout needs fetch-depth: 0")
         pytest.skip("snapshot commit not in this clone (shallow checkout)")
     absent = [p for p in sorted(listed)
-              if subprocess.run(["git", "cat-file", "-e", f"{SNAPSHOT}:{p}"], cwd=ROOT, capture_output=True).returncode]
+              if subprocess.run(["git", "cat-file", "-e", f"{snapshot}:{p}"], cwd=ROOT, capture_output=True).returncode]
     assert not absent, f"not in the snapshot commit: {absent}"
 
 

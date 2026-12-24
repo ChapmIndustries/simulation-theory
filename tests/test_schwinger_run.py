@@ -18,7 +18,6 @@ from simtheory.quantum import record as R  # noqa: E402
 from simtheory.quantum import schwinger_v1 as V  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "experiments"))
 spec = importlib.util.spec_from_file_location("schwinger_run", ROOT / "experiments" / "schwinger_run.py")
 run = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(run)
@@ -232,12 +231,12 @@ def test_hardware_refuses_a_device_without_calibration_data(tmp_path, monkeypatc
     """Codex review of PR 104: an empty calibration blob must stop the run before any submission."""
     class B:
         name = "ibm_fez"
-    monkeypatch.setattr(run.whr, "software_info", lambda: {"python": "3", "qiskit": "2.6.3", "qiskit_aer": "x",
+    monkeypatch.setattr(run.hw, "software_info", lambda: {"python": "3", "qiskit": "2.6.3", "qiskit_aer": "x",
                         "qiskit_ibm_runtime": "0.52.1", "repo_commit": "a" * 40})
     monkeypatch.setattr(run, "connect", lambda: object())
     monkeypatch.setattr(run, "pick_device", lambda service, exclude=(): (B(), [["ibm_fez", 0]]))
     monkeypatch.setattr(run, "prepare", lambda backend, prereg: ([], [], {"circuits": []}))
-    monkeypatch.setattr(run.whr, "calibration_blob", lambda backend: b"{}")
+    monkeypatch.setattr(run.hw, "calibration_blob", lambda backend: b"{}")
     frozen = dict(V.PREREG_V2, status="FROZEN test")
     with pytest.raises(SystemExit, match="no calibration data"):
         run.run_hardware(frozen, str(tmp_path / "x.jsonl"))

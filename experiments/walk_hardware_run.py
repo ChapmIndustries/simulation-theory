@@ -29,95 +29,18 @@ import argparse
 import gzip
 import json
 import os
-import subprocess
 import sys
 import time
 import warnings
 from fractions import Fraction
-from typing import Any
 
 from qiskit import QuantumCircuit, qasm3, transpile
 
+from simtheory.quantum import hardware as hw
 from simtheory.quantum import record as R
 from simtheory.quantum import walk_circuit as wc
 
 warnings.filterwarnings("ignore")
-SEED_TRANSPILER = 11
-SEED_SIMULATOR = 2026
-
-
-def get_backend(name: str, exclude: tuple[str, ...] = ()) -> tuple[Any, str]:
-    if name.startswith("fake_"):
-        from qiskit_ibm_runtime import fake_provider
-        cls = getattr(fake_provider, "Fake" + name[5:].capitalize())
-        return cls(), "fake-snapshot"
-    if name != "ibm":
-        sys.exit("hardware runs pick the device by the pre-registered rule: use --backend ibm (least busy eligible "
-                 "Heron r2+ device at submission); a hand-picked device is refused")
-    from qiskit_ibm_runtime import QiskitRuntimeService
-    token = os.environ.get("QISKIT_IBM_TOKEN")
-    if not token:
-        sys.exit("set QISKIT_IBM_TOKEN to your IBM Quantum API key (see the run note for steps)")
-    kw: dict[str, Any] = {"channel": "ibm_quantum_platform", "token": token}
-    if os.environ.get("QISKIT_IBM_INSTANCE"):
-        kw["instance"] = os.environ["QISKIT_IBM_INSTANCE"]
-    service = QiskitRuntimeService(**kw)
-    return pick_device(service.backends(operational=True, simulator=False), exclude), "hardware"
-
-
-def pick_device(backends: list[Any], exclude: tuple[str, ...] = ()) -> Any:
-    """The registered device rule: least busy eligible Heron r2+ device, minus the replication's excluded ones."""
-    eligible = [b for b in backends if heron_r2_plus(b) and b.name not in exclude]
-    if not eligible:
-        sys.exit("no operational Heron r2+ device is available to this account"
-                 + (f" other than {', '.join(exclude)}" if exclude else "") + "; nothing was submitted")
-    queue = {b.name: b.status().pending_jobs for b in eligible}
-    print("eligible devices and pending jobs:", queue)
-    return min(eligible, key=lambda b: queue[b.name])
-
-
-def heron_r2_plus(backend: Any) -> bool:
-    """PREREG device rule: IBM Heron revision 2 or newer."""
-    proc = getattr(backend, "processor_type", None) or {}
-    return proc.get("family") == "Heron" and float(proc.get("revision", 0)) >= 2
-
-
-def calibration_blob(backend: Any) -> bytes:
-    """The backend's full calibration data as canonical JSON bytes (stored beside the records, gzipped)."""
-    try:
-        props = backend.properties()
-        blob = props.to_dict() if props is not None else {}
-    except Exception:  # noqa: BLE001 - some backends expose no properties
-        blob = {}
-    return json.dumps(blob, sort_keys=True, default=str, separators=(",", ":")).encode()
-
-
-def software_info() -> dict[str, str]:
-    import platform
-
-    import qiskit
-    import qiskit_aer
-    import qiskit_ibm_runtime
-    try:
-        commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-        dirty = bool(subprocess.run(["git", "status", "--porcelain", "src", "experiments"],
-                                    capture_output=True, text=True).stdout.strip())
-    except OSError:
-        commit, dirty = "", False
-    return {"python": platform.python_version(), "qiskit": qiskit.__version__, "qiskit_aer": qiskit_aer.__version__,
-            "qiskit_ibm_runtime": qiskit_ibm_runtime.__version__, "repo_commit": commit + ("+dirty" if dirty else "")}
-
-
-def sample(backend: Any, kind: str, circuits: list[QuantumCircuit], shots: int) -> tuple[list[dict[str, int]], str]:
-    if kind == "fake-snapshot":
-        from qiskit_aer import AerSimulator
-        sim = AerSimulator.from_backend(backend, seed_simulator=SEED_SIMULATOR)
-        res = sim.run(circuits, shots=shots).result()
-        return [res.get_counts(i) for i in range(len(circuits))], "aer-local"
-    from qiskit_ibm_runtime import SamplerV2
-    job = SamplerV2(mode=backend).run(circuits, shots=shots)
-    out = job.result()
-    return [getattr(pub.data, c.cregs[0].name).get_counts() for pub, c in zip(out, circuits)], job.job_id()
 
 
 def main() -> None:
@@ -141,12 +64,12 @@ def main() -> None:
     if args.replication and (args.backend != "ibm" or args.quick or args.explore):
         sys.exit("--replication runs the frozen test on hardware only: use it with --backend ibm and nothing else")
     t0 = time.time()
-    backend, kind = get_backend(args.backend, tuple(R.REPLICATION["exclude_devices"]) if args.replication else ())
+    backend, kind = hw.get_backend(args.backend, tuple(R.REPLICATION["exclude_devices"]) if args.replication else ())
     circuits, meta = [], []
     for t in prereg["ticks"]:
         logical = wc.walk_circuit_steps(t, start=prereg["start"], measure=True,
                                         grow=prereg["encoding"] == "steps-grow")
-        tc = transpile(logical, backend, optimization_level=3, seed_transpiler=SEED_TRANSPILER)
+        tc = transpile(logical, backend, optimization_level=3, seed_transpiler=hw.SEED_TRANSPILER)
         ops = tc.count_ops()
         twoq = sum(v for k, v in ops.items() if k in ("cz", "ecr", "cx"))
         layout = tc.layout.final_index_layout() if tc.layout else list(range(logical.num_qubits))
@@ -155,7 +78,7 @@ def main() -> None:
         meta.append({"logical_qasm3": lq, "logical_qasm3_blake2b": R.blake(lq.encode()),
                      "transpiled_qasm3": tq, "transpiled_qasm3_blake2b": R.blake(tq.encode()),
                      "two_qubit_gates": twoq, "depth": tc.depth(), "physical_qubits": layout,
-                     "seed_transpiler": SEED_TRANSPILER})
+                     "seed_transpiler": hw.SEED_TRANSPILER})
     # Readout calibration (all 0, all 1) on each circuit's own physical qubits, in the same job.
     for m in meta:
         phys = m["physical_qubits"]
@@ -165,11 +88,11 @@ def main() -> None:
                 qc.x(range(len(phys)))
             qc.measure(range(len(phys)), range(len(phys)))
             circuits.append(transpile(qc, backend, initial_layout=phys, optimization_level=0))
-    counts, job = sample(backend, kind, circuits, prereg["shots"])
+    counts, job = hw.sample(backend, kind, circuits, prereg["shots"])
     n = len(meta)
     readouts = [{"physical_qubits": m["physical_qubits"], "all0": dict(sorted(counts[n + 2 * i].items())),
                  "all1": dict(sorted(counts[n + 2 * i + 1].items()))} for i, m in enumerate(meta)]
-    calib = calibration_blob(backend)
+    calib = hw.calibration_blob(backend)
     if calib == b"{}":
         sys.exit("the backend returned no calibration data; the run cannot be recorded (fail closed)")
     stamp = str(json.loads(calib).get("last_update_date", "")) if calib != b"{}" else ""
@@ -177,7 +100,7 @@ def main() -> None:
           "calibration_time": stamp, "retrieved_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     if args.replication:
         bk["replication"] = {"id": R.REPLICATION["id"], "hash": R.replication_hash()}
-    sw = software_info()
+    sw = hw.software_info()
     def f(x: str) -> float:
         return float(Fraction(x))
 

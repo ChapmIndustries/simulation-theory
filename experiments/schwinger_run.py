@@ -46,13 +46,10 @@ from typing import Any
 from qiskit import QuantumCircuit, qasm3, transpile
 from qiskit.quantum_info import Statevector
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import walk_hardware_run as whr  # noqa: E402  (snapshot backends, calibration and software helpers)
-
-from simtheory.quantum import record as R  # noqa: E402
-from simtheory.quantum import schwinger_circuit as sc  # noqa: E402
-from simtheory.quantum import schwinger_record as SR  # noqa: E402
-from simtheory.quantum import schwinger_v1 as V  # noqa: E402
+from simtheory.quantum import hardware as hw
+from simtheory.quantum import record as R
+from simtheory.quantum import schwinger_circuit as sc
+from simtheory.quantum import schwinger_v1 as V
 
 warnings.filterwarnings("ignore")
 POLL_SECONDS = 20
@@ -94,7 +91,7 @@ def distance(tc: QuantumCircuit, target: dict[int, Any]) -> float:
 
 
 def audit(tc: QuantumCircuit, tick: int, prereg: dict[str, Any]) -> float:
-    return distance(tc, SR.targets(tick, prereg)[0])
+    return distance(tc, V.targets(tick, prereg)[0])
 
 
 def hardware_audit(records: list[dict[str, Any]], prereg: dict[str, Any]) -> list[str]:
@@ -109,7 +106,7 @@ def hardware_audit(records: list[dict[str, Any]], prereg: dict[str, Any]) -> lis
     for r in records:
         tag = f"tick {r.get('ticks')}"
         try:
-            q = SR.targets(r["ticks"], prereg)[0]
+            q = V.targets(r["ticks"], prereg)[0]
             checks = [("logical circuit", r["circuit"]["logical_qasm3"], q),
                       ("transpiled circuit", r["circuit"]["transpiled_qasm3"], q),
                       ("all-0 readout circuit", r["readout"]["all0_qasm3"], {0: 1}),
@@ -131,7 +128,7 @@ def hardware_audit(records: list[dict[str, Any]], prereg: dict[str, Any]) -> lis
 # -- preparing the 18 circuits -------------------------------------------------------------------------
 def prepare(backend: Any, prereg: dict[str, Any]) -> tuple[list[QuantumCircuit], list[dict[str, Any]], dict[str, Any]]:
     """Transpile and audit. Returns the 18 circuits in manifest order, per-tick record blocks, and the manifest."""
-    comp, params, sites = prereg["compile"], SR.params_of(prereg), prereg["sites"]
+    comp, params, sites = prereg["compile"], V.params_of(prereg), prereg["sites"]
     science, readout, blocks = [], [], []
     for t in prereg["ticks"]:
         logical = sc.circuit_from_gates(V.logical_gates(t, prereg), params.sites, params.triple)
@@ -200,7 +197,7 @@ def connect() -> Any:
 def pick_device(service: Any, exclude: list[str] | tuple[str, ...] = ()) -> tuple[Any, list[list[Any]]]:
     """The registered selection rule. Returns the backend and the list [name, pending jobs] it was chosen from."""
     found = [(b, int(b.status().pending_jobs)) for b in service.backends(operational=True, simulator=False)
-             if whr.heron_r2_plus(b) and b.name not in exclude]
+             if hw.heron_r2_plus(b) and b.name not in exclude]
     if not found:
         sys.exit("no eligible device is available: the run is postponed and nothing was submitted")
     eligible = sorted([[b.name, n] for b, n in found])
@@ -314,7 +311,7 @@ def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
         sys.exit("a hardware run needs --out: the result is written whatever it shows")
     if os.path.exists(out_path):
         sys.exit(f"{out_path} exists: a finished run is never overwritten or repeated")
-    software = whr.software_info()
+    software = hw.software_info()
     if len(software["repo_commit"]) != 40:
         sys.exit("hardware runs need a clean commit of the repository (git status must be clean)")
     wrong = {k: software.get(k) for k, v in prereg["software"].items() if software.get(k) != v}
@@ -333,7 +330,7 @@ def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
     else:
         backend, eligible = pick_device(service, prereg.get("exclude", []))
         circuits, blocks, man = prepare(backend, prereg)
-        calib = whr.calibration_blob(backend)
+        calib = hw.calibration_blob(backend)
         if calib == b"{}":
             sys.exit(f"{backend.name} reported no calibration data: a hardware record needs it; nothing was submitted")
         with gzip.GzipFile(R.calibration_path(out_path), "wb", mtime=0) as gz:
@@ -375,17 +372,17 @@ def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
 
 
 def run_snapshot(name: str, prereg: dict[str, Any], out_path: str | None) -> str:
-    backend, kind = whr.get_backend(name)
+    backend, kind = hw.get_backend(name)
     if kind != "fake-snapshot":
         sys.exit("use --backend ibm for hardware")
     circuits, blocks, man = prepare(backend, prereg)
-    calib = whr.calibration_blob(backend)
-    counts, job = whr.sample(backend, kind, circuits, prereg["shots"])
+    calib = hw.calibration_blob(backend)
+    counts, job = hw.sample(backend, kind, circuits, prereg["shots"])
     bk = {"name": backend.name, "kind": kind, "job": job, "attempts": [{"job": job, "state": "DONE"}],
           "calibration_blake2b": R.blake(calib), "pending_jobs": 0, "eligible": [],
           "manifest_blake2b": R.blake(R.canonical(man)),
           "retrieved_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-    records = records_from(blocks, counts, bk, whr.software_info(), prereg)
+    records = records_from(blocks, counts, bk, hw.software_info(), prereg)
     if out_path:
         os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
         R.dump(records, out_path)

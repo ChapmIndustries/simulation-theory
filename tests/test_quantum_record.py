@@ -192,25 +192,6 @@ def test_replication_check_accepts_only_the_registered_shape(fez):
             assert any("missing" in p for p in R.verify_replication(_relabel(good, **{field: blank})))
 
 
-def test_device_rule_skips_excluded_devices(capsys):
-    import importlib.util
-    import types
-    pytest.importorskip("qiskit")
-    path = Path(__file__).resolve().parents[1] / "experiments" / "walk_hardware_run.py"
-    spec = importlib.util.spec_from_file_location("walk_hardware_run", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-
-    def dev(name, pending, family="Heron", revision="2"):
-        return types.SimpleNamespace(name=name, processor_type={"family": family, "revision": revision},
-                                     status=lambda: types.SimpleNamespace(pending_jobs=pending))
-    devs = [dev("ibm_fez", 0), dev("ibm_kingston", 7), dev("ibm_marrakesh", 3), dev("ibm_old", 0, "Eagle", "3")]
-    assert mod.pick_device(devs).name == "ibm_fez"
-    assert mod.pick_device(devs, ("ibm_fez",)).name == "ibm_marrakesh"
-    with pytest.raises(SystemExit):
-        mod.pick_device(devs[:1], ("ibm_fez",))
-
-
 def test_committed_replication_run_verifies_in_full():
     k = R.load(str(RUNS / "2026-12-13_ibm_kingston.jsonl"))
     with gzip.open(RUNS / "2026-12-13_ibm_kingston.calibration.json.gz") as f:

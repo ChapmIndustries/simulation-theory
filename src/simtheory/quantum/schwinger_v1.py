@@ -1,6 +1,6 @@
 """Schwinger quantum records, registration v1: exact finite-sample pass rule, bound circuits, strict records.
 
-This module replaces the draft rule of simtheory.quantum.schwinger_record for any hardware run. It exists
+This module replaces the archived bootstrap rule (see docs/ARCHIVE.md) for any hardware run. It exists
 because the contract owner's review of the draft (docs/reviews/REVIEW_Schwinger_Contract_ChatGPT_2026-12-13.md)
 withheld the freeze on seven findings. What changed, finding by finding:
 
@@ -48,7 +48,6 @@ from typing import Any
 
 from simtheory.contracts import schwinger as sw
 from simtheory.quantum import record as R
-from simtheory.quantum import schwinger_record as SR
 
 SCHEMA = "simtheory.schwinger_record/1"
 CONTRACT = "CONTRACT_Schwinger_v0.2"
@@ -161,6 +160,29 @@ def frozen(prereg: dict[str, Any]) -> bool:
     return str(prereg.get("status", "")).startswith("FROZEN")
 
 
+# -- exact targets and bit order
+def params_of(prereg: dict[str, Any]) -> sw.Params:
+    a, b, c = prereg["triple"]
+    return sw.Params(prereg["sites"], (a, b, c), prereg["hop"], prereg["mass"], prereg["field"])
+
+
+def targets(tick: int, prereg: dict[str, Any]) -> tuple[dict[int, Fraction], dict[int, Fraction], Fraction]:
+    """Exact (model distribution, field-free distribution, model density) at a tick, final diagonal dropped."""
+    p = params_of(prereg)
+    q = sw.run(tick, p, final_diagonal=False)
+    f = sw.run(tick, p.free(), final_diagonal=False)
+    return q.distribution(), f.distribution(), q.density()
+
+
+def basis_counts(raw: dict[str, int]) -> dict[int, int]:
+    """Bitstrings as qiskit prints them (highest qubit first) -> counts by basis index (qubit 0 = bit 0)."""
+    out: dict[int, int] = {}
+    for bits, n in raw.items():
+        z = int(bits.replace(" ", ""), 2)
+        out[z] = out.get(z, 0) + n
+    return out
+
+
 # -- the logical circuit, as data ------------------------------------------------------------------
 def logical_gates(tick: int, prereg: dict[str, Any]) -> list[list[Any]]:
     """The registered circuit for a tick: [name, qubits, angle] with the angle an exact multiple of alpha.
@@ -170,7 +192,7 @@ def logical_gates(tick: int, prereg: dict[str, Any]) -> list[list[Any]]:
     qubit is then measured into the classical bit of the same index. Angles are strings "p/q", in units of
     alpha = atan2(b, a) for the triple (a, b, c).
     """
-    p = SR.params_of(prereg)
+    p = params_of(prereg)
     n = p.sites
     gates: list[list[Any]] = [["x", [q], "0"] for q in range(0, n, 2)]
     one, two = sw.diagonal_coefficients(p)
@@ -230,7 +252,7 @@ def _beats(gap: Fraction, ln_bound: Fraction, kept: int, scale: Fraction = Fract
 
 def evaluate(counts: dict[int, int], tick: int, prereg: dict[str, Any]) -> dict[str, Any]:
     sites = prereg["sites"]
-    q, f, nu = SR.targets(tick, prereg)
+    q, f, nu = targets(tick, prereg)
     ratio, margin, ceiling = Fraction(prereg["ratio"]), Fraction(prereg["margin"]), Fraction(prereg["ceiling"])
     ln_a, ln_b = Fraction(prereg["ln_a"]), Fraction(prereg["ln_b"])
     total = sum(counts.values())
@@ -284,7 +306,7 @@ def build(tick: int, raw_counts: dict[str, int], backend: dict[str, Any], circui
         "raw_counts": dict(sorted(raw_counts.items())),
         "readout": readout,
         "software": software or {},
-        "result": evaluate(SR.basis_counts(raw_counts), tick, prereg),
+        "result": evaluate(basis_counts(raw_counts), tick, prereg),
         "parent": parent,
     }
     rec["record_hash"] = R.record_hash(rec)
@@ -425,7 +447,7 @@ def verify(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None,
                 and sum(ro["all0"].values()) == sum(ro["all1"].values()) == prereg["shots"]):
             problems.append(f"{tag}: readout calibration is not for this circuit's physical qubits and shots")
         if not any(p.startswith(tag) for p in problems):
-            if evaluate(SR.basis_counts(r["raw_counts"]), tick, prereg) != r.get("result"):
+            if evaluate(basis_counts(r["raw_counts"]), tick, prereg) != r.get("result"):
                 problems.append(f"{tag}: result does not follow from the counts")
         parent = r.get("record_hash")
     cal_hash = first["backend"].get("calibration_blake2b") if isinstance(first.get("backend"), dict) else None
@@ -450,5 +472,5 @@ def accept(records: list[dict[str, Any]], prereg: dict[str, Any] | None = None,
     problems = verify(records, prereg, calibration)
     if problems:
         return "INVALID", problems
-    ok = all(evaluate(SR.basis_counts(r["raw_counts"]), r["ticks"], prereg)["pass"] for r in records)
+    ok = all(evaluate(basis_counts(r["raw_counts"]), r["ticks"], prereg)["pass"] for r in records)
     return ("PASS" if ok else "FAIL"), []

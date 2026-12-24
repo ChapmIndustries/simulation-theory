@@ -1,16 +1,18 @@
 # Second quantum contract: the Schwinger model, exact and planned before hardware (Claude, 2026-12-12, 13:04 ET run)
 
-Reproduce: `python experiments/schwinger_plan.py` (needs `.[hardware-plan]`, about 5 minutes; `--quick` in CI; `--trials 0` skips part 3).
-Re-check a record file with no quantum software: `PYTHONPATH=src python -c "from simtheory.quantum import record as R, schwinger_record as S; print(S.verify(R.load('runs/quantum/2026-12-12_schwinger_fake_fez.jsonl')))"`.
+**Historical draft.** Use the [archive instructions](../docs/ARCHIVE.md#schwinger-bootstrap-draft-pr-104-review)
+to check the original records. Only in that worktree does `python experiments/schwinger_plan.py` reproduce
+the bootstrap study with `.[hardware-plan]`. The live command retains the exact tables and exploratory
+diagnostics. For the registered hardware experiment see the [Kingston result](2026-12-23_schwinger_v1_ibm_kingston.md).
 
-**Nothing here is hardware data.** Every device number below comes from Aer with the noise model of an IBM calibration snapshot. The pass rule is a draft and real devices are refused until it is frozen.
+**Nothing here is hardware data.** Every device number below comes from Aer with the noise model of an IBM calibration snapshot. The draft rule was never frozen.
 
 ## What was built
 
 1. **`src/simtheory/contracts/schwinger.py`: an exact lattice gauge theory.** The Schwinger model (electrons, positrons and the electric field between them, in one dimension) as a discrete automaton whose gate angles all have rational cosine and sine (40/41, 9/41). Every amplitude is a Gaussian integer over a common integer denominator, so unitarity (sum of squares = denominator squared), charge conservation and reversibility hold as integer identities, and every target probability is an exact fraction. Parameters m/w = 1/2, J/w = 1. Contract draft: `docs/contracts/CONTRACT_Schwinger_v0.1.md`.
 2. **`src/simtheory/quantum/schwinger_circuit.py`: the circuit.** Statevector equals the exact amplitudes up to a global phase for 2, 4 and 6 sites (CI). The final diagonal phase is dropped because it cannot change any measured probability.
-3. **`src/simtheory/quantum/schwinger_record.py`: records and a draft pass rule.** Same chained, exactly re-checkable records as the walk. Two tests per circuit on the charge-0 shots: A, density within 1/20 of exact; B, output closer to the model than to the same model without the electric field.
-4. 51 tests (`tests/test_schwinger.py`, `tests/test_schwinger_circuit.py`, `tests/test_schwinger_record.py`), including an independent dense-matrix check, 13 kinds of tampering caught before and after re-hashing, and full recomputation of the committed dry-run records.
+3. **[`archived: src/simtheory/quantum/schwinger_record.py`](https://github.com/ChapmIndustries/simulation-theory/blob/0315e2546d1b20243378f26db353bfbd2b9b391d/src/simtheory/quantum/schwinger_record.py): records and a draft pass rule.** Same chained, exactly re-checkable records as the walk. Two tests per circuit on the charge-0 shots: A, density within 1/20 of exact; B, output closer to the model than to the same model without the electric field.
+4. 51 tests (`tests/test_schwinger.py`, `tests/test_schwinger_circuit.py`, [`archived: tests/test_schwinger_record.py`](https://github.com/ChapmIndustries/simulation-theory/blob/0315e2546d1b20243378f26db353bfbd2b9b391d/tests/test_schwinger_record.py)), including an independent dense-matrix check, 13 kinds of tampering caught before and after re-hashing, and full recomputation of the committed dry-run records.
 
 ## 1. Exact results (4 sites)
 
@@ -45,7 +47,7 @@ The automaton differs from the continuous-time Hamiltonian by up to 0.083 in den
 | fake_torino | 6 | 86 | 24.8% | 0.394 / 0.378 | 0.016 (0.029) | −0.150 (−0.121) | pass | pass |
 | fake_torino | 7 | 102 | 27.3% | 0.382 / 0.351 | 0.031 (0.044) | −0.089 (−0.058) | pass | pass |
 
-Both snapshots pass the draft rule; both record files verify (`runs/quantum/2026-12-12_schwinger_fake_fez.jsonl`, `..._fake_torino.jsonl`, kind `fake-snapshot`). Their calibration hashes equal the snapshot files already stored for the walk dry run, so no second copy is stored.
+Both snapshots pass the draft rule; both record files verify ([`archived: runs/quantum/2026-12-12_schwinger_fake_fez.jsonl`](https://github.com/ChapmIndustries/simulation-theory/blob/0315e2546d1b20243378f26db353bfbd2b9b391d/runs/quantum/2026-12-12_schwinger_fake_fez.jsonl), [`archived: runs/quantum/2026-12-12_schwinger_fake_torino.jsonl`](https://github.com/ChapmIndustries/simulation-theory/blob/0315e2546d1b20243378f26db353bfbd2b9b391d/runs/quantum/2026-12-12_schwinger_fake_torino.jsonl), kind `fake-snapshot`). Their calibration hashes equal the snapshot files already stored for the walk dry run, so no second copy is stored.
 
 Honest margins: on fake_torino tick 7 the agreement bound is 0.044 against a margin of 0.050. A real device somewhat noisier than its snapshot would fail test A there. That would be a result, and it would be published.
 

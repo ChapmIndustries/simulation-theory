@@ -2,6 +2,7 @@
 
 import copy
 import gzip
+import hashlib
 import math
 from fractions import Fraction
 from pathlib import Path
@@ -10,7 +11,6 @@ import pytest
 
 from simtheory.contracts import schwinger as sw
 from simtheory.quantum import record as R
-from simtheory.quantum import schwinger_record as SR
 from simtheory.quantum import schwinger_v1 as V
 
 RUNS = Path(__file__).resolve().parents[1] / "runs" / "quantum"
@@ -66,7 +66,7 @@ def chain(prereg=SMALL, kind="fake-snapshot", dists=None):
                 "repo_commit": "a" * 40}
     records, parent = [], None
     for t, circ, ro in blocks(prereg):
-        q, _, _ = SR.targets(t, prereg)
+        q, _, _ = V.targets(t, prereg)
         dist = q if dists is None else dists[t]
         ro = dict(ro, all0={"0000": prereg["shots"]}, all1={"1111": prereg["shots"]})
         rec = V.build(t, bits(ideal_counts(dist, prereg["shots"])), copy.deepcopy(backend), circ, ro, parent, prereg,
@@ -95,7 +95,7 @@ def test_registered_constants_bound_the_logarithms_and_the_candidate_is_not_froz
 
 
 def test_rule_matches_the_float_formulas_away_from_the_boundary():
-    q, f, nu = SR.targets(3, SMALL)
+    q, f, nu = V.targets(3, SMALL)
     for lam in (0, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5):
         mix = {z: (1 - Fraction(lam).limit_denominator(100)) * q.get(z, 0) + Fraction(lam).limit_denominator(100) * f.get(z, 0)
                for z in set(q) | set(f)}
@@ -111,7 +111,7 @@ def test_rule_matches_the_float_formulas_away_from_the_boundary():
 
 
 def test_ideal_counts_pass_and_wrong_models_fail():
-    q, f, _ = SR.targets(3, SMALL)
+    q, f, _ = V.targets(3, SMALL)
     good = V.evaluate(ideal_counts(q, 4096), 3, SMALL)
     assert good["pass"] is True and good["kept"] == 4096 and Fraction(good["discard"]) == 0
     bad = V.evaluate(ideal_counts(f, 4096), 3, SMALL)
@@ -142,7 +142,7 @@ def test_field_at_three_quarters_strength_is_rejected_by_the_distance_test_only(
         res = V.evaluate(counts, t, dict(V.PREREG, shots=sum(counts.values())))
         a_b_fail += (not res["pass_agreement"]) + (res["pass_field"] is False)
         c_fail += not res["pass_distance"]
-        q, _, _ = SR.targets(t, V.PREREG)
+        q, _, _ = V.targets(t, V.PREREG)
         for name in ("mass and field with the wrong sign", "phase before the hops"):
             degenerate = max(degenerate, float(np.abs(models[name](t) - [float(q.get(z, 0)) for z in range(16)]).max()))
     assert a_b_fail == 0 and c_fail >= 3
@@ -150,13 +150,13 @@ def test_field_at_three_quarters_strength_is_rejected_by_the_distance_test_only(
 
 
 def test_uniform_readout_decay_cannot_bias_the_kept_distribution():
-    q, _, _ = SR.targets(5, V.PREREG)
+    q, _, _ = V.targets(5, V.PREREG)
     ones = {bin(z).count("1") for z in q}
     assert ones == {2}                                # every charge-0 outcome survives uniform decay equally
 
 
 def test_too_many_discards_or_none_kept_fails():
-    q, _, _ = SR.targets(2, SMALL)
+    q, _, _ = V.targets(2, SMALL)
     counts = ideal_counts(q, 2000)
     counts[0] = counts.get(0, 0) + 2096               # 0000 has charge != 0
     res = V.evaluate(counts, 2, SMALL)
@@ -182,7 +182,7 @@ def test_circuit_from_gates_reproduces_the_contract_distribution():
         qc = sc.circuit_from_gates(V.logical_gates(t, V.PREREG), 4, (40, 9, 41))
         qc.remove_final_measurements()
         probs = Statevector.from_instruction(qc).probabilities()
-        q, _, _ = SR.targets(t, V.PREREG)
+        q, _, _ = V.targets(t, V.PREREG)
         assert max(abs(probs[z] - float(q.get(z, 0))) for z in range(16)) < 1e-12
 
 
@@ -241,8 +241,8 @@ def test_valid_chain_is_accepted_and_every_tampering_is_invalid():
 
 
 def test_failing_data_is_fail_not_invalid():
-    _, f3, _ = SR.targets(3, SMALL)
-    q2, _, _ = SR.targets(2, SMALL)
+    _, f3, _ = V.targets(3, SMALL)
+    q2, _, _ = V.targets(2, SMALL)
     assert V.accept(chain(dists={2: q2, 3: f3}), SMALL, calibration=b"cal") == ("FAIL", [])
 
 
@@ -280,9 +280,31 @@ def test_measure_map_reads_only_a_complete_one_to_one_measurement():
     assert V.measure_map(None, 4) is None
 
 
-def test_draft_run_verdict_no_longer_trusts_unverified_records():
-    assert SR.run_verdict([{"ticks": t, "prereg": SR.PREREG_DRAFT, "result": {"pass": True}}
-                           for t in SR.PREREG_DRAFT["ticks"]]) is False
+def test_basis_counts_reads_qiskit_bit_order():
+    assert V.basis_counts({"0101": 2, "01 10": 3, "0110": 1}) == {5: 2, 6: 4}
+
+
+def test_exact_targets_match_the_pre_refactor_fractions():
+    """Full distributions and densities from ecf55bb, in tick and basis order."""
+    def pair(x):
+        assert isinstance(x, Fraction)
+        return [x.numerator, x.denominator]
+
+    def dist(d):
+        return [[z, *pair(x)] for z, x in sorted(d.items())]
+
+    rows = []
+    for t in V.PREREG["ticks"]:
+        q, f, nu = V.targets(t, V.PREREG)
+        assert sum(q.values()) == 1 and sum(f.values()) == 1
+        nu_free = sum(p * sw.particles(z, V.PREREG["sites"]) for z, p in f.items()) / V.PREREG["sites"]
+        assert abs(nu - nu_free) > Fraction(V.PREREG["margin"])
+        if t in V.PREREG["field_ticks"]:
+            assert R.tv_exact(q, f) > Fraction(1, 5)
+        rows.append([t, dist(q), dist(f), pair(nu)])
+    assert hashlib.sha256(R.canonical(rows)).hexdigest() == (
+        "5b1a0337d285685c9601cf69f85da51fc73b622f1ccd7cdbdfed55d3c7ea3c81"
+    )
 
 
 def test_params_reject_non_integers_and_bad_triples():

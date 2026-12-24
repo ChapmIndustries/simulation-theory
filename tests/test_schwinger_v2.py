@@ -26,7 +26,7 @@ def _v1_records():
 def test_v1_registration_untouched_and_closed():
     assert R.blake(R.canonical(V.PREREG)) == V1_HASH
     assert V.closed(V.PREREG) and V.frozen(V.PREREG)
-    assert not V.closed(V.PREREG_V2)
+    assert not V.closed({"id": "schwinger-n4-v3"})
 
 
 def test_v1_hardware_run_still_fails_and_tampering_is_invalid():
@@ -48,7 +48,7 @@ def test_v2_changes_nothing_but_id_status_and_device_rule():
 
 
 def test_v2_is_frozen_and_its_hash_is_pinned():
-    assert V.frozen(V.PREREG_V2) and not V.closed(V.PREREG_V2)
+    assert V.frozen(V.PREREG_V2) and V.closed(V.PREREG_V2)  # run once on 2026-12-24, then closed
     assert R.blake(R.canonical(V.PREREG_V2)) == V2_FROZEN_HASH
 
 
@@ -73,3 +73,19 @@ def test_one_registration_per_id():
     ids = [p["id"] for p in V.REGISTRATIONS.values()]
     assert len(ids) == len(set(ids))
     assert R.blake(R.canonical(V.PREREG_V2)) != V1_HASH
+
+
+V2_RUN = os.path.join(ROOT, "runs", "quantum", "2026-12-24_schwinger_v2_ibm.jsonl")
+
+
+def test_v2_hardware_run_fails_once_at_tick_6_distance_and_is_closed():
+    with open(V2_RUN) as f:
+        recs = [json.loads(line) for line in f]
+    cal = gzip.open(V2_RUN.replace(".jsonl", ".calibration.json.gz")).read()
+    assert V.accept(recs, V.PREREG_V2, cal) == ("FAIL", [])
+    assert V.accept(recs, V.PREREG_V2, cal + b" ")[0] == "INVALID"
+    assert recs[0]["backend"]["name"] == "ibm_fez" and recs[0]["backend"]["job"] == "dcmi4me3bgfs73dtg670"
+    failed = [(r["ticks"], k) for r in recs for k in ("pass_agreement", "pass_field", "pass_distance")
+              if r["result"][k] is False]
+    assert failed == [(6, "pass_distance")]
+    assert V.closed(V.PREREG_V2) and "schwinger-n4-v2" in V.CLOSED

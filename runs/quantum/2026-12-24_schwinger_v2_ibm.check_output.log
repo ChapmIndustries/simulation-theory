@@ -1,0 +1,12 @@
+registration schwinger-n4-v2, hash e45a386b57857a19437794deab5428db894f5c2c273769b59ee014b7d6dcfbc2
+
+-- ibm_fez (hardware), job dcmi4me3bgfs73dtg670, 16384 shots per circuit --
+tick  2q gates  kept   discarded  density raw/kept/exact   |dev|    TV to model raw/kept   S        A     B     C
+   2        22  14239      0.131  0.488/0.488/0.500        0.0123   0.131/0.032            -0.0321  PASS  -     PASS
+   3        38  13445      0.179  0.372/0.351/0.358        0.0069   0.195/0.049            -0.1256  PASS  PASS  PASS
+   4        54  11538      0.296  0.267/0.196/0.197        0.0007   0.313/0.064            -0.1484  PASS  PASS  PASS
+   5        70  11217      0.315  0.321/0.270/0.265        0.0046   0.331/0.055            -0.1505  PASS  PASS  PASS
+   6        86  10586      0.354  0.398/0.370/0.378        0.0080   0.391/0.096            -0.1092  PASS  PASS  fail
+   7       102   9815      0.401  0.379/0.342/0.351        0.0085   0.401/0.062            -0.0893  PASS  PASS  PASS
+run verdict (audit of stored records; registration 'schwinger-n4-v2'): FAIL
+audit: FAIL (6 records, 4 stored circuits each simulated again)

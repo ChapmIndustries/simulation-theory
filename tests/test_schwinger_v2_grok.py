@@ -47,7 +47,7 @@ def test_closed_registration_is_closed_and_not_frozen_for_hardware():
     """Mutant that empties CLOSED or makes closed() always False fails this."""
     assert V.closed(V.PREREG)
     assert "schwinger-n4-v1" in V.CLOSED
-    assert not V.closed(V.PREREG_V2)
+    assert not V.closed({"id": "schwinger-n4-v3"})
     recs, cal = _v1_records()
     verdict, problems = V.accept(recs, V.PREREG, cal)
     assert verdict == "FAIL"

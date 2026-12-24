@@ -1,0 +1,7 @@
+# Brief QG (ChatGPT): full engineering-quality and roadmap review with WHOLE scores
+
+Repo ChapmIndustries/simulation-theory, commit f221cbd08d9798f2c1fd9878b70e033baf2dc8af (PR 105, stacked on PR 104). You are the second outside reviewer: Grok scored engineering 8.5 (PR 104 review in handoff/reviews/REVIEW_PR104Final_Grok_2026-12-24.md) and Gemini scored the roadmap 8.4 (v1.9.8). Our rule takes the lower of two outside scores, so your score decides whether each moves.
+
+A. Engineering quality. Inspect: tests/ (about 1,800 tests), .github/workflows, requirements/ci.lock, pyproject.toml, AGENTS.md rules (replace-don't-pile-up, shared helpers in src/, handoff/ as record), docs/ARCHIVE.md, README run table vs experiments/, src/simtheory/quantum/ after the helper move to schwinger_hw.py. Run in your Python tool what you can (ruff, a sample of pytest modules). Give at least 15 line-level findings ranked P0-P3 with file:line, sub-scores (tests, CI and reproducibility, code structure, docs-to-code match) and a WHOLE score 1-10 with what a 9 needs.
+B. Roadmap v1.9.9 (docs/ROADMAP.md): is every dated row owned, testable and consistent with the white paper v1.0.23 and the run notes it links? Check 10 links and 10 numbers against their run notes. List contradictions (quote both sides), sub-scores (clarity, accuracy, structure, honesty) and a WHOLE score 1-10 with what a 9 needs.
+Save nothing to Drive (deny the prompt); give the full review in this chat as one markdown document. Relayed by Claude for Chris.

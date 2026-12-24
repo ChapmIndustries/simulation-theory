@@ -1,0 +1,9 @@
+# Brief QF (ChatGPT): explorer quiz v0.2 and a teacher's guide
+
+Repo ChapmIndustries/simulation-theory, commit f221cbd08d9798f2c1fd9878b70e033baf2dc8af. The quiz lives in viewer/quiz_v0.1.json and is embedded in viewer/explorer.html (script id "quizdata"); viewer/check_quiz_browser.js tests it. It was written from white paper v1.0.11 and is now stale: question 20 says the Schwinger test "awaits hardware execution", but it ran on 2026-12-23 on IBM Kingston and failed, 16 of 17 tests passed (tick-4 density off by 0.040, allowed 0.037). Source of truth: docs/WHITEPAPER.md v1.0.23 and docs/ROADMAP.md v1.9.9 at this commit.
+
+Deliver:
+1. viewer/quiz_v0.2.json: re-check all 24 questions against v1.0.23 and fix every stale fact (list each change with the WP section). Add 6 new questions: the Schwinger FAIL and why a single missed check is still a FAIL; what a classical noise-model control can and cannot show; why spot checks catch one wrong cell among 40,000 only 0.16% of the time with 64 checks; the related-work difference between ringers (Golle and Mironov) and post-commit sampling; the blind density-3/8 test; what "registered" means. Same schema, same balanced answer letters (no repeating pattern), each with why, section and misconception.
+2. docs/TEACHER_GUIDE_Explorer_v0.1.md: a 45-minute lesson plan for a high-school class using the explorer and the quiz: goals, three hands-on explorer activities with expected observations, discussion prompts, answer key, and the five most common misconceptions.
+3. Whatever change to viewer/explorer.html and viewer/check_quiz_browser.js loading v0.2 needs, as COMPLETE files, and the output of node viewer/check_quiz_browser.js if you can run it (say so if you cannot).
+Every file COMPLETE after a line FILE: path, one fenced block, then its SHA-256; large files as a .txt attachment. Deny any Google Drive write prompt. Relayed by Claude for Chris.

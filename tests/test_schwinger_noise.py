@@ -111,14 +111,13 @@ def test_depolarizing_conversion(runner):
         assert abs(infid - float(Fraction(rate))) < 1e-12
 
 
-def test_synthetic_path_runs_and_audits(runner, tmp_path, monkeypatch):
+def test_synthetic_path_runs_and_audits(runner, tmp_path):
     """64-shot smoke of one synthetic model: Fez layout, depolarizing CZ, full verify and circuit audit.
 
     Guards the bug found in review: a bare NoiseModel() shrank Aer's basis and 'x' became unknown.
     """
     pytest.importorskip("qiskit_aer")
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments"))
-    import schwinger_run as S
+    from simtheory.quantum import schwinger_hw as S
 
     p = deepcopy(P)
     p.update(id=p["id"] + "-smoke", status="DRY RUN", shots=64)

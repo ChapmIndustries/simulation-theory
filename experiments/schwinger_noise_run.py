@@ -111,10 +111,7 @@ def run(out, dry_run=False):
         plan = plan[:1]
     elif out is None:
         raise SystemExit("a frozen run needs --out NEW_DIR")
-    if __package__:
-        from experiments import schwinger_run as S
-    else:
-        import schwinger_run as S
+    from simtheory.quantum import schwinger_hw as S
     software = hw.software_info()
     if dry_run:
         software["repo_commit"] = software["repo_commit"] or "unversioned-smoke"

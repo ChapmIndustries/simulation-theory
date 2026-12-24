@@ -226,3 +226,19 @@ def test_hardware_is_refused_while_the_registration_is_a_candidate_and_without_a
     (tmp_path / "x.jsonl").write_text("done")
     with pytest.raises(SystemExit, match="never overwritten"):
         run.run_hardware(frozen, str(tmp_path / "x.jsonl"))
+
+
+def test_hardware_refuses_a_device_without_calibration_data(tmp_path, monkeypatch):
+    """Codex review of PR 104: an empty calibration blob must stop the run before any submission."""
+    class B:
+        name = "ibm_fez"
+    monkeypatch.setattr(run.whr, "software_info", lambda: {"python": "3", "qiskit": "2.6.3", "qiskit_aer": "x",
+                        "qiskit_ibm_runtime": "0.52.1", "repo_commit": "a" * 40})
+    monkeypatch.setattr(run, "connect", lambda: object())
+    monkeypatch.setattr(run, "pick_device", lambda service, exclude=(): (B(), [["ibm_fez", 0]]))
+    monkeypatch.setattr(run, "prepare", lambda backend, prereg: ([], [], {"circuits": []}))
+    monkeypatch.setattr(run.whr, "calibration_blob", lambda backend: b"{}")
+    frozen = dict(V.PREREG_V2, status="FROZEN test")
+    with pytest.raises(SystemExit, match="no calibration data"):
+        run.run_hardware(frozen, str(tmp_path / "x.jsonl"))
+    assert not (tmp_path / "x.jsonl.state.json").exists()

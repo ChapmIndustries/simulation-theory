@@ -334,6 +334,8 @@ def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
         backend, eligible = pick_device(service, prereg.get("exclude", []))
         circuits, blocks, man = prepare(backend, prereg)
         calib = whr.calibration_blob(backend)
+        if calib == b"{}":
+            sys.exit(f"{backend.name} reported no calibration data: a hardware record needs it; nothing was submitted")
         with gzip.GzipFile(R.calibration_path(out_path), "wb", mtime=0) as gz:
             gz.write(calib)
         state = {"prereg_hash": R.blake(R.canonical(prereg)), "software": software, "manifest": man, "blocks": blocks,
@@ -361,7 +363,11 @@ def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
     bk = dict(state["backend"], job=state["attempts"][-1]["job"], attempts=state["attempts"],
               retrieved_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     records = records_from(state["blocks"], counts, bk, software, prereg)
-    R.dump(records, out_path)                             # written before it is evaluated or printed
+    tmp_path = out_path + ".partial"
+    R.dump(records, tmp_path)                             # written before it is evaluated or printed
+    with open(tmp_path, "rb") as f:
+        os.fsync(f.fileno())
+    os.replace(tmp_path, out_path)                        # an interrupted write leaves no truncated result file
     print(f"records: {out_path}; calibration: {R.calibration_path(out_path)}; state: {state_path}")
     with gzip.open(R.calibration_path(out_path)) as gz:
         calib = gz.read()

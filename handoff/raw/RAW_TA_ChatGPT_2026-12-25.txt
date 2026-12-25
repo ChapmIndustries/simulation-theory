@@ -1,0 +1,632 @@
+FILE: impl/lattice_em_ref2.py
+```
+"""Independent implementation of CONTRACT_LatticeEM_v0.1 (ruleset 2).
+
+Flat field planes use index j * width + i. States are immutable. All arithmetic
+is over Python integers. Reject unencodable input or output, never wrap. The
+draft does not expressly prescribe this overflow policy or the tick domain.
+"""
+
+import hashlib
+import struct
+from dataclasses import dataclass
+
+MIN_I64 = -(1 << 63)
+MAX_I64 = (1 << 63) - 1
+RULESET = 2
+PLANES = ("ex", "ey", "bz", "pos", "neg")
+
+
+def _check_int(name, value, lower):
+    if type(value) is not int:
+        raise TypeError(f"{name} requires plain Python integers")
+    if value < MIN_I64 or value > MAX_I64:
+        raise OverflowError(f"{name} outside signed int64")
+    if value < lower:
+        raise ValueError(f"{name} below {lower}")
+
+
+@dataclass(frozen=True)
+class State:
+    """Construct from five flat iterables in A3 order, then an optional tick."""
+
+    width: int
+    height: int
+    ex: tuple
+    ey: tuple
+    bz: tuple
+    pos: tuple
+    neg: tuple
+    tick: int = 0
+
+    def __post_init__(self):
+        _check_int("width", self.width, 3)
+        _check_int("height", self.height, 3)
+        _check_int("tick", self.tick, 0)
+        for name in PLANES:
+            plane = tuple(getattr(self, name))
+            if len(plane) != self.width * self.height:
+                raise ValueError(f"wrong length for {name}")
+            lower = 0 if name in ("pos", "neg") else MIN_I64
+            for value in plane:
+                _check_int(name, value, lower)
+            object.__setattr__(self, name, plane)
+
+
+def state_root(state):
+    """A3, reading 'little-endian int64' as applying to the header too."""
+    h = hashlib.blake2b(digest_size=32, person=b"st-em-root")
+    h.update(struct.pack("<4q", RULESET, state.width, state.height, state.tick))
+    row = struct.Struct(f"<{state.width}q")
+    for name in PLANES:
+        plane = getattr(state, name)
+        for start in range(0, len(plane), state.width):
+            h.update(row.pack(*plane[start:start + state.width]))
+    return h.digest()
+
+
+def round_quarter(n):
+    """Nearest integer to n/4. Floor division makes the remainder 0..3."""
+    q, r = divmod(n, 4)
+    return q + int(r > 2 or (r == 2 and q % 2 != 0))
+
+
+def _sites(s):
+    """Yield flat indices for centre, east, north, west and south."""
+    w, h = s.width, s.height
+    for j in range(h):
+        for i in range(w):
+            yield (j * w + i,
+                   j * w + (i + 1) % w, ((j + 1) % h) * w + i,
+                   j * w + (i - 1) % w, ((j - 1) % h) * w + i)
+
+
+def gauss(s):
+    """A2 residual per site in audit precision, even outside int64."""
+    return tuple(s.ex[c] - s.ex[w] + s.ey[c] - s.ey[d] - s.pos[c] + s.neg[c]
+                 for c, _, _, w, d in _sites(s))
+
+
+def step(s):
+    """Return the next state. No arrival can be spent in this tick."""
+    size = s.width * s.height
+    b = [0] * size
+    jx, jy = [0] * size, [0] * size
+    pos, neg = list(s.pos), list(s.neg)
+    for c, e, n, w, d in _sites(s):
+        curl = s.ey[e] - s.ey[c] - s.ex[n] + s.ex[c]
+        b[c] = s.bz[c] - round_quarter(curl)
+
+        # A route records destination, current plane, link owner, orientation.
+        routes = ((e, jx, c, 1), (n, jy, c, 1), (w, jx, w, -1), (d, jy, d, -1))
+        out = (s.ex[c], s.ey[c], -s.ex[w], -s.ey[d])
+        for sign, stock, result in ((1, s.pos, pos), (-1, s.neg, neg)):
+            if stock[c] == 0:
+                continue
+            drive = tuple(sign * field for field in out)
+            best = max(drive)
+            if best < 2:
+                continue
+            dest, current, owner, direction = routes[drive.index(best)]
+            result[c] -= 1
+            result[dest] += 1
+            current[owner] += sign * direction
+
+    x, y = list(s.ex), list(s.ey)
+    for c, _, _, w, d in _sites(s):
+        x[c] += b[c] - b[d] - jx[c]
+        y[c] += b[w] - b[c] - jy[c]
+    return State(s.width, s.height, x, y, b, pos, neg, s.tick + 1)
+```
+SHA-256: c185ede58db3650739cd4e3e05f1fff48b70dc225f29d4138e8399b5fb010276
+FILE: tests/test_lattice_em_differential.py
+```
+"""TA: clean-room replay and directed checks for CONTRACT_LatticeEM_v0.1."""
+
+import hashlib
+from dataclasses import replace
+from fractions import Fraction
+from itertools import product
+from random import Random
+
+import pytest
+
+from impl import lattice_em_ref2 as ref
+from simtheory.contracts import lattice_em as em
+
+SIZES = (
+    (3, 3), (3, 4), (4, 3), (4, 4), (5, 7), (7, 5), (3, 13), (17, 3),
+    (6, 8), (8, 6), (9, 9), (10, 7), (7, 11), (12, 10), (11, 12),
+    (13, 8), (14, 11), (15, 12), (16, 13), (17, 13),
+)
+BASE = 20261225
+
+
+def seeded_state(seed, w, h):
+    rng = Random(seed)
+
+    def plane(low, high):
+        return tuple(rng.randint(low, high) for _ in range(w * h))
+
+    return ref.State(w, h, plane(-50, 50), plane(-50, 50), plane(-50, 50),
+                     plane(0, 4), plane(0, 4))
+
+
+# SHA-256 of the consecutive 32-byte roots, frozen before reading the engine.
+TRANSCRIPT = "e354e2fe7bdb157fef10bc9083201f5dedad20e38626a288fbd82a18106d8c9a"
+
+
+def _scalar(s):
+    def grid(plane):
+        return [list(plane[k:k + s.width]) for k in range(0, len(plane), s.width)]
+
+    return em.EMState(s.width, s.height, s.tick, grid(s.ex), grid(s.ey),
+                      grid(s.bz), grid(s.pos), grid(s.neg))
+
+
+def _flat(g):
+    return tuple(x for row in g for x in row)
+
+
+def _assert_same(s, actual, label):
+    expected_root, actual_root = ref.state_root(s), actual.state_root()
+    assert (s.width, s.height, s.tick) == (actual.width, actual.height, actual.tick), label
+    for name in ref.PLANES:
+        plane, grid = getattr(s, name), getattr(actual, name)
+        assert len(grid) == s.height and all(len(row) == s.width for row in grid), label
+        values = _flat(grid)
+        if values != plane:
+            k = next(k for k, v in enumerate(values) if v != plane[k])
+            pytest.fail(f"{label} {name}({k % s.width},{k // s.width}): "
+                        f"ref2={plane[k]} actual={values[k]}, "
+                        f"roots={expected_root.hex()}/{actual_root.hex()}")
+    assert expected_root == actual_root, f"{label} A3 encoding differs with identical planes"
+    return expected_root
+
+
+@pytest.mark.parametrize("engine", ["scalar", "arrays"])
+def test_seeded_replay(engine):
+    """Evolve independent copies. Never feed one engine's result to the other."""
+    if engine == "arrays":
+        pytest.importorskip("numpy")
+    trace = hashlib.sha256()
+    checks = 0
+    for offset, (w, h) in enumerate(SIZES):
+        seed = BASE + offset
+        s = seeded_state(seed, w, h)
+        totals, g = (sum(s.pos), sum(s.neg)), ref.gauss(s)
+        actual = _scalar(s)
+        if engine == "arrays":
+            arrays = em.to_arrays(actual)
+            actual = em.from_arrays(arrays, 0)
+        for tick in range(101):
+            if tick:
+                s = ref.step(s)
+                if engine == "arrays":
+                    arrays = em.step_arrays(arrays)
+                    actual = em.from_arrays(arrays, tick)
+                else:
+                    actual = actual.step()
+                checks += 1
+            label = f"{engine} seed={seed} size={w}x{h} tick={tick}"
+            assert s.tick == tick, label
+            trace.update(_assert_same(s, actual, label))
+            assert actual.token_totals() == (sum(s.pos), sum(s.neg)) == totals, label
+            assert min(s.pos) >= 0 and min(s.neg) >= 0, label
+            assert _flat(actual.gauss_residuals()) == ref.gauss(s) == g, label
+    assert checks == 2000
+    assert trace.hexdigest() == TRANSCRIPT
+    print(f"{engine}: {len(SIZES)} starts + {checks} steps, 0 differences, SHA-256 {trace.hexdigest()}")
+
+
+def _blank(w=3, h=3, **overrides):
+    z = (0,) * (w * h)
+    return replace(ref.State(w, h, z, z, z, z, z), **overrides)
+
+
+def _one(k, value, size=9):
+    return (0,) * k + (value,) + (0,) * (size - k - 1)
+
+
+def _checked_step(s):
+    t = ref.step(s)
+    assert (sum(t.pos), sum(t.neg)) == (sum(s.pos), sum(s.neg))
+    assert ref.gauss(t) == ref.gauss(s)
+    _assert_same(t, _scalar(s).step(), f"directed tick {t.tick}")
+    return t
+
+
+def test_non_square_encoding_vector():
+    s = _blank(3, 4, tick=0x0102030405060708,
+               ex=_one(0, -2, 12), ey=_one(11, 3, 12), bz=_one(5, -5, 12),
+               pos=_one(8, 4, 12), neg=_one(3, 1, 12))
+    root = _assert_same(s, _scalar(s), "A3 vector")
+    assert root.hex() == "4da1f77c794ad4b3f12c624970de8f5ffe0898003d6c67ac9222addba11d9d38"
+
+
+def test_signed_rounding():
+    for base in (0, 2**53, -(2**53), 2**65 - 10, -(2**65) + 10):
+        for n in range(base - 8, base + 9):
+            assert ref.round_quarter(n) == em.round_half_even_div(n, 4) == round(Fraction(n, 4))
+
+
+def test_every_small_outward_tuple():
+    # At (0,0) west and south wrap. Four of each species can each spend at most one.
+    stock = _one(0, 4)
+    for a, b, c, d in product(range(-3, 4), repeat=4):
+        s = _blank(ex=(a, 0, -c) + (0,) * 6, ey=(b,) + (0,) * 5 + (-d, 0, 0),
+                   pos=stock, neg=stock)
+        t = _checked_step(s)
+        for sign, plane in ((1, t.pos), (-1, t.neg)):
+            best, dest = 1, None
+            for k, strength in zip((1, 3, 2, 6), (a, b, c, d), strict=True):
+                if sign * strength > best:
+                    best, dest = sign * strength, k
+            want = list(stock)
+            if dest is not None:
+                want[0] -= 1
+                want[dest] += 1
+            assert plane == tuple(want), (sign, a, b, c, d)
+
+
+def _converging(count):
+    # Four positive arrivals and one negative departure. Jx(0,0) = -2.
+    return _blank(ex=(-2, 0, 2, 0, 0, 0, 0, 0, 0),
+                  ey=(-2, 0, 0, 0, 0, 0, 2, 0, 0),
+                  pos=(count, 4, 4, 4, 0, 0, 4, 0, 0), neg=_one(0, 1))
+
+
+def test_saturated_arrivals_and_wide_totals():
+    s = _converging(ref.MAX_I64 - 4)
+    t = _checked_step(s)
+    assert (t.pos[0], t.neg[0], t.neg[1], t.ex[0]) == (ref.MAX_I64, 0, 1, 0)
+    assert sum(t.pos) == ref.MAX_I64 + 12
+    assert (t.pos[0] - t.neg[0]) - (s.pos[0] - s.neg[0]) == 5
+    assert ref.gauss(s)[0] == -ref.MAX_I64 - 3 < ref.MIN_I64
+
+
+def test_two_anchored_predecessors_can_share_a_successor():
+    a = _blank(ex=_one(0, 2), pos=_one(0, 2), neg=_one(1, 2))
+    pairs = (1, 1) + (0,) * 7
+    b = _blank(pos=pairs, neg=pairs)
+    assert ref.gauss(a) == ref.gauss(b) == (0,) * 9
+    assert ref.state_root(a) != ref.state_root(b)
+    assert _checked_step(a) == _checked_step(b) == replace(b, tick=1)
+
+
+def test_wide_curl_with_representable_result():
+    v = 1 << 62
+    s = _blank(4, 3, ey=(v, -v) * 6)
+    assert _checked_step(s) == _blank(4, 3, bz=(v // 2, -(v // 2)) * 6, tick=1)
+
+
+def test_minimum_int64_in_signed_decisions():
+    s = _blank(ex=(ref.MIN_I64,) * 9, pos=_one(0, 1), neg=_one(0, 1))
+    t = _checked_step(s)
+    assert t.pos == _one(2, 1) and t.neg == _one(1, 1)
+    assert t.ex[0] == t.ex[2] == ref.MIN_I64 + 1
+
+
+def test_halo_witnesses():
+    # Vacuum: a diagonal dependency through Faraday then Ampere.
+    t = _checked_step(_blank(5, 5, ey=_one(21, 4, 25)))
+    assert t.bz[20] == -1 and t.ex[0] == 1
+    # A token can depend on a field two columns away, then advance each tick.
+    w, h = 15, 3
+    a = _blank(w, h, ex=((-2,) + (2,) * (w - 1)) * h, pos=_one(1, 1, w * h))
+    b = replace(a, ex=(-3, *a.ex[1:]))
+    for k in range(1, 7):
+        a, b = _checked_step(a), _checked_step(b)
+        assert a.pos[k + 1] == 1 and b.pos[k + 1] == 0
+
+
+def test_rounded_transverse_mode_is_stationary():
+    s = _blank(4, 3, ey=(1, -1) * 6)
+    assert _checked_step(s) == replace(s, tick=1)
+
+
+def test_ref2_rejects_unencodable_results_atomically():
+    m = ref.MAX_I64
+    for s in (_converging(m), _blank(tick=m), _blank(ex=(m,) * 9, bz=_one(0, 1)),
+              _blank(ex=_one(0, -4), bz=_one(0, m))):
+        original = ref.state_root(s)
+        with pytest.raises(OverflowError):
+            ref.step(s)
+        assert ref.state_root(s) == original
+
+
+def test_ref2_rejects_invalid_input():
+    for changes in ({"pos": _one(0, -1)}, {"tick": -1}, {"ex": (0,) * 8}, {"width": 2}):
+        with pytest.raises(ValueError):
+            _blank(**changes)
+    with pytest.raises(TypeError):
+        _blank(neg=_one(0, True))
+    with pytest.raises(OverflowError):
+        _blank(ey=_one(0, 1 << 63))
+
+
+def test_conservation_does_not_replace_replay():
+    # Suppressing all currents passes A1/A2 in this example, even if G starts at zero.
+    start = _blank(ex=_one(0, 2), pos=_one(0, 2), neg=_one(1, 2))
+    stale = replace(start, tick=1)
+    actual = _checked_step(start)
+    assert ref.gauss(stale) == ref.gauss(actual)
+    assert (sum(stale.pos), sum(stale.neg)) == (sum(actual.pos), sum(actual.neg))
+    assert ref.state_root(stale) != ref.state_root(actual)
+
+
+def test_no_relay_of_arrivals_in_one_tick():
+    s = _blank(5, 3, ex=(2,) * 15, pos=_one(0, 4, 15))
+    t = _checked_step(s)
+    assert t.pos == (3, 1) + (0,) * 13
+
+
+def test_current_signs_and_periodic_wrap_on_both_axes():
+    pytest.importorskip("numpy")
+    for axis, target in (("ex", 2), ("ey", 6)):
+        for sense in (1, -1):
+            tail, head = (target, 0) if sense == 1 else (0, target)
+            s = _blank(**{axis: _one(target, 2 * sense)},
+                       pos=_one(tail, 1), neg=_one(head, 1))
+            t = _checked_step(s)
+            assert t.pos == s.neg and t.neg == s.pos
+            assert t.ex == t.ey == t.bz == (0,) * 9
+            arrays = em.step_arrays(em.to_arrays(_scalar(s)))
+            _assert_same(t, em.from_arrays(arrays, 1), f"{axis} crossing {sense}")
+```
+SHA-256: e92255e2b0375f3942f7829a5b4f6b451ffee76a569ad3d844c117aa00606726
+FILE: handoff/reviews/REVIEW_LatticeEM_IndependentImpl_ChatGPT_2026-12-25.md
+```
+# TA independent implementation and review of CONTRACT_LatticeEM v0.1
+
+**2026-12-25 · ChatGPT · ruleset 2 · PR 107**
+
+**Requested differential PASS. Hold unrestricted int64 verification.** The contract was sufficient to reproduce all 20 requested trajectories without looking at the engine. On two additional legal inputs, the scalar and vector engines produce different roots even though both successors fit, conserve both species and preserve every Gauss residual. Independent forward replay is essential.
+
+## Scope and outcomes
+
+All references below use `ChapmIndustries/simulation-theory@5eb2f00191454c29583a7e6c5cc93e04e7107a13`. The brief came from `5d4ead605b59757f9e5eed15f58d53f4ec2d726e`. Line keys are C for `docs/contracts/CONTRACT_LatticeEM_v0.1.md`, M for `src/simtheory/contracts/lattice_em.py` and T for `tests/test_lattice_em.py`. P0 blocks interchangeable verification, P1 affects validity or reconstruction, P2 concerns diagnostics or robustness and P3 clarifies presentation.
+
+I read C as the sole repository input to the independent implementation. Before opening M, T or any other project code I saved the complete module and generated all 2,020 roots. The freeze is a local record of work order, with no external timestamp. The delivered implementation is byte-identical to that snapshot.
+
+| Frozen item | SHA-256 |
+|---|---|
+| C | `aade66de49de3a789ced811d859b132bc8133c7670e1d2da80432f54b46086e6` |
+| `impl/lattice_em_ref2.py` | `c185ede58db3650739cd4e3e05f1fff48b70dc225f29d4138e8399b5fb010276` |
+| 2,020 raw 32-byte digests concatenated in seed order, ticks 0 through 100 per seed | `e354e2fe7bdb157fef10bc9083201f5dedad20e38626a288fbd82a18106d8c9a` |
+
+The independent engine uses flat immutable planes, Python integer arithmetic, signed scores and first occurrence, simultaneous scatter into fresh counts and link currents, and a separate Ampere pass. Current and arrivals come from the same accepted crossing. All physics reads are local to the stage. I interpreted all A3 words as signed int64, tick as nonnegative, and unrepresentable final states as a rejected transition. The draft needs to make the metadata and overflow rules explicit.
+
+After the freeze I read the pinned scalar and NumPy code, existing tests, package initializers and test configuration. I ran a focused checkout with those files. No historical results, registrations, device jobs or changes to existing source were involved.
+
+| Comparison with ref2 | Starts matched | Post-tick roots matched | Mismatches |
+|---|---:|---:|---:|
+| `EMState.step().state_root()` | 20/20 | 2,000/2,000 | 0 |
+| `step_arrays` then `from_arrays(..., tick).state_root()` | 20/20 | 2,000/2,000 | 0 |
+
+The same 20 trajectories are used twice. Each engine evolves its own copy. The array API has no tick counter, so the harness supplies the loop index. The harness compares dimensions, tick, five planes, A1, every A2 entry and A3 at every step. It checks the combined A3 digest against the frozen transcript. No mismatch or interpretive adjustment occurred in the requested sample.
+
+Seeds 20261225 through 20261244 use a fresh `random.Random(seed)` per case. The test lists dimensions in order, including 3×3, 3×13, 17×3 and 17×13. Draws are inclusive, field-major in A3 order, one row after another, with fields in [−50,50] and counts in [0,4]. The additional tests include all 7⁴ outward tuples in [−3,3]⁴ for both signs, exact rational rounding checks, periodic crossings, saturation, independent rejection cases and explicit halo witnesses. Reproduction commands and actual output follow the review.
+
+## Scores for the pinned draft and engine
+
+| Aspect | Score | What earns 9/10 |
+|---|---:|---|
+| Contract clarity | 8/10 | Specify signed choices, step snapshots, header types and bounds, overflow, and the halo metric. Publish the small A3 vector below. |
+| Correctness | 6/10 | Keep the scalar law, make array results or rejections identical at all boundaries, validate before accepting a state, and correct locality and dispersion claims. |
+| Test strength | 7/10 | Keep T's useful long runs. Add independent vectors, exact ties and saturation, invalid-state rejection, worst-case halos and mandatory scalar/array boundary parity in CI. |
+| **WHOLE** | **7/10** | Demonstrate all of those on the same revision, including rejection before commit, a predecessor-bound replay check and a clean run of both failing array examples. |
+
+The scores apply to the pinned work before TA. The required sample and the two mathematical conservation laws are strong. The conflicting, representable successors limit the overall score.
+
+## P0 · Same input, two valid-looking successors
+
+**1. Curl overflow before rounding** (C19,23–24,47–51 · M127–130,156–158,198,223–227 · T52–59). On 4×3, repeat the row `ey = [v,−v,v,−v]` with `v = 2^62` and all other entries zero. The exact curls alternate −2^63 and +2^63. Scalar and ref2 give alternating ±2^61 for the updated magnetic field, and zero for both electric fields. NumPy turns both curls into −2^63, gives uniform +2^61 and leaves ey unchanged. The positive endpoint wrapped before a non-linear operation. Checking final range or A1/A2 cannot detect this error.
+
+**2. Unary negation changes token decisions** (C25–31 · M132–151,228–232). On 3×3 let every ex be −2^63 and place one token of each sign at (0,0). Everything else is zero. Exact outward fields are (−2^63,0,+2^63,0). Positive moves west and negative east, increasing ex on the two crossed links by one. NumPy cannot represent +2^63 when forming the outward vector or negating it for negative charges. Both tokens stay put. Curl is zero, isolating this defect from finding 1. Again both A1 and A2 pass. The five boundary runs below report each actual digest or rejection.
+
+**Required arithmetic clause for C19,23–33.** Evaluate differences, negations, rounding, fluxes, updates and audits over mathematical integers. For `n = 4q+r` with `0 ≤ r < 4`, use `q+1` iff `r > 2` or `r = 2` and q is odd. Otherwise use q. Compute the whole candidate from one validated predecessor. Range-check all final values and the new tick before narrowing or publishing. Reject the block atomically on any out-of-range result. A slow exact fallback must also accept every representable result whose intermediates exceed int64. Wrapping, clipping or suppressing a move changes the law.
+
+### Widths for a single step
+
+Write `D = 2^63` and `Mmax = D−1`. Widths below are sufficient signed widths for validated input in [−D,Mmax], including transient results. The bounds on combined expressions are deliberately conservative.
+
+| Quantity | Bound | Bits |
+|---|---|---:|
+| Directed field or signed score | absolute value ≤ D | 65 |
+| curlE or divE of a stored state | absolute value ≤ 4D−2 | 66 |
+| rounded curlE/4 | absolute value ≤ D, including the even endpoint | 65 |
+| provisional bz | [−2D,2D−1] | 65 |
+| difference of provisional bz | absolute value ≤ 4D−1 | 66 |
+| that difference with signed current | absolute value ≤ 4D+1 | 67 |
+| provisional ex or ey | absolute value ≤ 5D+1 | 67 |
+| net charge of a stored state | [−Mmax,Mmax] | 64 |
+| G of a stored state | absolute value ≤ 5D−3 | 67 |
+| candidate count or tick | at most Mmax+4 or Mmax+1 | 65 |
+
+For example, two positive and two negative terms give `2Mmax+2D` for curl. The extreme quotient is `D−1/2`, which rounds to D. The provisional magnetic difference plus the old E and two crossings gives the displayed electric bound. Signed 128-bit local arithmetic is ample. Each A1 total can reach `W·H·Mmax`. Use arbitrary precision or a proved accumulator width under an explicit area cap. Squared diagnostics have separate bounds.
+
+For a fast-path guard, let F, Cb and Tm bound absolute E, absolute bz and counts on the validated input. Sufficient conditions are `4F ≤ Mmax`, `3F+2Cb+2 ≤ Mmax`, `Tm+4 ≤ Mmax` and `tick < Mmax`. The field conditions follow from `|bz'| ≤ Cb+F` and `|J| ≤ 2`. Derive bounds in wide arithmetic before using the kernel. In particular, taking int64 absolute values first fails at −D. Use the exact path whenever this sufficient test fails. Always widen audits. Selecting an implementation must have no effect on any cell's update.
+
+## Exact conservation and P1 findings
+
+**A2 is an identity over the integers** (C23–33,42–46,51,69 · M97–108,153–181,233–251). Let Dx and Dy be periodic backward differences. Each crossing contributes s along the link or −s against it, where s is the token sign. That same crossing changes charge at its travel origin by −s and at its destination by +s. Adding crossings gives `Δq = −Dx Jx − Dy Jy`. With the same rounded plane b' in both differences, Ampere gives
+
+~~~text
+ΔG = Dx(Dy b' − Jx) + Dy(−Dx b' − Jy) − Δq
+   = (Dx Dy − Dy Dx)b' = 0.
+~~~
+
+Periodic shifts commute. This holds for any integer b', even a physically wrong one, and for arbitrary initial G. A1 holds because each move spends one available token, credits it once and never spends an arrival twice. Exact conservation alone cannot certify rounding, tie order or which moves were allowed.
+
+On a link with field ≥2, only forward positive and backward negative can cross. Both contribute +1. At a field ≤−2, forward negative and backward positive each contribute −1. Thus |J|≤2, with equality achievable, and each node can receive at most four tokens total. Each sign can depart at most once, including simultaneous departures of opposite signs. One species changes by −1 through +4. The largest |Δq| is 5, attained by four positive arrivals and one negative departure when all four central outward fields are −2. A fifth positive arrival is impossible. The saturation test reaches a stored count of Mmax, a total of Mmax+12 and G = −Mmax−3 while still satisfying both audits exactly.
+
+**3. Final-state overflow has no contractual outcome** (C14,19,32–33,42–49 · M115–124,170–181,235–251). A uniform ex of Mmax and bz(0,0)=1 with all else zero yields ex'(0,0)=Mmax+1. With the preceding inward fixture and central positive count Mmax, the result is Mmax+4. In both cases Python returns an exact successor and only fails on encoding. The converted array state yields a root even with a wrapped field or negative count. The first changes G by a multiple of 2^64 and the second also fails A1. A modular audit could miss a change of exactly 2^64. Require the P0 arithmetic clause, including rejection before returning a publishable successor. This is a failure of int64 closure, with no exception to the integer proof.
+
+**4. Header domain differs at tick 2^63** (C5,10,19,47–49 · M115–124,180,206–208). M writes the first four words unsigned and all cells signed. The common nonnegative signed range has identical bytes. From tick Mmax a vacuum step produces tick 2^63. Both project paths can hash it while ref2 rejects it. The divergence comes from reading “all values” and “little-endian int64” literally. I recommend restricting to the common domain, which preserves all roots there. If the project wants unsigned counters, explicitly permit them and define the terminal tick instead.
+
+**Suggested A3 wording.** Ruleset is 2, W and H are each at least 3, genesis tick is 0 and each accepted successor increments it by exactly one. Metadata is nonnegative and at most 2^63−1. Serialize four consecutive eight-byte little-endian words (ruleset, W, H, tick), then all of ex, then ey, bz, pos and neg. For each plane visit j from 0 through H−1, inside that i from 0 through W−1. Use signed two's-complement little-endian int64 for each cell, with nonnegative counts. There are exactly `32 + 40WH` bytes with no padding or additional lengths. Hash with unkeyed BLAKE2b, digest length 32 bytes and the ASCII personalization `st-em-root` zero-padded to 16 bytes. Compare the raw digest.
+
+A 512-byte check vector uses W=3, H=4, tick=0x0102030405060708. Set ex(0,0)=−2, ey(2,3)=3, bz(2,1)=−5, pos(2,2)=4, neg(0,1)=1. Other cells are zero. Both implementations give `4da1f77c794ad4b3f12c624970de8f5ffe0898003d6c67ac9222addba11d9d38`.
+
+**5. Validate a canonical snapshot before replay or hashing** (C10–19,40–49 · M71–94,97–124,143–150,200–208,221–232). Only `vacuum` checks minimum dimensions. The public constructor, mutable rows and conversions bypass it. For a 3×3 vacuum, regroup ex's nine zero entries as rows of lengths 4, 2 and 3. The root is unchanged because the emitted words are identical. Stepping raises IndexError. Also, negative stock passes the scalar truth test and fails the array `> 0` test. These are invalid inputs that should be rejected at ingress. A root by itself does not validate a nested object.
+
+Require exactly five H×W integer planes, actual int64 array dtype or explicitly checked exact integers, no booleans, nonnegative counts, a known ruleset and valid dimensions and tick. Check products, length and a documented resource limit before allocation. Reject ragged, trailing or missing data and inconsistent shapes. Freeze a validated copy for the audits and replay. Repeat the shape and range checks on any supplied child. This describes a verifier boundary the draft needs to specify. I did not assess a deployed ingestion service.
+
+**6. A3 needs a trusted predecessor** (C40–49 · M115–124,153–195 · T62–69). In a 3×3 box let A have ex(0,0)=2, pos(0,0)=2 and neg(1,0)=2. Let B have a neutral pair at each of those two nodes and zero fields. All unspecified entries are zero. Both have totals (2,2), G=0 everywhere and distinct initial roots. A has Jx=2 on one link and B has no moves. Their successors are identical. A stale copy of A with only tick advanced also passes A1/A2, but fails forward replay. These are properties of the dynamics.
+
+Bind the ruleset, dimensions, tick and previous root to an accepted checkpoint. Validate the parent against that commitment, re-execute forward independently and compare the computed root to the claimed next root and to any supplied state. Reject any mismatch. A verifier checking its own submitted history without an external anchor cannot establish the intended history. `unstep_vacuum` returns B for the shared successor. It cannot establish that B was the predecessor. Guard the helper against tick zero (currently returns −1) and restrict ordinary use to vacuum or independently proven no-motion histories. The absence of moves in the child gives no such proof.
+
+**7. One raw 3×3 halo is insufficient for tokens** (C25–38 · M16–30,132–179,223–250 · T113–123). Distinguish a local stage from an entire composed tick. Measure periodic distance between *owners*. A new bz needs radius one. New E can need a diagonal input through an adjacent plaquette, at Manhattan distance two and Chebyshev distance one. For instance ey(1,−1)=4 alone gives bz'(0,−1)=−1 and ex'(0,0)=1. The current also depends on decisions at both endpoints. Final token counts can require distance two along an axis, even in the Chebyshev metric.
+
+Take W≥5, H≥3, ex=+2 except column zero at −2, a single positive at (1,0), everything else zero. Change only ex(0,0) to −3. Originally the tie (+x,−x) sends the token to (2,0). The modified state sends it to (0,0). This is a distance-two dependency with no change in rounded bz. T samples a single perturbation and tests an upper bound. It cannot establish that radius one fails.
+
+**Suggested C35–38 wording.** Each stage reads local values and incident neighbours. For a full tick from raw state, a periodic Manhattan halo of two cells suffices and is sometimes necessary. A square halo of radius two is also safe. A staged implementation may exchange newly computed plaquettes and crossing decisions between stages. Apply global acceptance checks separately.
+
+For k≥1, the conservative 2k halo is safe. The tight worst-case bound for these five planes before wraparound is k+1 in either metric. Here is a derivation for the stated law, assuming valid transitions and excluding the global commit decision.
+
+- Double spatial coordinates and attach offsets (0,0), (1,0), (0,1), (1,1) to counts, ex, ey and bz. Assign p=1 to counts and bz, p=0 to electric fields.
+- In these units, the largest one-step Manhattan distances are 2 for counts→counts, 1 for counts→E, 3 for E→counts, 2 for E→E, 1 for E↔bz and 0 for bz→bz. For example, a token arrival can depend on an incident link one half-cell from its origin, then travel one cell. A field can depend on another through a shared plaquette or endpoint.
+- Each edge length is at most `2 + p(output) − p(input)`. Add along a path. Converting its endpoints back to owners costs at most the L1 difference of their offsets. That cost plus the net p change is at most 2 for every pair. Hence the bound is `(2k+2)/2 = k+1` cells.
+- With W≥2k+3 the token example attains k+1. The original token keeps moving east over +2 links, leaving +1 behind. In the other run the westward move restores −2 on the changed link and the token stops at column zero. The induced curls stay within one unit so bz remains zero. The directed test checks k=1 through 6.
+
+## P2 and P3 findings
+
+**8. P2 · Tie order is complete but the negative threshold admits a misreading** (C25–31,69 · M137–151,228–232). The fixed order chooses a unique first maximum independently per sign. “Magnitude” could lead to `abs(min(outward))`, which would move a negative token even at outward (2,2,2,2). Both engines use the correct signed test in range.
+
+**Suggested text.** From the same pre-tick E and stock, process each sign s independently. Score each direction by s times its outward field in (+x,+y,−x,−y) order. Move exactly one token iff stock is positive and the largest score is at least 2. Use the first maximum. Sum all signed crossings starting from zero, including simultaneous opposite travel on one link. Apply Ampere using the new bz, then settle departures and arrivals simultaneously. Arrivals become spendable next tick.
+
+**9. P2 · The shadow diagnostic can overflow separately** (C55–59 · M110–113,211–214 · T97–110). In a 3×3 vacuum with only bz(0,0)=2^32, the exact shadow diagnostic on the first pair of states is 2^66. The array function returns 0. The conversion to Python int happens after the products and sums. Widen before multiplication and accumulation or establish a separate bound. This example concerns the diagnostic, with no inference about historical measurements.
+
+**10. P2 · Scope the wave and energy statements** (C37–38,55–62,77 · M20–22,39–43 · T81–110). The unrounded, current-free stencil gives the stated dispersion and the long-wave speed 1/2. The axis value at π/8 is 0.19540103691. Diagonal phase speed exceeds axis speed by 0.02084% at k=0.1 and 2.17636% at k=1 by that formula. Rounding is nonlinear. For an even-width box, ey alternating +1,−1 by column, all else zero, gives curl ±2. Each tie rounds to zero. The mode is stationary although unrounded Yee gives ω=π/3. The measured wave speed therefore cannot bound the dependency cone.
+
+Qualify exact shadow conservation as applying to unrounded evolution with zero current. With Cₑ the stated curl, b± the adjacent half-time planes and inner products summed over the box, periodic summation by parts gives
+
+~~~text
+H_n − H_(n−1) = <Cₑ E_n − 4 R(Cₑ E_n / 4), b+ + b−>
+                − <E_n, J_n + J_(n−1)>.
+~~~
+
+The change in the magnetic term contributes −4R paired with the sum of the two magnetic planes. Expanding the electric cross term with both Ampere steps adds the curl term and the two currents. This separates rounding from work by charges. The reported drift of a particular pulse offers no uniform drift guarantee.
+
+**11. P3 · Threshold-one explanation is conditional** (C70–71 · M35–37). Change “it hops straight back” to “it can hop straight back when the self-field wins the next decision.” Under a hypothetical threshold of one, a uniform ex=1 and a single positive token make the crossed link zero while the next eastward link remains +1. The next hop is forward.
+
+## Reproduction and actual output
+
+Run from the checkout root after placing the two Python files at their indicated paths. I used CPython 3.12.16, NumPy 2.3.5, pytest 9.2.0 and Ruff 0.17.8. I installed pytest and Ruff in a private temporary dependency directory and disabled third-party pytest plugin autoload in the final run. Commands assume those dependencies are already on the executable and module paths. The focused run and combined run overlap. The combined run includes the 18 existing tests and all 16 new tests. The probes below deliberately expose differences outside the random sample.
+
+~~~console
+$ export PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
+$ ruff check impl/lattice_em_ref2.py tests/test_lattice_em_differential.py
+All checks passed!
+$ python3 -m pytest -q -s tests/test_lattice_em_differential.py
+scalar: 20 starts + 2000 steps, 0 differences, SHA-256 e354e2fe7bdb157fef10bc9083201f5dedad20e38626a288fbd82a18106d8c9a
+.arrays: 20 starts + 2000 steps, 0 differences, SHA-256 e354e2fe7bdb157fef10bc9083201f5dedad20e38626a288fbd82a18106d8c9a
+...............
+16 passed in 3.57s
+$ python3 -m pytest -q tests/test_lattice_em.py tests/test_lattice_em_differential.py
+..................................                                       [100%]
+34 passed in 6.26s
+~~~
+
+### Boundary probes on the pinned implementation
+
+These are direct measurements of current behavior, kept separate from the passing conformance tests so a future fix never has to reproduce a defect. The first two should become mandatory agreement checks when the vector path is corrected. The next three need a common rejection rule. For tick-limit the array harness increments the external tick. “scalar-A1/A2” is the conjunction on Python values before serialization. The two booleans after “array-A1/A2” are separate checks on the converted result.
+
+~~~bash
+PYTHONPATH="src:.:tests:${PYTHONPATH:-}" python3 - <<'PY'
+from test_lattice_em_differential import _blank, _converging, _one, _scalar, em, ref
+
+m, v = ref.MAX_I64, 1 << 62
+for name, s in [
+    ("wide-curl", _blank(4, 3, ey=(v, -v) * 6)),
+    ("negate-min", _blank(ex=(ref.MIN_I64,) * 9, pos=_one(0, 1), neg=_one(0, 1))),
+    ("field-limit", _blank(ex=(m,) * 9, bz=_one(0, 1))),
+    ("count-limit", _converging(m)),
+    ("tick-limit", _blank(tick=m)),
+]:
+    a = _scalar(s)
+    b = a.step()
+    c = em.from_arrays(em.step_arrays(em.to_arrays(a)), a.tick + 1)
+    try:
+        clean = ref.state_root(ref.step(s))
+    except OverflowError:
+        clean = None
+    try:
+        scalar = b.state_root()
+    except OverflowError:
+        scalar = None
+    array = c.state_root()
+    a1 = c.token_totals() == a.token_totals() and min(map(min, c.pos + c.neg)) >= 0
+    a2 = c.gauss_residuals() == a.gauss_residuals()
+    print(name, "array-A1/A2", a1, a2)
+    exact = (b.gauss_residuals() == a.gauss_residuals() and b.token_totals() == a.token_totals()
+             and min(map(min, b.pos + b.neg)) >= 0)
+    print("  scalar-A1/A2", exact, "ref2", clean.hex() if clean else "reject")
+    print("  scalar", scalar.hex() if scalar else "unencodable")
+    print("  arrays", array.hex())
+    if name == "wide-curl":
+        print("bz row", b.bz[0], c.bz[0])
+    if name == "negate-min":
+        print("pos/neg row", b.pos[0], b.neg[0], c.pos[0], c.neg[0])
+    if name == "field-limit":
+        print("ex", b.ex[0][0], c.ex[0][0])
+    if name == "count-limit":
+        print("pos", b.pos[0][0], c.pos[0][0])
+    if name == "tick-limit":
+        print("tick", b.tick, c.tick)
+
+a = em.EMState.vacuum(3, 3)
+b = a.copy()
+b.ex = [[0]*4, [0]*2, [0]*3]
+print("ragged root equals canonical", b.state_root() == a.state_root())
+try:
+    b.step()
+except IndexError as error:
+    print("ragged step", type(error).__name__)
+a.pos[0][0] = -1
+a.ex[0][0] = 2
+print("negative stock after step", a.step().pos[0],
+      em.from_arrays(em.step_arrays(em.to_arrays(a)), 1).pos[0])
+print("inverse at zero", em.EMState.vacuum(3, 3).unstep_vacuum().tick)
+a = em.EMState.vacuum(3, 3)
+a.bz[0][0] = 2**32
+arr = em.to_arrays(a)
+print("shadow exact/array", 4 * (2**32)**2, em.shadow_energy(arr, em.step_arrays(arr)))
+PY
+~~~
+
+~~~text
+wide-curl array-A1/A2 True True
+  scalar-A1/A2 True ref2 754deea41f248e4ae596ad67092903efef038c1e9797b96ae2e22089148f6696
+  scalar 754deea41f248e4ae596ad67092903efef038c1e9797b96ae2e22089148f6696
+  arrays 992d7333030b4210b5716ec84ead41fc2c6fd3ec59a454e8d56969c999340ad9
+bz row [2305843009213693952, -2305843009213693952, 2305843009213693952, -2305843009213693952] [2305843009213693952, 2305843009213693952, 2305843009213693952, 2305843009213693952]
+negate-min array-A1/A2 True True
+  scalar-A1/A2 True ref2 c8a5b0233c923356b568bb65ce85530652224957ea33587b3193af8ebb76a27e
+  scalar c8a5b0233c923356b568bb65ce85530652224957ea33587b3193af8ebb76a27e
+  arrays c3f5503684aa322de26a097e5a9048f34986d14956139e91ab157805ad3ec885
+pos/neg row [0, 0, 1] [0, 1, 0] [1, 0, 0] [1, 0, 0]
+field-limit array-A1/A2 True False
+  scalar-A1/A2 True ref2 reject
+  scalar unencodable
+  arrays 74195f1c83fa256ae9f741151f7b84debee681523be2b5322e90da1f7a83db3c
+ex 9223372036854775808 -9223372036854775808
+count-limit array-A1/A2 False False
+  scalar-A1/A2 True ref2 reject
+  scalar unencodable
+  arrays b81ce63ff28b8d60ce78dd96b35e08f0cb4af7591b308c843948114ee7526dfb
+pos 9223372036854775811 -9223372036854775805
+tick-limit array-A1/A2 True True
+  scalar-A1/A2 True ref2 reject
+  scalar 038acdee6d51b60d272f21215616eb4a5953c4113268cbde0ea394359fb91bd3
+  arrays 038acdee6d51b60d272f21215616eb4a5953c4113268cbde0ea394359fb91bd3
+tick 9223372036854775808 9223372036854775808
+ragged root equals canonical True
+ragged step IndexError
+negative stock after step [-2, 1, 0] [-1, 0, 0]
+inverse at zero -1
+shadow exact/array 73786976294838206464 0
+~~~
+```
+SHA-256: 4f60a8d7789c8e4b7ba1226ee597958401f5af3328dc6cf97aa17cc27bface9c

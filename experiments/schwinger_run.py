@@ -17,6 +17,10 @@
 
 One registration has one authoritative journal in this checkout, runs/quantum/.attempts/<id>.json.
 Always use the original checkout and --out. Preserve the journal, its .lock and the calibration together.
+On Windows, a launch also reserves <id>.active by exclusive creation on the local filesystem.
+Windows removes it on last close, including after process termination. Never break a live lock or
+infer ownership from age. If a file remains, stop all launchers, verify that no owner remains and
+reconcile the journal with the provider before removing only the orphaned .active file.
 Independent copies of the checkout cannot coordinate. Never start another copy to recover a job.
 Before upgrading, reconcile any legacy <out>.state.json with the provider. Both historical IDs are closed.
 Order of events, each written to disk before the next:
@@ -207,6 +211,24 @@ def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any,
         log(f"job {cur['job']} ended as {cur['state']}: a new submission of the same circuits is allowed")
 
 
+@contextmanager
+def _windows_reservation(path: Path) -> Iterator[None]:
+    """Keep a separate, temporary name reserved for the entire journal operation."""
+    if os.name != "nt":
+        yield
+        return
+    slot = path.with_suffix(".active")
+    try:
+        fd = os.open(slot, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_TEMPORARY, 0o600)
+    except OSError as exc:
+        raise SystemExit(f"cannot exclusively lock {path} via {slot} ({exc}). Check for an active launch "
+                         "and reconcile any orphan before retrying.") from exc
+    try:
+        yield
+    finally:
+        os.close(fd)  # Delete on last close. Never unlink a possible successor by name.
+
+
 # Lock a stable file, never the inode replaced by save_state. Closing the descriptor releases
 # ownership even on process death. A nonempty lock file remembers that a journal must exist.
 @contextmanager
@@ -216,10 +238,11 @@ def _journal(registration: str) -> Iterator[Path]:
     ATTEMPTS.mkdir(parents=True, exist_ok=True)
     sync_directory(ATTEMPTS.parent)
     path = ATTEMPTS / f"{registration}.json"
-    with path.with_suffix(".lock").open("a+b") as lock:
+    with _windows_reservation(path), path.with_suffix(".lock").open("a+b") as lock:
         lock.seek(0)
         try:
             if os.name == "nt":
+                # Keep coordinating with older runners that only took the byte-range lock.
                 import msvcrt
                 msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
             else:

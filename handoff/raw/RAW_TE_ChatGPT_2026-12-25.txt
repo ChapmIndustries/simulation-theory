@@ -1,0 +1,2671 @@
+FILE: src/simtheory/quantum/hardware.py
+```
+"""Shared IBM device selection, provenance and sampling for the quantum runners."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from qiskit import QuantumCircuit
+
+SEED_TRANSPILER = 11
+SEED_SIMULATOR = 2026
+
+
+def get_backend(name: str, exclude: tuple[str, ...] = ()) -> tuple[Any, str]:
+    if name.startswith("fake_"):
+        from qiskit_ibm_runtime import fake_provider
+        cls = getattr(fake_provider, "Fake" + name[5:].capitalize())
+        return cls(), "fake-snapshot"
+    if name != "ibm":
+        sys.exit("hardware runs pick the device by the pre-registered rule: use --backend ibm (least busy eligible "
+                 "Heron r2+ device at submission); a hand-picked device is refused")
+    from qiskit_ibm_runtime import QiskitRuntimeService
+    token = os.environ.get("QISKIT_IBM_TOKEN")
+    if not token:
+        sys.exit("set QISKIT_IBM_TOKEN to your IBM Quantum API key (see the run note for steps)")
+    kw: dict[str, Any] = {"channel": "ibm_quantum_platform", "token": token}
+    if os.environ.get("QISKIT_IBM_INSTANCE"):
+        kw["instance"] = os.environ["QISKIT_IBM_INSTANCE"]
+    service = QiskitRuntimeService(**kw)
+    return pick_device(service.backends(operational=True, simulator=False), exclude), "hardware"
+
+
+def pick_device(backends: list[Any], exclude: tuple[str, ...] = ()) -> Any:
+    """The registered device rule: least busy eligible Heron r2+ device, minus the replication's excluded ones."""
+    eligible = [b for b in backends if heron_r2_plus(b) and b.name not in exclude]
+    if not eligible:
+        sys.exit("no operational Heron r2+ device is available to this account"
+                 + (f" other than {', '.join(exclude)}" if exclude else "") + "; nothing was submitted")
+    queue = {b.name: b.status().pending_jobs for b in eligible}
+    print("eligible devices and pending jobs:", queue)
+    return min(eligible, key=lambda b: queue[b.name])
+
+
+def heron_r2_plus(backend: Any) -> bool:
+    """PREREG device rule: IBM Heron revision 2 or newer."""
+    proc = getattr(backend, "processor_type", None) or {}
+    return proc.get("family") == "Heron" and float(proc.get("revision", 0)) >= 2
+
+
+def calibration_blob(backend: Any) -> bytes:
+    """The backend's full calibration data as canonical JSON bytes (stored beside the records, gzipped)."""
+    try:
+        props = backend.properties()
+        blob = props.to_dict() if props is not None else {}
+    except Exception:  # noqa: BLE001 - some backends expose no properties
+        blob = {}
+    return json.dumps(blob, sort_keys=True, default=str, separators=(",", ":")).encode()
+
+
+def _windows_module_alias(name: str, source: Path) -> bool:
+    """Accept only a relative spelling of the same four entries, including real 8.3 names."""
+    parts = name.replace("\\", "/").split("/")
+    if len(parts) != 4 or ":" in name or any(p in ("", ".", "..") for p in parts):
+        return False
+    parent = source.parents[3]
+    for part, long_name in zip(parts, source.parts[-4:], strict=True):
+        target = parent / long_name
+        if part != long_name:
+            # Check both identity (no redirect or case-sensitive twin) and the
+            # expanded name (a different hard link is a different index path).
+            alias = parent / part
+            try:
+                if not os.path.samestat(alias.lstat(), target.lstat()) or alias.resolve(strict=True) != target:
+                    return False
+            except FileNotFoundError:
+                return False
+        parent = target
+    return True
+
+
+def _source_commit() -> str:
+    """Name only the checkout that supplied this module. Unknown provenance cannot authorize a run."""
+    module = "src/simtheory/quantum/hardware.py"
+    try:
+        source = Path(__file__).resolve(strict=True)
+        if Path(*source.parts[-4:]) != Path(module):
+            return ""  # Installed wheel, not this project's source tree.
+        root = source.parents[3]
+        # A calling hook or shell may point Git at another checkout or index despite cwd.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+        def git(*args: str) -> str:
+            result = subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, encoding="utf-8")
+            result.check_returncode()
+            return result.stdout
+
+        top, commit = git("rev-parse", "--show-toplevel", "--verify", "HEAD^{commit}").splitlines()
+        # File identity survives drive case, slash direction and 8.3 paths.
+        checkout = Path(top)
+        if not checkout.is_absolute() or not checkout.samefile(root) or not re.fullmatch("[0-9a-f]{40}", commit):
+            return ""  # Includes unversioned copies inside an unrelated repository.
+        # Git status can silently omit assume-unchanged and skip-worktree entries.
+        indexed = git("ls-files", "-v", "--", "src", "experiments").splitlines()
+        if any(not row.startswith("H ") for row in indexed):
+            return ""
+        if f"H {source.relative_to(root).as_posix()}" not in indexed:
+            if os.name != "nt" or not any(_windows_module_alias(row[2:], source) for row in indexed):
+                return ""
+        status = git("status", "--porcelain=v2", "--branch", "--untracked-files=all",
+                     "--", "src", "experiments").splitlines()
+        if f"# branch.oid {commit}" not in status:
+            return ""  # HEAD changed between checks, or the status response is incomplete.
+        return commit + ("+dirty" if any(not row.startswith("# ") for row in status) else "")
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError):
+        return ""
+
+
+def software_info() -> dict[str, str]:
+    import platform
+
+    import qiskit
+    import qiskit_aer
+    import qiskit_ibm_runtime
+    return {"python": platform.python_version(), "qiskit": qiskit.__version__, "qiskit_aer": qiskit_aer.__version__,
+            "qiskit_ibm_runtime": qiskit_ibm_runtime.__version__, "repo_commit": _source_commit()}
+
+
+def sample(backend: Any, kind: str, circuits: list[QuantumCircuit], shots: int, *,
+           announce: bool = False) -> tuple[list[dict[str, int]], str]:
+    """Return counts in circuit order and the job ID. Momentum reports the ID before waiting."""
+    if kind == "fake-snapshot":
+        from qiskit_aer import AerSimulator
+        sim = AerSimulator.from_backend(backend, seed_simulator=SEED_SIMULATOR)
+        res = sim.run(circuits, shots=shots).result()
+        return [res.get_counts(i) for i in range(len(circuits))], "aer-local"
+    from qiskit_ibm_runtime import SamplerV2
+    job = SamplerV2(mode=backend).run(circuits, shots=shots)
+    if announce:
+        print(f"submitted job {job.job_id()} on {backend.name}; waiting for the result", flush=True)
+    out = job.result()
+    return [getattr(pub.data, c.cregs[0].name).get_counts() for pub, c in zip(out, circuits)], job.job_id()
+```
+SHA-256: 832281906f26859c3d40e313fc74bd16ac580a235e4834936d939a2896438702
+
+FILE: tests/test_hardware_provenance.py
+```
+"""Exercise the hardware provenance check in disposable Git checkouts, without Qiskit or IBM."""
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from simtheory.quantum import hardware as hw
+
+pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="requires git")
+MODULE = "src/simtheory/quantum/hardware.py"
+
+
+def git(root, *args):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    return subprocess.run(["git", *args], cwd=root, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def commit_tree(root):
+    git(root, "init", "-q")
+    git(root, "add", "-f", ".")
+    git(root, "-c", "user.name=Fixture", "-c", "user.email=test@example.org", "-c", "commit.gpgSign=false",
+        "-c", "core.hooksPath=.no-hooks", "commit", "-qm", "fixture")
+    return git(root, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def checkout(tmp_path, monkeypatch):
+    for name in ("qiskit", "qiskit_aer", "qiskit_ibm_runtime"):
+        monkeypatch.setitem(sys.modules, name, SimpleNamespace(__version__="test"))
+    root = tmp_path / "project with long name"
+    (root / MODULE).parent.mkdir(parents=True)
+    shutil.copyfile(hw.__file__, root / MODULE)
+    (root / "experiments").mkdir()
+    (root / "experiments/run.py").write_text("# experiment\n")
+    head = commit_tree(root)
+    monkeypatch.setattr(hw, "__file__", str(root / MODULE))
+    monkeypatch.chdir(root)
+    return root, head
+
+
+@pytest.fixture
+def windows_checkout(checkout, monkeypatch):
+    if os.name != "nt":
+        # Keep real POSIX paths and Git, select Windows index parsing only.
+        monkeypatch.setattr(hw, "os", SimpleNamespace(**(vars(os) | {"name": "nt"})))
+    return checkout
+
+
+def short_path(path):
+    # On a volume without 8.3 names Windows may return the long spelling unchanged.
+    import ctypes
+
+    buf = ctypes.create_unicode_buffer(32768)
+    size = ctypes.windll.kernel32.GetShortPathNameW(str(path), buf, len(buf))
+    if not 0 < size < len(buf):
+        pytest.fail(f"cannot obtain Windows path for {path}")
+    return Path(buf.value)
+
+
+@pytest.mark.parametrize("variant", ["top", "index", "both"])
+def test_git_path_spellings_preserve_clean_and_dirty(windows_checkout, monkeypatch, variant):
+    root, head = windows_checkout
+    top = str(root / "src" / "..")  # same directory, different spelling even without 8.3
+    entry = MODULE.replace("/", "\\")
+    if os.name == "nt":
+        alias = short_path(root / MODULE)
+        entry = str(Path(*alias.parts[-4:]))
+        if variant == "both":
+            top = str(alias.parents[3])
+            monkeypatch.setattr(hw, "__file__", str(alias))
+        top = top[0].swapcase() + top[1:]  # drive letter
+    elif variant == "both":
+        # Model one DOS directory alias at the filesystem boundary. All stat,
+        # resolution and Git operations still use the real temporary checkout.
+        short = root / "src/SIMTHE~1"
+        long = root / "src/simtheory"
+        native = Path.__fspath__
+        monkeypatch.setattr(Path, "__fspath__", lambda p: native(long if p == short else p))
+        entry = r"src\SIMTHE~1\quantum\hardware.py"
+    run = subprocess.run
+
+    def respell(cmd, **kwargs):
+        result = run(cmd, **kwargs)
+        if cmd[1] == "rev-parse" and variant != "index":
+            result.stdout = top + "\n" + result.stdout.split("\n", 1)[1]
+        if cmd[1] == "ls-files" and variant != "top":
+            result.stdout = result.stdout.replace(MODULE, entry)
+        return result
+
+    monkeypatch.setattr(subprocess, "run", respell)
+    assert hw.software_info()["repo_commit"] == head
+    (root / "experiments/run.py").write_text("# changed\n")
+    assert hw.software_info()["repo_commit"] == head + "+dirty"
+    git(root, "update-index", "--assume-unchanged", MODULE)
+    assert hw.software_info()["repo_commit"] == ""
+
+
+@pytest.mark.parametrize("entry", [
+    r"h src\simtheory\quantum\hardware.py",
+    r"H src\other\quantum\hardware.py",
+    r"H src\..\src\simtheory\quantum\hardware.py",
+    r"H src\simtheory\quantum\twin.py",
+], ids=["hidden", "other-directory", "traversal", "hard-link"])
+def test_similar_or_hidden_index_entry_cannot_authorize(windows_checkout, monkeypatch, entry):
+    root, _ = windows_checkout
+    if entry.endswith("twin.py"):
+        (root / MODULE).with_name("twin.py").hardlink_to(root / MODULE)
+    run = subprocess.run
+
+    def substitute(cmd, **kwargs):
+        result = run(cmd, **kwargs)
+        if cmd[1] == "ls-files":
+            result.stdout = result.stdout.replace(f"H {MODULE}", entry)
+        return result
+
+    monkeypatch.setattr(subprocess, "run", substitute)
+    assert hw.software_info()["repo_commit"] == ""
+
+
+@pytest.mark.parametrize("path", [MODULE, "experiments/run.py"])
+def test_nested_cwd_cannot_hide_dirty_sources(checkout, monkeypatch, path):
+    root, head = checkout
+    monkeypatch.chdir(root / "src")
+    assert hw.software_info()["repo_commit"] == head
+    (root / path).write_text("# changed\n")
+    assert hw.software_info()["repo_commit"] == head + "+dirty"
+
+
+def test_unrelated_checkout_cannot_supply_commit(checkout, tmp_path, monkeypatch):
+    root, head = checkout
+    other = tmp_path / "caller"
+    other.mkdir()
+    (other / "file").write_text("unrelated")
+    assert commit_tree(other) != head
+    monkeypatch.chdir(other)
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(other))
+    assert hw.software_info()["repo_commit"] == head
+    (root / "experiments/new.py").touch()
+    assert hw.software_info()["repo_commit"] == head + "+dirty"
+
+
+def test_archive_inside_another_repo_is_unversioned(checkout, monkeypatch):
+    root, _ = checkout
+    extracted = root / "download" / MODULE
+    extracted.parent.mkdir(parents=True)
+    shutil.copyfile(root / MODULE, extracted)
+    monkeypatch.setattr(hw, "__file__", str(extracted))
+    assert hw.software_info()["repo_commit"] == ""
+
+
+@pytest.mark.parametrize("command", ["rev-parse", "ls-files", "status"])
+def test_git_error_rejects_even_plausible_stdout(checkout, monkeypatch, command):
+    run = subprocess.run
+
+    def fail(cmd, **kwargs):
+        result = run(cmd, **kwargs)
+        if cmd[1] == command:
+            result.returncode = 128
+        return result
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    assert hw.software_info()["repo_commit"] == ""
+
+
+@pytest.mark.parametrize("bad_head", ["z" * 40, "1" * 40], ids=["malformed", "changed"])
+def test_invalid_or_changing_head(checkout, monkeypatch, bad_head):
+    _, head = checkout
+    run = subprocess.run
+
+    def substitute(cmd, **kwargs):
+        result = run(cmd, **kwargs)
+        if cmd[1] == "rev-parse":
+            result.stdout = result.stdout.replace(head, bad_head)
+        return result
+
+    monkeypatch.setattr(subprocess, "run", substitute)
+    assert hw.software_info()["repo_commit"] == ""
+
+
+def test_hidden_index_changes_are_not_clean(checkout):
+    root, _ = checkout
+    git(root, "update-index", "--assume-unchanged", MODULE)
+    (root / MODULE).write_text("# hidden change\n")
+    assert not git(root, "status", "--porcelain")
+    assert hw.software_info()["repo_commit"] == ""
+```
+SHA-256: 95e0cd9a11384106b17d633ac4f53b50cf83188b16376d135f9bbbd288b44aff
+
+FILE: experiments/schwinger_run.py
+```
+"""Schwinger runner. Both v1 and v2 are closed on hardware. DRAFT v3 is local only.
+
+  --registration v3 --backend fake_fez --out NEW.jsonl
+      One local Aer job with the original 18 circuits and four CZ probes per physical pair.
+      Use --check NEW.jsonl to reconstruct the whole batch against the pinned snapshot.
+      No hardware path or shortened run for v3. The hardware journal below describes v1/v2.
+
+  fake_fez | fake_torino   Aer noise model built from an IBM calibration snapshot. A dry run; never to be read
+                           as hardware. Works while the registration is still a candidate.
+  ibm                      One job on the device the registered rule selects (fewest pending jobs among the
+                           operational Heron r2+ devices the account can reach, ties by name), through
+                           qiskit-ibm-runtime SamplerV2 with twirling and dynamical decoupling switched off.
+                           Refused unless the registration is FROZEN, the source tree is a clean commit, the
+                           software versions are the registered ones and --out names a file that does not exist.
+                           Needs QISKIT_IBM_TOKEN in the environment; the token is read from there only and
+                           never written anywhere.
+
+One registration has one authoritative journal in this checkout, runs/quantum/.attempts/<id>.json.
+Always use the original checkout and --out. Preserve the journal, its .lock and the calibration together.
+On Windows, a launch also reserves <id>.active by exclusive creation on the local filesystem.
+Windows removes it on last close, including after process termination. Never break a live lock or
+infer ownership from age. If a file remains, stop all launchers, verify that no owner remains and
+reconcile the journal with the provider before removing only the orphaned .active file.
+Independent copies of the checkout cannot coordinate. Never start another copy to recover a job.
+Before upgrading, reconcile any legacy <out>.state.json with the provider. Both historical IDs are closed.
+Order of events, each written to disk before the next:
+  1. the 18 transpiled circuits are audited (noiseless output equal to the contract within 1e-9) and written
+     with their hashes and measurement mappings: the manifest;
+  2. the intent to submit is written, the job is submitted, and its id is written at once. If the script dies
+     between those two, the outcome of the submission is unknown and nothing is submitted again until a person
+     has checked the provider's job list;
+  3. the script waits for that job. A network or retrieval error is never a reason to submit again: the same
+     job is fetched again. A new submission happens only after the provider reports ERROR or CANCELLED, or
+     DONE with fewer than 18 results, and at most 3 times in total. The script never cancels a job;
+  4. the raw counts are written, and only then evaluated; the records are written whatever the verdict.
+A restarted script resumes from the journal: an open job is waited for, a result already on disk is
+finished without submitting anything. A finished run is never overwritten.
+
+Usage: python experiments/schwinger_run.py --backend fake_fez|fake_torino|ibm [--out runs/quantum/x.jsonl] [--quick]
+       python experiments/schwinger_run.py --check runs/quantum/x.jsonl
+           the hardware audit: accept(), then every stored circuit is simulated again; exits 1 on any problem
+       --quick: 2048 shots on a snapshot, nothing written; for tests.
+Needs qiskit, qiskit-aer, qiskit-ibm-runtime (pip install simtheory[hardware-plan]).
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+import warnings
+import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
+from fractions import Fraction
+from pathlib import Path
+from typing import Any
+
+from simtheory.quantum import hardware as hw
+from simtheory.quantum import record as R
+from simtheory.quantum import schwinger_v1 as V
+from simtheory.quantum import schwinger_v3 as V3
+from simtheory.quantum.schwinger_hw import (  # noqa: F401  (re-exported for tests and the noise runner)
+    audit,
+    distance,
+    hardware_audit,
+    ideal_distribution,
+    prepare,
+    records_from,
+    save_state,
+    sync_directory,
+)
+from simtheory.quantum.snapshot import preflight_snapshot, write_snapshot
+
+warnings.filterwarnings("ignore")
+ROOT = Path(__file__).resolve().parents[1]
+ATTEMPTS = ROOT / "runs" / "quantum" / ".attempts"
+POLL_SECONDS = 20
+RETRIEVALS = 30
+WAITING = ("INITIALIZING", "QUEUED", "RUNNING")
+REGISTRATIONS = {**V.REGISTRATIONS, "v3": V3.PREREG_V3}
+
+
+# -- preparing the 18 circuits -------------------------------------------------------------------------
+# -- hardware: selection, submission, waiting, with every step on disk -----------------------------------
+def connect() -> Any:
+    from qiskit_ibm_runtime import QiskitRuntimeService
+    token = os.environ.get("QISKIT_IBM_TOKEN")
+    if not token:
+        sys.exit("set QISKIT_IBM_TOKEN to your IBM Quantum API key; nothing was submitted")
+    kw: dict[str, Any] = {"channel": "ibm_quantum_platform", "token": token}
+    if os.environ.get("QISKIT_IBM_INSTANCE"):
+        kw["instance"] = os.environ["QISKIT_IBM_INSTANCE"]
+    return QiskitRuntimeService(**kw)
+
+
+def pick_device(service: Any, exclude: list[str] | tuple[str, ...] = ()) -> tuple[Any, list[list[Any]]]:
+    """The registered selection rule. Returns the backend and the list [name, pending jobs] it was chosen from."""
+    found = [(b, int(b.status().pending_jobs)) for b in service.backends(operational=True, simulator=False)
+             if hw.heron_r2_plus(b) and b.name not in exclude]
+    if not found:
+        sys.exit("no eligible device is available: the run is postponed and nothing was submitted")
+    eligible = sorted([[b.name, n] for b, n in found])
+    name = min((n, nm) for nm, n in eligible)[1]
+    return next(b for b, _ in found if b.name == name), eligible
+
+
+def job_state(job: Any) -> str:
+    s = job.status()
+    return str(getattr(s, "name", s)).upper()
+
+
+def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any, expected: int,
+          sleep: Any = time.sleep, log: Any = print) -> list[dict[str, int]]:
+    """The registered retry rule as a state machine over state["attempts"]. Returns the full counts.
+
+    prepare_submission() does every check that can refuse (and may exit) and returns send(); send() -> job is
+    the one call that reaches the provider. fetch(job_id) -> job. A job offers job_id(), status() and result()
+    (a sequence whose items give counts through .join_data().get_counts()). Every change of state["attempts"]
+    is saved before anything else happens:
+
+      SUBMITTING    written BEFORE send(). If the script dies or send() raises, it is not known whether the
+                    provider took the job, so nothing is ever submitted again until a person has looked at the
+                    provider's job list and edited the journal (the exit message says how).
+      SUBMITTED     the job id is known; wait for that job, whatever the network does.
+      ERROR, CANCELLED, DONE_PARTIAL   provider-confirmed ends that allow a new submission (3 in total).
+      DONE_OVERSIZED  DONE with more results than circuits: kept, the script stops, no new submission.
+      DONE          full result; raw counts saved with it. A restart returns the saved counts and submits nothing.
+    """
+    attempts: list[dict[str, str]] = state["attempts"]
+    while True:
+        if any(a["state"] == "SUBMITTING" for a in attempts):
+            sys.exit("a submission was started and its outcome is unknown (state SUBMITTING). Nothing is submitted. "
+                     "Look at the provider's job list for this account: if a job was created at that time, put its "
+                     "id in the journal and set the state to SUBMITTED. Delete the entry only on positive "
+                     "confirmation from the provider that no job was created; a job that is merely not listed yet "
+                     "is not confirmation. Record which of the two you did in the run note.")
+        done = [a for a in attempts if a["state"] == "DONE"]
+        if done:
+            if done[-1] is not attempts[-1] or len(done) > 1:
+                sys.exit(f"attempt log is inconsistent, nothing is submitted: {attempts}")
+            raw = state.get("raw")
+            if isinstance(raw, list) and len(raw) == expected:
+                return raw                                # finish a run whose result is already on disk
+        # A DONE with missing counts is still binding. Only retrieve it, never demote it.
+        open_ = done or [a for a in attempts if a["state"] == "SUBMITTED"]
+        if not open_:
+            if any(a["state"] not in V.RETRY_STATES for a in attempts):
+                sys.exit(f"attempt log has a state that does not allow a new submission: {attempts}")
+            if len(attempts) >= V.MAX_SUBMISSIONS:
+                sys.exit(f"{V.MAX_SUBMISSIONS} submissions without a full result; publish this log: {attempts}")
+            send = prepare_submission()                   # may refuse; the provider has not been called yet
+            attempts.append({"job": "", "state": "SUBMITTING"})
+            save(state)                                   # the intent is on disk before the provider is called
+            job = send()                                  # if this raises, SUBMITTING stays and the script stops
+            attempts[-1].update(job=str(job.job_id()), state="SUBMITTED")
+            save(state)                                   # the job id is on disk before anything else
+            log(f"submitted job {attempts[-1]['job']}; waiting (this script never cancels a job)")
+            continue
+        cur = open_[-1]
+        failures = 0
+        while True:                                       # wait for this job, whatever the network does
+            try:
+                job = fetch(cur["job"])
+                status = job_state(job)
+                if status in WAITING:
+                    sleep(POLL_SECONDS)
+                    continue
+                if status in ("ERROR", "CANCELLED"):
+                    if done:
+                        sys.exit(f"job {cur['job']}: {status} contradicts the binding DONE; reconcile, no retry")
+                    cur["state"] = status
+                    break
+                if status != "DONE":
+                    raise RuntimeError(f"unknown job state {status}")
+                out = job.result()
+                counts = [dict(pub.join_data().get_counts()) for pub in out]
+            except Exception as exc:  # noqa: BLE001 - never a reason to submit again: fetch the same job again
+                failures += 1
+                log(f"job {cur['job']}: {type(exc).__name__} while waiting or retrieving ({failures}); same job again")
+                if failures >= RETRIEVALS:
+                    sys.exit(f"job {cur['job']} could not be resolved after {failures} tries; nothing new was "
+                             "submitted. Run the same command again later to resume this job.")
+                sleep(POLL_SECONDS)
+                continue
+            if done and len(counts) != expected:
+                state.setdefault("conflicting", {})[cur["job"]] = counts
+                save(state)
+                sys.exit(f"job {cur['job']}: {len(counts)} results contradict the binding DONE; reconcile, no retry")
+            if len(counts) > expected:                    # outside the registered retry conditions: stop
+                cur["state"] = "DONE_OVERSIZED"
+                state.setdefault("oversized", {})[cur["job"]] = counts
+                save(state)
+                sys.exit(f"job {cur['job']} returned {len(counts)} results, more than the {expected} submitted; "
+                         "the registration allows no new submission for this case. The counts are kept in the "
+                         "journal; nothing is submitted. Investigate and publish this log.")
+            if len(counts) < expected:
+                cur["state"] = "DONE_PARTIAL"
+                state.setdefault("partial", {})[cur["job"]] = counts
+                break
+            cur["state"] = "DONE"
+            state["raw"] = counts
+            save(state)                                   # raw counts are on disk before they are evaluated
+            return counts
+        save(state)
+        log(f"job {cur['job']} ended as {cur['state']}: a new submission of the same circuits is allowed")
+
+
+@contextmanager
+def _windows_reservation(path: Path) -> Iterator[None]:
+    """Keep a separate, temporary name reserved for the entire journal operation."""
+    if os.name != "nt":
+        yield
+        return
+    slot = path.with_suffix(".active")
+    try:
+        fd = os.open(slot, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_TEMPORARY, 0o600)
+    except OSError as exc:
+        raise SystemExit(f"cannot exclusively lock {path} via {slot} ({exc}). Check for an active launch "
+                         "and reconcile any orphan before retrying.") from exc
+    try:
+        yield
+    finally:
+        os.close(fd)  # Delete on last close. Never unlink a possible successor by name.
+
+
+# Lock a stable file, never the inode replaced by save_state. Closing the descriptor releases
+# ownership even on process death. A nonempty lock file remembers that a journal must exist.
+@contextmanager
+def _journal(registration: str) -> Iterator[Path]:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", registration):
+        sys.exit("unsafe registration id")
+    ATTEMPTS.mkdir(parents=True, exist_ok=True)
+    sync_directory(ATTEMPTS.parent)
+    path = ATTEMPTS / f"{registration}.json"
+    with _windows_reservation(path), path.with_suffix(".lock").open("a+b") as lock:
+        lock.seek(0)
+        try:
+            if os.name == "nt":
+                # Keep coordinating with older runners that only took the byte-range lock.
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise SystemExit(f"cannot exclusively lock {path} (another launch may be active)") from exc
+        if path.is_symlink() or (lock.read(1) and not path.is_file()):
+            sys.exit(f"missing or ambiguous journal {path}; reconcile with the provider before proceeding")
+        if not os.fstat(lock.fileno()).st_size:
+            lock.write(b"1")
+            lock.flush()
+            os.fsync(lock.fileno())
+            try:
+                yield path
+            finally:
+                # A refusal before reserving the journal made no submission.
+                if not os.path.lexists(path):
+                    lock.truncate(0)
+        else:
+            yield path
+
+
+def _resume(path: Path, binding: dict[str, Any], expected: int) -> dict[str, Any]:
+    """Refuse ambiguous history before contacting the provider or considering a retry."""
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(state, dict) or any(state.get(k) != v for k, v in binding.items()):
+            sys.exit(f"{path} belongs to another output, registration or commit; use the original invocation")
+        log = state["attempts"]
+        if (not isinstance(log, list) or len(log) > V.MAX_SUBMISSIONS
+                or any(a["state"] not in V.RETRY_STATES for a in log[:-1])
+                or any(not isinstance(a["job"], str) or (not a["job"] and a["state"] != "SUBMITTING") for a in log)
+                or len({a["job"] for a in log}) != len(log)
+                or (state["raw"] is not None and (not log or log[-1]["state"] != "DONE"))
+                or len(state["manifest"]["circuits"]) != expected
+                or R.blake(R.canonical(state["manifest"])) != state["backend"]["manifest_blake2b"]):
+            raise ValueError("inconsistent attempt log or manifest")
+        with gzip.open(R.calibration_path(binding["output"])) as gz:
+            if R.blake(gz.read()) != state["backend"]["calibration_blake2b"]:
+                raise ValueError("calibration mismatch")
+    except (OSError, EOFError, zlib.error, ValueError, KeyError, TypeError) as exc:
+        raise SystemExit(f"cannot resume journal {path}: {exc}; reconcile before running again") from exc
+    print(f"resuming from {path}: attempts so far {log}")
+    return state
+
+
+def _refuse_v3_hardware(prereg: dict[str, Any]) -> None:
+    if prereg["id"] == V3.PREREG_V3["id"] or "probe" in prereg:
+        sys.exit("v3 is snapshot-only, even after a status edit: no hardware submission path")
+
+
+def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
+    if V.closed(prereg):
+        sys.exit(f"registration {prereg['id']} is closed ({V.CLOSED[prereg['id']]}); a further hardware job "
+                 "needs a new registration with a new id")
+    if not V.frozen(prereg):
+        sys.exit("the registration is not frozen: hardware submission is refused")
+    _refuse_v3_hardware(prereg)
+    if not out_path:
+        sys.exit("a hardware run needs --out: the result is written whatever it shows")
+    if os.path.lexists(out_path):
+        sys.exit(f"{out_path} exists: a finished run is never overwritten or repeated")
+    out = Path(out_path).resolve()
+    if any(out.is_relative_to(ROOT / folder) for folder in ("src", "experiments")):
+        sys.exit("choose --out outside src and experiments so writing a calibration cannot block a clean restart")
+    if out.is_relative_to(ATTEMPTS.resolve()):
+        sys.exit("the journal directory is reserved for registration state")
+    software = hw.software_info()
+    if not re.fullmatch(r"[0-9a-f]{40}", software.get("repo_commit", "")):
+        sys.exit("hardware runs need a clean commit of the repository (git status must be clean)")
+    wrong = {k: software.get(k) for k, v in prereg["software"].items() if software.get(k) != v}
+    if wrong:
+        sys.exit(f"registered software versions are {prereg['software']}; this environment has {wrong}")
+    with _journal(prereg["id"]) as journal:
+        return _run_locked(prereg, str(out), software, journal)
+
+
+def _run_locked(prereg: dict[str, Any], out_path: str, software: dict[str, str], journal: Path) -> str:
+    _refuse_v3_hardware(prereg)
+    if os.path.lexists(out_path):
+        sys.exit(f"{out_path} exists: a finished run is never overwritten or repeated")
+    expected = 3 * len(prereg["ticks"])
+    cal_path = R.calibration_path(out_path)
+    binding = {"output": out_path, "prereg_hash": R.blake(R.canonical(prereg)), "software": software}
+    service = backend = None
+    if os.path.lexists(journal):
+        state = _resume(journal, binding, expected)
+    else:
+        if any(os.path.lexists(p) for p in (out_path + ".state.json", out_path + ".partial", cal_path)):
+            sys.exit("pre-existing state or calibration: reconcile the earlier run before any submission")
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        service = connect()
+        backend, eligible = pick_device(service, prereg.get("exclude", []))
+        _, blocks, man = prepare(backend, prereg)
+        calib = hw.calibration_blob(backend)
+        if calib == b"{}":
+            sys.exit(f"{backend.name} reported no calibration data: a hardware record needs it; nothing was submitted")
+        if len(man["circuits"]) != expected:
+            sys.exit("unexpected manifest size; nothing was submitted")
+        state = {**binding, "manifest": man, "blocks": blocks, "attempts": [], "raw": None,
+                 "backend": {"name": backend.name, "kind": "hardware", "eligible": eligible,
+                             "pending_jobs": dict(eligible)[backend.name],
+                             "calibration_blake2b": R.blake(calib), "manifest_blake2b": R.blake(R.canonical(man))}}
+        # Exclusive reservation, including against a directory entry created after preflight.
+        with journal.open("xb"):
+            pass
+        with open(cal_path, "xb") as raw:
+            with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
+                gz.write(calib)
+            raw.flush()
+            os.fsync(raw.fileno())
+        sync_directory(Path(cal_path).parent)
+        save_state(str(journal), state)
+        print(f"manifest of {expected} circuits written to {journal}; device {backend.name} chosen from {eligible}")
+
+    def provider() -> Any:
+        nonlocal service
+        if service is None:
+            service = connect()
+        return service
+
+    def prepare_submission() -> Any:
+        from qiskit_ibm_runtime import SamplerV2
+        nonlocal backend
+        if backend is None:
+            backend = provider().backend(state["backend"]["name"])
+        circuits, _, man = prepare(backend, prereg)
+        if len(circuits) != expected or R.blake(R.canonical(man)) != state["backend"]["manifest_blake2b"]:
+            sys.exit("the circuits can no longer be reproduced exactly as in the manifest (the device's calibration "
+                     "changed); nothing was submitted. The registered rule allows only an unchanged resubmission.")
+        sampler = SamplerV2(mode=backend)
+        sampler.options.dynamical_decoupling.enable = False
+        sampler.options.twirling.enable_gates = False
+        sampler.options.twirling.enable_measure = False
+        return lambda: sampler.run(circuits, shots=prereg["shots"])
+
+    counts = drive(state, lambda st: save_state(str(journal), st), prepare_submission,
+                   lambda job: provider().job(job), expected)
+    bk = dict(state["backend"], job=state["attempts"][-1]["job"], attempts=state["attempts"],
+              retrieved_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    records = records_from(state["blocks"], counts, bk, software, prereg)
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(out_path)) as stage:
+        tmp_path = os.path.join(stage, "records.jsonl")
+        R.dump(records, tmp_path)
+        with open(tmp_path, "r+b") as f:
+            os.fsync(f.fileno())
+        os.link(tmp_path, out_path)                       # publish exclusively, never replace a competing file
+    sync_directory(Path(out_path).parent)
+    print(f"records: {out_path}; calibration: {cal_path}; journal: {journal}")
+    with gzip.open(cal_path) as gz:
+        calib = gz.read()
+    return finish(records, prereg, calib, "hardware")
+
+
+def _sample_v3(backend: Any, circuits: list[Any], shots: int, log: Any) -> tuple[list[dict[str, int]], str]:
+    """One local job. Keep the provider's actual result length, even if it exceeds the plan."""
+    from qiskit_aer import AerSimulator
+
+    sim = AerSimulator.from_backend(backend, seed_simulator=hw.SEED_SIMULATOR)
+    job = sim.run(circuits, shots=shots)
+    jid = "aer-local:" + str(job.job_id())
+    log({"job": jid})
+    result = job.result()
+    counts = [dict(result.get_counts(i)) for i in range(len(result.results))]
+    log({"raw": counts, "success": bool(result.success)})
+    if not result.success:
+        raise ValueError("unsuccessful Aer job")
+    return counts, jid
+
+
+def _v3_snapshot(name: str, prereg: dict[str, Any], out_path: str | None) -> str:
+    # Guard even direct Python callers before get_backend can read credentials.
+    if R.canonical(prereg) != R.canonical(V3.PREREG_V3) or name not in V3.PREREG_V3["snapshot"]["calibrations"]:
+        sys.exit("v3 requires the exact registration and a registered fake snapshot")
+    backend, kind = hw.get_backend(name)
+    if kind != "fake-snapshot" or backend.name != name:
+        sys.exit("wrong v3 snapshot")
+    calib, software = hw.calibration_blob(backend), hw.software_info()
+    software["repo_commit"] = software["repo_commit"] or "unversioned-snapshot"
+    try:
+        V3.check_snapshot(name, calib, software)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    state = Path(out_path + ".state.jsonl") if out_path else None
+    if state:
+        if os.path.lexists(state):
+            sys.exit(f"{state} exists: snapshot state is never overwritten")
+        state.parent.mkdir(parents=True, exist_ok=True)
+    circuits, blocks, probes, man = V3.prepare(backend)
+    digest = R.blake(R.canonical(man))
+    print(f"DRAFT snapshot: {len(circuits)} circuits in one Aer job, manifest {digest}")
+    with (state.open("xb") if state else nullcontext()) as journal:
+        def log(entry: dict[str, Any]) -> None:
+            if journal is not None:
+                journal.write(R.canonical(entry) + b"\n")
+                journal.flush()
+                os.fsync(journal.fileno())
+
+        log({"manifest": man, "blocks": blocks, "probes": probes, "software": software, "prereg": prereg})
+        try:
+            counts, job = _sample_v3(backend, circuits, prereg["shots"], log)
+        except Exception as exc:
+            log({"error": type(exc).__name__})
+            print(f"INVALID snapshot: {exc}")
+            return "INVALID"
+    bk = {"name": name, "kind": kind, "job": job, "attempts": [{"job": job, "state": "DONE"}],
+          "calibration_blake2b": R.blake(calib), "pending_jobs": 0, "eligible": [],
+          "manifest_blake2b": digest, "retrieved_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    try:
+        records = V3.records_from(blocks, probes, counts, bk, software)
+    except (ValueError, TypeError) as exc:
+        print(f"INVALID snapshot: {exc}")
+        return "INVALID"
+    if out_path:
+        write_snapshot(out_path, records, calib)
+        print(f"records: {out_path}, calibration: {R.calibration_path(out_path)}")
+    return finish(records, prereg, calib, "DRAFT snapshot, local Aer")
+
+
+def run_snapshot(name: str, prereg: dict[str, Any], out_path: str | None) -> str:
+    if out_path is not None:
+        preflight_snapshot(out_path)
+    if prereg["id"] == V3.PREREG_V3["id"] or "probe" in prereg:
+        return _v3_snapshot(name, prereg, out_path)
+    backend, kind = hw.get_backend(name)
+    if kind != "fake-snapshot":
+        sys.exit("use --backend ibm for hardware")
+    circuits, blocks, man = prepare(backend, prereg)
+    calib = hw.calibration_blob(backend)
+    counts, job = hw.sample(backend, kind, circuits, prereg["shots"])
+    bk = {"name": backend.name, "kind": kind, "job": job, "attempts": [{"job": job, "state": "DONE"}],
+          "calibration_blake2b": R.blake(calib), "pending_jobs": 0, "eligible": [],
+          "manifest_blake2b": R.blake(R.canonical(man)),
+          "retrieved_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    records = records_from(blocks, counts, bk, hw.software_info(), prereg)
+    if out_path:
+        write_snapshot(out_path, records, calib)
+        print(f"records: {out_path}; calibration: {R.calibration_path(out_path)}")
+    return finish(records, prereg, calib, "DRY RUN on a calibration snapshot, not hardware")
+
+
+def finish(records: list[dict[str, Any]], prereg: dict[str, Any], calib: bytes | None, label: str) -> str:
+    try:
+        v3 = prereg["id"] == V3.PREREG_V3["id"]
+        if v3:
+            if R.canonical(prereg) != R.canonical(V3.PREREG_V3):
+                raise ValueError("v3 registration or status mismatch")
+            verdict, problems = V3.accept(records, calib)
+        else:
+            verdict, problems = V.accept(records, prereg, calibration=calib)
+        if verdict != "INVALID":
+            science = records[:len(prereg["ticks"])] if v3 else records
+            audit_problems = hardware_audit(science, prereg)
+            if audit_problems:
+                verdict, problems = "INVALID", problems + audit_problems
+            else:
+                report(science, prereg)
+                if v3:
+                    _report_probes(records[len(science):])
+    except (AttributeError, KeyError, TypeError, ValueError, IndexError, ZeroDivisionError) as exc:
+        verdict, problems = "INVALID", [f"malformed records: {type(exc).__name__}: {exc}"]
+    print(f"run verdict ({label}; registration '{prereg['id']}'): {verdict}" + (f"; problems: {problems}" if problems else ""))
+    return verdict
+
+
+def _report_probes(probes: list[dict[str, Any]]) -> None:
+    print("CZ pair, science uses, estimated r, simultaneous interval, band (snapshot only)")
+    for r in probes:
+        if "estimate" in r:
+            c, e = r["circuit"], r["estimate"]
+            print(c["pair"], c["science_uses"], e["r"], e["interval"], e["band"])
+    result = probes[-1]["reading"]
+    print(f"Secondary: {result['band']} ({result['interpretation']})")
+
+
+def report(records: list[dict[str, Any]], prereg: dict[str, Any]) -> None:
+    b = records[0]["backend"]
+    print(f"\n-- {b['name']} ({b['kind']}), job {b['job']}, {prereg['shots']} shots per circuit --")
+    print("tick  2q gates  kept   discarded  density raw/kept/exact   |dev|    TV to model raw/kept   S        A     B     C")
+    for r in records:
+        x, c = r["result"], r["circuit"]
+
+        def f(key: str, x: dict[str, Any] = x) -> float:
+            return float(Fraction(x[key])) if x[key] is not None else float("nan")
+        marks = [{True: "PASS", False: "fail", None: "-"}[x[k]] for k in ("pass_agreement", "pass_field", "pass_distance")]
+        print(f"{r['ticks']:4d}  {c['two_qubit_gates']:8d}  {x['kept']:5d}  {f('discard'):9.3f}  "
+              f"{f('density_raw'):.3f}/{f('density_kept'):.3f}/{f('density_exact'):.3f}        {f('deviation'):.4f}   "
+              f"{f('tv_raw_model'):.3f}/{f('tv_kept_model'):.3f}            {f('stat'):+.4f}  " + "  ".join(f"{m:4s}" for m in marks))
+
+
+def check(path: str, prereg: dict[str, Any] | None = None) -> str:
+    """The hardware audit of a stored run: accept() and a fresh simulation of every stored circuit. Fails closed."""
+    try:
+        records = R.load(path)
+        stored = records[0].get("prereg") if records and isinstance(records[0], dict) else None
+        if not isinstance(stored, dict):
+            raise ValueError("missing registration")
+        cal_path = R.calibration_path(path)
+        calib = None
+        if os.path.lexists(cal_path):
+            with gzip.open(cal_path) as gz:
+                calib = gz.read()
+    except (OSError, EOFError, zlib.error, ValueError) as exc:
+        print(f"audit: INVALID; cannot load records or calibration: {exc}")
+        return "INVALID"
+    if prereg is not None and \
+            {k: v for k, v in stored.items() if k != "status"} != {k: v for k, v in prereg.items() if k != "status"}:
+        print(f"audit: INVALID; the records are under {stored.get('id')}, not the selected {prereg['id']}")
+        return "INVALID"
+    prereg = stored if prereg is None else prereg
+    known = [{k: v for k, v in p.items() if k != "status"} for p in REGISTRATIONS.values()]
+    if {k: v for k, v in prereg.items() if k != "status"} not in known:
+        print("audit: INVALID; the records are not under this registration")
+        return "INVALID"
+    verdict = finish(records, prereg, calib, "audit of stored records")
+    print(f"audit: {verdict} ({len(records)} records)")
+    return verdict
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--backend", default="fake_fez")
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--check", default=None, metavar="RECORDS")
+    ap.add_argument("--registration", choices=tuple(REGISTRATIONS), default=None,
+                    help="v2 (default), v1 (both closed), or v3 (DRAFT, full snapshots only). With "
+                         "--check, the stored records' own registration is audited unless one is named here")
+    args = ap.parse_args()
+    if args.check:
+        chosen = dict(REGISTRATIONS[args.registration]) if args.registration else None
+        if chosen:
+            print(f"registration {chosen['id']}, hash {R.blake(R.canonical(chosen))}")
+        # exit 1 only for INVALID records: a valid scientific FAIL is a publishable result and exits 0
+        sys.exit(1 if check(args.check, chosen) == "INVALID" else 0)
+    prereg = dict(REGISTRATIONS[args.registration or "v2"])
+    print(f"registration {prereg['id']}, hash {R.blake(R.canonical(prereg))}")
+    if args.quick:
+        if args.registration == "v3":
+            sys.exit("v3 uses the full registered shot count only")
+        if args.backend == "ibm":
+            sys.exit("--quick is for snapshots only")
+        prereg.update(shots=2048, id=prereg["id"] + "-quick")
+        args.out = None
+    if args.backend == "ibm":
+        verdict = run_hardware(prereg, args.out)
+    else:
+        verdict = run_snapshot(args.backend, prereg, args.out)
+    if verdict == "INVALID":                              # FAIL is a valid result (exit 0); INVALID records are not
+        sys.exit("run verdict INVALID: the records do not satisfy the registration's own checks")
+
+
+if __name__ == "__main__":
+    main()
+```
+SHA-256: 49045d52a138e95e95cb71df51a98687be995387ccf6a02039a0982deb4acd1a
+
+FILE: tests/test_schwinger_journal.py
+```
+"""Exercise the real hardware orchestration with a stub sampler, local files and an unused test ID."""
+
+import json
+import multiprocessing
+import os
+import sys
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import pytest
+
+from simtheory.quantum import record as R
+from simtheory.quantum import schwinger_v1 as V
+
+TEST = dict(V.PREREG_V2, id="schwinger-test-only", status="FROZEN test")
+
+
+def install_fake(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from experiments import schwinger_run as run
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("QISKIT_IBM_TOKEN", raising=False)
+    root = tmp_path / "attempts"
+    monkeypatch.setattr(run, "ATTEMPTS", root, raising=False)
+    device = NS(name="ibm_test")
+    software = {**TEST["software"], "repo_commit": "1" * 40, "qiskit_aer": "test", "python": "3"}
+    f = NS(run=run, sent=0, connects=0, fetched=[], sizes=[18, 18, 18], on_send=lambda: None,
+           journal=root / (TEST["id"] + ".json"), software=software)
+    f.launch = lambda out="one.jsonl", p=TEST: run.run_hardware(p, out)
+    f.read = lambda: json.loads(f.journal.read_text())
+
+    def send(circuits, shots):
+        assert len(circuits) == 18 and shots == TEST["shots"]
+        f.sent += 1
+        job = str(f.sent)
+        f.on_send()
+        return NS(job_id=lambda: job)
+
+    def fetch(job):
+        f.fetched.append(job)
+        pub = NS(join_data=lambda: NS(get_counts=lambda: {"0101": TEST["shots"]}))
+        return NS(status=lambda: getattr(f, "status", "DONE"), result=lambda: [pub] * f.sizes[int(job) - 1])
+
+    def connect():
+        f.connects += 1
+        return NS(backend=lambda name: device, job=fetch)
+
+    def sampler(mode):
+        assert mode is device
+        return NS(options=NS(dynamical_decoupling=NS(), twirling=NS()), run=send)
+
+    monkeypatch.setitem(sys.modules, "qiskit_ibm_runtime", NS(SamplerV2=sampler))
+    monkeypatch.setattr(run, "connect", connect)
+    monkeypatch.setattr(run, "pick_device", lambda *a: (device, [[device.name, 0]]))
+    monkeypatch.setattr(run, "prepare", lambda *a: ([None] * 18, [], {"circuits": list(range(18))}))
+    monkeypatch.setattr(run.hw, "software_info", lambda: software.copy())
+    monkeypatch.setattr(run.hw, "calibration_blob", lambda backend: b'{"fake":true}')
+    monkeypatch.setattr(run, "records_from", lambda blocks, counts, bk, *a: [{"backend": bk, "counts": counts}])
+    monkeypatch.setattr(run, "finish", lambda *a: "FAIL")  # a binding scientific failure
+    return f
+
+
+@pytest.fixture
+def fake(monkeypatch, tmp_path):
+    return install_fake(monkeypatch, tmp_path)
+
+
+@pytest.fixture
+def windows_slot(fake, monkeypatch):
+    if os.name != "nt":
+        # Exercise real exclusive creation on POSIX without changing pathlib's host OS.
+        # Only Windows provides delete-on-close and the legacy byte-range lock.
+        monkeypatch.setattr(fake.run, "os", NS(**(vars(os) | {"name": "nt", "O_TEMPORARY": 0})))
+        monkeypatch.setitem(sys.modules, "msvcrt", NS(LK_NBLCK=2, locking=lambda *args: None))
+    return fake.journal.with_suffix(".active")
+
+
+def test_windows_unresolved_slot_blocks_launch_before_provider(fake, windows_slot):
+    windows_slot.parent.mkdir()
+    windows_slot.write_bytes(b"unknown owner")
+    os.utime(windows_slot, (1_000_000_000, 1_000_000_000))  # age alone never permits takeover
+    with pytest.raises(SystemExit, match="exclusively lock"):
+        fake.launch()
+    assert windows_slot.read_bytes() == b"unknown owner"
+    assert not fake.journal.exists() and fake.connects == fake.sent == 0
+
+
+def test_windows_slot_reserved_during_submission(fake, windows_slot):
+    def compete():
+        with pytest.raises((FileExistsError, PermissionError)), windows_slot.open("xb"):
+            pytest.fail("a competitor acquired the journal during submission")
+
+    fake.on_send = compete
+    assert fake.launch() == "FAIL" and fake.sent == 1
+    if os.name == "nt":
+        assert not windows_slot.exists()
+    assert fake.journal.with_suffix(".lock").read_bytes() == b"1"
+
+
+def test_changing_out_and_cwd_cannot_repeat_a_completed_job(fake, tmp_path, monkeypatch):
+    assert fake.launch() == "FAIL"
+    other = tmp_path / "other"
+    other.mkdir()
+    monkeypatch.chdir(other)
+    with pytest.raises(SystemExit, match="original invocation"):
+        fake.launch("two.jsonl")
+    assert fake.sent == fake.connects == 1 and not Path("two.jsonl").exists()
+    assert fake.read()["attempts"] == [{"job": "1", "state": "DONE"}]
+
+
+def _launch_owner(tmp_path, entered, release):
+    with pytest.MonkeyPatch.context() as patch:
+        owner = install_fake(patch, tmp_path)
+
+        def pause():
+            entered.set()
+            assert release.wait(30)
+
+        owner.on_send = pause
+        assert owner.launch() == "FAIL" and owner.sent == 1
+
+
+@pytest.mark.parametrize("out", ["one.jsonl", "two.jsonl"])
+def test_concurrent_launch_cannot_submit(fake, tmp_path, out):
+    # A separate interpreter holds the lock inside the fake sampler, after intent is durable.
+    ctx = multiprocessing.get_context("spawn")
+    entered, release = ctx.Event(), ctx.Event()
+    owner = ctx.Process(target=_launch_owner, args=(tmp_path, entered, release))
+    owner.start()
+    try:
+        assert entered.wait(30)
+        with pytest.raises(SystemExit, match="exclusively lock"):
+            fake.launch(out)
+    finally:
+        release.set()
+        owner.join(30)
+        if owner.is_alive():
+            owner.terminate()
+            owner.join()
+    assert owner.exitcode == 0 and fake.sent == fake.connects == 0
+    assert Path("one.jsonl").exists() and not Path("two.jsonl").exists()
+
+
+def test_process_death_releases_lock_but_retains_unknown_intent(fake, tmp_path):
+    ctx = multiprocessing.get_context("spawn")
+    entered, release = ctx.Event(), ctx.Event()
+    owner = ctx.Process(target=_launch_owner, args=(tmp_path, entered, release))
+    owner.start()
+    try:
+        assert entered.wait(30)
+    finally:
+        owner.terminate()
+        owner.join()
+    assert not fake.journal.with_suffix(".active").exists()
+    with pytest.raises(SystemExit, match="outcome is unknown"):
+        fake.launch()
+    with pytest.raises(SystemExit, match="original invocation"):
+        fake.launch("two.jsonl")
+    assert fake.sent == fake.connects == 0
+
+
+def test_ambiguous_send_blocks_both_paths_until_explicit_reconciliation(fake):
+    def lose_reply():
+        raise ConnectionError("lost reply")
+    fake.on_send = lose_reply
+    with pytest.raises(ConnectionError):
+        fake.launch()
+    with pytest.raises(SystemExit, match="original invocation"):
+        fake.launch("two.jsonl")
+    with pytest.raises(SystemExit, match="outcome is unknown"):
+        fake.launch()
+    state = fake.read()
+    assert state["attempts"] == [{"job": "", "state": "SUBMITTING"}]
+    assert fake.sent == fake.connects == 1
+    # An operator confirmed job 1 in the fake provider's log.
+    state["attempts"][0].update(state="SUBMITTED", job="1")
+    fake.run.save_state(str(fake.journal), state)
+    assert fake.launch() == "FAIL"
+    assert fake.sent == 1 and fake.fetched == ["1"]
+
+
+def test_resume_saved_job_after_interrupted_fetch(fake):
+    original = fake.fetched
+
+    class Interrupted(list):
+        def append(self, job):
+            raise KeyboardInterrupt
+
+    fake.fetched = Interrupted()
+    with pytest.raises(KeyboardInterrupt):
+        fake.launch()
+    assert fake.read()["attempts"] == [{"job": "1", "state": "SUBMITTED"}]
+    fake.fetched = original
+    assert fake.launch("./one.jsonl") == "FAIL"
+    assert fake.sent == 1 and fake.fetched == ["1"]
+
+
+def test_saved_counts_finish_offline_after_output_failure(fake, monkeypatch):
+    def interrupt(*args):
+        raise OSError("simulated interruption")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(R, "dump", interrupt)
+        with pytest.raises(OSError, match="simulated interruption"):
+            fake.launch()
+    assert len(fake.read()["raw"]) == 18
+    assert fake.launch() == "FAIL"
+    assert fake.sent == fake.connects == 1 and fake.fetched == ["1"]
+
+
+def test_intent_and_retry_are_durable_before_each_send(fake):
+    fake.sizes = [17, 18]
+    seen = []
+    fake.on_send = lambda: seen.append([a["state"] for a in fake.read()["attempts"]])
+    assert fake.launch() == "FAIL"
+    assert seen == [["SUBMITTING"], ["DONE_PARTIAL", "SUBMITTING"]]
+    state = fake.read()
+    assert len(state["partial"]["1"]) == 17 and len(state["raw"]) == 18
+    assert R.load("one.jsonl")[0]["backend"]["attempts"] == state["attempts"]
+
+
+def test_surplus_cannot_be_retried_with_a_different_filename(fake):
+    fake.sizes = [19, 18]
+    with pytest.raises(SystemExit, match="more than the 18"):
+        fake.launch()
+    with pytest.raises(SystemExit, match="original invocation"):
+        fake.launch("two.jsonl")
+    with pytest.raises(SystemExit, match="does not allow a new submission"):
+        fake.launch()
+    assert fake.sent == 1 and len(fake.read()["oversized"]["1"]) == 19
+
+
+@pytest.mark.parametrize("damage", ["missing", "truncated", "invalid-state", "calibration", "commit", "registration"])
+def test_ambiguous_recovery_stops_before_provider(fake, damage):
+    fake.launch()
+    Path("one.jsonl").unlink()  # simulate missing publication, never a reason to resubmit
+    prereg = TEST.copy()
+    if damage == "missing":
+        fake.journal.unlink()
+    elif damage == "truncated":
+        fake.journal.write_text("{")
+    elif damage == "invalid-state":
+        fake.journal.write_text(json.dumps(dict(fake.read(), attempts=[])))
+    elif damage == "calibration":
+        Path(R.calibration_path("one.jsonl")).unlink()
+    elif damage == "commit":
+        fake.software["repo_commit"] = "2" * 40
+    else:
+        prereg["shots"] += 1
+    with pytest.raises(SystemExit, match="journal|original invocation"):
+        fake.launch(p=prereg)
+    assert fake.sent == fake.connects == 1
+
+
+@pytest.mark.parametrize("name", ["one.jsonl.state.json", "one.calibration.json.gz", "one.jsonl.partial"])
+def test_unclaimed_sidecar_is_never_overwritten(fake, name):
+    Path(name).write_bytes(b"evidence")
+    with pytest.raises(SystemExit, match="reconcile"):
+        fake.launch()
+    assert Path(name).read_bytes() == b"evidence"
+    assert fake.connects == 0
+
+
+def test_nonhex_commit_cannot_authorize_a_run(fake):
+    fake.software["repo_commit"] = "x" * 40
+    with pytest.raises(SystemExit, match="clean commit"):
+        fake.launch()
+    assert fake.connects == 0
+
+
+@pytest.mark.parametrize("response", ["ERROR", "CANCELLED", 17, 19])
+def test_retrieval_cannot_reopen_a_binding_done(fake, response):
+    # Re-fetch a known completed job whose saved counts went missing. No new attempts are permitted.
+    state = {"attempts": [{"job": "1", "state": "DONE"}], "raw": None}
+    if isinstance(response, str):
+        fake.status = response
+    else:
+        fake.sizes[0] = response
+    service = fake.run.connect()
+
+    def forbidden():
+        pytest.fail("a binding DONE was reopened for submission")
+
+    with pytest.raises(SystemExit, match="binding DONE"):
+        fake.run.drive(state, lambda st: None, forbidden, service.job, 18)
+    assert state["attempts"] == [{"job": "1", "state": "DONE"}]
+    assert fake.fetched == ["1"]
+
+
+@pytest.mark.parametrize("source", ["src", "experiments"])
+def test_output_cannot_dirty_sources_and_block_recovery(fake, source, tmp_path, monkeypatch):
+    monkeypatch.setattr(fake.run, "ROOT", tmp_path, raising=False)
+    with pytest.raises(SystemExit, match="clean restart"):
+        fake.launch(f"{source}/x.jsonl")
+    assert not fake.connects
+```
+SHA-256: 67118a0c9fb4f1c696178f8998f85f9405f0dd9e646e4e5fb8262a4f05522dc1
+
+FILE: experiments/fhp_tail_box.py
+```
+"""Preregistered: is the long-time tail of the FHP-I stress correlation there, at the size mode coupling predicts?
+
+Where this stands (runs/2026-12-12_fhp_green_kubo.md, _fhp_staggered.md): the estimate for this lattice is a tail
+c(t) -> A / t with A = 0.00105 (ordinary shear and sound modes 0.00070, staggered modes 0.00035). Every
+measurement so far was compatible with it and with zero (best bound: A = 0.0005 +/- 0.0024, lags 64..256, 4.8e7
+ticks). Grok's condition for a science score of 9 is to see this tail or rule it out with a registered measurement.
+
+Two obstacles, and how this run gets round them.
+
+1. NOISE. The noise of c(t) depends on the number of ticks, not on the box. So the run uses small boxes and a new
+   bit-packed kernel (experiments/c/fhp_kernel_bits.c, 64 cells per word, correlation sums accumulated in C in exact
+   integers): about 1,000,000 ticks per second per core at L = 128 and 2,800,000 at L = 64 on this machine
+   (AVX-512), against 30,000 for fhp_kernel.c at L = 128.
+
+2. A small box has no 1/t tail: it has a discrete set of slow modes. So the prediction is not "A / t" but the
+   finite-box sum, with every wave vector of the box, and it has no free parameter (THEORY below). In a box the
+   kernel is predicted to wobble (sound modes go round the box) and to die when the slowest modes have decayed, and
+   it depends strongly on the box: at lag 128 the prediction for L = 128 is eleven times that for L = 64.
+
+   That box dependence removes the second obstacle too: the slow transient at lags 8..64 that spoiled the first
+   registered tail window (PR 32). A transient made by collisions within a few cells is the same in both boxes, so
+   the DIFFERENCE c_128(t) - c_64(t) does not contain it. (Assumption, stated: the transient is local, that is,
+   independent of the box at these sizes. Hydrodynamic modes are the only known box-dependent contribution.)
+
+THEORY (leading-order mode coupling in a periodic L x L box; Claude's derivation, 2026-12-12, to be reviewed)
+  Stress quadratic in the slow fields:  J_ab = (g / rho) sum_x p_a p_b  (p momentum per cell, g = (1 - 2d) / (2 (1 -
+  d)) = 1/3, rho = 6d, <p_a p_b> = chi delta_ab, chi = 3 d (1 - d)), plus for each lattice axis a the staggered part
+  (v / 2) sum_x theta_a(x)^2 along j_a (v = -1/6, <theta^2> = chi_s = 4 d (1 - d); PR 36). Gaussian fields, Wick:
+
+      c_xy(t)  = (g^2 chi / rho^2) (1/N) sum_{k != 0} [G_xx G_yy + G_xy^2]
+               + (v^2 chi_s^2 / (2 chi)) (1/N) sum_a j_{a,xy}^2 sum_{q != 0} s_a(q)^(2t)
+      c_n(t)   = (g^2 chi / rho^2) (1/N) sum_{k != 0} (1/2) [G_xx^2 + G_yy^2 - 2 G_xy^2]  +  same with j_{a,n}^2
+      G_ab(k, t) = (delta_ab - k_a k_b / k^2) |l_T|^t + (k_a k_b / k^2) |l_S|^t cos(arg(l_S) t)
+
+  c_n is the kernel of (J_xx - J_yy)/2; c(t) is the mean of the two, as in fhp_green_kubo. l_T(k), l_S(k) are the
+  shear and sound eigenvalues of the linearised Boltzmann tick M(k) = diag(exp(-i k.c_i)) C at the box's wave
+  vector k, and s_a(q) the staggered eigenvalue at K_a + q (fhp_boltzmann_dispersion, fhp_staggered). Modes that are
+  not slow (|eigenvalue| <= 0.9, or a staggered branch that has turned complex) are dropped: they are below 1e-6 by
+  lag 64. For N -> infinity the sums become the integrals behind A = 0.00070 + 0.00036 (tested).
+  Measured corrections to Boltzmann, applied to the decay rates only (ln |l| -> scale * ln |l|): ordinary modes
+  scale 0.704 / 0.665123 = 1.0585 (viscosity plateau, PR 32); staggered modes 1.025 (PR 36). Sound damping is taken
+  to scale like the viscosity (FHP-I has no bulk viscosity in Boltzmann theory). The unscaled template is reported
+  as a sensitivity check.
+  The k = 0 terms are absent because the runs start with total momentum exactly zero AND all three total staggered
+  momenta exactly zero (new start state, `equilibrium_zero`); both are conserved exactly, so no constant stress.
+
+RUN
+  Boxes L = 128 and L = 64, density 1/4, start state `equilibrium_zero`, burn-in 4,000 ticks, then T = 4,000,000
+  ticks per seed, c_xy(t) and c_n(t) for lags 0..512 from all time origins (exact integer sums in the kernel).
+  L = 128: seeds 1000..3999 (3,000 seeds, 1.2e10 ticks).  L = 64: seeds 10000..15999 (6,000 seeds, 2.4e10
+  ticks). Sized from the pilot's noise (below) for a 95% half-width of about 0.35 on R1 and 0.3 on R2.
+  Per seed and template m(t): amplitude a = sum_t m(t) c(t) / sum_t m(t)^2 over the window (least squares, no
+  intercept), c the mean of the two stresses.
+
+TESTS (95% intervals: Student t over seeds; Welch for differences)
+  G0 (normalisation, both boxes, must pass or everything below is void): |c(0) - 1/4| <= 0.001; total particle
+     number and momentum of the final state exactly as at the start for every seed.
+  T1 (primary; free of any local transient): window 32..256, template m = pred_128 - pred_64.
+     R1 = mean_seeds a(L = 128) - mean_seeds a(L = 64). Prediction R1 = 1; no box-dependent slow part: R1 = 0.
+  T2 (single box, late window): L = 128, window 96..384, template pred_128. R2 = mean a. Prediction 1; no tail 0.
+     Not transient-free: a transient surviving to lag 96 would push R2 up.
+  Reading rule, each test: SEEN if the interval excludes 0 and contains 1; ABSENT if it contains 0 and excludes 1;
+     MISMATCH if it excludes both; UNDECIDED if it contains both. If the half-width exceeds 0.5 the test is also
+     marked UNDERPOWERED.
+  Overall: "tail seen at the predicted size" only if T1 is SEEN and T2 is not ABSENT. "Ruled out at the predicted
+     size" only if T1 is ABSENT. Anything else is reported as it falls.
+  Reported, not tests: R on the unscaled (pure Boltzmann) templates; T2-style amplitudes for L = 128 on 64..256 and
+     128..512 and for L = 64 on 48..192; the two stresses separately; the local transient c_L(t) - pred_L(t)
+     averaged over lags 32..64 in each box (the assumption behind T1 says the two agree); the plain 1/t fit A on
+     64..256 for comparison with earlier runs; the Green-Kubo sum to lag 512 for each box.
+
+PREREGISTRATION: this file, the kernel and tests/test_fhp_tail_box.py, tests/test_fhp_kernel_bits.py were committed
+before any run on seeds 1000..3999 or 10000..15999. Pilots before the commit: kernel timing and bit-exactness on
+throwaway states; seeds 900..931 (L = 128) and 950..981 (L = 64) with T = 1,000,000, run on an earlier draft of the
+kernel (same rule, tie-bit words laid out differently), for timing, an end-to-end check, and the noise per seed.
+What was seen: the full analysis for the first four seeds of each box (R1 = 7 +/- 28, R2 = 2 +/- 7: no
+information), and the standard deviation per 1e6-tick seed of the registered amplitudes (14.1 and 17.7 for T1's two
+boxes, 14.7 for T2), which set the number of seeds. The existing L = 128 data of PR 32 (8e6 ticks, A = 0.0009 +/-
+0.0049) had been seen. The windows were chosen before the pilot and not changed after it. Team decisions (Chris may
+override): windows, the 0.5 power rule, the two boxes, the decay-rate scales.
+
+AMENDMENT 1 (committed while the run was in progress and before any registered result was computed or read;
+prompted by the outside reviews of the registration: ChatGPT P1-TAIL-01..05, P2-TAIL-06..08, Grok P1). The run, the
+seeds, the windows, T1, T2 and the original reading rule above are unchanged and are reported as registered. This
+is a pilot-informed preregistration: the pilot amplitudes listed above were seen; production seeds are separate.
+Added, all computed by `amendment_lines`:
+  S1 (theory sensitivity, P1-TAIL-01 and -03): a second template from the FULL linearised propagator of the
+     occupations, G_ab(k, t) = V M(k)^t V^T / 3 (V = the channels' Cartesian velocities) and, for the staggered
+     field, w_a (S_a M(q))^t w_a / 4, with no eigenvalue cutoff and no projector approximation
+     (`prediction_full`). The sum keeps the registered restriction |k| <= 0.7, and that restriction is physics, not
+     convenience: summed over the whole Brillouin zone the momentum propagator would count the staggered modes a
+     second time (a staggered momentum IS momentum at wave vector K_a) and with the wrong vertex, g / rho instead
+     of the measured v / 2; the first draft of this amendment did that and gave a kernel that never decays. The
+     cutoff is varied instead (0.5 and 1.0). The full form is unscaled Boltzmann, so it is compared with the
+     registered UNSCALED template: R1 and R2 against both, and the ratio of the templates' norms on each window. A
+     difference between them measures the error of the hydrodynamic-projector approximation.
+  S2 (P2-TAIL-06): R1 and R2 with the sound damping scaled by 1.0 and by 1.12 instead of 1.0585.
+  C1 (P1-TAIL-02; is the transient really the same in both boxes?): mean over lags 8..31, which are outside every
+     test window, of [c_128 - c_64] - [full_128 - full_64], with its 95% interval. T1's assumption predicts 0. If
+     the interval excludes 0, T1 is reported with the flag CANCELLATION NOT SHOWN.
+  G1 (P1-TAIL-05): exact replay of one seed in 100 of each box (seeds divisible by 100) with the kernel's state
+     output; the final state must have the registered particle number, zero momentum and zero for all three
+     staggered momenta. Any failure voids the run.
+  Stricter reading (P1-TAIL-04), reported next to the original "Overall" line:
+     T1 SEEN, T2 SEEN: strong confirmation.  T1 SEEN, T2 UNDECIDED: difference signal confirmed, absolute amplitude
+     unresolved.  T1 SEEN, T2 MISMATCH or ABSENT: difference signal confirmed, full model incomplete.  T1 ABSENT:
+     registered difference amplitude excluded (an amplitude of 1 is excluded; that is not proof of no tail).
+     T1 MISMATCH: quantitative prediction fails.  T1 UNDECIDED: primary test inconclusive.
+  Provenance (P2-TAIL-07): the result file records SHA-256 of the kernel source and of each template, the compiler
+     version and flags.
+Not done here, named as the follow-up: a third box size (L = 192) as an independent replication of the box law.
+
+Usage: python experiments/fhp_tail_box.py [theory|run|analyse|audit|all] [--workers N] [--pilot]
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fhp_boltzmann_dispersion as bd  # noqa: E402
+import fhp_green_kubo as gk  # noqa: E402
+import fhp_staggered as st  # noqa: E402
+from simtheory.fhp_obs import CVEC, SQ3, D, rng_for  # noqa: E402
+
+from simtheory.contracts import lattice_gas as lg  # noqa: E402
+
+KERNEL_SRC = gk.ROOT / "experiments" / "c" / "fhp_kernel_bits.c"
+MAXLAG = 512
+T_RUN, BURN = 4_000_000, 4_000
+BOXES = {128: tuple(range(1000, 4000)), 64: tuple(range(10000, 16000))}
+PILOT = {128: tuple(range(900, 932)), 64: tuple(range(950, 982))}
+T_PILOT = 1_000_000
+W_DIFF, W_LATE = (32, 256), (96, 384)
+SCALE_ORD, SCALE_STAG = 0.704 / bd.NU0, 1.025
+POWER = 0.5
+BLOCK = 250  # seeds per block in the published kernel file
+OUT = gk.ROOT / "runs" / "2026-12-12_fhp_tail_box.json"
+KERNELS = gk.ROOT / "runs" / "2026-12-12_fhp_tail_box_kernels.json.gz"
+RAW = Path(os.environ.get("ST_TAIL_RAW", str(gk.ROOT / "runs" / "fhp_tail_box.raw")))  # per-seed kernels (not committed)
+
+# (J_xy, (J_xx - J_yy)/2) direction of the stress carried by staggered axis a (runs/2026-12-12_fhp_staggered.md)
+J_AXIS = np.array([[0.0, 1.0], [SQ3 / 2, -0.5], [-SQ3 / 2, -0.5]])
+G_Q, G_R = np.array([1.0, -1 / SQ3]), np.array([0.0, 2 / SQ3])  # reciprocal vectors of the q and r coordinates
+
+
+# ---------------------------------------------------------------- theory
+
+def box_vectors(L: int) -> np.ndarray:
+    """The L^2 wave vectors of the box (Cartesian), each as its shortest periodic image; row 0 is k = 0."""
+    out = []
+    for m1 in range(L):
+        for m2 in range(L):
+            images = [2 * math.pi / L * (a * G_Q + b * G_R) for a in (m1, m1 - L) for b in (m2, m2 - L)]
+            out.append(min(images, key=lambda k: float(k @ k)))
+    return np.array(out)
+
+
+def prediction(L: int, maxlag: int = MAXLAG, scale_ord: float = SCALE_ORD, scale_stag: float = SCALE_STAG,
+               kmax: float = 0.7, d: float = D, scale_snd: float | None = None) -> dict[str, np.ndarray]:
+    """Finite-box mode-coupling kernels, lags 0..maxlag: ordinary and staggered parts of c_xy and c_n.
+    scale_snd (Amendment 1, S2) scales the sound damping separately; by default it equals scale_ord."""
+    scale_snd = scale_ord if scale_snd is None else scale_snd
+    t = np.arange(maxlag + 1, dtype=float)
+    chi, chi_s, rho = 3 * d * (1 - d), 4 * d * (1 - d), 6 * d
+    g, v = (1 - 2 * d) / (2 * (1 - d)), st.vertex(d)
+    cv, jac = np.array(CVEC), bd.jacobian(d)
+    stag_phase = [np.exp(-1j * st.staggered_k(a)) for a in range(3)]
+    stag_w = [np.array(gk.STAGGERED[a][1], dtype=float) for a in range(3)]
+    o_xy, o_n, s_axis = np.zeros(maxlag + 1), np.zeros(maxlag + 1), np.zeros((3, maxlag + 1))
+    for k in box_vectors(L)[1:]:
+        kk = math.sqrt(float(k @ k))
+        if kk > kmax:  # too fast to matter at the lags used (and not hydrodynamic)
+            continue
+        m = np.diag(np.exp(-1j * (cv @ k))) @ jac
+        w, vec = np.linalg.eig(m)
+        slow = [i for i in range(6) if abs(w[i]) > 0.9]
+        if len(slow) == 3:
+            kh = k / kk
+            th = np.array([-kh[1], kh[0]])
+            i_t = max(slow, key=lambda i: abs((cv @ th) @ vec[:, i]) / np.linalg.norm(vec[:, i]))
+            lam = w[next(i for i in slow if i != i_t)]
+            e_t = np.exp(scale_ord * math.log(abs(w[i_t])) * t)
+            e_s = np.exp(scale_snd * math.log(abs(lam)) * t) * np.cos(np.angle(lam) * t)
+            gxx = th[0] ** 2 * e_t + kh[0] ** 2 * e_s
+            gyy = th[1] ** 2 * e_t + kh[1] ** 2 * e_s
+            gxy = th[0] * th[1] * e_t + kh[0] * kh[1] * e_s
+            o_xy += gxx * gyy + gxy ** 2
+            o_n += 0.5 * (gxx ** 2 + gyy ** 2 - 2 * gxy ** 2)
+        for a in range(3):
+            w, vec = np.linalg.eig(np.diag(stag_phase[a]) @ m)
+            slow = [i for i in range(6) if abs(w[i]) > 0.9]
+            if not slow:
+                continue
+            i = max(slow, key=lambda i: abs(stag_w[a] @ vec[:, i]) / np.linalg.norm(vec[:, i]))
+            if abs(w[i].imag) > 1e-9 or w[i].real > 0:
+                continue
+            s_axis[a] += np.exp(2 * scale_stag * math.log(abs(w[i])) * t)
+    n = L * L
+    pre_o, pre_s = g * g * chi / rho ** 2 / n, v * v * chi_s ** 2 / (2 * chi) / n
+    return {"ord_xy": pre_o * o_xy, "ord_n": pre_o * o_n,
+            "stag_xy": pre_s * (J_AXIS[:, 0] ** 2) @ s_axis, "stag_n": pre_s * (J_AXIS[:, 1] ** 2) @ s_axis}
+
+
+def prediction_full(L: int, maxlag: int = MAXLAG, kmax: float = 0.7, d: float = D) -> np.ndarray:
+    """Amendment 1, S1: c(t) (mean of the two stresses) from the full linearised Boltzmann propagator at every
+    wave vector with |k| <= kmax (ordinary modes) or |q| <= kmax (staggered modes): no eigenvalue cutoff, no
+    projectors, no scaling. Batched matrix powers, no eigen-decomposition."""
+    chi, chi_s, rho = 3 * d * (1 - d), 4 * d * (1 - d), 6 * d
+    g, v = (1 - 2 * d) / (2 * (1 - d)), st.vertex(d)
+    cv, jac = np.array(CVEC), bd.jacobian(d)
+    ks = box_vectors(L)[1:]
+    ks = ks[np.linalg.norm(ks, axis=1) <= kmax]
+    phase = np.exp(-1j * (ks @ cv.T))                                    # (K, 6)
+    m = phase[:, :, None] * jac[None]                                    # (K, 6, 6): collide, then stream
+    x = np.broadcast_to(cv.astype(complex), (len(ks), 6, 2)).copy()      # M^t V^T
+    ms, ys, ws = [], [], []
+    for a in range(3):
+        w = np.array(gk.STAGGERED[a][1], dtype=complex)
+        ms.append((np.exp(-1j * st.staggered_k(a))[None, :] * phase)[:, :, None] * jac[None])
+        ys.append(np.broadcast_to(w, (len(ks), 6)).copy())
+        ws.append(w)
+    out = np.zeros(maxlag + 1)
+    pre_o, pre_s = g * g * chi / rho ** 2 / (L * L), v * v * chi_s ** 2 / (2 * chi) / (L * L)
+    for t in range(maxlag + 1):
+        gm = np.einsum("ia,kib->kab", cv, x) / 3                         # G_ab(k, t)
+        xy = (gm[:, 0, 0] * gm[:, 1, 1].conj() + gm[:, 0, 1] * gm[:, 1, 0].conj()).real.sum()
+        nn = 0.5 * (abs(gm[:, 0, 0]) ** 2 + abs(gm[:, 1, 1]) ** 2 - abs(gm[:, 0, 1]) ** 2
+                    - abs(gm[:, 1, 0]) ** 2).sum()
+        stag = 0.0
+        for a in range(3):
+            stag += float((abs(ys[a] @ ws[a] / 4) ** 2).sum())           # both stresses: sum_c j_{a,c}^2 = 1
+        out[t] = (pre_o * (xy + nn) + pre_s * stag) / 2
+        if t < maxlag:
+            x = np.einsum("kij,kjb->kib", m, x)
+            for a in range(3):
+                ys[a] = np.einsum("kij,kj->ki", ms[a], ys[a])
+    return out
+
+
+def total(p: dict[str, np.ndarray]) -> np.ndarray:
+    """c(t): the mean of the two stress kernels."""
+    return (p["ord_xy"] + p["ord_n"] + p["stag_xy"] + p["stag_n"]) / 2
+
+
+_TEMPLATES: dict | None = None
+
+
+def templates() -> dict:
+    """Registered templates (scaled) and the unscaled sensitivity variants, per box; cached on disk next to RAW."""
+    global _TEMPLATES
+    if _TEMPLATES is None:
+        cache = RAW / "templates.npz"
+        if cache.exists():
+            z = np.load(cache)
+            _TEMPLATES = {k: z[k] for k in z.files}
+        else:
+            _TEMPLATES = {}
+            for L in BOXES:
+                p = prediction(L)
+                _TEMPLATES[f"pred_{L}"] = total(p)
+                _TEMPLATES[f"pred_xy_{L}"] = p["ord_xy"] + p["stag_xy"]
+                _TEMPLATES[f"pred_n_{L}"] = p["ord_n"] + p["stag_n"]
+                _TEMPLATES[f"boltz_{L}"] = total(prediction(L, scale_ord=1.0, scale_stag=1.0))
+            RAW.mkdir(parents=True, exist_ok=True)
+            np.savez(cache, **_TEMPLATES)
+    return _TEMPLATES
+
+
+_AMEND: dict | None = None
+
+
+def amendment_templates() -> dict:
+    """Amendment 1 templates (S1, S2), cached next to RAW in their own file."""
+    global _AMEND
+    if _AMEND is None:
+        cache = RAW / "templates_amendment1.npz"
+        if cache.exists():
+            z = np.load(cache)
+            _AMEND = {k: z[k] for k in z.files}
+        else:
+            _AMEND = {}
+            for L in BOXES:
+                _AMEND[f"full_{L}"] = prediction_full(L)
+                _AMEND[f"full05_{L}"] = prediction_full(L, kmax=0.5)
+                _AMEND[f"full10_{L}"] = prediction_full(L, kmax=1.0)
+                _AMEND[f"snd100_{L}"] = total(prediction(L, scale_snd=1.0))
+                _AMEND[f"snd112_{L}"] = total(prediction(L, scale_snd=1.12))
+            RAW.mkdir(parents=True, exist_ok=True)
+            np.savez(cache, **_AMEND)
+    return _AMEND
+
+
+def amplitude(c: np.ndarray, m: np.ndarray, window: tuple[int, int]) -> float:
+    lo, hi = window
+    if not 1 <= lo <= hi < min(len(c), len(m)):
+        raise ValueError("window must lie within the lags of both arrays")
+    mm = m[lo:hi + 1]
+    den = float(mm @ mm)
+    if den <= 0:
+        raise ValueError("template vanishes on the window")
+    return float(mm @ c[lo:hi + 1]) / den
+
+
+# ---------------------------------------------------------------- start state and kernel
+
+def _sigmas(L: int) -> list[np.ndarray]:
+    r, q = np.mgrid[0:L, 0:L]
+    return [1 - 2 * ((alpha * q + beta * r) & 1) for (alpha, beta), _ in gk.STAGGERED]
+
+
+def equilibrium_zero(seed: bytes, L: int) -> np.ndarray:
+    """gk.equilibrium (exact particle number, zero momentum), then particles are moved between cells, each staying
+    in its channel, until the three staggered momenta are exactly zero too. Moves keep number and momentum."""
+    if L % 2:
+        raise ValueError("staggered momenta need an even box")
+    cells = gk.equilibrium(seed, L)
+    rng = rng_for(seed, L, "-", "gk0")
+    sig = _sigmas(L)
+    gs = list(gk.staggered_momenta(cells, 0))
+    if any(x % 2 for x in gs):
+        raise RuntimeError("odd staggered momentum cannot be zeroed (should not happen at zero momentum)")
+    weights = [w for _, w in gk.STAGGERED]
+    while any(gs):
+        i = int(rng.integers(6))
+        r1, q1, r2, q2 = (int(x) for x in rng.integers(L, size=4))
+        if not (cells[r1, q1] >> i & 1) or (cells[r2, q2] >> i & 1):
+            continue
+        new = [gs[a] + weights[a][i] * int(sig[a][r2, q2] - sig[a][r1, q1]) for a in range(3)]
+        if sum(abs(x) for x in new) < sum(abs(x) for x in gs):
+            cells[r1, q1] ^= 1 << i
+            cells[r2, q2] ^= 1 << i
+            gs = new
+    return cells
+
+
+_KERNEL: Path | None = None
+
+
+def kernel() -> Path:
+    """Compile the bit-packed kernel once per process tree. ST_FHP_NATIVE=1 adds -march=native
+    -mprefer-vector-width=512 (three to four times faster where AVX-512 exists; same output, the kernel is
+    integer-only, and tests/test_fhp_kernel_bits.py compares the two builds)."""
+    global _KERNEL
+    if _KERNEL is None:
+        env = os.environ.get("ST_FHP_KERNEL_BITS")
+        if env and Path(env).exists():
+            _KERNEL = Path(env)
+        else:
+            cc = shutil.which(os.environ.get("CC", "cc")) or shutil.which("gcc") or shutil.which("clang")
+            if cc is None:
+                raise RuntimeError("no C compiler found")
+            out = Path(tempfile.mkdtemp(prefix="fhp_kernel_bits_")) / "fhp_kernel_bits"
+            flags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"]
+            if os.environ.get("ST_SANITIZE"):
+                flags += ["-O1", "-g", "-fsanitize=undefined,address", "-fno-sanitize-recover=all"]
+            else:
+                flags += ["-O3"] + (["-march=native", "-mprefer-vector-width=512"] if os.environ.get("ST_FHP_NATIVE") else [])
+            subprocess.run([cc, *flags, "-o", str(out), str(KERNEL_SRC)], check=True)
+            os.environ["ST_FHP_KERNEL_BITS"] = str(out)
+            _KERNEL = out
+    return _KERNEL
+
+
+def _run(cells: np.ndarray, key: int, ticks: int, mode: str, *extra: int) -> bytes:
+    if cells.ndim != 2 or cells.dtype != np.uint8 or cells.shape[1] % 64 or int(cells.max(initial=0)) > 63:
+        raise ValueError("cells must be a (H, W) uint8 array of channel bytes with W a multiple of 64")
+    if not (isinstance(key, int) and 0 <= key < 2 ** 64 and isinstance(ticks, int) and ticks >= 0):
+        raise ValueError("key must be a u64 and ticks a non-negative int")
+    h, w = cells.shape
+    res = subprocess.run([str(kernel()), str(w), str(h), str(key), str(ticks), mode, *map(str, extra)],
+                         input=np.ascontiguousarray(cells).tobytes(), capture_output=True, check=True)
+    return res.stdout
+
+
+def evolve(cells: np.ndarray, key: int, ticks: int) -> np.ndarray:
+    return np.frombuffer(_run(cells, key, ticks, "state"), dtype=np.uint8).reshape(cells.shape).copy()
+
+
+def stress_series(cells: np.ndarray, key: int, ticks: int) -> np.ndarray:
+    return np.frombuffer(_run(cells, key, ticks, "stress"), dtype=np.int64).reshape(-1, 2)
+
+
+def acf_sums(cells: np.ndarray, key: int, ticks: int, maxlag: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(2, maxlag + 1) integer sums of S(t) S(t + lag); the two sums of S; the six final channel counts."""
+    a = np.frombuffer(_run(cells, key, ticks, "acf", maxlag), dtype=np.int64)
+    m = maxlag + 1
+    if len(a) != 2 * m + 8:
+        raise RuntimeError("unexpected kernel output length")
+    return a[:2 * m].reshape(2, m).copy(), a[2 * m:2 * m + 2].copy(), a[2 * m + 2:].copy()
+
+
+def word_bits(key: int, tick: int, width: int, height: int) -> np.ndarray:
+    """The kernel's tie bits as a (height, width) array, for the bit-exactness test against simtheory.fast.step."""
+    from tiebit_prf import M1, G, mix64
+    with np.errstate(over="ignore"):
+        zt = mix64(np.uint64(key) ^ (np.uint64(tick) * G))
+        j = np.arange(width // 64, dtype=np.uint64)[None, :]
+        r = np.arange(height, dtype=np.uint64)[:, None]
+        words = mix64(zt ^ mix64(mix64(j ^ M1) ^ r))
+    q = np.arange(width)
+    return ((words[:, q // 64] >> (q % 64).astype(np.uint64)) & np.uint64(1)).astype(np.uint8)
+
+
+def kernels_from_sums(sums: np.ndarray, ticks: int, sites: int) -> np.ndarray:
+    """(2, maxlag + 1): c_xy(t) and c_n(t), as gk.kernels_from_series."""
+    pairs = ticks + 1 - np.arange(sums.shape[1])
+    return np.stack([3 / 16 * sums[0] / pairs, 1 / 16 * sums[1] / pairs]) / (sites * gk.CHI)
+
+
+# ---------------------------------------------------------------- run
+
+def run_job(job: tuple[int, int, int]) -> tuple[int, int]:
+    L, seed_i, ticks = job
+    path = RAW / f"c_{L}_{seed_i}_{ticks}.npy"
+    if path.exists():
+        return L, seed_i
+    seed = seed_i.to_bytes(32, "little")
+    cells = equilibrium_zero(seed, L)
+    cells = evolve(cells, gk.key_for(seed, "burn"), BURN)
+    if gk.totals(cells) != (round(6 * D * L * L), 0, 0) or gk.staggered_momenta(cells, BURN) != (0, 0, 0):
+        raise RuntimeError("conservation violated in burn-in")
+    sums, _, counts = acf_sums(cells, gk.key_for(seed, "run"), ticks, MAXLAG)
+    n = [int(x) for x in counts]
+    final = (sum(n), sum(n[i] * lg.OFFSETS[i][0] for i in range(6)), sum(n[i] * lg.OFFSETS[i][1] for i in range(6)))
+    if final != (round(6 * D * L * L), 0, 0):
+        raise RuntimeError("conservation violated in the run")
+    tmp = path.with_suffix(".tmp.npy")
+    np.save(tmp, kernels_from_sums(sums, ticks, L * L))
+    tmp.replace(path)
+    return L, seed_i
+
+
+def load(L: int, seeds: tuple[int, ...], ticks: int) -> np.ndarray:
+    """(seeds, 2, MAXLAG + 1); raises if any registered seed is missing."""
+    return np.stack([np.load(RAW / f"c_{L}_{s}_{ticks}.npy") for s in seeds])
+
+
+def verdict(mean: float, half: float) -> str:
+    has0, has1 = abs(mean) <= half, abs(mean - 1) <= half
+    word = "UNDECIDED" if has0 and has1 else "ABSENT" if has0 else "SEEN" if has1 else "MISMATCH"
+    return word + (" (UNDERPOWERED)" if half > POWER else "")
+
+
+def analyse(data: dict[int, np.ndarray]) -> tuple[list[str], dict]:
+    """Provisional statistics for supplied arrays. Only the G1-gated CLI can issue a run verdict."""
+    tm = templates()
+    c = {L: data[L].mean(axis=1) for L in data}  # per seed, mean of the two stresses
+    lines, res = [], {}
+    for L in sorted(data, reverse=True):
+        c0, h0 = gk.mean_ci(c[L][:, 0])
+        ok = abs(c0 - 0.25) <= 0.001
+        res[f"G0_{L}"] = ok
+        lines.append(f"G0, L = {L}: {len(c[L])} seeds; c(0) = {c0:.5f} ± {h0:.5f}  ->  {'PASS' if ok else 'FAIL'}")
+
+    def amp(L: int, m: np.ndarray, window: tuple[int, int], cc: np.ndarray | None = None) -> np.ndarray:
+        return np.array([amplitude(x, m, window) for x in (c[L] if cc is None else cc)])
+
+    def diff(m: np.ndarray) -> tuple[float, float]:
+        a1, h1 = gk.mean_ci(amp(128, m, W_DIFF))
+        a2, h2 = gk.mean_ci(amp(64, m, W_DIFF))
+        n1, n2 = len(c[128]), len(c[64])
+        return gk.welch(a1, h1 / gk.t975(n1 - 1), n1, a2, h2 / gk.t975(n2 - 1), n2)
+
+    r1, h1 = diff(tm["pred_128"] - tm["pred_64"])
+    r2, h2 = gk.mean_ci(amp(128, tm["pred_128"], W_LATE))
+    v1, v2 = verdict(r1, h1), verdict(r2, h2)
+    res.update(R1=r1, R1_half=h1, T1=v1, R2=r2, R2_half=h2, T2=v2)
+    lines.append(f"T1 (box difference, lags {W_DIFF[0]}..{W_DIFF[1]}): R1 = {r1:.3f} ± {h1:.3f}  ->  {v1}")
+    lines.append(f"T2 (L = 128, lags {W_LATE[0]}..{W_LATE[1]}): R2 = {r2:.3f} ± {h2:.3f}  ->  {v2}")
+    g0 = res["G0_128"] and res["G0_64"]
+    if not g0:
+        overall = "VOID (normalisation failed)"
+    elif v1.startswith("SEEN") and not v2.startswith("ABSENT"):
+        overall = "tail seen at the predicted size"
+    elif v1.startswith("ABSENT"):
+        overall = "tail ruled out at the predicted size"
+    else:
+        overall = "neither seen nor ruled out"
+    res["overall"] = overall
+    lines.append(f"Overall: {overall}")
+    lines.append("Reported, not tests:")
+    rb, hb = diff(tm["boltz_128"] - tm["boltz_64"])
+    lines.append(f"- T1 with the unscaled (pure Boltzmann) template: {rb:.3f} ± {hb:.3f}")
+    rb2, hb2 = gk.mean_ci(amp(128, tm["boltz_128"], W_LATE))
+    lines.append(f"- T2 with the unscaled template: {rb2:.3f} ± {hb2:.3f}")
+    for L, window in ((128, (64, 256)), (128, (128, 512)), (64, (48, 192))):
+        a, h = gk.mean_ci(amp(L, tm[f"pred_{L}"], window))
+        lines.append(f"- L = {L}, own template, lags {window[0]}..{window[1]}: {a:.3f} ± {h:.3f}")
+    for name, idx in (("xy", 0), ("n", 1)):
+        a, h = gk.mean_ci(amp(128, tm[f"pred_{name}_128"], W_LATE, data[128][:, idx]))
+        lines.append(f"- L = 128, stress {name} alone, lags {W_LATE[0]}..{W_LATE[1]}: {a:.3f} ± {h:.3f}")
+    tr = {}
+    for L in sorted(data, reverse=True):
+        tr[L] = gk.mean_ci((c[L][:, 32:65] - tm[f"pred_{L}"][32:65]).mean(axis=1))
+        lines.append(f"- local transient, L = {L}: mean of c - prediction over lags 32..64 = "
+                     f"{tr[L][0] * 1e6:+.2f} ± {tr[L][1] * 1e6:.2f} (units 1e-6)")
+    n1, n2 = len(c[128]), len(c[64])
+    dt, dh = gk.welch(tr[128][0], tr[128][1] / gk.t975(n1 - 1), n1, tr[64][0], tr[64][1] / gk.t975(n2 - 1), n2)
+    lines.append(f"- transient, L = 128 minus L = 64: {dt * 1e6:+.2f} ± {dh * 1e6:.2f} (units 1e-6; T1 assumes 0)")
+    for L in sorted(data, reverse=True):
+        a, h = gk.mean_ci([gk.fit_tail(x, (64, 256)) for x in c[L]])
+        s, sh = gk.mean_ci(c[L].sum(axis=1) - 0.125)
+        lines.append(f"- L = {L}: plain 1/t fit on 64..256: A = {a:.5f} ± {h:.5f}; Green-Kubo sum to lag "
+                     f"{MAXLAG}: {s:.4f} ± {sh:.4f}")
+    res["lines"] = lines
+    return lines, res
+
+
+def strict_reading(v1: str, v2: str) -> str:
+    """Amendment 1 (ChatGPT P1-TAIL-04)."""
+    a, b = v1.split(" ")[0], v2.split(" ")[0]
+    if a == "SEEN":
+        return {"SEEN": "strong confirmation", "UNDECIDED": "difference signal confirmed, absolute amplitude "
+                "unresolved"}.get(b, "difference signal confirmed, full model incomplete")
+    return {"ABSENT": "registered difference amplitude excluded (not proof of no tail)",
+            "MISMATCH": "quantitative prediction fails", "UNDECIDED": "primary test inconclusive"}[a]
+
+
+def amendment_lines(data: dict[int, np.ndarray], res: dict) -> list[str]:
+    tm, am = templates(), amendment_templates()
+    c = {L: data[L].mean(axis=1) for L in data}
+    n1, n2 = len(c[128]), len(c[64])
+
+    def r1(m128: np.ndarray, m64: np.ndarray) -> tuple[float, float]:
+        m = m128 - m64
+        a1, h1 = gk.mean_ci([amplitude(x, m, W_DIFF) for x in c[128]])
+        a2, h2 = gk.mean_ci([amplitude(x, m, W_DIFF) for x in c[64]])
+        return gk.welch(a1, h1 / gk.t975(n1 - 1), n1, a2, h2 / gk.t975(n2 - 1), n2)
+
+    def r2(m: np.ndarray) -> tuple[float, float]:
+        return gk.mean_ci([amplitude(x, m, W_LATE) for x in c[128]])
+
+    def norm(m: np.ndarray, w: tuple[int, int]) -> float:
+        return float(np.linalg.norm(m[w[0]:w[1] + 1]))
+
+    lines = ["Amendment 1:"]
+    full_d, boltz_d = am["full_128"] - am["full_64"], tm["boltz_128"] - tm["boltz_64"]
+    lines.append(f"- S1 template norms, full propagator / registered unscaled: T1 window {norm(full_d, W_DIFF) / norm(boltz_d, W_DIFF):.3f}"
+                 f", T2 window {norm(am['full_128'], W_LATE) / norm(tm['boltz_128'], W_LATE):.3f}")
+    for name, pair in (("S1 full propagator (unscaled)", (am["full_128"], am["full_64"])),
+                       ("S1 full propagator, cutoff 0.5", (am["full05_128"], am["full05_64"])),
+                       ("S1 full propagator, cutoff 1.0", (am["full10_128"], am["full10_64"])),
+                       ("S1 registered form, unscaled", (tm["boltz_128"], tm["boltz_64"])),
+                       ("S2 sound damping scale 1.00", (am["snd100_128"], am["snd100_64"])),
+                       ("S2 sound damping scale 1.12", (am["snd112_128"], am["snd112_64"]))):
+        a, h = r1(*pair)
+        b, hb = r2(pair[0])
+        lines.append(f"- {name}: R1 = {a:.3f} ± {h:.3f}; R2 = {b:.3f} ± {hb:.3f}")
+    d128 = (c[128][:, 8:32] - am["full_128"][8:32]).mean(axis=1)
+    d64 = (c[64][:, 8:32] - am["full_64"][8:32]).mean(axis=1)
+    m1, h1 = gk.mean_ci(d128)
+    m2, h2 = gk.mean_ci(d64)
+    dd, dh = gk.welch(m1, h1 / gk.t975(n1 - 1), n1, m2, h2 / gk.t975(n2 - 1), n2)
+    shown = abs(dd) <= dh
+    res["C1"] = [dd, dh, shown]
+    lines.append(f"- C1 transient beyond the full-propagator prediction, lags 8..31 (units 1e-6): L = 128 {m1 * 1e6:+.2f} ± "
+                 f"{h1 * 1e6:.2f}; L = 64 {m2 * 1e6:+.2f} ± {h2 * 1e6:.2f}; difference {dd * 1e6:+.2f} ± {dh * 1e6:.2f}"
+                 f"  ->  {'cancellation consistent' if shown else 'CANCELLATION NOT SHOWN'}")
+    res["strict"] = strict_reading(res["T1"], res["T2"]) + ("" if shown else " (CANCELLATION NOT SHOWN)")
+    lines.append(f"- stricter reading: {res['strict']}")
+    return lines
+
+
+def audit_job(job: tuple[int, int, int]) -> bool:
+    """G1 of Amendment 1: replay one seed exactly and check every conserved quantity of the final state."""
+    L, seed_i, ticks = job
+    seed = seed_i.to_bytes(32, "little")
+    cells = evolve(equilibrium_zero(seed, L), gk.key_for(seed, "burn"), BURN)
+    final = evolve(cells, gk.key_for(seed, "run"), ticks)
+    sums, _, counts = acf_sums(cells, gk.key_for(seed, "run"), MAXLAG, MAXLAG)  # same key: same first ticks
+    del sums, counts
+    return (gk.totals(final) == (round(6 * D * L * L), 0, 0)
+            and gk.staggered_momenta(final, BURN + ticks) == (0, 0, 0)
+            and gk.staggered_momenta(cells, BURN) == (0, 0, 0))
+
+
+def _audit_jobs(plan: dict[int, tuple[int, ...]], ticks: int, pilot: bool = False) -> list[tuple[int, int, int]]:
+    return sorted((L, s, ticks) for L in plan for s in plan[L] if s % 100 == 0 or (pilot and s % 8 == 0))
+
+
+def _require_g1(path: Path, jobs: list[tuple[int, int, int]]) -> dict:
+    """Reject count-only legacy passes. Rerun the audit stage to establish exact replay coverage."""
+    try:
+        audit = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SystemExit("INCOMPLETE - G1 missing or unreadable (run the audit stage first)") from exc
+    if isinstance(audit, dict) and audit.get("pass") is False:
+        raise SystemExit("VOID - G1 FAILED")
+    rows = audit.get("jobs") if isinstance(audit, dict) else None
+    if (not jobs or not isinstance(rows, list) or audit.get("pass") is not True
+            or type(audit.get("seeds")) is not int or audit["seeds"] != len(jobs)
+            or not all(isinstance(row, list) and len(row) == 3 and all(type(x) is int for x in row) for row in rows)
+            or sorted(map(tuple, rows)) != jobs):
+        raise SystemExit("INCOMPLETE - G1 requires a pass over the exact replay jobs (rerun the audit stage)")
+    return audit
+
+
+def provenance() -> dict:
+    import hashlib
+    cc = shutil.which(os.environ.get("CC", "cc")) or "cc"
+    version = subprocess.run([cc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
+    both = {**templates(), **amendment_templates()}
+    return {"kernel_source_sha256": hashlib.sha256(KERNEL_SRC.read_bytes()).hexdigest(),
+            "compiler": version, "native_flags": bool(os.environ.get("ST_FHP_NATIVE")),
+            "template_sha256": {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest()
+                                for k, v in sorted(both.items())}}
+
+
+def publish(data: dict[int, np.ndarray], res: dict) -> None:
+    # Also guard direct calls and check for changed evidence before opening either output.
+    if res.get("G1") != _require_g1(RAW / f"audit_{T_RUN}.json", _audit_jobs(BOXES, T_RUN)):
+        raise SystemExit("INCOMPLETE - G1 evidence differs from the report")
+    tm = templates()
+    blocks = {str(L): [data[L][i:i + BLOCK].mean(axis=0).tolist() for i in range(0, len(data[L]), BLOCK)]
+              for L in data}
+    with gzip.open(KERNELS, "wt") as f:
+        json.dump({"note": f"mean kernels (c_xy, c_n), lags 0..{MAXLAG}, per block of {BLOCK} consecutive seeds",
+                   "blocks": blocks, "templates": {k: v.tolist() for k, v in {**tm, **amendment_templates()}.items()}},
+                  f)
+    per_seed = {}
+    for L in data:
+        cc = data[L].mean(axis=1)
+        per_seed[str(L)] = {
+            "seeds": list(BOXES[L]), "c0": cc[:, 0].tolist(),
+            "a_diff": [amplitude(x, tm["pred_128"] - tm["pred_64"], W_DIFF) for x in cc],
+            "a_late": [amplitude(x, tm[f"pred_{L}"], W_LATE) for x in cc]}
+    OUT.write_text(json.dumps({"result": res, "provenance": provenance(), "per_seed": per_seed}, indent=1) + "\n")
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    workers = os.cpu_count() or 1
+    if "--workers" in args:
+        i = args.index("--workers")
+        workers = int(args[i + 1])
+        del args[i:i + 2]
+    stages = [a for a in args if not a.startswith("--")]
+    what = stages[0] if stages else "all"
+    if len(stages) > 1 or what not in ("theory", "run", "analyse", "audit", "all"):
+        raise SystemExit("usage: fhp_tail_box.py [theory|run|analyse|audit|all] [--workers N] [--pilot]")
+    pilot = "--pilot" in args
+    plan, ticks = (PILOT, T_PILOT) if pilot else (BOXES, T_RUN)
+    if what in ("theory", "all"):
+        tm = templates()
+        for L in BOXES:
+            p = tm[f"pred_{L}"]
+            print(f"prediction, L = {L}: t c(t) at lags 32, 64, 96, 128, 192, 256, 384 = "
+                  + ", ".join(f"{p[t] * t:.5f}" for t in (32, 64, 96, 128, 192, 256, 384)))
+        print(f"continuum: A = {gk.A_MCT_CORRECTED + st.a_stag():.5f}")
+    if what in ("run", "all"):
+        RAW.mkdir(parents=True, exist_ok=True)
+        kernel()
+        templates()
+        jobs = [(L, s, ticks) for L in plan for s in plan[L]]
+        t0, done = time.time(), 0
+        with Pool(workers) as pool:
+            for _ in pool.imap_unordered(run_job, jobs):
+                done += 1
+                if done % 500 == 0 or done == len(jobs):
+                    print(f"{done}/{len(jobs)} jobs, {time.time() - t0:.0f} s", flush=True)
+    audit = RAW / f"audit_{ticks}.json"
+    jobs = _audit_jobs(plan, ticks, pilot)
+    if what in ("audit", "all"):
+        RAW.mkdir(parents=True, exist_ok=True)
+        audit.write_text("{}", encoding="utf-8")  # an interrupted replay cannot leave a stale pass
+        with Pool(workers) as pool:
+            ok = pool.map(audit_job, jobs)
+        passed = bool(jobs) and len(ok) == len(jobs) and all(x is True for x in ok)
+        audit.write_text(json.dumps({"seeds": len(jobs), "jobs": jobs, "pass": passed}), encoding="utf-8")
+        print(f"G1 exact replay of {len(jobs)} seeds: {'PASS' if passed else 'FAIL'}")
+        if not passed:
+            raise SystemExit("VOID - G1 FAILED")
+    if what in ("analyse", "all"):
+        g1 = _require_g1(audit, jobs)  # before loading kernels, computing either reading or publishing
+        data = {L: load(L, plan[L], ticks) for L in plan}
+        lines, res = analyse(data)
+        lines += amendment_lines(data, res)
+        res["G1"] = g1
+        lines.append(f"- G1 exact replay of {g1['seeds']} seeds: PASS (required before analysis)")
+        res["lines"] = lines
+        if not pilot:
+            publish(data, res)
+        print("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()
+```
+SHA-256: 11cedb143c54cbfeef23cf9b980d8b07b0c5b41065e23ec4191f16e8d378e26f
+
+FILE: tests/test_fhp_tail_box_g1.py
+```
+"""Small synthetic tail with exact G1 coverage. Never run a production kernel or write to runs/."""
+
+import json
+import sys
+from multiprocessing.pool import ThreadPool
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
+import fhp_tail_box as tb
+
+
+@pytest.fixture
+def tail(monkeypatch, tmp_path):
+    monkeypatch.setattr(tb, "RAW", tmp_path)
+    monkeypatch.setattr(tb, "OUT", tmp_path / "result.json")
+    monkeypatch.setattr(tb, "KERNELS", tmp_path / "kernels.gz")
+    monkeypatch.setattr(tb, "BOXES", {128: (1000, 1001, 1002), 64: (10000, 10001, 10002)})
+    monkeypatch.setattr(tb, "provenance", lambda: {})
+    monkeypatch.setattr(tb, "Pool", ThreadPool)
+    monkeypatch.setattr(sys, "argv", ["fhp_tail_box.py", "analyse", "--workers", "1"])
+    rng = np.random.default_rng(42)
+    tm, am = {}, {}
+    for L, seeds in tb.BOXES.items():
+        pred = 1e-3 * np.exp(-np.arange(tb.MAXLAG + 1) / L)
+        for name in ("pred", "pred_xy", "pred_n", "boltz"):
+            tm[f"{name}_{L}"] = pred
+        for name in ("full", "full05", "full10", "snd100", "snd112"):
+            am[f"{name}_{L}"] = pred
+        for seed in seeds:
+            c = pred + rng.normal(0, 1e-8, (2, len(pred)))
+            c[:, 0] = 0.25
+            np.save(tmp_path / f"c_{L}_{seed}_{tb.T_RUN}.npy", c)
+    monkeypatch.setattr(tb, "_TEMPLATES", tm)
+    monkeypatch.setattr(tb, "_AMEND", am)
+    return tmp_path / f"audit_{tb.T_RUN}.json"
+
+
+JOBS = [[128, 1000, tb.T_RUN], [64, 10000, tb.T_RUN]]
+
+
+@pytest.mark.parametrize(("audit", "status"), [
+    pytest.param(None, "INCOMPLETE", id="missing"),
+    pytest.param({"pass": False, "seeds": 2}, "VOID", id="failed"),
+    pytest.param({"pass": True, "seeds": 2}, "INCOMPLETE", id="legacy-count-only"),
+    pytest.param({"pass": 1, "seeds": 2, "jobs": JOBS}, "INCOMPLETE", id="nonboolean"),
+    pytest.param({"pass": True, "seeds": 1, "jobs": JOBS}, "INCOMPLETE", id="wrong-count"),
+    pytest.param({"pass": True, "seeds": 2, "jobs": [JOBS[0], JOBS[0]]}, "INCOMPLETE", id="duplicate"),
+    pytest.param({"pass": True, "seeds": 2, "jobs": [JOBS[0], [64, 10001, tb.T_RUN]]},
+                 "INCOMPLETE", id="same-count-wrong-seed"),
+    pytest.param({"pass": True, "seeds": 2, "jobs": [JOBS[0], [128, 10000, tb.T_RUN]]},
+                 "INCOMPLETE", id="wrong-box"),
+    pytest.param({"pass": True, "seeds": 2, "jobs": [JOBS[0], [64, 10000, tb.T_PILOT]]},
+                 "INCOMPLETE", id="wrong-duration"),
+])
+def test_no_verdict_without_exact_g1(tail, audit, status, capsys):
+    if audit is not None:
+        tail.write_text(json.dumps(audit))
+    with pytest.raises(SystemExit, match=f"^{status} - G1"):
+        tb.main()
+    assert capsys.readouterr().out == ""
+    assert not tb.OUT.exists() and not tb.KERNELS.exists()
+
+
+def test_bad_json_stops_before_loading(tail, monkeypatch):
+    tail.write_text("{")
+    monkeypatch.setattr(tb, "load", lambda *args: pytest.fail("loaded kernels before checking G1"))
+    with pytest.raises(SystemExit, match="^INCOMPLETE - G1"):
+        tb.main()
+
+
+@pytest.mark.parametrize("row", [[], [64, 10000], [64, 10000, tb.T_RUN, 0]],
+                         ids=["empty", "missing-ticks", "extra-field"])
+def test_g1_rejects_malformed_rows_even_if_the_plan_matches(tail, row, monkeypatch):
+    # A shared schema error in the producer and reader defeats equality alone.
+    tail.write_text(json.dumps({"pass": True, "seeds": 1, "jobs": [row]}))
+    monkeypatch.setattr(tb, "_audit_jobs", lambda *args: [tuple(row)])
+    monkeypatch.setattr(tb, "load", lambda *args: pytest.fail("malformed G1 reached kernel loading"))
+    with pytest.raises(SystemExit, match="^INCOMPLETE - G1"):
+        tb.main()
+    assert not tb.OUT.exists() and not tb.KERNELS.exists()
+
+
+def test_audit_records_exact_jobs_and_unlocks_analysis(tail, monkeypatch):
+    monkeypatch.setattr(tb, "audit_job", lambda job: list(job) in JOBS)
+    sys.argv[1] = "audit"
+    tb.main()
+    audit = json.loads(tail.read_text())
+    assert sorted(audit["jobs"]) == sorted(JOBS)
+    audit["jobs"].reverse()  # coverage is independent of job order
+    tail.write_text(json.dumps(audit))
+    sys.argv[1] = "analyse"
+    tb.main()
+    result = json.loads(tb.OUT.read_text())["result"]
+    assert result["overall"] == "tail seen at the predicted size"
+    assert result["strict"].startswith("strong confirmation")
+    assert result["G1"] == audit
+
+
+def test_failed_replay_voids_audit_and_analysis(tail, monkeypatch):
+    monkeypatch.setattr(tb, "audit_job", lambda job: job[0] == 128)
+    for stage in ("audit", "analyse"):
+        sys.argv[1] = stage
+        with pytest.raises(SystemExit, match="^VOID - G1"):
+            tb.main()
+    assert json.loads(tail.read_text())["pass"] is False
+    assert not tb.OUT.exists() and not tb.KERNELS.exists()
+
+
+def test_publish_cannot_bypass_g1(tail):
+    data = {L: tb.load(L, seeds, tb.T_RUN) for L, seeds in tb.BOXES.items()}
+    _, provisional = tb.analyse(data)
+    assert provisional["overall"] == "tail seen at the predicted size"
+    with pytest.raises(SystemExit, match="^INCOMPLETE - G1"):
+        tb.publish(data, provisional)
+    assert not tb.OUT.exists() and not tb.KERNELS.exists()
+```
+SHA-256: e1228bd3011e1b327038dbb5d780d2abe0c03e72068c5d8af57bbbf5e1964eff
+
+FILE: .github/workflows/tests.yml
+```
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+# shell: bash makes GitHub run every step with -eo pipefail, so `pytest | tee | grep` fails when pytest fails
+defaults:
+  run:
+    shell: bash
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --require-hashes -r requirements/ci.lock
+      - run: ruff check src tests experiments
+      # Static types: the whole package must type-check, including untyped function bodies.
+      - run: mypy src
+  c-implementation:
+    # Second, independent implementation (C99, own BLAKE2b) must agree with the Python reference
+    # byte for byte; built with -Werror and run under the address and undefined-behaviour sanitizers.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --require-hashes -r requirements/ci.lock
+      - run: ST_SANITIZE=1 python -m pytest -q tests/test_c_impl.py tests/test_tamper_vectors.py tests/test_fhp_kernel.py tests/test_fhp_kernel_bits.py tests/test_fhp_modes.py tests/test_fhp_tie_source.py tests/test_fhp_staggered.py
+      - name: Mutation matrix (44 validators, each with one consensus rule broken, against the file of tampered chains)
+        run: python -m pytest -q tests/test_validator_mutation_matrix.py
+      - name: C ledger rebuilds a forced channel chain block for block (ruleset 3, quick mode)
+        run: PYTHONPATH=src python experiments/forced_chain_c_replication.py --quick
+      - name: C ledger rebuilds all four published 5,136-block chains; tip hashes must equal the published identities
+        run: PYTHONPATH=src python experiments/forced_chain_c_replication.py --tips
+  javascript-implementation:
+    # Third implementation (viewer/stledger.js, the ledger the browser explorer runs): all four published
+    # 5,136-block forced chains rebuilt from their parameters; tip hashes must equal the published identities.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --version
+      - name: JavaScript ledger rebuilds all four published forced chains (four processes, about 6 minutes)
+        run: node viewer/check_forced_chains.js runs/2026-12-12_forced_channel_chain.json
+  explorer-browser:
+    # The explorer page driven in a real browser (Chromium through Playwright): lesson 7's exercise
+    # opens only after 100 blocks, a typed answer survives a running chain, the long-run panel
+    # carries its caveats, the width laboratory asks before it reveals; no console errors.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-save --no-package-lock playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - name: Lesson 7 and the width laboratory in Chromium (about 1 minute)
+        run: node viewer/check_lesson7_browser.js
+      - name: Lesson 9, the quiz, in Chromium
+        run: node viewer/check_quiz_browser.js
+  go-implementation:
+    # Fourth implementation, written by Grok from the specification alone (Go, own BLAKE2b).
+    # Golden vectors, block-boundary vectors, a differential run against the Python reference, and
+    # all four published 5,136-block chains (tip hashes must equal the published identities).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+      - run: pip install --require-hashes -r requirements/ci.lock
+      - run: test -z "$(gofmt -l impl/go)"
+      - run: ST_GO_FULL=1 python -m pytest -q -rs tests/test_go_impl.py
+      - name: Go validator passes all 510 cases of the file of tampered chains (must not be skipped)
+        run: python -m pytest -q -rs tests/test_tamper_vectors.py -k 'go_validator or go_tool' | tee /dev/stderr | grep -qE '(^| )4 passed'
+      - name: Go quantum block verifier (written by ChatGPT) reproduces the golden file (must not be skipped)
+        run: python -m pytest -q -rs tests/test_go_qblock.py | tee /dev/stderr | grep -qE '(^| )9 passed'
+      - name: Go chain 5 verifier (written by Grok) replays the chain 5 golden file, 150 checks (must not be skipped)
+        run: python -m pytest -q -rs tests/test_qblock5_go.py | tee /dev/stderr | grep -qE '(^| )1 passed'
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history: tests/test_docs_match.py checks that retired files still exist in the snapshot commit (docs/ARCHIVE.md).
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      # Pinned, hash-checked dependency set (requirements/ci.lock; regenerate with the command in ci.in).
+      - run: pip install --require-hashes -r requirements/ci.lock
+      # Same golden hashes on every Python version; coverage may not fall below 90%.
+      - run: python -m pytest -q --cov=simtheory --cov-report=term --cov-fail-under=90
+      - name: JavaScript ledger matches the Python golden vectors (mandatory, never skipped)
+        run: node viewer/check_golden.js tests/golden
+      - name: JavaScript verify tool passes all 510 tampered-chain cases (ChatGPT, brief BI)
+        run: python impl/check_validator.py tests/golden/tampered_chains_v0_1.json node viewer/stledger_verify.js
+      - name: File of tampered chains is what its generator builds; the Python verify tool passes it through the stand-alone checker
+        run: |
+          PYTHONPATH=src python experiments/tamper_vectors.py --check
+          PYTHONPATH=src python impl/check_validator.py tests/golden/tampered_chains_v0_1.json python -m simtheory.verify_tool
+      - name: Experiment smoke run (Proof of Simulation, quick mode)
+        run: PYTHONPATH=src python experiments/pos_audit.py --quick
+      - name: Experiment smoke run (cone versus box crossover, quick mode)
+        run: PYTHONPATH=src python experiments/cone_crossover.py --quick
+      - name: Experiment smoke run (observer flight theorem, quick mode)
+        run: PYTHONPATH=src python experiments/observer_flight.py --quick
+      - name: Experiment smoke run (skin eviction theorem, quick mode)
+        run: PYTHONPATH=src python experiments/skin_eviction.py --quick
+      - name: Experiment smoke run (obstacle flow momentum ledger, quick mode)
+        run: PYTHONPATH=src python experiments/obstacle_flow.py --quick --out /tmp/obstacle_flow.png
+      - name: Experiment smoke run (Poiseuille channel, exact forcing + wall ledger)
+        run: PYTHONPATH=src python experiments/fhp_poiseuille.py --quick
+      - name: Experiment smoke run (forced channel chain, ruleset 3 replay + forgeries)
+        run: PYTHONPATH=src python experiments/forced_channel_chain.py --quick
+      - name: Experiment smoke run (Green-Kubo stress tail and shear wave on the C physics kernel)
+        run: PYTHONPATH=src python experiments/fhp_green_kubo.py --quick
+      - name: Experiment smoke run (Proof of Simulation, independent workers)
+        run: PYTHONPATH=src python experiments/pos_net_pilot.py
+      - name: Experiment smoke run (authenticated settlement, three processes, quick mode)
+        run: PYTHONPATH=src python experiments/pos_settle.py --quick
+  windows-provenance-journal:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --require-hashes -r requirements/ci.lock
+      - name: Check source identity and journal exclusion with real Git and a local fake provider
+        run: |
+          git --version
+          python -m pytest -q -rs tests/test_hardware_provenance.py tests/test_schwinger_journal.py
+  quantum-dryrun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy qiskit==2.6.3 qiskit-aer==0.18.4 qiskit-ibm-runtime==0.52.1 qiskit-qasm3-import==0.6.0  # the registered versions
+      # Same code path as the hardware run, on a calibration snapshot; quick mode (1024 shots).
+      - run: PYTHONPATH=src python experiments/walk_hardware_run.py --backend fake_fez --quick --out /tmp/q.jsonl
+      - run: PYTHONPATH=src python experiments/quantum_bootstrap_coverage.py --quick
+      # Phase-sensitive witness: momentum circuit against the exact prediction, then the plan in quick mode.
+      - run: pip install pytest && python -m pytest -q tests/test_momentum_circuit.py tests/test_momentum_record.py
+      - run: PYTHONPATH=src python experiments/walk_momentum_plan.py --quick
+      - run: PYTHONPATH=src python experiments/walk_momentum_plan.py --quick --registration v2
+      - run: PYTHONPATH=src python experiments/schwinger_wrong_models.py
+      - run: PYTHONPATH=src python experiments/schwinger_run.py --backend fake_fez --quick
+      - run: PYTHONPATH=src python experiments/schwinger_run.py --check runs/quantum/2026-12-13_schwinger_v1_fake_torino.jsonl
+      # The hardware audit and the retry rule (fake jobs, no network); skipped in the pytest jobs, which have no qiskit.
+      - run: pip install pytest && PYTHONPATH=src python -m pytest -q -rs tests/test_schwinger_run.py tests/test_schwinger_v1.py tests/test_schwinger_v2.py tests/test_schwinger_noise.py tests/test_device_rules_property.py tests/test_record_threats.py
+```
+SHA-256: a4c6a70435c7c096ba9672bbd691e701b6788e0c4d7a486c77a364804b03c833
+
+TE verification record (outside the seven file bodies)
+2026-12-25  |  ChapmIndustries/simulation-theory  |  PR 107
+Code base  5eb2f00191454c29583a7e6c5cc93e04e7107a13
+Brief     5d4ead605b59757f9e5eed15f58d53f4ec2d726e
+Review    handoff/reviews/REVIEW_RA_Roadmap1.9.11_SC_Grok_2026-12-25.md
+
+Apply the seven complete files above to the code base. Every SHA-256 covers
+only the UTF-8 body with its final LF. I unpacked each body into a fresh
+checkout, verified the hashes and compared its bytes with the tested files.
+No remote commit, hardware submission or change to registrations, historical
+results, simulation state or neighbour access was made.
+
+What changed
+
+1. Git provenance. A Git top level must be absolute and refer to the same
+directory as the loaded module's root. The usual tracked name is checked
+first. On Windows a four-component relative alternative can match through
+backslashes, case differences or 8.3 aliases. Each different component must
+have the same filesystem identity and resolve to the expected path. The
+uppercase H flag remains mandatory on every row. An assumed-unchanged
+source, a different hard link, a traversal, or an unrelated root cannot
+supply a clean commit. Git errors and changes of HEAD still fail closed.
+
+2. Schwinger journal. Before touching the persistent .lock marker, Windows
+reserves <id>.active with O_CREAT | O_EXCL | O_TEMPORARY. The handle spans
+the whole operation. The byte-range lock remains for older clients. POSIX
+keeps flock. All launchers must share the original local checkout. Normal exit
+and process death release a Windows reservation on last close. A leftover
+.active blocks the run regardless of age. Quiesce all launchers, confirm
+that no owner remains, and reconcile the provider log and journal before
+removing only that orphan. Keep .lock, .json and the calibration. Never infer
+permission to retry from lock release. SUBMITTING still needs reconciliation.
+
+3. G1 replay. Each row must contain exactly three integers (box, seed, ticks).
+A valid expected plan already rejected malformed rows by inequality. The
+regression supplies the same malformed shape on both sides and checks that
+analysis stops before loading any kernel. Empty, short and long rows all
+reached the load sentinel before the fix.
+
+4. CI. The windows-provenance-journal job in tests.yml runs on windows-latest
+for pull requests and pushes to main. It checks Git availability and runs
+the two suites with Python 3.12 and requirements/ci.lock. I verified the
+Windows x64 wheel hashes and dependency resolution for all 21 packages.
+The hosted Windows job has not run. The sandbox denied the local socket
+needed to start Wine, so no Windows interpreter result is claimed.
+
+How to read the test evidence
+
+These runs used Linux. The fixtures use disposable real Git repositories and
+change selected Git output spellings. On Linux they use a second spelling
+of the same directory, model one DOS alias and exercise exclusive file
+creation without Windows delete-on-close. On Windows they use the native
+GetShortPathNameW result, swap drive case and exercise native locking.
+A volume with 8.3 names disabled may return the long spelling. The existing
+spawn tests cover competing launches and terminating a journal owner.
+All provider messages below, including "submitted job 1", come from a local
+test double. All G1 evidence is synthetic.
+
+Before and after
+
+Both worktrees started at the code base above. The before tree differed
+only in the three test files. The after tree used byte-identical tests.
+Python 3.12.16, pytest 9.2.0, Git 2.56.1.
+
+Original code with the new tests (exit 1)
+python -m pytest -q --tb=short tests/test_hardware_provenance.py tests/test_schwinger_journal.py tests/test_fhp_tail_box_g1.py
+
+FFF..............FF...................................FFF...             [100%]
+=================================== FAILURES ===================================
+____________ test_git_path_spellings_preserve_clean_and_dirty[top] _____________
+/workspace/scratch/f0f0cf2232f0/red/tests/test_hardware_provenance.py:96: in test_git_path_spellings_preserve_clean_and_dirty
+    assert hw.software_info()["repo_commit"] == head
+E   AssertionError: assert '' == 'f4e7aa64e9a5...f8767f37c81af'
+E     
+E     - f4e7aa64e9a54b5c3528c11e93cf8767f37c81af
+___________ test_git_path_spellings_preserve_clean_and_dirty[index] ____________
+/workspace/scratch/f0f0cf2232f0/red/tests/test_hardware_provenance.py:96: in test_git_path_spellings_preserve_clean_and_dirty
+    assert hw.software_info()["repo_commit"] == head
+E   AssertionError: assert '' == 'f4e7aa64e9a5...f8767f37c81af'
+E     
+E     - f4e7aa64e9a54b5c3528c11e93cf8767f37c81af
+____________ test_git_path_spellings_preserve_clean_and_dirty[both] ____________
+/workspace/scratch/f0f0cf2232f0/red/tests/test_hardware_provenance.py:96: in test_git_path_spellings_preserve_clean_and_dirty
+    assert hw.software_info()["repo_commit"] == head
+E   AssertionError: assert '' == 'f4e7aa64e9a5...f8767f37c81af'
+E     
+E     - f4e7aa64e9a54b5c3528c11e93cf8767f37c81af
+__________ test_windows_unresolved_slot_blocks_launch_before_provider __________
+/workspace/scratch/f0f0cf2232f0/red/tests/test_schwinger_journal.py:83: in test_windows_unresolved_slot_blocks_launch_before_provider
+    with pytest.raises(SystemExit, match="exclusively lock"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE SystemExit
+----------------------------- Captured stdout call -----------------------------
+manifest of 18 circuits written to /tmp/pytest-of-agent/pytest-8/test_windows_unresolved_slot_b0/attempts/schwinger-test-only.json; device ibm_test chosen from [['ibm_test', 0]]
+submitted job 1; waiting (this script never cancels a job)
+records: /tmp/pytest-of-agent/pytest-8/test_windows_unresolved_slot_b0/one.jsonl; calibration: /tmp/pytest-of-agent/pytest-8/test_windows_unresolved_slot_b0/one.calibration.json.gz; journal: /tmp/pytest-of-agent/pytest-8/test_windows_unresolved_slot_b0/attempts/schwinger-test-only.json
+_________________ test_windows_slot_reserved_during_submission _________________
+/workspace/scratch/f0f0cf2232f0/red/tests/test_schwinger_journal.py:95: in test_windows_slot_reserved_during_submission
+    assert fake.launch() == "FAIL" and fake.sent == 1
+           ^^^^^^^^^^^^^
+/workspace/scratch/f0f0cf2232f0/red/tests/test_schwinger_journal.py:30: in <lambda>
+    f.launch = lambda out="one.jsonl", p=TEST: run.run_hardware(p, out)
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/f0f0cf2232f0/red/experiments/schwinger_run.py:298: in run_hardware
+    return _run_locked(prereg, str(out), software, journal)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/f0f0cf2232f0/red/experiments/schwinger_run.py:360: in _run_locked
+    counts = drive(state, lambda st: save_state(str(journal), st), prepare_submission,
+/workspace/scratch/f0f0cf2232f0/red/experiments/schwinger_run.py:156: in drive
+    job = send()                                  # if this raises, SUBMITTING stays and the script stops
+          ^^^^^^
+/workspace/scratch/f0f0cf2232f0/red/experiments/schwinger_run.py:358: in <lambda>
+    return lambda: sampler.run(circuits, shots=prereg["shots"])
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/f0f0cf2232f0/red/tests/test_schwinger_journal.py:37: in send
+    f.on_send()
+/workspace/scratch/f0f0cf2232f0/red/tests/test_schwinger_journal.py:92: in compete
+    pytest.fail("a competitor acquired the journal during submission")
+E   Failed: a competitor acquired the journal during submission
+----------------------------- Captured stdout call -----------------------------
+manifest of 18 circuits written to /tmp/pytest-of-agent/pytest-8/test_windows_slot_reserved_dur0/attempts/schwinger-test-only.json; device ibm_test chosen from [['ibm_test', 0]]
+________ test_g1_rejects_malformed_rows_even_if_the_plan_matches[empty] ________
+tests/test_fhp_tail_box_g1.py:82: in test_g1_rejects_malformed_rows_even_if_the_plan_matches
+    tb.main()
+experiments/fhp_tail_box.py:688: in main
+    data = {L: load(L, plan[L], ticks) for L in plan}
+               ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_fhp_tail_box_g1.py:80: in <lambda>
+    monkeypatch.setattr(tb, "load", lambda *args: pytest.fail("malformed G1 reached kernel loading"))
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: malformed G1 reached kernel loading
+____ test_g1_rejects_malformed_rows_even_if_the_plan_matches[missing-ticks] ____
+tests/test_fhp_tail_box_g1.py:82: in test_g1_rejects_malformed_rows_even_if_the_plan_matches
+    tb.main()
+experiments/fhp_tail_box.py:688: in main
+    data = {L: load(L, plan[L], ticks) for L in plan}
+               ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_fhp_tail_box_g1.py:80: in <lambda>
+    monkeypatch.setattr(tb, "load", lambda *args: pytest.fail("malformed G1 reached kernel loading"))
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: malformed G1 reached kernel loading
+_____ test_g1_rejects_malformed_rows_even_if_the_plan_matches[extra-field] _____
+tests/test_fhp_tail_box_g1.py:82: in test_g1_rejects_malformed_rows_even_if_the_plan_matches
+    tb.main()
+experiments/fhp_tail_box.py:688: in main
+    data = {L: load(L, plan[L], ticks) for L in plan}
+               ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_fhp_tail_box_g1.py:80: in <lambda>
+    monkeypatch.setattr(tb, "load", lambda *args: pytest.fail("malformed G1 reached kernel loading"))
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: malformed G1 reached kernel loading
+=========================== short test summary info ============================
+FAILED tests/test_hardware_provenance.py::test_git_path_spellings_preserve_clean_and_dirty[top]
+FAILED tests/test_hardware_provenance.py::test_git_path_spellings_preserve_clean_and_dirty[index]
+FAILED tests/test_hardware_provenance.py::test_git_path_spellings_preserve_clean_and_dirty[both]
+FAILED tests/test_schwinger_journal.py::test_windows_unresolved_slot_blocks_launch_before_provider
+FAILED tests/test_schwinger_journal.py::test_windows_slot_reserved_during_submission
+FAILED tests/test_fhp_tail_box_g1.py::test_g1_rejects_malformed_rows_even_if_the_plan_matches[empty]
+FAILED tests/test_fhp_tail_box_g1.py::test_g1_rejects_malformed_rows_even_if_the_plan_matches[missing-ticks]
+FAILED tests/test_fhp_tail_box_g1.py::test_g1_rejects_malformed_rows_even_if_the_plan_matches[extra-field]
+8 failed, 52 passed in 2.19s
+
+Fixed code with the same tests (exit 0)
+python -m pytest -q --tb=short tests/test_hardware_provenance.py tests/test_schwinger_journal.py tests/test_fhp_tail_box_g1.py
+
+............................................................             [100%]
+60 passed in 1.99s
+
+Same three suites on Linux, Python 3.11.18
+
+............................................................             [100%]
+60 passed in 1.42s
+
+Same three suites on Linux, Python 3.13.5
+
+............................................................             [100%]
+60 passed in 2.42s
+
+Static checks and the Windows job's pytest command run on Linux
+git diff --check
+actionlint .github/workflows/tests.yml
+ruff check src tests experiments
+mypy src
+git --version
+python -m pytest -q -rs tests/test_hardware_provenance.py tests/test_schwinger_journal.py
+
+git diff --check passed
+1.7.12
+installed by downloading from release page
+built with go1.26.1 compiler for linux/amd64
+actionlint .github/workflows/tests.yml passed
+ruff 0.16.9
+All checks passed!
+mypy 2.4.1 (compiled: yes)
+Success: no issues found in 50 source files
+git version 2.56.1
+............................................                             [100%]
+44 passed in 1.96s
+
+Journal competition and process-death subset, five consecutive Linux runs
+python -m pytest -q --tb=short tests/test_schwinger_journal.py -k 'concurrent_launch or process_death or windows_'
+
+Run 1
+.....                                                                    [100%]
+5 passed, 22 deselected in 1.17s
+Run 2
+.....                                                                    [100%]
+5 passed, 22 deselected in 1.29s
+Run 3
+.....                                                                    [100%]
+5 passed, 22 deselected in 1.00s
+Run 4
+.....                                                                    [100%]
+5 passed, 22 deselected in 0.86s
+Run 5
+.....                                                                    [100%]
+5 passed, 22 deselected in 0.75s
+
+Real Git smoke run in a separate temporary fixture with a space in its path
+
+Temporary checkout ad1f3b4d64670600bed07d334189dddfe25fe31c
+clean 'ad1f3b4d64670600bed07d334189dddfe25fe31c'
+nested 'ad1f3b4d64670600bed07d334189dddfe25fe31c'
+untracked 'ad1f3b4d64670600bed07d334189dddfe25fe31c+dirty'
+skip-worktree ''
+restored 'ad1f3b4d64670600bed07d334189dddfe25fe31c'
+
+Mutation checks on disposable copies, one change at a time
+
+Each label names the change. The pytest lines are the recorded output of
+the indicated test with -q --tb=line. These failures are intentional. The
+unmodified files were restored after each run.
+
+[lexical toplevel]
+F                                                                        [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert '' == 'da245a9f23ca...066b26c7702c2'
+      
+      - da245a9f23caffb72b39ed65c04066b26c7702c2
+/workspace/scratch/f0f0cf2232f0/mutation/tests/test_hardware_provenance.py:96: AssertionError: assert '' == 'da245a9f23ca...066b26c7702c2'
+=========================== short test summary info ============================
+FAILED tests/test_hardware_provenance.py::test_git_path_spellings_preserve_clean_and_dirty[top]
+1 failed in 0.12s
+[literal index separator]
+F                                                                        [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert '' == '6ffeaf55915e...564f1eb75355d'
+      
+      - 6ffeaf55915ea70fc8f5a2cda40564f1eb75355d
+/workspace/scratch/f0f0cf2232f0/mutation/tests/test_hardware_provenance.py:96: AssertionError: assert '' == '6ffeaf55915e...564f1eb75355d'
+=========================== short test summary info ============================
+FAILED tests/test_hardware_provenance.py::test_git_path_spellings_preserve_clean_and_dirty[index]
+1 failed in 0.08s
+[no short-name resolution]
+F                                                                        [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert '' == '288312e77173...85fe8df6f2868'
+      
+      - 288312e7717326fa4c9a5f12e6e85fe8df6f2868
+/workspace/scratch/f0f0cf2232f0/mutation/tests/test_hardware_provenance.py:96: AssertionError: assert '' == '288312e77173...85fe8df6f2868'
+=========================== short test summary info ============================
+FAILED tests/test_hardware_provenance.py::test_git_path_spellings_preserve_clean_and_dirty[both]
+1 failed in 0.07s
+[accept another hard link]
+F                                                                        [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert '3ede730c049b...1781d87+dirty' == ''
+      
+      + 3ede730c049bcc44246dddfdb1a8f49d41781d87+dirty
+/workspace/scratch/f0f0cf2232f0/mutation/tests/test_hardware_provenance.py:122: AssertionError: assert '3ede730c049b...1781d87+dirty' == ''
+=========================== short test summary info ============================
+FAILED tests/test_hardware_provenance.py::test_similar_or_hidden_index_entry_cannot_authorize[hard-link]
+1 failed in 0.10s
+[non-exclusive create]
+F                                                                        [100%]
+=================================== FAILURES ===================================
+E   Failed: DID NOT RAISE SystemExit
+----------------------------- Captured stdout call -----------------------------
+manifest of 18 circuits written to /tmp/pytest-of-agent/pytest-16/test_windows_unresolved_slot_b0/attempts/schwinger-test-only.json; device ibm_test chosen from [['ibm_test', 0]]
+submitted job 1; waiting (this script never cancels a job)
+records: /tmp/pytest-of-agent/pytest-16/test_windows_unresolved_slot_b0/one.jsonl; calibration: /tmp/pytest-of-agent/pytest-16/test_windows_unresolved_slot_b0/one.calibration.json.gz; journal: /tmp/pytest-of-agent/pytest-16/test_windows_unresolved_slot_b0/attempts/schwinger-test-only.json
+/workspace/scratch/f0f0cf2232f0/mutation/tests/test_schwinger_journal.py:83: Failed: DID NOT RAISE SystemExit
+=========================== short test summary info ============================
+FAILED tests/test_schwinger_journal.py::test_windows_unresolved_slot_blocks_launch_before_provider
+1 failed in 0.16s
+[omit row width]
+F                                                                        [100%]
+=================================== FAILURES ===================================
+E   Failed: malformed G1 reached kernel loading
+/workspace/scratch/f0f0cf2232f0/mutation/tests/test_fhp_tail_box_g1.py:80: Failed: malformed G1 reached kernel loading
+=========================== short test summary info ============================
+FAILED tests/test_fhp_tail_box_g1.py::test_g1_rejects_malformed_rows_even_if_the_plan_matches[extra-field]
+1 failed in 0.29s
+6 of 6 isolated mutations detected
+
+Additional offline checks on the seven extracted files
+
+Python 3.12.16 with Qiskit 2.6.3, Aer 0.18.4, IBM Runtime 0.52.1 and
+qiskit-qasm3-import 0.6.0. Only local fixtures, simulators and stored records.
+python -m pytest -q -rs --tb=short tests/test_schwinger_run.py tests/test_schwinger_v1.py tests/test_schwinger_v2.py tests/test_schwinger_v3.py tests/test_schwinger_noise.py tests/test_device_rules_property.py tests/test_record_threats.py tests/test_experiment_entrypoints.py tests/test_hardware.py tests/test_hardware_provenance.py tests/test_schwinger_journal.py tests/test_fhp_tail_box_g1.py
+
+........................................................................ [ 33%]
+................................x......................xxxxxxx.......... [ 67%]
+....................................................................     [100%]
+204 passed, 8 xfailed in 339.39s (0:05:39)
+
+Repository suite on the final files
+
+Linux, Python 3.12.16, requirements/ci.lock, Go 1.24.13 and local Chrome
+Headless Shell 151.0.7922.34. The optional quantum stack was isolated in the
+separate run above. These totals overlap. Do not add them.
+python -m pytest -q -rs --tb=short
+
+........................................................................ [  3%]
+........................................................................ [  7%]
+........................................................................ [ 10%]
+........s........................F...................................... [ 14%]
+.............ss.ss...................................................... [ 17%]
+........................................................................ [ 21%]
+........................................................................ [ 24%]
+........................................................................ [ 28%]
+........................................................................ [ 31%]
+s....................................................................... [ 35%]
+............x........................................................... [ 39%]
+........................................................................ [ 42%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 53%]
+........................................................................ [ 56%]
+........................................................................ [ 60%]
+........................................................................ [ 63%]
+........................................................................ [ 67%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+................................................................x....... [ 78%]
+........................................................................ [ 81%]
+..........................................................x............. [ 85%]
+..s......xxxxxxx........................................................ [ 88%]
+..........................ss............................................ [ 92%]
+...................sssssssssssss........................................ [ 95%]
+........................................................................ [ 99%]
+..........                                                               [100%]
+=================================== FAILURES ===================================
+_____________________ test_every_experiment_script_imports _____________________
+tests/test_experiments_import.py:44: in test_every_experiment_script_imports
+    assert not broken, json.dumps(broken, indent=1)
+E   AssertionError: {
+E      "pos_tcp.py": "error:AttributeError: 'NoneType' object has no attribute '__dict__'"
+E     }
+E   assert not {'pos_tcp.py': "error:AttributeError: 'NoneType' object has no attribute '__dict__'"}
+=============================== warnings summary ===============================
+tests/test_fhp_density_grok.py::test_kernel_survives_forked_workers
+tests/test_fhp_density_grok.py::test_kernel_survives_forked_workers
+tests/test_fhp_residual_vr_main.py::test_run_main_resume_and_score
+tests/test_fhp_residual_vr_main.py::test_run_main_resume_and_score
+tests/test_fhp_residual_vr_main.py::test_run_main_resume_and_score
+tests/test_fhp_residual_vr_main.py::test_run_main_resume_and_score
+tests/test_fhp_residual_vr_main.py::test_run_main_terminates_stalled_workers_at_wall
+tests/test_fhp_residual_vr_main.py::test_run_main_terminates_stalled_workers_at_wall
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=6) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_device_rules_property.py:21: could not import 'qiskit_ibm_runtime': No module named 'qiskit_ibm_runtime'
+SKIPPED [1] tests/test_schwinger_run.py:14: could not import 'qiskit_aer': No module named 'qiskit_aer'
+SKIPPED [1] tests/test_docs_match.py:94: snapshot commit not in this clone (shallow checkout)
+SKIPPED [2] tests/test_fhp_closure_quad.py:52: full independent reference
+SKIPPED [2] tests/test_fhp_closure_quad.py:66: 64 x 64, about 8 GiB
+SKIPPED [1] tests/test_go_impl.py:155: full-size replication runs with ST_GO_FULL=1 (about a minute per chain)
+SKIPPED [1] tests/test_record_threats.py:262: could not import 'qiskit_qasm3_import': No module named 'qiskit_qasm3_import'
+SKIPPED [1] tests/test_schwinger_noise.py:107: could not import 'qiskit_aer': No module named 'qiskit_aer'
+SKIPPED [1] tests/test_schwinger_noise.py:122: could not import 'qiskit_aer': No module named 'qiskit_aer'
+SKIPPED [5] tests/test_schwinger_v3.py:122: could not import 'qiskit_aer': No module named 'qiskit_aer'
+SKIPPED [2] tests/test_schwinger_v3.py:146: could not import 'qiskit_aer': No module named 'qiskit_aer'
+SKIPPED [1] tests/test_schwinger_v3.py:182: could not import 'qiskit_aer': No module named 'qiskit_aer'
+SKIPPED [1] tests/test_schwinger_v3.py:220: could not import 'qiskit_aer': No module named 'qiskit_aer'
+SKIPPED [1] tests/test_schwinger_v3.py:234: could not import 'qiskit_aer': No module named 'qiskit_aer'
+SKIPPED [1] tests/test_schwinger_v3.py:270: could not import 'qiskit_aer': No module named 'qiskit_aer'
+SKIPPED [1] tests/test_schwinger_v3.py:286: could not import 'qiskit_aer': No module named 'qiskit_aer'
+SKIPPED [1] tests/test_schwinger_v3.py:300: could not import 'qiskit_aer': No module named 'qiskit_aer'
+1 failed, 1993 passed, 24 skipped, 10 xfailed, 8 warnings in 1648.38s (0:27:28)
+
+Archive check after retrieving the missing snapshot commit
+
+The pinned code base did not include the 0315e25 snapshot in its ancestry.
+I fetched that object without changing the checked-out revision and reran
+both archive cases. The previous full-suite totals are left as recorded.
+python -m pytest -q -rs tests/test_docs_match.py::test_archived_files_are_retired_and_kept_in_the_snapshot
+
+..                                                                       [100%]
+2 passed in 0.26s
+
+Unmodified baseline check for the experiment import failure
+
+The probe executes a module without registering it in sys.modules. The
+dataclass decorator in experiments/pos_tcp.py then looks up a missing
+module. A separate in-memory check on the base reproduced that traceback
+and succeeded with sys.modules[spec.name] = module before exec_module.
+This is outside TE. Neither the TCP runner nor the import probe was edited.
+python -m pytest -q --tb=short tests/test_experiments_import.py::test_every_experiment_script_imports
+
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____________________ test_every_experiment_script_imports _____________________
+tests/test_experiments_import.py:44: in test_every_experiment_script_imports
+    assert not broken, json.dumps(broken, indent=1)
+E   AssertionError: {
+E      "pos_tcp.py": "error:AttributeError: 'NoneType' object has no attribute '__dict__'"
+E     }
+E   assert not {'pos_tcp.py': "error:AttributeError: 'NoneType' object has no attribute '__dict__'"}
+=========================== short test summary info ============================
+FAILED tests/test_experiments_import.py::test_every_experiment_script_imports
+1 failed in 0.64s
+
+Platform references
+
+[Microsoft C runtime open flags](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/open-wopen?view=msvc-170)
+[Windows short names](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getshortpathnamew)
+[Python pathname comparisons](https://docs.python.org/3.11/library/os.path.html#os.path.samefile)

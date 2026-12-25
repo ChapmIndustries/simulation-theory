@@ -602,7 +602,7 @@ def _require_g1(path: Path, jobs: list[tuple[int, int, int]]) -> dict:
     rows = audit.get("jobs") if isinstance(audit, dict) else None
     if (not jobs or not isinstance(rows, list) or audit.get("pass") is not True
             or type(audit.get("seeds")) is not int or audit["seeds"] != len(jobs)
-            or not all(isinstance(row, list) and all(type(x) is int for x in row) for row in rows)
+            or not all(isinstance(row, list) and len(row) == 3 and all(type(x) is int for x in row) for row in rows)
             or sorted(map(tuple, rows)) != jobs):
         raise SystemExit("INCOMPLETE - G1 requires a pass over the exact replay jobs (rerun the audit stage)")
     return audit

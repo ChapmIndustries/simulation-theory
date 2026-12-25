@@ -130,6 +130,18 @@ jobs:
         run: PYTHONPATH=src python experiments/pos_net_pilot.py
       - name: Experiment smoke run (authenticated settlement, three processes, quick mode)
         run: PYTHONPATH=src python experiments/pos_settle.py --quick
+  windows-provenance-journal:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --require-hashes -r requirements/ci.lock
+      - name: Check source identity and journal exclusion with real Git and a local fake provider
+        run: |
+          git --version
+          python -m pytest -q -rs tests/test_hardware_provenance.py tests/test_schwinger_journal.py
   quantum-dryrun:
     runs-on: ubuntu-latest
     steps:

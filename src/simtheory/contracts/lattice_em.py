@@ -1,57 +1,21 @@
-"""Lattice electromagnetism with charge tokens (draft CONTRACT_LatticeEM_v0.1, docs/contracts/).
+"""Integer Yee fields on a periodic square lattice. See docs/contracts/CONTRACT_LatticeEM_v0.{1,2}.md.
 
-Why this exists: the project's second law on the same ledger. Light and charge, in integers, with
-the two laws a physicist checks first holding EXACTLY on every block:
-
-* charge conservation: positive and negative tokens are never created or destroyed;
-* Gauss's law: (divergence of E) - (net charge) is the same integer at every node on every tick
-  (zero when the run starts from zero fields and neutral cells).
-
-Layout on a periodic W x H square lattice (Yee layout, 2D, fields Ex, Ey, Bz):
-
-* node (i, j) holds two token counts: ``pos`` and ``neg``; net charge q = pos - neg;
-* ``ex[j][i]`` lives on the link from node (i, j) to (i+1, j); ``ey[j][i]`` on (i, j) -> (i, j+1);
-* ``bz[j][i]`` lives on the plaquette whose lower-left corner is node (i, j).
-
-One tick (block), in this order; every read is a neighbour read:
-
-1. Faraday, rounded:  bz -= R(curlE / 4), curlE = ey[i+1,j] - ey[i,j] - ex[i,j+1] + ex[i,j].
-   R is round-half-to-even. Rounding sits in the B update only, so it cannot disturb Gauss's law.
-   The 1/4 makes the lattice speed of light 1/2 cell per tick (Courant 0.5; the 2D Yee limit is
-   1/sqrt(2)). Round-half-to-even, not half-up: half-up drifted 14-46% per 10k ticks in 1D
-   (experiments/integer_yee_rounding.py).
-2. Charges decide, from the E they see now: each node with a positive token moves ONE of them along
-   the outgoing link with the largest outward field, if that field is at least THRESHOLD; each node
-   with a negative token moves ONE along the link with the largest inward field, same threshold.
-   Ties go to the first of (+x, +y, -x, -y). Every crossing is recorded as current J on that link
-   (+1 for a positive token moving in the link's direction, -1 for a negative one, signs flipped
-   for the opposite direction).
-3. Ampere, exact:  ex += (bz[i,j] - bz[i,j-1]) - jx,  ey += -(bz[i,j] - bz[i-1,j]) - jy.
-4. Tokens arrive.
-
-Why Gauss holds exactly: the divergence of the discrete curl of bz is identically zero, so step 3
-changes div E by -div J; step 4 changes q by -div J; both are integer identities.
-
-THRESHOLD is 2 because a lone token that has just hopped sees its own field of 1 on the link it
-crossed; with threshold 1 it would hop straight back (a lattice self-force artifact, recorded here
-so nobody "fixes" it silently).
-
-What is NOT exact: field energy. Without rounding the leapfrog conserves the "shadow" energy
-DEN * |B(n+1/2)|^2 + E(n) . E(n+1) exactly (``shadow_energy``); with rounding it drifts slowly and
-the run note measures how much. The naive sum(E^2) + DEN * sum(B^2) also oscillates by a few
-percent because E and B live half a tick apart. In vacuum the update is exactly reversible
-(``unstep_vacuum``).
+EMState.vacuum(w, h) retains v0.1 drift and its five-grid codec. Pass ruleset=RULESET_PLASMA
+for v0.2, a linearized cold electron fluid in a fixed ion background. The two extra grids
+are staggered momentum per electron on the +x and +y links. The *granted* number of crossings
+enters both the electron and electric-field updates. Neither update involves a division.
 """
 
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-DEN = 4  # Faraday coefficient 1/DEN; c = 1/sqrt(DEN) cells per tick along an axis (long waves)
-THRESHOLD = 2
-MAX_ABS = 1 << 59  # safe range: curl and Ampere sums of four such values stay inside int64
+DEN = 4
+THRESHOLD = 2  # v0.1 only, to avoid immediately following a unit self-field back
 RULESET_LATTICE_EM_V0 = 2
+RULESET_PLASMA = 0x454D0002  # local draft EM codec
+MASS = 1 << 32  # v0.2 electron mass in lattice units
 
 Grid = list[list[int]]
 DIRS = ((1, 0), (0, 1), (-1, 0), (0, -1))  # +x, +y, -x, -y (tie order)
@@ -81,19 +45,66 @@ class EMState:
     bz: Grid
     pos: Grid
     neg: Grid
-    heat: int = 0  # cumulative work done by currents on the field (exact integer, see A4)
+    ruleset: int = RULESET_LATTICE_EM_V0
+    px: Grid = field(default_factory=list)
+    py: Grid = field(default_factory=list)
 
     @classmethod
-    def vacuum(cls, width: int, height: int) -> EMState:
-        if width < 3 or height < 3:
+    def vacuum(cls, width: int, height: int, ruleset: int = RULESET_LATTICE_EM_V0) -> EMState:
+        if type(width) is not int or type(height) is not int or min(width, height) < 3:
             raise ValueError("lattice must be at least 3 x 3")
+        if type(ruleset) is not int or ruleset not in (RULESET_LATTICE_EM_V0, RULESET_PLASMA):
+            raise ValueError("unknown EM ruleset")
         z = lambda: _zeros(width, height)  # noqa: E731
-        return cls(width, height, 0, z(), z(), z(), z(), z())
+        s = cls(width, height, 0, z(), z(), z(), z(), z(), ruleset)
+        if ruleset == RULESET_PLASMA:
+            s.px, s.py = z(), z()
+        return s
+
+    def grids(self) -> tuple[Grid, ...]:
+        base = self.ex, self.ey, self.bz, self.pos, self.neg
+        if self.ruleset == RULESET_PLASMA:
+            return (*base, self.px, self.py)
+        if self.ruleset == RULESET_LATTICE_EM_V0 and not self.px and not self.py:
+            return base
+        raise ValueError("unknown ruleset or unexpected momenta")
+
+    def validate(self) -> None:
+        """Check the encoding domain. No wrapping, clamping or float conversion."""
+        w, h = self.width, self.height
+        if any(type(x) is not int or not 0 <= x < 2**64 for x in (self.ruleset, w, h, self.tick)):
+            raise ValueError("invalid EM header")
+        if min(w, h) < 3:
+            raise ValueError("lattice must be at least 3 x 3")
+        for g in self.grids():
+            if len(g) != h or any(len(row) != w for row in g):
+                raise ValueError("incorrect grid shape")
+            for row in g:
+                for x in row:
+                    if type(x) is not int:
+                        raise TypeError("expected Python integers")
+                    if not -(1 << 63) <= x < 1 << 63:
+                        raise OverflowError("grid value outside signed int64")
+        if any(min(row) < 0 for g in (self.pos, self.neg) for row in g):
+            raise ValueError("negative token count")
+        if self.ruleset == RULESET_PLASMA:
+            for j in range(h):
+                for i in range(w):
+                    if self.pos[j][i] > MASS:
+                        raise ValueError("ion density exceeds MASS")
+                    nx, ny = self.link_densities(i, j)
+                    if (not nx and self.px[j][i]) or (not ny and self.py[j][i]):
+                        raise ValueError("momentum on an inactive link")
 
     def copy(self) -> EMState:
         c = lambda g: [row[:] for row in g]  # noqa: E731
         return EMState(self.width, self.height, self.tick, c(self.ex), c(self.ey), c(self.bz),
-                       c(self.pos), c(self.neg), self.heat)
+                       c(self.pos), c(self.neg), self.ruleset, c(self.px), c(self.py))
+
+    def link_densities(self, i: int, j: int) -> tuple[int, int]:
+        """Equilibrium density is fixed by ions. A vacuum endpoint closes the face."""
+        n = self.pos[j][i]
+        return min(n, self.pos[j][(i + 1) % self.width]), min(n, self.pos[(j + 1) % self.height][i])
 
     # --- exact audits -------------------------------------------------------------------------
     def divergence(self, i: int, j: int) -> int:
@@ -110,17 +121,28 @@ class EMState:
         return sum(map(sum, self.pos)), sum(map(sum, self.neg))
 
     def energy2(self) -> int:
-        """sum(E^2) + DEN * sum(B^2): the leapfrog's field energy (times 2), approximately conserved."""
+        """Instantaneous field sum only. Use total_shadow_energy for the v0.2 energy test."""
         sq = lambda g: sum(v * v for row in g for v in row)  # noqa: E731
         return sq(self.ex) + sq(self.ey) + DEN * sq(self.bz)
 
+    def kinetic_energy(self) -> int:
+        """v0.2 kinetic contribution, in units of 2*MASS times physical energy."""
+        if self.ruleset != RULESET_PLASMA:
+            raise ValueError("v0.1 has no momentum")
+        result = 0
+        for j in range(self.height):
+            for i in range(self.width):
+                nx, ny = self.link_densities(i, j)
+                result += nx * self.px[j][i] ** 2 + ny * self.py[j][i] ** 2
+        return result
+
     def state_root(self) -> bytes:
         """BLAKE2b-256 over the canonical encoding (ruleset, size, tick, then each grid row-major)."""
+        self.validate()
         h = hashlib.blake2b(digest_size=32, person=b"st-em-root")
-        for v in (RULESET_LATTICE_EM_V0, self.width, self.height, self.tick):
+        for v in (self.ruleset, self.width, self.height, self.tick):
             h.update(v.to_bytes(8, "little", signed=False))
-        h.update(self.heat.to_bytes(16, "little", signed=True))
-        for g in (self.ex, self.ey, self.bz, self.pos, self.neg):
+        for g in self.grids():
             for row in g:
                 for v in row:
                     h.update(v.to_bytes(8, "little", signed=True))
@@ -139,6 +161,8 @@ class EMState:
 
     def moves(self) -> list[tuple[int, int, int, int]]:
         """Token moves for this tick: (i, j, direction index, sign of the token)."""
+        if self.ruleset != RULESET_LATTICE_EM_V0:
+            raise ValueError("moves() enumerates v0.1 drift only")
         out = []
         for j in range(self.height):
             for i in range(self.width):
@@ -153,49 +177,80 @@ class EMState:
                         out.append((i, j, d, -1))
         return out
 
-    def check_range(self) -> None:
-        """Refuse states whose values could overflow int64 inside a tick (|value| must be < MAX_ABS)."""
-        for g in (self.ex, self.ey, self.bz, self.pos, self.neg):
-            for row in g:
-                for v in row:
-                    if not -MAX_ABS < v < MAX_ABS:
-                        raise ValueError("field or token count outside the safe range")
-
-    def step(self) -> EMState:
-        self.check_range()
+    def _drift_current(self, s: EMState) -> tuple[Grid, Grid]:
+        """Original v0.1 one-token drift. Write the arrivals into the fresh state s."""
         w, h = self.width, self.height
-        s = self.copy()
-        for j in range(h):  # 1. Faraday, rounded
-            for i in range(w):
-                s.bz[j][i] = self.bz[j][i] - round_half_even_div(self.curl_e(i, j), DEN)
-        mv = self.moves()  # 2. charges decide from the E they see now
         jx, jy = _zeros(w, h), _zeros(w, h)
-        for i, j, d, sign in mv:
-            if d == 0:
-                jx[j][i] += sign
-            elif d == 1:
-                jy[j][i] += sign
-            elif d == 2:
-                jx[j][(i - 1) % w] -= sign
-            else:
-                jy[(j - 1) % h][i] -= sign
-        for j in range(h):  # 3. Ampere, exact
-            for i in range(w):
-                s.ex[j][i] = self.ex[j][i] + (s.bz[j][i] - s.bz[(j - 1) % h][i]) - jx[j][i]
-                s.ey[j][i] = self.ey[j][i] - (s.bz[j][i] - s.bz[j][(i - 1) % w]) - jy[j][i]
-        s.heat = self.heat + sum((self.ex[j][i] + s.ex[j][i]) * jx[j][i] + (self.ey[j][i] + s.ey[j][i]) * jy[j][i]
-                                 for j in range(h) for i in range(w))
-        for i, j, d, sign in mv:  # 4. tokens arrive
+        for i, j, d, sign in self.moves():
             di, dj = DIRS[d]
             ti, tj = (i + di) % w, (j + dj) % h
+            if di:
+                jx[j][i if di > 0 else ti] += di * sign
+            else:
+                jy[j if dj > 0 else tj][i] += dj * sign
             grid = s.pos if sign > 0 else s.neg
             grid[j][i] -= 1
             grid[tj][ti] += 1
-        s.tick = self.tick + 1
+        return jx, jy
+
+    def _plasma_current(self, s: EMState) -> tuple[Grid, Grid]:
+        """Kick, request signed electron flux, then allocate from each old donor exactly once."""
+        w, h = self.width, self.height
+        rx, ry = _zeros(w, h), _zeros(w, h)
+        for j in range(h):
+            for i in range(w):
+                nx, ny = self.link_densities(i, j)
+                if nx:
+                    s.px[j][i] -= self.ex[j][i]
+                    rx[j][i] = round_half_even_div(nx * s.px[j][i], MASS)
+                if ny:
+                    s.py[j][i] -= self.ey[j][i]
+                    ry[j][i] = round_half_even_div(ny * s.py[j][i], MASS)
+
+        jx, jy = _zeros(w, h), _zeros(w, h)
+        for j in range(h):
+            for i in range(w):
+                left, down = (i - 1) % w, (j - 1) % h
+                remaining = self.neg[j][i]
+                requests = rx[j][i], ry[j][i], -rx[j][left], -ry[down][i]
+                for (di, dj), request in zip(DIRS, requests, strict=True):
+                    if request <= 0 or not remaining:
+                        continue
+                    sent = min(request, remaining)
+                    remaining -= sent
+                    s.neg[j][i] -= sent
+                    s.neg[(j + dj) % h][(i + di) % w] += sent
+                    # J is conventional current, opposite to electron flow.
+                    if di:
+                        jx[j][i if di > 0 else left] = -di * sent
+                    else:
+                        jy[j if dj > 0 else down][i] = -dj * sent
+        return jx, jy
+
+    def step(self) -> EMState:
+        self.validate()
+        w, h = self.width, self.height
+        s = self.copy()
+        for j in range(h):
+            for i in range(w):
+                s.bz[j][i] -= round_half_even_div(self.curl_e(i, j), DEN)
+        if self.ruleset == RULESET_PLASMA:
+            jx, jy = self._plasma_current(s)
+        else:
+            jx, jy = self._drift_current(s)
+        for j in range(h):
+            for i in range(w):
+                s.ex[j][i] += s.bz[j][i] - s.bz[(j - 1) % h][i] - jx[j][i]
+                s.ey[j][i] -= s.bz[j][i] - s.bz[j][(i - 1) % w] + jy[j][i]
+        s.tick += 1
+        s.validate()
         return s
 
     def unstep_vacuum(self) -> EMState:
-        """Exact inverse of step() when no token moves (each half-step is an integer shear)."""
+        """Invert a vacuum step. v0.1 also supports motionless charges."""
+        self.validate()
+        if self.ruleset == RULESET_PLASMA and self.token_totals() != (0, 0):
+            raise ValueError("inverse is vacuum only")
         w, h = self.width, self.height
         s = self.copy()
         for j in range(h):
@@ -206,51 +261,82 @@ class EMState:
             for i in range(w):
                 s.bz[j][i] = self.bz[j][i] + round_half_even_div(s.curl_e(i, j), DEN)
         s.tick = self.tick - 1
+        s.validate()
         return s
 
 
-# --- vectorised engine (NumPy, int64); must match EMState.step bit for bit ---------------------
+def total_shadow_energy(before: EMState, after: EMState) -> int:
+    """v0.2 adjacent states only. H is 2*MASS times the shadow energy, with no int64 reduction."""
+    if (before.ruleset != RULESET_PLASMA or after.ruleset != RULESET_PLASMA
+            or after.tick != before.tick + 1 or before.pos != after.pos):
+        raise ValueError("expected consecutive v0.2 states with fixed ions")
+    field_part = sum(
+        DEN * after.bz[j][i] ** 2 + before.ex[j][i] * after.ex[j][i] + before.ey[j][i] * after.ey[j][i]
+        for j in range(before.height) for i in range(before.width)
+    )
+    return MASS * field_part + after.kinetic_energy()
 
+
+# The array layout is self-describing: 5 grids for v0.1, 7 for v0.2. Tick is kept by the caller.
 def to_arrays(s: EMState):  # type: ignore[no-untyped-def]
     import numpy as np
 
-    s.check_range()
-    return tuple(np.array(g, dtype=np.int64) for g in (s.ex, s.ey, s.bz, s.pos, s.neg)) + (s.heat,)
+    s.validate()
+    return tuple(np.array(g, dtype=np.int64) for g in s.grids())
+
+
+def _array_ruleset(arrs) -> int:  # type: ignore[no-untyped-def]
+    import numpy as np
+
+    if len(arrs) not in (5, 7):
+        raise ValueError("expected five or seven grids")
+    for a in arrs:
+        if not isinstance(a, np.ndarray) or a.dtype != np.int64 or a.ndim != 2:
+            raise TypeError("expected int64 matrices")
+        if a.shape != arrs[0].shape or min(a.shape) < 3:
+            raise ValueError("incorrect grid shape")
+    if arrs[3].min() < 0 or arrs[4].min() < 0:
+        raise ValueError("negative token count")
+    if len(arrs) == 5:
+        return RULESET_LATTICE_EM_V0
+    pos = arrs[3]
+    if pos.max() > MASS:
+        raise ValueError("ion density exceeds MASS")
+    for p, axis in ((arrs[5], 1), (arrs[6], 0)):
+        if ((p != 0) & ((pos == 0) | (np.roll(pos, -1, axis=axis) == 0))).any():
+            raise ValueError("momentum on an inactive link")
+    return RULESET_PLASMA
 
 
 def from_arrays(arrs, tick: int) -> EMState:  # type: ignore[no-untyped-def]
+    ruleset = _array_ruleset(arrs)
     ex, ey, bz, pos, neg = (a.tolist() for a in arrs[:5])
-    heat = int(arrs[5]) if len(arrs) > 5 else 0
-    return EMState(len(ex[0]), len(ex), tick, ex, ey, bz, pos, neg, heat)
-
-
-def work_adjusted_energy(before: EMState, after: EMState) -> int:
-    """A5 audit quantity: shadow energy + heat before the tick + E(before) . J(this tick).
-
-    Conserved exactly by the update without rounding (the derivation is in the contract, section 4);
-    with rounding it drifts like the vacuum shadow energy. J is recovered from Ampere's law.
-    """
-    a, b = to_arrays(before), to_arrays(after)
-    r = __import__("numpy").roll
-    jx = a[0] + (b[2] - r(b[2], 1, axis=0)) - b[0]
-    jy = a[1] - (b[2] - r(b[2], 1, axis=1)) - b[1]
-    return shadow_energy(a, b) + before.heat + int((a[0] * jx).sum() + (a[1] * jy).sum())
+    s = EMState(len(ex[0]), len(ex), tick, ex, ey, bz, pos, neg, ruleset)
+    if ruleset == RULESET_PLASMA:
+        s.px, s.py = arrs[5].tolist(), arrs[6].tolist()
+    s.validate()
+    return s
 
 
 def shadow_energy(before, after) -> int:  # type: ignore[no-untyped-def]
-    """DEN * |bz(after)|^2 + E(before) . E(after): the leapfrog invariant (exact without rounding)."""
-    return int(DEN * (after[2] * after[2]).sum() + (before[0] * after[0]).sum()
-               + (before[1] * after[1]).sum())
+    """Array field part only, in the original v0.1 units. Widen *before* any products."""
+    b = after[2].astype(object)
+    return int(DEN * (b * b).sum() + sum((x.astype(object) * y.astype(object)).sum()
+                                        for x, y in zip(before[:2], after[:2], strict=True)))
 
 
 def step_arrays(arrs):  # type: ignore[no-untyped-def]
-    """One tick on (ex, ey, bz, pos, neg) int64 arrays indexed [j, i]. Same order as EMState.step."""
+    """One synchronous step on the five- or seven-grid layout, without modifying inputs."""
     import numpy as np
 
-    ex, ey, bz, pos, neg = arrs[:5]
-    heat = int(arrs[5]) if len(arrs) > 5 else 0
-    if max(int(np.abs(a).max()) for a in (ex, ey, bz, pos, neg)) >= MAX_ABS:
-        raise ValueError("field or token count outside the safe range")
+    if _array_ruleset(arrs) == RULESET_PLASMA:
+        return _plasma_arrays(arrs)
+
+    # v0.1 fast path. At most four terms in curl, two updated B terms in Ampere,
+    # and at most four arrivals per species. Use wide arithmetic near the boundary.
+    if any(a.max() >= 1 << 59 or a.min() < -(1 << 59) for a in arrs):
+        return to_arrays(from_arrays(arrs, 0).step())
+    ex, ey, bz, pos, neg = arrs
     r = np.roll
     curl = r(ey, -1, axis=1) - ey - r(ex, -1, axis=0) + ex
     q = curl >> 2  # floor division by DEN = 4
@@ -280,5 +366,83 @@ def step_arrays(arrs):  # type: ignore[no-untyped-def]
             out += r(r(m, di, axis=1), dj, axis=0)
     ex2 = ex + (bz2 - r(bz2, 1, axis=0)) - jx
     ey2 = ey - (bz2 - r(bz2, 1, axis=1)) - jy
-    heat += int(((ex + ex2) * jx).sum() + ((ey + ey2) * jy).sum())
-    return ex2, ey2, bz2, pos2, neg2, heat
+    return ex2, ey2, bz2, pos2, neg2
+
+
+def _plasma_arrays(arrs):  # type: ignore[no-untyped-def]
+    """Independent v0.2 step. Keep Python integers through every product and sum."""
+    import numpy as np
+
+    ex, ey, bz, pos, neg, px, py = (a.astype(object) for a in arrs)
+    roll = np.roll
+
+    def nearest_even(x, den):  # type: ignore[no-untyped-def]
+        q, rem = x // den, x % den
+        up = (2 * rem > den) | ((2 * rem == den) & (q % 2 == 1))
+        return q + up.astype(object)
+
+    curl = roll(ey, -1, axis=1) - ey - roll(ex, -1, axis=0) + ex
+    bz2 = bz - nearest_even(curl, DEN)
+
+    def kick(p, field, axis):  # type: ignore[no-untyped-def]
+        density = np.minimum(pos, roll(pos, -1, axis=axis))
+        momentum = np.where(density > 0, p - field, 0)
+        return momentum, nearest_even(density * momentum, MASS)
+
+    px2, rx = kick(px, ex, 1)
+    py2, ry = kick(py, ey, 0)
+
+    # Align requests at their donors, grant in DIRS order, then restore link indexing.
+    left, down = -roll(rx, 1, axis=1), -roll(ry, 1, axis=0)
+    grants = []
+    remaining = neg
+    for request in (rx, ry, left, down):
+        sent = np.minimum(remaining, np.maximum(request, 0))
+        remaining = remaining - sent
+        grants.append(sent)
+    right, up, left, down = grants
+    fx = right - roll(left, -1, axis=1)
+    fy = up - roll(down, -1, axis=0)
+    neg2 = neg - fx + roll(fx, 1, axis=1) - fy + roll(fy, 1, axis=0)
+    ex2 = ex + bz2 - roll(bz2, 1, axis=0) + fx
+    ey2 = ey - bz2 + roll(bz2, 1, axis=1) + fy
+
+    # Object -> int64 converts each Python int with overflow checking.
+    return tuple(a.astype(np.int64) for a in (ex2, ey2, bz2, pos, neg2, px2, py2))
+
+
+def _currents(before: EMState, after: EMState) -> tuple[Grid, Grid]:
+    """Link currents of the tick before -> after, recovered exactly from Ampere's law (v0.1 only)."""
+    w, h = before.width, before.height
+    jx = [[before.ex[j][i] + (after.bz[j][i] - after.bz[(j - 1) % h][i]) - after.ex[j][i]
+           for i in range(w)] for j in range(h)]
+    jy = [[before.ey[j][i] - (after.bz[j][i] - after.bz[j][(i - 1) % w]) - after.ey[j][i]
+           for i in range(w)] for j in range(h)]
+    return jx, jy
+
+
+def tick_heat(before: EMState, after: EMState) -> int:
+    """A4: work done by this tick's currents on the field, sum over links of (E_before + E_after) * J.
+
+    Derived from two consecutive committed states (not stored in the state root), so any verifier
+    can recompute it; the cumulative sum over a chain is the v0.1 resistor's dissipated energy.
+    """
+    if before.ruleset != RULESET_LATTICE_EM_V0 or after.tick != before.tick + 1:
+        raise ValueError("expected consecutive v0.1 states")
+    jx, jy = _currents(before, after)
+    return sum((before.ex[j][i] + after.ex[j][i]) * jx[j][i] + (before.ey[j][i] + after.ey[j][i]) * jy[j][i]
+               for j in range(before.height) for i in range(before.width))
+
+
+def work_adjusted_energy(before: EMState, after: EMState, heat_before: int) -> int:
+    """A5 quantity: shadow energy + heat booked before this tick + E(before) . J(this tick).
+
+    Exactly constant when no Faraday rounding occurs (derivation in CONTRACT_LatticeEM_v0.1 section 4);
+    with rounding it drifts like the vacuum shadow energy. Exact Python integers throughout.
+    """
+    jx, jy = _currents(before, after)
+    w, h = before.width, before.height
+    shadow = sum(DEN * after.bz[j][i] ** 2 + before.ex[j][i] * after.ex[j][i] + before.ey[j][i] * after.ey[j][i]
+                 for j in range(h) for i in range(w))
+    return shadow + heat_before + sum(before.ex[j][i] * jx[j][i] + before.ey[j][i] * jy[j][i]
+                                      for j in range(h) for i in range(w))

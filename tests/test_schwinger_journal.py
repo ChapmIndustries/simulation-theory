@@ -2,6 +2,7 @@
 
 import json
 import multiprocessing
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -65,6 +66,38 @@ def fake(monkeypatch, tmp_path):
     return install_fake(monkeypatch, tmp_path)
 
 
+@pytest.fixture
+def windows_slot(fake, monkeypatch):
+    if os.name != "nt":
+        # Exercise real exclusive creation on POSIX without changing pathlib's host OS.
+        # Only Windows provides delete-on-close and the legacy byte-range lock.
+        monkeypatch.setattr(fake.run, "os", NS(**(vars(os) | {"name": "nt", "O_TEMPORARY": 0})))
+        monkeypatch.setitem(sys.modules, "msvcrt", NS(LK_NBLCK=2, locking=lambda *args: None))
+    return fake.journal.with_suffix(".active")
+
+
+def test_windows_unresolved_slot_blocks_launch_before_provider(fake, windows_slot):
+    windows_slot.parent.mkdir()
+    windows_slot.write_bytes(b"unknown owner")
+    os.utime(windows_slot, (1_000_000_000, 1_000_000_000))  # age alone never permits takeover
+    with pytest.raises(SystemExit, match="exclusively lock"):
+        fake.launch()
+    assert windows_slot.read_bytes() == b"unknown owner"
+    assert not fake.journal.exists() and fake.connects == fake.sent == 0
+
+
+def test_windows_slot_reserved_during_submission(fake, windows_slot):
+    def compete():
+        with pytest.raises((FileExistsError, PermissionError)), windows_slot.open("xb"):
+            pytest.fail("a competitor acquired the journal during submission")
+
+    fake.on_send = compete
+    assert fake.launch() == "FAIL" and fake.sent == 1
+    if os.name == "nt":
+        assert not windows_slot.exists()
+    assert fake.journal.with_suffix(".lock").read_bytes() == b"1"
+
+
 def test_changing_out_and_cwd_cannot_repeat_a_completed_job(fake, tmp_path, monkeypatch):
     assert fake.launch() == "FAIL"
     other = tmp_path / "other"
@@ -119,6 +152,7 @@ def test_process_death_releases_lock_but_retains_unknown_intent(fake, tmp_path):
     finally:
         owner.terminate()
         owner.join()
+    assert not fake.journal.with_suffix(".active").exists()
     with pytest.raises(SystemExit, match="outcome is unknown"):
         fake.launch()
     with pytest.raises(SystemExit, match="original invocation"):

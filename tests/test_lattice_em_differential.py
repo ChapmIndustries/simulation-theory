@@ -250,3 +250,14 @@ def test_current_signs_and_periodic_wrap_on_both_axes():
             assert t.ex == t.ey == t.bz == (0,) * 9
             arrays = em.step_arrays(em.to_arrays(_scalar(s)))
             _assert_same(t, em.from_arrays(arrays, 1), f"{axis} crossing {sense}")
+
+
+def test_v01_tick_header_limit_matches_independent_engine() -> None:
+    """Codex P2 on PR 108: a v0.1 step from tick 2^63 - 1 must be rejected by both engines."""
+    s = em.EMState.vacuum(3, 3)
+    s.tick = 2**63 - 1
+    with pytest.raises(ValueError):
+        s.step()
+    z = (0,) * 9
+    with pytest.raises(OverflowError):
+        ref.step(ref.State(3, 3, z, z, z, z, z, 2**63 - 1))

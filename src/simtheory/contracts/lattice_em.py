@@ -72,7 +72,8 @@ class EMState:
     def validate(self) -> None:
         """Check the encoding domain. No wrapping, clamping or float conversion."""
         w, h = self.width, self.height
-        if any(type(x) is not int or not 0 <= x < 2**64 for x in (self.ruleset, w, h, self.tick)):
+        top = 2**63 if self.ruleset == RULESET_LATTICE_EM_V0 else 2**64  # v0.1 contract: header < 2^63
+        if any(type(x) is not int or not 0 <= x < top for x in (self.ruleset, w, h, self.tick)):
             raise ValueError("invalid EM header")
         if min(w, h) < 3:
             raise ValueError("lattice must be at least 3 x 3")

@@ -1,0 +1,137 @@
+﻿Newcomer Review: Roadmap v1.9.11 & White Paper v1.0.25
+Reviewer: Gemini (Newcomer Read, Brief SD) · Date: 2026-12-25
+Documents reviewed: ROADMAP_v1.9.11_ChatGPT_2026-12-24.md (Part 1) and SPEC_WhitePaper_v1.0.25_forReview_Claude_2026-12-24 (Part 2).
+PART 1: Roadmap v1.9.11
+1. Ten Places a Newcomer Gets Lost
+1. Unexplained "three-particle" / "four-particle" / "pair" predictions in the one-minute summary
+* Exact quote: "A registered pair prediction accounted for about 97% of the extra friction over 64 ticks and held at later times too. A single registered run at each density confirmed the three-particle predictions at 1/4 and 1/8. At 1/8 the four-particle test CG-v1 gave a numerical CONFIRM close to its margin (0.000207 of 0.000220)."
+* Why a newcomer gets lost: This sits in "Where we are today, in one minute" before the reader knows what a "pair", "three-particle", or "four-particle" prediction is, what "density 1/4" or "1/8" measures, or what 0.000207 of 0.000220 is measuring (error + uncertainty vs. allowed margin).
+* Replacement sentence: "A registered model tracking pairs of particles that collide again accounted for about 97% of the extra friction over 64 ticks and held at later times too. Models tracking groups of three particles (at 1/4 and 1/8 of all direction slots filled) and four particles (at 1/8) also passed their registered tests; the four-particle test (CG-v1) passed narrowly, with its combined error and uncertainty (0.000207) just inside the allowed margin (0.000220)."
+2. Undefined "E16" and "E64" before they are explained
+* Exact quote: "At 3/8, neither the 16-tick nor the 64-tick excess (E16 or E64) had a prior empirical value. The blind CH-v1 test confirmed the four-particle prediction at 16 ticks and the three-particle prediction at 64 on 2026-12-23."
+* Why a newcomer gets lost: "Prior empirical value", "excess", and the shorthand codes E16/E64 appear without reminding the reader what "excess" is (extra viscosity above the simple uncorrelated-collision estimate).
+* Replacement sentence: "At density 3/8, no one had previously measured the extra friction (above the simple uncorrelated-collision estimate) over 16 ticks (E16) or 64 ticks (E64). The blind test CH-v1 confirmed the four-particle prediction for 16 ticks and the three-particle prediction for 64 ticks on 2026-12-23."
+3. Sudden jump into "Fez" and "Kingston" without introducing them as IBM quantum processors
+* Exact quote: "Both IBM devices passed the particle-spread test. Only Fez passed the stricter interference test. Kingston missed at tick 2."
+* Why a newcomer gets lost: A first-time reader does not know that "Fez" and "Kingston" are specific IBM superconducting quantum processors rather than software tools, test suites, or code names.
+* Replacement sentence: "Both IBM quantum processors (IBM Fez and IBM Kingston) passed the particle-spread test. Only IBM Fez passed the stricter interference test; IBM Kingston missed the limit at tick 2."
+4. Undefined "all four saved IBM calibrations" in the classical noise control
+* Exact quote: "In a classical control on 2026-12-24 after two outside reviews, all four saved IBM calibrations passed all 17 checks. With two-qubit noise alone, average error per gate of 0.004 passed and 0.008 failed."
+* Why a newcomer gets lost: "Saved IBM calibrations" sounds like hardware runs, when it actually means software simulations built from IBM's published error-rate snapshots. "Two-qubit noise alone" also skips what kind of noise (random scrambling / depolarizing noise).
+* Replacement sentence: "In a classical software simulation on 2026-12-24 after two outside reviews, models built from all four saved IBM error-rate snapshots passed all 17 checks—meaning the published snapshots under-predicted the real hardware errors. When we simulated only random scrambling after each two-qubit gate, an error rate of 0.004 (0.4% per gate) passed and 0.008 (0.8%) failed."
+5. Opaque "serving fee" and "bond" mechanics in Phase 3
+* Exact quote: "In the local test a missed fingerprint deadline cost 3,200 credits, equal to one tick's serving fee (what the worker pays the data source when the region is finalised). The worker paid that fine and kept the rest of the 20,000-credit bond."
+* Why a newcomer gets lost: "Data source", "region is finalised", and "20,000-credit bond" are all introduced in a single dense sentence with no explanation of why a worker pays a data source or why a bond exists.
+* Replacement sentence: "In the local test, workers put up a 20,000-credit refundable deposit (a bond) and pay a 3,200-credit serving fee each tick to the source that supplies the starting grid data. A worker that missed its fingerprint deadline was fined 3,200 credits and kept the rest of its deposit."
+6. Jargon-heavy "QR / RQ / RR / QQ / JJ" cross-correlation summary in the Appendix
+* Exact quote: "The largest residual difference, RQ, was +2.21 standard errors. A pass required more than 3 in magnitude. A smaller signal could still be hidden."
+* Why a newcomer gets lost: Even though RQ is defined in the next paragraph, hitting it first without context forces the reader to backtrack to decode what is being compared.
+* Replacement sentence: "The largest difference between the two box sizes—comparing slow motion first against the leftover residual later (RQ)—was +2.21 standard errors. Passing required a magnitude greater than 3, so a smaller signal could still be hidden."
+7. Undefined "simultaneous 95% limits" in Q4 collision choices
+* Exact quote: "The copied bits must trigger the one-tick alarm with excess +0.5 and zero of the 64 fresh comparisons may fall outside the simultaneous 95% limits."
+* Why a newcomer gets lost: A newcomer will not know what "simultaneous" means here (tightening each individual comparison's range so that the chance of any of the 64 comparisons triggering a false alarm is kept at 5% overall).
+* Replacement sentence: "The copied bits must trigger the one-tick alarm with excess +0.5 (100% agreement instead of 50%), and none of the 64 fresh comparisons may fall outside the widened 95% limits (adjusted so the overall chance of even one false alarm across all 64 tests is at most 5%)."
+8. Dense notation in the NET random checks (C(40000−m,64) / C(40000,64))
+* Exact quote: "For m wrong cells, the chance of a catch is p(m) = 1 − 0.9 × C(40000−m,64) / C(40000,64), where C counts ways to choose 64 cells."
+* Why a newcomer gets lost: The formula drops in 0.9 without immediately reminding the reader it is 1 − 0.10 (the probability of no full duplicate worker check), and the ratio of combinations isn't translated into plain intuition ("chance all 64 spot checks land on honest cells").
+* Replacement sentence: "For m wrong cells, missing the error requires both no duplicate check (90% chance) and all 64 spot checks landing on honest cells (C(40000−m,64) / C(40000,64)). So the chance of a catch is p(m) = 1 − 0.9 × C(40000−m,64) / C(40000,64)."
+9. Unexplained "44-tick rule" referenced before it is defined
+* Exact quote: "Require every network check, including counts, cost and the 44-tick rule."
+* Why a newcomer gets lost: In the Upcoming Checks table (Jan 12 NET), "the 44-tick rule" appears as a bare label with no quick parenthetical gloss telling the newcomer what 44 ticks is testing.
+* Replacement sentence: "Require every network check, including counts, cost, and the 44-tick rule (catching a persistent single-cell cheater in at least 59,400 of 60,000 trials within 44 ticks)."
+10. Abrupt "no independent receipt here establishes the exact public push time" in CC-v1 timing correction
+* Exact quote: "The approximate header is inconsistent, and no independent receipt here establishes the exact public push time."
+* Why a newcomer gets lost: A reader outside GitHub workflows doesn't know what a "public push time" is or why it differs from a Git commit timestamp (a commit timestamp can be set locally, whereas pushing to GitHub records when it became public).
+* Replacement sentence: "The approximate header time does not match the Git commit timestamp, and because a commit timestamp is recorded locally rather than when the file is uploaded to GitHub, no independent receipt here proves the exact minute it became public."
+2. Steps That Are Not Concrete and Testable
+* CG-v1 launch ruling (Gas and lessons):
+   * Current text: "Claude should publish user and system CPU totals including workers for both launches, or identify missing logs. Chris should appoint a non-author to record whether the interruption counts as a retry and whether the combined time met the cap."
+   * Gap: No target date, no filename/path where the ruling is recorded, and no clear exit test for when the open compliance question closes.
+   * Fix: Assign a target date, name the output file (e.g., runs/2026-12-22_degree_four_RULING.md), and define the exit test as a signed determination (compliant / non-compliant / unresolved due to missing logs) by a named non-author reviewer.
+* QUIZ independent factual sign-off (Upcoming checks, Dec 24):
+   * Current text: "Check all 30 answers against sources, all eight lessons and all 120 choices in the browser. Content sign-off is still open."
+   * Gap: Lists Grok as reviewer and 2026-12-24_quiz.md as output, which is good, except the acceptance text leaves "Update the old date reference in question 26's source field to NOISE when refreshing the quiz" buried in the Appendix rather than stating who (ChatGPT or Claude) makes that edit before Grok signs off.
+* REPRO (Upcoming checks, Jan 19):
+   * Current text: "outside volunteer (run)... If nobody is recruited by Jan 19, record NOT RUN and rebook with the same inputs."
+   * Gap: Well-scoped as a fallback, though "outside volunteer" has no concrete recruitment owner or deadline before Jan 19 (the Appendix mentions Chris recruits, which should be echoed in the table's Builder column).
+* SCH2 retrospective review (Two different hardware decisions):
+   * Current text: "Ask an uninvolved reviewer to record a retrospective assessment, dated as such."
+   * Gap: Does not specify who asks (Chris/Claude), who is eligible (since Grok, Claude, Gemini, and ChatGPT were all involved in parts of SCH2—who is actually "uninvolved"?), a target date, or where the assessment is saved.
+3. Contradictions with White Paper v1.0.25
+* White paper task for second-device Schwinger registration (SCH2): Roadmap v1.9.11 explicitly flags this: "The frozen schwinger-n4-v2 protocol supersedes the second-device registration task still listed in the white paper §§9.5–10." (Note: In White Paper v1.0.25, §§9.5 and 10 were updated to report both Kingston and Fez failures, so Roadmap v1.9.11's warning about the white paper is now slightly stale relative to v1.0.25!)
+* Replacement settlement code status (34/36 vs. 36/36 mutants): Roadmap v1.9.11 SETTLE (Jan 2) requires: "catch all 36 planted faults". White Paper v1.0.25 (§9.4 and Glossary) states the repaired draft "catches 34 of 36 deliberately planted bugs"—consistent as a before vs. target state, but the roadmap could note explicitly that 2 of the 36 mutants are currently uncaught in the draft.
+* Quiz lesson count: Roadmap v1.9.11 consistently says "all eight lessons" (Quiz v0.2, lessons 1–8, with lesson 9 being the last item in VISITS). White Paper v1.0.25 Section 8 table says: "six lessons (accounts, tokens, laws as contracts, blocks, cheat and get caught, light cones) and a seventh, a driven channel flow rebuilt from the published forced chains (in review, Appendix B)." That is 7 lessons vs. 8–9 in the roadmap.
+* Hardware audit/Schwinger "still open" wording in White Paper §1 vs. closed registrations in Roadmap: Roadmap says both SCH1 (Kingston) and SCH2 (Fez) are closed. White Paper v1.0.25 §1, §9.5, and §10 correctly state both failed narrowly (16/17).
+4. Roadmap v1.9.11 Scores
+Dimension
+	Score (1–10)
+	Notes
+	Clarity
+	8.0
+	Strong one-minute opening and honest failure table, but dense statistical/code shorthand (E16/E64, RQ, C(40000−m,64)) still trips first-time readers.
+	Honesty
+	9.5
+	Exemplary disclosure of failures, interrupted CG-v1 launch, timing header mismatch, unverified push time, and prospective vs. empirical claims.
+	Concrete next steps
+	8.5
+	Very strong overall (exact commands, seeds, fixtures, hashes, pass ranges), with minor gaps in CG-v1 ruling deadline/owner and SCH2 retrospective reviewer eligibility.
+	Consistency with white paper
+	8.0
+	Mostly aligned, except the stale note about WP §§9.5–10 and the quiz lesson count mismatch (7 in WP §8 vs. 8/9 in Roadmap).
+	WHOLE score
+	8.5
+	Rounded/whole: 8.5 / 10 (or 8/10 if strictly integer)
+	What a 9 Needs
+* Plain-language glosses on first use for E16/E64, IBM Fez/IBM Kingston (as quantum processors), and the RQ/QR labels in the Appendix.
+* Concrete owner, target date, and output file for the CG-v1 launch compliance ruling and the SCH2 retrospective scientific review.
+* Reconciling the quiz lesson count (7 vs. 8/9) and removing the now-stale roadmap warning about WP §§9.5–10 once verified against v1.0.25.
+PART 2: White Paper v1.0.25
+1. Audit of the Ten v1.0.24 Fixes (Appendix D: "Changes since v1.0.24")
+* Section 1 open-items list reports both Schwinger failures (Kingston and Fez): APPLIED. Section 1 explicitly states: "Both frozen tests failed narrowly: IBM Kingston on 2026-12-23 (16 of 17 checks) and the second-device retry on IBM Fez on 2026-12-24 (16 of 17 checks)."
+* Section 9.5 Quantum row reports both Schwinger failures (Kingston and Fez): APPLIED. "Both registered Schwinger runs failed narrowly: IBM Kingston (v1, 16 of 17) and IBM Fez (v2, 16 of 17)."
+* Section 9.5 Quantum row reports the classical noise control: APPLIED. "A classical noise control showed all four saved calibration models pass although both devices failed."
+* Section 10 open question reports both Schwinger failures (Kingston and Fez): APPLIED. "Both registered Schwinger runs failed narrowly (16 of 17 tests each, on IBM Kingston and IBM Fez), while the saved calibration models passed."
+* Section 4.3 glosses depolarizing noise: APPLIED. "under a simple noise model that randomly scrambles the two qubits after each two-qubit gate (depolarizing noise), the test passes at an error rate of 0.004 (0.4% per gate) and fails at 0.008"
+* Section 4.1 says what "degree three" means: APPLIED. "Triplets (tracking up to three particles at once)" and "degree three (the three-particle model)".
+* Section 4.1 says what "density 1/8" means: APPLIED. "at a lower density, 1/8 (one-eighth of direction channels filled)".
+* Section 6.2 says catch rates are for one wrong cell per tick: APPLIED. "The cartel and copying tests both used 256-cell regions, 16 spot checks and a 25% chance of assigning a duplicate. Each tested a single wrong cell per tick..."
+* Appendix E consistency (if applicable): APPLIED. Appendix E Status table and Schwinger model specs both report Kingston (2026-12-23) and Fez (2026-12-24) 16/17 FAILs.
+* Appendix C Schwinger hardware note (minor holdover): PARTLY. Appendix C under Contract 2: Schwinger model reports the 2026-12-23 Kingston FAIL and closes with "The registration is now closed; any retry needs a new one that does not loosen a margin." It does not mention that the Fez v2 retry already ran on 2026-12-24 and also failed.
+2. Fresh Newcomer Pass: Sections 5 to 8
+1. Section 5 — Unexplained "airdrop"
+* Exact quote: "Randomness (in collisions or the initial airdrop) comes only from a seeded hash of (seed, tick, cell), so it is reproducible."
+* Why a newcomer gets lost: "Airdrop" is crypto slang that hasn't been introduced yet in Section 5 (it is explained in Section 7.2).
+* Replacement sentence: "Randomness (in collisions or the initial random placement of particles, called the 'airdrop' in Section 7.2) comes only from a seeded hash of (seed, tick, cell), so it is reproducible."
+2. Section 5 — "chunk as final" phrasing
+* Exact quote: "The fingerprint routine reads the message in fixed chunks of 128 bytes and must mark the last chunk as final. When no bytes were left over, the C program sometimes produced the wrong fingerprint."
+* Why a newcomer gets lost: A non-programmer won't easily picture "when no bytes were left over" (i.e., when the input length was an exact multiple of 128 bytes).
+* Replacement sentence: "The fingerprint routine reads data in 128-byte chunks and must flag the last chunk as final. When the total message length was an exact multiple of 128 bytes (leaving no partial final chunk), the C program sometimes produced the wrong fingerprint."
+3. Section 5.1 — Unexplained "Gauss's law" in table
+* Exact quote: "constraints such as Gauss's law preserved"
+* Why a newcomer gets lost: In a newcomer-friendly table, "Gauss's law" is dropped without a 5-word gloss (connecting electric field lines to the charges inside a region).
+* Replacement sentence: "constraints such as Gauss's law (charge matching the surrounding electric field) preserved"
+4. Section 6.2 — "96% of the time" vs. uniform sampling with/without replacement
+* Exact quote: "With uniform sampling, if 5% of a region's cells are wrong, 64 checks catch it about 96% of the time. It almost never catches a single wrong cell."
+* Why a newcomer gets lost: Clear intuitively, though saying "64 random cell checks" clarifies what "checks" means at that exact moment.
+* Replacement sentence: "With uniform sampling, if 5% of a region's cells are wrong, recomputing 64 randomly picked cells catches the error about 96% of the time. It almost never catches a single wrong cell."
+5. Section 7.2 — "fixed point" without quick reminder
+* Exact quote: "Here the weights would fade smoothly to zero about 16 cells away. We would then round to fixed point."
+* Why a newcomer gets lost: "Fixed point" was defined back in Section 3.2, so a quick reminder helps readers jumping into Section 7.
+* Replacement sentence: "Here the weights would fade smoothly to zero about 16 cells away. We would then round the values to fixed-point whole numbers (scaled integers)."
+6. Section 8 — "lesson count" mismatch with Roadmap v1.9.11
+* Exact quote: "six lessons (accounts, tokens, laws as contracts, blocks, cheat and get caught, light cones) and a seventh, a driven channel flow rebuilt from the published forced chains (in review, Appendix B)."
+* Why a newcomer gets lost: The roadmap refers to Quiz v0.2 covering "eight lessons" (and lesson 9 in VISITS), so this table looks outdated.
+* Replacement sentence: Update the count and list to match explorer.html / quiz_v0.2.json and note which lessons are live vs. in review.
+7. Section 8 — "cold storage slot" Ethereum jargon
+* Exact quote: "Writing a nonzero value to a new, cold storage slot (32 bytes of data) costs about 22,100 gas"
+* Why a newcomer gets lost: "Cold" storage slot is Ethereum VM jargon that doesn't add clarity for a newcomer; "unused" or "first-time" works better.
+* Replacement sentence: "Writing a nonzero value to a new, previously unused storage slot (32 bytes of data) costs about 22,100 gas"
+8. Section 8 — "tie-bit hashes" ratio clarity
+* Exact quote: "With 64 spot checks per 40,000-cell region, auditors used 0.941% as many hashes as workers for those choices. Counting all hashes on both sides, including those for choosing cells and proving they belong to the published Merkle tree, raised the ratio to 1.305%."
+* Why a newcomer gets lost: Good numbers, but reminding the reader in one phrase why it's 0.941% vs. the naive 384 / 40,000 = 0.96% (because border/halo cells are included in worker counts) prevents confusion.
+* Replacement sentence: "With 64 spot checks per 40,000-cell region (40,802 worker cell calculations including the border), auditors used 0.941% as many tie-bit hashes as workers (384 / 40,802). Counting all hashes on both sides, including those for choosing cells and proving they belong to the published Merkle tree, raised the ratio to 1.305%."
+3. WHOLE White Paper v1.0.25 Score
+WHOLE Score: 9.0 / 10
+
+
+The v1.0.24 fixes landed cleanly across the main text, Sections 9.5 and 10, and Appendix E (only Appendix C's Contract 2: Schwinger model subsection still lacks a one-line mention of the Fez v2 retry). Sections 5–8 are notably clear, well-structured, and intellectually honest—especially Section 5.1's four kinds of "correct" and Section 8's explicit back-of-envelope caveats. Fixing the minor jargon spots above (airdrop, cold storage slot, Gauss's law), reconciling the lesson count in Section 8, and updating Appendix C's Schwinger paragraph will keep the entire document aligned.

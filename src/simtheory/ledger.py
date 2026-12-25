@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field, replace
+from typing import overload
 
 from simtheory.contracts import lattice_gas as lg
+from simtheory.contracts.lattice_em import EMState
 
 RULESET_FHP1_V1 = 1
 MAX_SIDE = 1 << 16  # spec v0.3 section 2: W, Hgt <= 65536, so W * Hgt <= 2^32 and totals fit in 64 bits
@@ -252,12 +254,29 @@ def check_block(block: Block) -> None:
                  ("parent_hash", "state_root", "producer"))
 
 
-def validate(parent_world: World, parent: Block, block: Block, seed: bytes) -> World:
-    """Recompute the transition from the parent state and check every rule (spec section 7).
+@overload
+def validate(parent_world: World, parent: Block, block: Block, seed: bytes) -> World: ...
 
-    Returns the recomputed world on success; raises InvalidBlock otherwise. `parent_world` is trusted to be
-    the state committed by `parent` (true inside replay, which builds it); see validate_checkpoint otherwise.
+
+@overload
+def validate(parent_world: EMState, parent: Block, block: Block, seed: None = None) -> EMState: ...
+
+
+def validate(parent_world: World | EMState, parent: Block, block: Block,
+             seed: bytes | None = None) -> World | EMState:
+    """Verify a successor of an accepted header, selecting by the caller's state type.
+
+    FHP replay supplies the trusted parent world and seed (spec section 7).
+    EM binds even the supplied parent snapshot to that header before replay.
     """
+    if isinstance(parent_world, EMState):
+        from simtheory import em_ledger
+
+        if seed is not None:
+            raise InvalidBlock("EM uses no gas seed")
+        return em_ledger.validate(parent_world, parent, block)
+    if parent.ruleset != RULESET_FHP1_V1 or seed is None:
+        raise InvalidBlock("expected a seeded FHP-I predecessor")
     check_block(block)
     for name in ("parent_hash", "state_root", "producer"):
         if len(getattr(block, name)) != 32:

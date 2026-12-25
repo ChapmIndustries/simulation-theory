@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 from simtheory import ledger as L
 from simtheory.contracts import lattice_gas as lg
+from simtheory.contracts.lattice_em import EMState
 
 Cell = tuple[int, int]
 
@@ -74,6 +75,53 @@ def repair(history: list[L.World], first_tick: int, seed: bytes, bad_tick_index:
         # cells outside the candidate set keep their stored value: none of their inputs changed
         out.append(nxt)
         changed = new_changed
+        rep.changed_per_tick.append(len(changed))
+        rep.box_replay_cells += w * h
+    return out, rep
+
+
+def repair_em(history: list[EMState], bad_tick_index: int, corrected: EMState,
+              trusted: L.Block) -> tuple[list[EMState], RollbackReport]:
+    """Repair cached states after one known error using a trusted replacement.
+
+    The prefix is trusted and each stored descendant must have been computed
+    honestly from the bad state. Independent later errors outside the cone
+    can survive. Discard stale headers and verify any rebuilt chain by replay.
+    Work counts output cells, excluding full snapshot copies and audits.
+    """
+    from simtheory import em_ledger as EL
+    from simtheory import em_pos as EP
+
+    if type(bad_tick_index) is not int or not 0 <= bad_tick_index < len(history):
+        raise ValueError("invalid bad tick index")
+    EL.validate_checkpoint(corrected, trusted)
+    w, h = corrected.width, corrected.height
+    old = history[bad_tick_index]
+    EL.validated_root(old)
+    if (old.ruleset, old.width, old.height, old.tick) != (corrected.ruleset, w, h, corrected.tick):
+        raise L.InvalidBlock("incompatible EM correction")
+    out = history[:bad_tick_index] + [corrected.copy()]
+    pairs = list(zip(corrected.grids(), old.grids(), strict=True))
+    changed = {(x, y) for y in range(h) for x in range(w) if any(a[y][x] != b[y][x] for a, b in pairs)}
+    rep = RollbackReport(changed_per_tick=[len(changed)])
+    for stored in history[bad_tick_index + 1:]:
+        parent = out[-1]
+        EL.validated_root(stored)
+        if (stored.ruleset, stored.width, stored.height, stored.tick) != (parent.ruleset, w, h, parent.tick + 1):
+            raise L.InvalidBlock("nonconsecutive EM history")
+        nxt = stored.copy()
+        grids = nxt.grids()
+        candidates = {((x + dx) % w, (y + dy) % h) for x, y in changed for dx, dy in EP.DIAMOND}
+        changed = set()
+        for x, y in candidates:
+            values = EP.recompute_cell(parent, (x, y))
+            for grid, value in zip(grids, values, strict=True):
+                if grid[y][x] != value:
+                    grid[y][x] = value
+                    changed.add((x, y))
+        EL.audit_transition(parent, nxt)
+        out.append(nxt)
+        rep.cells_recomputed += len(candidates)
         rep.changed_per_tick.append(len(changed))
         rep.box_replay_cells += w * h
     return out, rep

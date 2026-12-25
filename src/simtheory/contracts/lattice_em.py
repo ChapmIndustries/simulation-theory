@@ -1,9 +1,11 @@
-"""Integer Yee fields on a periodic square lattice. See docs/contracts/CONTRACT_LatticeEM_v0.{1,2}.md.
+"""Integer Yee fields on a periodic square lattice. See docs/contracts/CONTRACT_LatticeEM_v0.{1,2,3}.md.
 
 EMState.vacuum(w, h) retains v0.1 drift and its five-grid codec. Pass ruleset=RULESET_PLASMA
 for v0.2, a linearized cold electron fluid in a fixed ion background. The two extra grids
 are staggered momentum per electron on the +x and +y links. The *granted* number of crossings
 enters both the electron and electric-field updates. Neither update involves a division.
+v0.3 keeps this law and codec. A prescribed SheetDrive is an optional input to a plasma
+transition. Replay of a driven experiment requires the source schedule as well as genesis.
 """
 
 from __future__ import annotations
@@ -31,6 +33,36 @@ def round_half_even_div(x: int, den: int) -> int:
 
 def _zeros(w: int, h: int) -> Grid:
     return [[0] * w for _ in range(h)]
+
+
+@dataclass(frozen=True)
+class SheetDrive:
+    """Add increment to every +y link at one x in Ampere's law (external J_y = -increment).
+
+    The loop closes through the periodic y boundary. No token crosses on behalf of the
+    external source. Both ends of each incident pair see the same increment, so div E
+    is unchanged by this term even away from a transverse solution.
+    """
+
+    column: int
+    increment: int
+
+    def __post_init__(self) -> None:
+        if type(self.column) is not int or type(self.increment) is not int:
+            raise TypeError("expected Python integers for sheet drive")
+        if self.column < 0:
+            raise ValueError("negative sheet column")
+        if not -(1 << 63) <= self.increment < 1 << 63:
+            raise OverflowError("sheet increment outside signed int64")
+
+
+def _check_sheet(sheet: SheetDrive | None, ruleset: int, width: int) -> None:
+    if sheet is None:
+        return
+    if type(sheet) is not SheetDrive:
+        raise TypeError("expected SheetDrive or None")
+    if ruleset != RULESET_PLASMA or sheet.column >= width:
+        raise ValueError("sheet requires a plasma box and an in-range column")
 
 
 @dataclass
@@ -228,9 +260,10 @@ class EMState:
                         jy[j if dj > 0 else down][i] = -dj * sent
         return jx, jy
 
-    def step(self) -> EMState:
+    def step(self, *, sheet: SheetDrive | None = None) -> EMState:
         self.validate()
         w, h = self.width, self.height
+        _check_sheet(sheet, self.ruleset, w)
         s = self.copy()
         for j in range(h):
             for i in range(w):
@@ -243,6 +276,8 @@ class EMState:
             for i in range(w):
                 s.ex[j][i] += s.bz[j][i] - s.bz[(j - 1) % h][i] - jx[j][i]
                 s.ey[j][i] -= s.bz[j][i] - s.bz[j][(i - 1) % w] + jy[j][i]
+            if sheet is not None:
+                s.ey[j][sheet.column] += sheet.increment
         s.tick += 1
         s.validate()
         return s
@@ -326,12 +361,14 @@ def shadow_energy(before, after) -> int:  # type: ignore[no-untyped-def]
                                         for x, y in zip(before[:2], after[:2], strict=True)))
 
 
-def step_arrays(arrs):  # type: ignore[no-untyped-def]
+def step_arrays(arrs, *, sheet: SheetDrive | None = None):  # type: ignore[no-untyped-def]
     """One synchronous step on the five- or seven-grid layout, without modifying inputs."""
     import numpy as np
 
-    if _array_ruleset(arrs) == RULESET_PLASMA:
-        return _plasma_arrays(arrs)
+    ruleset = _array_ruleset(arrs)
+    _check_sheet(sheet, ruleset, arrs[0].shape[1])
+    if ruleset == RULESET_PLASMA:
+        return _plasma_arrays(arrs, sheet)
 
     # v0.1 fast path. At most four terms in curl, two updated B terms in Ampere,
     # and at most four arrivals per species. Use wide arithmetic near the boundary.
@@ -370,7 +407,7 @@ def step_arrays(arrs):  # type: ignore[no-untyped-def]
     return ex2, ey2, bz2, pos2, neg2
 
 
-def _plasma_arrays(arrs):  # type: ignore[no-untyped-def]
+def _plasma_arrays(arrs, sheet: SheetDrive | None = None):  # type: ignore[no-untyped-def]
     """Independent v0.2 step. Keep Python integers through every product and sum."""
     import numpy as np
 
@@ -407,6 +444,9 @@ def _plasma_arrays(arrs):  # type: ignore[no-untyped-def]
     neg2 = neg - fx + roll(fx, 1, axis=1) - fy + roll(fy, 1, axis=0)
     ex2 = ex + bz2 - roll(bz2, 1, axis=0) + fx
     ey2 = ey - bz2 + roll(bz2, 1, axis=1) + fy
+    if sheet is not None:
+        # Still object dtype. Check the complete Ampere sum only, never wrap it.
+        ey2[:, sheet.column] += sheet.increment
 
     # Object -> int64 converts each Python int with overflow checking.
     return tuple(a.astype(np.int64) for a in (ex2, ey2, bz2, pos, neg2, px2, py2))

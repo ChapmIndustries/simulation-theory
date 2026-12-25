@@ -19,12 +19,7 @@ import sys
 import time
 import warnings
 
-from qiskit import transpile
-from qiskit_aer import AerSimulator
-from qiskit_ibm_runtime.fake_provider import FakeFez, FakeTorino
-
 from simtheory.contracts import quantum_walk as qw
-from simtheory.quantum import walk_circuit as wc
 
 warnings.filterwarnings("ignore")
 SHOTS = 8192
@@ -49,6 +44,12 @@ def histogram(counts: dict[str, int], n_pos: int) -> dict[int, float]:
 
 
 def main(quick: bool) -> None:
+    from qiskit import transpile
+    from qiskit_aer import AerSimulator
+    from qiskit_ibm_runtime.fake_provider import FakeFez, FakeTorino
+
+    from simtheory.quantum import walk_circuit as wc
+
     t0 = time.time()
     cases = [(2, 1), (3, 1), (3, 2), (3, 3), (4, 3), (4, 5)] if quick else \
         [(2, 1), (3, 1), (3, 2), (3, 3), (4, 3), (4, 4), (4, 5), (4, 7), (5, 8)]

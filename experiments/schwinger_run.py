@@ -1,4 +1,4 @@
-"""The Schwinger run under registration v1 (simtheory.quantum.schwinger_v1): snapshots now, hardware once frozen.
+"""Schwinger runs under simtheory.quantum.schwinger_v1. Both v1 and v2 are closed on hardware.
 
   fake_fez | fake_torino   Aer noise model built from an IBM calibration snapshot. A dry run; never to be read
                            as hardware. Works while the registration is still a candidate.
@@ -10,7 +10,11 @@
                            Needs QISKIT_IBM_TOKEN in the environment; the token is read from there only and
                            never written anywhere.
 
-Order of events on hardware, each written to disk before the next (the state file <out>.state.json):
+One registration has one authoritative journal in this checkout, runs/quantum/.attempts/<id>.json.
+Always use the original checkout and --out. Preserve the journal, its .lock and the calibration together.
+Independent copies of the checkout cannot coordinate. Never start another copy to recover a job.
+Before upgrading, reconcile any legacy <out>.state.json with the provider. Both historical IDs are closed.
+Order of events, each written to disk before the next:
   1. the 18 transpiled circuits are audited (noiseless output equal to the contract within 1e-9) and written
      with their hashes and measurement mappings: the manifest;
   2. the intent to submit is written, the job is submitted, and its id is written at once. If the script dies
@@ -20,7 +24,7 @@ Order of events on hardware, each written to disk before the next (the state fil
      job is fetched again. A new submission happens only after the provider reports ERROR or CANCELLED, or
      DONE with fewer than 18 results, and at most 3 times in total. The script never cancels a job;
   4. the raw counts are written, and only then evaluated; the records are written whatever the verdict.
-A restarted script resumes from the state file: an open job is waited for, a result already on disk is
+A restarted script resumes from the journal: an open job is waited for, a result already on disk is
 finished without submitting anything. A finished run is never overwritten.
 
 Usage: python experiments/schwinger_run.py --backend fake_fez|fake_torino|ibm [--out runs/quantum/x.jsonl] [--quick]
@@ -36,12 +40,17 @@ import argparse
 import gzip
 import json
 import os
+import re
 import sys
+import tempfile
 import time
 import warnings
+import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from fractions import Fraction
+from pathlib import Path
 from typing import Any
-
 
 from simtheory.quantum import hardware as hw
 from simtheory.quantum import record as R
@@ -54,9 +63,13 @@ from simtheory.quantum.schwinger_hw import (  # noqa: F401  (re-exported for tes
     prepare,
     records_from,
     save_state,
+    sync_directory,
 )
+from simtheory.quantum.snapshot import preflight_snapshot, write_snapshot
 
 warnings.filterwarnings("ignore")
+ROOT = Path(__file__).resolve().parents[1]
+ATTEMPTS = ROOT / "runs" / "quantum" / ".attempts"
 POLL_SECONDS = 20
 RETRIEVALS = 30
 WAITING = ("INITIALIZING", "QUEUED", "RUNNING")
@@ -102,7 +115,7 @@ def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any,
 
       SUBMITTING    written BEFORE send(). If the script dies or send() raises, it is not known whether the
                     provider took the job, so nothing is ever submitted again until a person has looked at the
-                    provider's job list and edited the state file (the exit message says how).
+                    provider's job list and edited the journal (the exit message says how).
       SUBMITTED     the job id is known; wait for that job, whatever the network does.
       ERROR, CANCELLED, DONE_PARTIAL   provider-confirmed ends that allow a new submission (3 in total).
       DONE_OVERSIZED  DONE with more results than circuits: kept, the script stops, no new submission.
@@ -113,7 +126,7 @@ def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any,
         if any(a["state"] == "SUBMITTING" for a in attempts):
             sys.exit("a submission was started and its outcome is unknown (state SUBMITTING). Nothing is submitted. "
                      "Look at the provider's job list for this account: if a job was created at that time, put its "
-                     "id in the state file and set the state to SUBMITTED. Delete the entry only on positive "
+                     "id in the journal and set the state to SUBMITTED. Delete the entry only on positive "
                      "confirmation from the provider that no job was created; a job that is merely not listed yet "
                      "is not confirmation. Record which of the two you did in the run note.")
         done = [a for a in attempts if a["state"] == "DONE"]
@@ -123,8 +136,8 @@ def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any,
             raw = state.get("raw")
             if isinstance(raw, list) and len(raw) == expected:
                 return raw                                # finish a run whose result is already on disk
-            done[-1]["state"] = "SUBMITTED"               # counts missing: retrieve the same job again
-        open_ = [a for a in attempts if a["state"] == "SUBMITTED"]
+        # A DONE with missing counts is still binding. Only retrieve it, never demote it.
+        open_ = done or [a for a in attempts if a["state"] == "SUBMITTED"]
         if not open_:
             if any(a["state"] not in V.RETRY_STATES for a in attempts):
                 sys.exit(f"attempt log has a state that does not allow a new submission: {attempts}")
@@ -148,6 +161,8 @@ def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any,
                     sleep(POLL_SECONDS)
                     continue
                 if status in ("ERROR", "CANCELLED"):
+                    if done:
+                        sys.exit(f"job {cur['job']}: {status} contradicts the binding DONE; reconcile, no retry")
                     cur["state"] = status
                     break
                 if status != "DONE":
@@ -162,13 +177,17 @@ def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any,
                              "submitted. Run the same command again later to resume this job.")
                 sleep(POLL_SECONDS)
                 continue
+            if done and len(counts) != expected:
+                state.setdefault("conflicting", {})[cur["job"]] = counts
+                save(state)
+                sys.exit(f"job {cur['job']}: {len(counts)} results contradict the binding DONE; reconcile, no retry")
             if len(counts) > expected:                    # outside the registered retry conditions: stop
                 cur["state"] = "DONE_OVERSIZED"
                 state.setdefault("oversized", {})[cur["job"]] = counts
                 save(state)
                 sys.exit(f"job {cur['job']} returned {len(counts)} results, more than the {expected} submitted; "
                          "the registration allows no new submission for this case. The counts are kept in the "
-                         "state file; nothing is submitted. Investigate and publish this log.")
+                         "journal; nothing is submitted. Investigate and publish this log.")
             if len(counts) < expected:
                 cur["state"] = "DONE_PARTIAL"
                 state.setdefault("partial", {})[cur["job"]] = counts
@@ -181,6 +200,66 @@ def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any,
         log(f"job {cur['job']} ended as {cur['state']}: a new submission of the same circuits is allowed")
 
 
+# Lock a stable file, never the inode replaced by save_state. Closing the descriptor releases
+# ownership even on process death. A nonempty lock file remembers that a journal must exist.
+@contextmanager
+def _journal(registration: str) -> Iterator[Path]:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", registration):
+        sys.exit("unsafe registration id")
+    ATTEMPTS.mkdir(parents=True, exist_ok=True)
+    sync_directory(ATTEMPTS.parent)
+    path = ATTEMPTS / f"{registration}.json"
+    with path.with_suffix(".lock").open("a+b") as lock:
+        lock.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise SystemExit(f"cannot exclusively lock {path} (another launch may be active)") from exc
+        if path.is_symlink() or (lock.read(1) and not path.is_file()):
+            sys.exit(f"missing or ambiguous journal {path}; reconcile with the provider before proceeding")
+        if not os.fstat(lock.fileno()).st_size:
+            lock.write(b"1")
+            lock.flush()
+            os.fsync(lock.fileno())
+            try:
+                yield path
+            finally:
+                # A refusal before reserving the journal made no submission.
+                if not os.path.lexists(path):
+                    lock.truncate(0)
+        else:
+            yield path
+
+
+def _resume(path: Path, binding: dict[str, Any], expected: int) -> dict[str, Any]:
+    """Refuse ambiguous history before contacting the provider or considering a retry."""
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(state, dict) or any(state.get(k) != v for k, v in binding.items()):
+            sys.exit(f"{path} belongs to another output, registration or commit; use the original invocation")
+        log = state["attempts"]
+        if (not isinstance(log, list) or len(log) > V.MAX_SUBMISSIONS
+                or any(a["state"] not in V.RETRY_STATES for a in log[:-1])
+                or any(not isinstance(a["job"], str) or (not a["job"] and a["state"] != "SUBMITTING") for a in log)
+                or len({a["job"] for a in log}) != len(log)
+                or (state["raw"] is not None and (not log or log[-1]["state"] != "DONE"))
+                or len(state["manifest"]["circuits"]) != expected
+                or R.blake(R.canonical(state["manifest"])) != state["backend"]["manifest_blake2b"]):
+            raise ValueError("inconsistent attempt log or manifest")
+        with gzip.open(R.calibration_path(binding["output"])) as gz:
+            if R.blake(gz.read()) != state["backend"]["calibration_blake2b"]:
+                raise ValueError("calibration mismatch")
+    except (OSError, EOFError, zlib.error, ValueError, KeyError, TypeError) as exc:
+        raise SystemExit(f"cannot resume journal {path}: {exc}; reconcile before running again") from exc
+    print(f"resuming from {path}: attempts so far {log}")
+    return state
+
+
 def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
     if V.closed(prereg):
         sys.exit(f"registration {prereg['id']} is closed ({V.CLOSED[prereg['id']]}); a further hardware job "
@@ -189,44 +268,73 @@ def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
         sys.exit("the registration is not frozen: hardware submission is refused")
     if not out_path:
         sys.exit("a hardware run needs --out: the result is written whatever it shows")
-    if os.path.exists(out_path):
+    if os.path.lexists(out_path):
         sys.exit(f"{out_path} exists: a finished run is never overwritten or repeated")
+    out = Path(out_path).resolve()
+    if any(out.is_relative_to(ROOT / folder) for folder in ("src", "experiments")):
+        sys.exit("choose --out outside src and experiments so writing a calibration cannot block a clean restart")
+    if out.is_relative_to(ATTEMPTS.resolve()):
+        sys.exit("the journal directory is reserved for registration state")
     software = hw.software_info()
-    if len(software["repo_commit"]) != 40:
+    if not re.fullmatch(r"[0-9a-f]{40}", software.get("repo_commit", "")):
         sys.exit("hardware runs need a clean commit of the repository (git status must be clean)")
     wrong = {k: software.get(k) for k, v in prereg["software"].items() if software.get(k) != v}
     if wrong:
         sys.exit(f"registered software versions are {prereg['software']}; this environment has {wrong}")
-    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
-    state_path = out_path + ".state.json"
-    service = connect()
-    if os.path.exists(state_path):
-        with open(state_path) as f:
-            state = json.load(f)
-        if state["prereg_hash"] != R.blake(R.canonical(prereg)) or state["software"] != software:
-            sys.exit("the state file belongs to another registration or commit; resolve it by hand, nothing was submitted")
-        backend = service.backend(state["backend"]["name"])
-        print(f"resuming from {state_path}: attempts so far {state['attempts']}")
+    with _journal(prereg["id"]) as journal:
+        return _run_locked(prereg, str(out), software, journal)
+
+
+def _run_locked(prereg: dict[str, Any], out_path: str, software: dict[str, str], journal: Path) -> str:
+    if os.path.lexists(out_path):
+        sys.exit(f"{out_path} exists: a finished run is never overwritten or repeated")
+    expected = 3 * len(prereg["ticks"])
+    cal_path = R.calibration_path(out_path)
+    binding = {"output": out_path, "prereg_hash": R.blake(R.canonical(prereg)), "software": software}
+    service = backend = None
+    if os.path.lexists(journal):
+        state = _resume(journal, binding, expected)
     else:
+        if any(os.path.lexists(p) for p in (out_path + ".state.json", out_path + ".partial", cal_path)):
+            sys.exit("pre-existing state or calibration: reconcile the earlier run before any submission")
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        service = connect()
         backend, eligible = pick_device(service, prereg.get("exclude", []))
-        circuits, blocks, man = prepare(backend, prereg)
+        _, blocks, man = prepare(backend, prereg)
         calib = hw.calibration_blob(backend)
         if calib == b"{}":
             sys.exit(f"{backend.name} reported no calibration data: a hardware record needs it; nothing was submitted")
-        with gzip.GzipFile(R.calibration_path(out_path), "wb", mtime=0) as gz:
-            gz.write(calib)
-        state = {"prereg_hash": R.blake(R.canonical(prereg)), "software": software, "manifest": man, "blocks": blocks,
-                 "attempts": [], "raw": None,
+        if len(man["circuits"]) != expected:
+            sys.exit("unexpected manifest size; nothing was submitted")
+        state = {**binding, "manifest": man, "blocks": blocks, "attempts": [], "raw": None,
                  "backend": {"name": backend.name, "kind": "hardware", "eligible": eligible,
-                             "pending_jobs": dict((nm, n) for nm, n in eligible)[backend.name],
+                             "pending_jobs": dict(eligible)[backend.name],
                              "calibration_blake2b": R.blake(calib), "manifest_blake2b": R.blake(R.canonical(man))}}
-        save_state(state_path, state)                     # the manifest is on disk before any submission
-        print(f"manifest of 18 circuits written to {state_path}; device {backend.name} chosen from {eligible}")
+        # Exclusive reservation, including against a directory entry created after preflight.
+        with journal.open("xb"):
+            pass
+        with open(cal_path, "xb") as raw:
+            with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
+                gz.write(calib)
+            raw.flush()
+            os.fsync(raw.fileno())
+        sync_directory(Path(cal_path).parent)
+        save_state(str(journal), state)
+        print(f"manifest of {expected} circuits written to {journal}; device {backend.name} chosen from {eligible}")
+
+    def provider() -> Any:
+        nonlocal service
+        if service is None:
+            service = connect()
+        return service
 
     def prepare_submission() -> Any:
         from qiskit_ibm_runtime import SamplerV2
-        circuits, _, man = prepare(backend, prereg)       # same seed and settings: must reproduce the manifest
-        if R.blake(R.canonical(man)) != state["backend"]["manifest_blake2b"]:
+        nonlocal backend
+        if backend is None:
+            backend = provider().backend(state["backend"]["name"])
+        circuits, _, man = prepare(backend, prereg)
+        if len(circuits) != expected or R.blake(R.canonical(man)) != state["backend"]["manifest_blake2b"]:
             sys.exit("the circuits can no longer be reproduced exactly as in the manifest (the device's calibration "
                      "changed); nothing was submitted. The registered rule allows only an unchanged resubmission.")
         sampler = SamplerV2(mode=backend)
@@ -235,23 +343,27 @@ def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
         sampler.options.twirling.enable_measure = False
         return lambda: sampler.run(circuits, shots=prereg["shots"])
 
-    counts = drive(state, lambda st: save_state(state_path, st), prepare_submission, service.job,
-                   len(state["manifest"]["circuits"]))
+    counts = drive(state, lambda st: save_state(str(journal), st), prepare_submission,
+                   lambda job: provider().job(job), expected)
     bk = dict(state["backend"], job=state["attempts"][-1]["job"], attempts=state["attempts"],
               retrieved_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     records = records_from(state["blocks"], counts, bk, software, prereg)
-    tmp_path = out_path + ".partial"
-    R.dump(records, tmp_path)                             # written before it is evaluated or printed
-    with open(tmp_path, "r+b") as f:                     # Windows refuses fsync on a read-only handle (EBADF)
-        os.fsync(f.fileno())
-    os.replace(tmp_path, out_path)                        # an interrupted write leaves no truncated result file
-    print(f"records: {out_path}; calibration: {R.calibration_path(out_path)}; state: {state_path}")
-    with gzip.open(R.calibration_path(out_path)) as gz:
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(out_path)) as stage:
+        tmp_path = os.path.join(stage, "records.jsonl")
+        R.dump(records, tmp_path)
+        with open(tmp_path, "r+b") as f:
+            os.fsync(f.fileno())
+        os.link(tmp_path, out_path)                       # publish exclusively, never replace a competing file
+    sync_directory(Path(out_path).parent)
+    print(f"records: {out_path}; calibration: {cal_path}; journal: {journal}")
+    with gzip.open(cal_path) as gz:
         calib = gz.read()
     return finish(records, prereg, calib, "hardware")
 
 
 def run_snapshot(name: str, prereg: dict[str, Any], out_path: str | None) -> str:
+    if out_path is not None:
+        preflight_snapshot(out_path)
     backend, kind = hw.get_backend(name)
     if kind != "fake-snapshot":
         sys.exit("use --backend ibm for hardware")
@@ -264,13 +376,7 @@ def run_snapshot(name: str, prereg: dict[str, Any], out_path: str | None) -> str
           "retrieved_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     records = records_from(blocks, counts, bk, hw.software_info(), prereg)
     if out_path:
-        for existing in (out_path, R.calibration_path(out_path)):
-            if os.path.exists(existing):
-                sys.exit(f"{existing} exists: stored records are never overwritten; choose a new --out")
-        os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
-        R.dump(records, out_path)
-        with gzip.GzipFile(R.calibration_path(out_path), "wb", mtime=0) as gz:
-            gz.write(calib)
+        write_snapshot(out_path, records, calib)
         print(f"records: {out_path}; calibration: {R.calibration_path(out_path)}")
     return finish(records, prereg, calib, "DRY RUN on a calibration snapshot, not hardware")
 
@@ -278,13 +384,14 @@ def run_snapshot(name: str, prereg: dict[str, Any], out_path: str | None) -> str
 def finish(records: list[dict[str, Any]], prereg: dict[str, Any], calib: bytes | None, label: str) -> str:
     try:
         verdict, problems = V.accept(records, prereg, calibration=calib)   # validate before anything is printed
-    except (KeyError, TypeError, ValueError, IndexError) as exc:
+        if verdict != "INVALID":
+            audit_problems = hardware_audit(records, prereg)
+            if audit_problems:
+                verdict, problems = "INVALID", problems + audit_problems
+            else:
+                report(records, prereg)
+    except (AttributeError, KeyError, TypeError, ValueError, IndexError, ZeroDivisionError) as exc:
         verdict, problems = "INVALID", [f"malformed records: {type(exc).__name__}: {exc}"]
-    if verdict != "INVALID":
-        report(records, prereg)
-    audit_problems = hardware_audit(records, prereg)
-    if audit_problems:
-        verdict, problems = "INVALID", problems + audit_problems
     print(f"run verdict ({label}; registration '{prereg['id']}'): {verdict}" + (f"; problems: {problems}" if problems else ""))
     return verdict
 
@@ -306,21 +413,30 @@ def report(records: list[dict[str, Any]], prereg: dict[str, Any]) -> None:
 
 def check(path: str, prereg: dict[str, Any] | None = None) -> str:
     """The hardware audit of a stored run: accept() and a fresh simulation of every stored circuit. Fails closed."""
-    records = R.load(path)
-    stored = records[0]["prereg"] if records else None
-    if prereg is not None and stored is not None and \
+    try:
+        records = R.load(path)
+        stored = records[0].get("prereg") if records and isinstance(records[0], dict) else None
+        if not isinstance(stored, dict):
+            raise ValueError("missing registration")
+        cal_path = R.calibration_path(path)
+        calib = None
+        if os.path.lexists(cal_path):
+            with gzip.open(cal_path) as gz:
+                calib = gz.read()
+    except (OSError, EOFError, zlib.error, ValueError) as exc:
+        print(f"audit: INVALID; cannot load records or calibration: {exc}")
+        return "INVALID"
+    if prereg is not None and \
             {k: v for k, v in stored.items() if k != "status"} != {k: v for k, v in prereg.items() if k != "status"}:
         print(f"audit: INVALID; the records are under {stored.get('id')}, not the selected {prereg['id']}")
         return "INVALID"
     prereg = stored if prereg is None else prereg
     known = [{k: v for k, v in p.items() if k != "status"} for p in V.REGISTRATIONS.values()]
-    if prereg is None or {k: v for k, v in prereg.items() if k != "status"} not in known:
+    if {k: v for k, v in prereg.items() if k != "status"} not in known:
         print("audit: INVALID; the records are not under this registration")
         return "INVALID"
-    cal_path = R.calibration_path(path)
-    calib = gzip.open(cal_path).read() if os.path.exists(cal_path) else None
     verdict = finish(records, prereg, calib, "audit of stored records")
-    print(f"audit: {verdict} ({len(records)} records, 4 stored circuits each simulated again)")
+    print(f"audit: {verdict} ({len(records)} records)")
     return verdict
 
 

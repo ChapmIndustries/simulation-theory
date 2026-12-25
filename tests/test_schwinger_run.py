@@ -232,6 +232,8 @@ def test_hardware_is_refused_while_the_registration_is_a_candidate_and_without_a
 
 def test_hardware_refuses_a_device_without_calibration_data(tmp_path, monkeypatch):
     """Codex review of PR 104: an empty calibration blob must stop the run before any submission."""
+    monkeypatch.setattr(run, "ATTEMPTS", tmp_path / "attempts")
+
     class B:
         name = "ibm_fez"
     monkeypatch.setattr(run.hw, "software_info", lambda: {"python": "3", "qiskit": "2.6.3", "qiskit_aer": "x",

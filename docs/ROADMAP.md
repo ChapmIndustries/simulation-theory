@@ -1,20 +1,22 @@
-# Roadmap v1.9.10 (2026-12-24)
+# Roadmap v1.9.11 (2026-12-24)
 
 ## Can you check a world without running all of it?
 
 Watch one cell with six neighbours. One **tick** (a step of simulated time) brings two particles into the cell from opposite sides. On the next tick the rules send them out along one of the other two axes. A **tie bit**, a coin flip that always comes out the same for the same run, tick and cell, chooses the axis. The particles still move in opposite directions, so their total motion stays zero.
 
-How far away could you change something and still affect that turn? Try the [explorer](../viewer/explorer.html) offline. Start a disturbance several cells away and predict the first tick when it could arrive.
+How far could a change travel? Open the [explorer](../viewer/explorer.html) offline with [stledger.js](../viewer/stledger.js) beside it. Choose **Gas, 40 x 40, density 1/4**, then press **New genesis**. Predict the first delay **T** at which a cell three steps to the right (23, 20) could affect the centre cell (20, 20). Open **6. Light cones**, leave the centre selected, set T to 1 and raise it one tick at a time. When does the shading first reach that cell? The shading shows where an influence could come from.
 
 ## Where we are today, in one minute
 
 - **0. Rules.** Computers can check the same history independently. This toy world cannot tell us whether our universe is simulated.
-- **1. Gas.** Sound and friction passed their tests. A larger follow-up still could not settle whether leftover memory changes with box size. A registered prediction (fixed in public before the test ran) about pairs of particles was confirmed: it accounts for about 97% of the extra friction over the first 64 ticks, and it held at later times too. A finer prediction that also tracks groups of three particles was then confirmed at two densities (1/4 and 1/8), each in a single registered run. The four-particle test CG-v1 at density 1/8 also confirmed, close to its margin (0.000207 of 0.000220). A blind test at density 3/8, where nothing had been measured before, confirmed the four- and three-particle predictions (CH-v1, 2026-12-23).
+- **1. Gas.** Sound and friction passed. A larger follow-up still could not settle whether leftover memory changes with box size. A registered pair prediction accounted for about 97% of the extra friction over 64 ticks and held at later times too. A single registered run at each density confirmed the three-particle predictions at 1/4 and 1/8. At 1/8 the four-particle test CG-v1 gave a numerical CONFIRM close to its margin (0.000207 of 0.000220). Its [launch history needs review](#gas-and-lessons). At 3/8, neither the 16-tick nor the 64-tick excess (E16 or E64) had a prior empirical value. The blind CH-v1 test confirmed the four-particle prediction at 16 ticks and the three-particle prediction at 64 on 2026-12-23.
 - **2. Speed.** Local answers match the whole flat grid. Looking too far back erases the saving. Both attempts to skip the search for changed cells lost time.
 - **3. Shared work.** Local checks caught many cheats. Copying still paid. The replacement payment code and a real network trial remain open.
 - **4. Light and gravity.** A trial tracked a wave along a line. The main tests remain open.
-- **5. Quantum machines.** Both IBM devices passed a particle-spread test. Only Fez (one of the two IBM machines) passed the stricter interference test; Kingston missed it at tick 2. The first registered run of the charges-on-a-line (Schwinger) model, on Kingston, missed its pass bar by a single check (16 of 17 passed; one density check missed by 0.003), so its registered verdict is FAIL. The retry on IBM Fez (2026-12-24) also failed, 16 of 17, on a different test (distance at tick 6, 0.096 against 0.080). A classical noise-model control, run on 2026-12-24 after two outside reads, found that all four saved IBM calibrations pass all 17 checks while the real devices did not, and that with two-qubit noise alone the test survives an average error of 0.004 per gate but fails at 0.008 ([result](../runs/2026-12-24_schwinger_noise_v1_RESULT.md)). No device has yet supplied a verified quantum step under the new rules.
-- **6. Learning.** The quiz is ready. We still need timed first visits.
+- **5. Quantum machines.** Both IBM devices passed the particle-spread test. Only Fez passed the stricter interference test. Kingston missed at tick 2. Both registered tests of charges on a line (the Schwinger model) returned **FAIL**. On each device, 16 of 17 checks passed and one failed. Kingston missed density at tick 4 by 0.003. Fez missed distance at tick 6 on 2026-12-24 (0.096 against 0.080). In a [classical control](../runs/2026-12-24_schwinger_noise_v1_RESULT.md) on 2026-12-24 after two outside reviews, all four saved IBM calibrations passed all 17 checks. With two-qubit noise alone, average error per gate of 0.004 passed and 0.008 failed. No device has supplied a verified quantum step under the new rules.
+- **6. Learning.** [Quiz v0.2](../viewer/quiz_v0.2.json) has 30 questions and includes both hardware results. Independent factual sign-off and timed first visits remain open.
+
+[Finished results](#finished-results) · [Upcoming checks](#upcoming-checks) · [If a check misses](#if-a-check-misses) · [Changes since v1.9.10](#changes-since-v1910)
 
 ## What would change our minds?
 
@@ -28,7 +30,7 @@ The **ledger** records the history. Each new page includes the previous page's f
 
 Particles transfer motion between neighbouring layers of gas. We call that transfer **stress**. Broad flows that fade slowly can keep carrying motion long after a push. Estimate their share of stress and subtract it. Does the remainder (the **residual**) still track earlier motion differently in a larger box? That was **Q2**.
 
-The pair test (finished, CONFIRM on 2026-12-21) asked a different question. If two particles meet, can traces of that encounter return and explain extra friction (**viscosity**)? We compare the accumulated memory early and later. Getting the final total right could hide a mistake about when the effect appears.
+The pair test (finished, CONFIRM on 2026-12-21) asked a different question. If two particles meet, can traces of that encounter return and explain extra friction (**viscosity**)? The [run record](#gas-and-lessons) says the team registered the test by publishing predictions and scoring rules before measurement. Early and late totals test when the effect appears. How much of the longer-lived memory can these groups explain as the box grows?
 
 ### Phase 2. How much can a viewer skip?
 
@@ -52,102 +54,91 @@ Like waves, paths can reinforce or cancel each other. This **interference** can 
 
 A **hardware block** records measurements from a quantum computer. Publish the experiment plan (the **schedule**) before a specified public random draw (the **pulse**). Choosing the schedule afterwards could steer the result.
 
-The pulse, current state and step number determine the next state. A late pulse means waiting for that same draw. Measurements determine whether a block earns a verified label. Hiding poor results can make the published successes look more representative of the device than they are. It leaves the next state unchanged.
+The pulse, current state and step number determine the next state. Wait for a delayed pulse. A permanent gap or conflicting pulse quarantines the registration, blocking further use. Measurements determine whether a block earns a verified label. Hiding poor results could make published successes look more representative of the device than they are. Hiding them leaves the next state unchanged.
 
-### Phase 6. Can a newcomer predict a collision?
+### Phase 6. Can a newcomer predict what a cell can affect?
 
-Try predicting a turn before pressing play. Where did you hesitate? We want to see both the first answer and the time it takes to start the demo unaided.
+Try the [opening exercise](#can-you-check-a-world-without-running-all-of-it). Write your prediction before testing it. Where did you hesitate? We want to see both the first answer and the time it takes to start the demo unaided.
 
 ## Four weeks
 
-Dates are targets. Some results arrived early. The **builder** produces the named work. The **independent reviewer** checks it without having written it. These are proposed assignments for checking the record. A reported result alone does not certify reviewer sign-off. Chris controls access, merges (accepting work into the main version) and spending. Spending needs explicit approval. Claude checks deadlines every six hours and records misses.
+December dates are in 2026, January dates in 2027. Both tables are sorted by **target date**. An early result keeps its target. Cite the **ID** in reports and [responses to missed checks](#if-a-check-misses), even if the date changes. A finished row means the work has a record. Read the verdict and any open review questions alongside it.
 
-A **pilot** is a small trial. **PASS** requires every listed condition. **FAIL** means a required check missed. **INCONCLUSIVE** means the evidence cannot decide the question. Missing evidence leaves work open. A **standard error** estimates the noise in a measurement.
+The builder produces the work. Codes CC through CH name registered gas tests in the order they were written. A reviewer may sign only for work they did not write. Record who drafted the protocol, who implemented it and who checked each part. Assignments are proposed until a linked record confirms them. Chris controls access, merges and spending. Spending needs his explicit approval. Claude checks deadlines every six hours and records misses.
 
-Each section separates results from upcoming checks and sorts both by target date. Follow links for completed work. Bare report names identify planned files in [runs](../runs/). Use the [evidence record](ROADMAP_EVIDENCE.md) for exact values and the [scoring appendix](#appendix-exact-scoring-rules) for the original tests, [responses to misses](#if-a-check-misses) and [phase results](#exit-tests). The appendix opens with the original Q2 and Q4 pilots. Its December 22 response concerns Q2.
+A **pilot** is a small trial. **PASS** requires all listed checks. **FAIL** means a required check missed. **INCONCLUSIVE** means the evidence cannot decide. Each registered test governs its own outcomes, including missing evidence. A freeze fixes the plan before execution. A **standard error** estimates uncertainty from sampling. See the [evidence record](ROADMAP_EVIDENCE.md), [scoring rules](#appendix-exact-scoring-rules) and [phase results](#exit-tests). Bare report names refer to future files in [runs](../runs/).
+
+### Finished results
+
+| Target | ID | Builder | Review | Result and record |
+| --- | --- | --- | --- | --- |
+| Dec 20 | Q2-PLAN | ChatGPT | Grok | **Registered.** The [gas memory plan](../runs/2026-12-20_fhp_residual_stress_REGISTRATION.md) fixed inputs, controls, commands and scoring at `2b0f872`. The [run record](../runs/2026-12-20_fhp_residual_stress.md) records FREEZE AS IS and subsequent execution at `49d1394`. |
+| Dec 20 | Q4-PLAN | ChatGPT | Grok | **Registered.** The [collision plan](../runs/2026-12-20_tiebit_correlation_map_REGISTRATION.md) fixed the copied-bit control and the simultaneous limits at `2b0f872`. The [run record](../runs/2026-12-20_tiebit_correlation_map.md) records FREEZE AS IS and execution at `49d1394`. |
+| Dec 20 | Q2-BUDGET | Claude | Gemini | **One-hour design infeasible.** The [design pilot](../runs/2026-12-20_q2_followup_pilot.md) required positive sample counts and projected noise at most 6.27 × 10⁻⁷. The selected design gave 8.18 × 10⁻⁷. It used no main samples. |
+| Dec 20 | Q2-FOLLOW | Claude | Grok | **INCONCLUSIVE.** The [two-hour study](../runs/2026-12-20_q2_followup_main.md) under the [revised plan](../runs/2026-12-20_q2_followup_REGISTRATION.md) found a difference of −0.74 standard errors. It needed more than 3 in either direction or an interval entirely within the negligible-effect band. Neither held. [Stop here](ROADMAP_EVIDENCE.md#q2-follow-up). |
+| Dec 20 | INDEX | ChatGPT | Grok | **Sparse positions. Correctness PASS, speed FAIL.** The [index run](../runs/2026-12-20_sparse_root.md) stayed within the 5% dense limit but lost 11 of 12 sparse pairs. Its median paired speed ratio was 0.964, about 3.6% below one, outside the predicted 1.01–1.15. |
+| Dec 21 | CC-CALC | ChatGPT | Grok | **Review A. FREEZE WITH EDITS.** Grok's independent calculation matched exactly. The [freeze record](../runs/2026-12-20_excess_viscosity_REGISTRATION.md) records three rewrites and [five planted faults with clean controls](../tests/test_fhp_excess_viscosity_grok.py). The [test report](../runs/2026-12-21_excess_viscosity.md) records 10 passes. [Original brief](../handoff/briefs/BRIEF_ExcessViscosity_RegistrationReview_Grok_2026-12-20f.md). |
+| Dec 21 | CC-TEXT | ChatGPT | Gemini | **Review B. FREEZE WITH EDITS.** Eight rewrites proposed, applied where consistent with the code. Compare the [draft](../runs/2026-12-20_excess_viscosity_REGISTRATION_DRAFT.md) with the [decision and final text](../runs/2026-12-20_excess_viscosity_REGISTRATION.md). The edits specify absolute margins, equal weights and diagnostic intervals after a failed lag check. Literature claims without verification remain open. [Original brief](../handoff/briefs/BRIEF_ExcessViscosity_ReadAndLiterature_Gemini_2026-12-20f.md). |
+| Dec 21 | CC-v1 | Claude | Grok | **Pair test CONFIRM.** In [one run](../runs/2026-12-21_excess_viscosity.md) of 19 minutes on 4 cores, excess over the **Boltzmann prediction** (friction with independent incoming particles) was 0.0205 at 16 ticks and 0.0338 at 64. Predictions were 0.0201 and 0.0327. Both intervals fit. See the [independent calculation](../handoff/briefs/REVIEW_CCv1Result_Grok_2026-12-21.md) and [timing correction](#gas-and-lessons). |
+| Dec 21 | CD-v1 | Claude | Grok, Gemini | **Later-time pair test CONFIRM.** Grok cleared the [plan](../runs/2026-12-21_pair_closure_long_lag_REGISTRATION.md) and all three Gemini edits landed. [One run](../runs/2026-12-21_pair_closure_long_lag.md) took 24 minutes on 4 cores. Shear memory fell by 0.000537 ± 0.000094 between ticks 65–96 and 161–256, against 0.000502 predicted. Absolute error plus uncertainty stayed at or below 0.000150. [Code audit](reviews/REVIEW_EngineAndCDv1Audit_Grok_2026-12-21.md). |
+| Dec 22 | Q2 | Claude | Grok | **Original pilot INCONCLUSIVE**, finished early. [Counts, finite values, conservation and sums passed](../runs/2026-12-20_fhp_residual_stress.md). The largest of three differences between widths 128 and 64 reached +2.21 standard errors. A [signal](#gas-memory) needed more than 3 in magnitude. |
+| Dec 22 | CE-v1 | ChatGPT | Grok, Gemini | **Three particles at density 1/4. CONFIRM.** The [result and reviews](../runs/2026-12-22_triplet_closure.md) cover both 16 and 64 ticks. One run after freezing the shared library and [plan](../runs/2026-12-21_triplet_closure_REGISTRATION.md). |
+| Dec 22 | CF-v1 | ChatGPT | Grok, Gemini | **Three particles at density 1/8. CONFIRM.** One [run](../runs/2026-12-22_closure_second_density.md) under the same library freeze and its own [plan](../runs/2026-12-22_closure_second_density_REGISTRATION.md). A small residual at 16 ticks remained inside the margin. |
+| Dec 22 | CG-v1 | ChatGPT (theory), Claude (final plan) | Grok, Gemini | **Four particles at density 1/8. Numerical CONFIRM.** [One completed run after an interrupted first launch](../runs/2026-12-22_degree_four_RESULT.md). The 4,096 fresh runs at 16 ticks gave an absolute error plus uncertainty of 0.000207 against 0.000220. The three-particle shortfall of about 10 standard errors was a post hoc observation. [Registration compliance remains open](#gas-and-lessons). The exact methods tried could not reach [64 ticks](../runs/2026-12-22_degree_four_K64_cost.md). |
+| Dec 23 | Q4 | Claude | Grok | **Collision choices PASS**, finished early. The [screen](../runs/2026-12-20_tiebit_correlation_map.md) caught deliberate copies at +0.5 excess agreement and gave zero alarms in 64 fresh comparisons, as [required](#collision-choices). |
+| Dec 23 | CH-v1 | ChatGPT | Grok, Gemini | **Blind test at density 3/8. CONFIRM**, finished Dec 23. No previous empirical E16 or E64 value was available at that density. After validity checks pass, either primary REFUTE overrides the other result, even INCONCLUSIVE. Only two confirmations give CONFIRM. All other cases are INCONCLUSIVE. The [result](../runs/2026-12-23_three_eighths_RESULT.md) gives point errors of 0.000014 for four particles at 16 ticks and 0.000060 for three at 64. Both intervals fit. Pair-only at 64 was refuted separately. [Rule](../runs/2026-12-23_three_eighths_REGISTRATION.md#gates-and-single-joint-verdict) and [replay scope](#gas-and-lessons). |
+| Dec 27 | MARK | ChatGPT | Grok | **Change marks. Correctness PASS, speed FAIL**, finished Dec 20. [All answers matched and both omissions were caught](../runs/2026-12-20_dirty_set.md). Sparse time rose about 0.7% using separate run medians. [Keep scanning](#changed-cells). |
+| Jan 3 | SCH2 | Grok (draft), Claude (code and run) | Grok (implementation), Gemini (wording) | **Schwinger second device. Registered FAIL**, finished Dec 24. After freeze `b4a3ba4` and [Chris’s typed approval](../runs/2026-12-24_schwinger_v2_ibm_fez.md), one job ran on IBM Fez, excluding Kingston. With the same margins, 16 of 17 checks passed and one failed, test C at tick 6. [Audit](../runs/quantum/2026-12-24_schwinger_v2_ibm.check_output.log) and [review limits](#two-different-hardware-decisions). Both device registrations are closed. |
+| Jan 3 | NOISE | ChatGPT (draft), Claude | Grok, Gemini | **Classical noise control**, finished Dec 24. After [Grok’s review](../handoff/reviews/REVIEW_NoiseControlFreeze_Grok_2026-12-24.md), [Gemini’s three edits](../handoff/reviews/REVIEW_NoiseControl_WP1.0.23_Roadmap1.9.9_Gemini_2026-12-24.md) and [freeze](../runs/2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md), [all seven rows](../runs/quantum/schwinger-n4-noise-v1/run_output.log) were published. Four IBM snapshots passed 17/17. On Fez circuits with only two-qubit noise, 0.002 and 0.004 passed 17/17. The [lowest tested failure](../runs/2026-12-24_schwinger_noise_v1_RESULT.md) was 0.008 (10/17). All three passing would give NONE. Any missing or invalid row means no decision. No quantum time was used. |
+
+### Upcoming checks
+
+| Target | ID | Builder | Independent reviewer | Required evidence |
+| --- | --- | --- | --- | --- |
+| Dec 24 | QUIZ | ChatGPT, Claude | Grok | Publish `2026-12-24_quiz.md` for [v0.2](../viewer/quiz_v0.2.json). Check all 30 answers against sources, all eight lessons and all 120 choices in the browser. [Content sign-off](#quiz-and-visits) is still open. |
+| Dec 29 | READ | Chris | Claude | In `2026-12-29_rehearsal.md`, show two operators on Chris’s PC retrieving the same completed, explicitly non-private IBM job. Use distinct identities in one account, one read-only. [Live retrieval and offline replay](#retrieval) must both exit 0 and agree on standardised results, measurement order and counts. |
+| Dec 30 | REPLAY | Chris | Claude | In `2026-12-30_replay.md`, publish two independent 256 × 256 runs on the PC and in the cloud from the [fixed inputs](#replay-instructions). Match every numbered state root at heights 1 through 1,000. Stop comparison at the first difference. |
+| Jan 2 | SETTLE | Claude | Gemini | In `2027-01-02_settlement.md`, one command must pass [five payment cases and catch all 36 planted faults](#payments). Gemini signs a confirmation that no credits disappeared or doubled. |
+| Jan 4 | VISITS | Chris | Gemini | After QUIZ passes, recruit at least five newcomers. In `2027-01-04_visits.md`, show each opened the [demo](../README.md), made one [light-cone prediction](#quiz-and-visits) and finished all 30 questions unaided in under 15 minutes. Any score counts. Record times, first answers and hesitations. |
+| Jan 6 | GPU | Chris | Claude | In `2027-01-06_gpu.md`, find when checking locally costs more than updating the full grid on the [RTX 5070](ROADMAP_EVIDENCE.md#phase-2). Match the ordinary processor on 1,000 roots and every queried cell. Publish [every paired time](#timing) and the first crossover interval or report no crossing in range. Either qualifies. |
+| Jan 8 | CUBE | Grok | Claude | In `2027-01-08_cube.md`, publish the design, working code and [five paired timings per delay](#timing) at widths 32 and 64 across five delays each. Use five different starting worlds per delay. Every local query must match the full cube in all 50 pairs. |
+| Jan 10 | REVIEW | Claude | Grok | In `2027-01-10_review.md`, require READ to pass and Grok to sign the [hardware checklist](#review). Reject edits and late plans, preserve safeguards across restarts, verify draw signatures and publication times and retrieve evidence independently. |
+| Jan 12 | NET | Chris | Gemini and a second outside non-author | After REPLAY and SETTLE pass, publish both machine logs in `2027-01-12_network.md`. Require every [network check](#network), including counts, cost and the 44-tick rule. Authors of the protocol or runner cannot sign their own work. |
+| Jan 14 | PLAN | Claude | Chris | In `2027-01-14_schedule.md`, require REVIEW to pass and publish two independent time proofs for the same plan. Verify both before the first [NIST Randomness Beacon 2.0](../src/simtheory/quantum/qblock_beacon.py) draw. Both must show earlier publication. Estimated device time must be at most 60 seconds. Discard a late plan. |
+| Jan 17 | BLOCK | Chris | Gemini | Record READ, REVIEW and PLAN passes and Chris’s separate typed approval in `2027-01-17_attempt.md` before submission. Require a complete first sample, [independent reproduction and both accuracy checks](#one-hardware-block), a public attempt log and automated ledger acceptance. Never retry automatically. |
+| Jan 19 | REPRO | Claude (pack), outside volunteer (run) | Gemini | In `2027-01-19_external_repro.md`, publish the [clean-machine transcript](#replay-instructions). Match both fixture roots, the block hash and Kingston’s registered FAIL without help. Gemini checks the transcript independently. No volunteer means NOT RUN and the check stays open. |
 
 ### Gas and lessons
 
-**Finished results**
+**CC-v1 timing correction.** The [registration header](../runs/2026-12-20_excess_viscosity_REGISTRATION.md) says about 02:30 ET on Dec 21. The [freeze commit](https://github.com/ChapmIndustries/simulation-theory/commit/3445dbe1679af80586122239cdc6ffc236222f19) records 02:06:16 ET (07:06:16 UTC). The [run note](../runs/2026-12-21_excess_viscosity.md#execution) puts execution at about 02:06–02:25 ET and reports a prior push. Use the Git time for the commit. The approximate header is inconsistent, and no independent receipt here establishes the exact public push time. Keep the original record.
 
-| Target | Builder | Independent reviewer | What to check |
-| --- | --- | --- | --- |
-| Dec 20 | ChatGPT | Grok | **Registered.** Both [pilot plans](ROADMAP_EVIDENCE.md#pilot-order) fixed inputs, controls, commands and scoring before measurement. A later plan would invalidate the claim. |
-| Dec 20 | Claude | Gemini | **One-hour design infeasible.** The [pilot](../runs/2026-12-20_q2_followup_pilot.md) needed positive sample counts and projected noise at most 6.27 × 10⁻⁷. The selected design gave 8.18 × 10⁻⁷. No main samples were used. |
-| Dec 20 | Claude | Grok | **Q2 follow-up INCONCLUSIVE.** The revised [two-hour study](ROADMAP_EVIDENCE.md#q2-follow-up) found a difference of −0.74 standard errors. It needed more than 3 in either direction or a range entirely inside the narrow band for a negligible effect. Neither held. Stop here. |
-| Dec 21 | ChatGPT | Grok | **Draft review A.** Independently [recalculate the prediction](ROADMAP_EVIDENCE.md#pair-test), explain any discrepancies, catch every planted fault and pass the trial checks. Unresolved errors block registration. |
-| Dec 21 | ChatGPT | Gemini | **Draft review B.** Check the [wording and prior research](ROADMAP_EVIDENCE.md#pair-test). Require a single interpretation of the score, no choices after seeing data and clear limits on what earlier studies establish. Resolve objections before publication. |
-| Dec 21 | Claude | Grok | **Pair test CONFIRM.** Run once after both reviews and public registration: 19 minutes on 4 cores. Excess over the **Boltzmann prediction** (the friction expected if incoming particles are independent) was 0.0205 at 16 ticks and 0.0338 at 64, predicted 0.0201 and 0.0327; both error ranges inside their bands ([result](../runs/2026-12-21_excess_viscosity.md)). |
-| Dec 21 | Claude | Grok, Gemini | **Later-time pair test CONFIRM.** Both reviewers cleared the [registration](../runs/2026-12-21_pair_closure_long_lag_REGISTRATION.md) (Grok FREEZE, Gemini three wording edits, all made); then one run, 24 minutes on 4 cores. The [result](../runs/2026-12-21_pair_closure_long_lag.md): shear memory (how long a push between layers is remembered) lost between ticks 65–96 and 161–256 was 0.000537 ± 0.000094, predicted 0.000502, inside the margin of 0.000150. Pass meant the error plus its uncertainty stayed at or below the margin. |
-| Dec 22 (done early) | Claude | Grok | **Original Q2 INCONCLUSIVE.** [Counts, finite values, conservation and sums](#gas-memory) checked out. The largest of three differences between widths 128 and 64 reached +2.21 standard errors. A signal needed more than 3 in magnitude. |
-| Dec 23 (done early) | Claude | Grok | **Q4 PASS.** Do turns agree too often or too rarely? The [screen](#collision-choices) caught deliberate copies at +0.5 excess agreement and raised zero alarms in 64 fresh comparisons, as required. |
-| Dec 22 (done) | ChatGPT | Grok, Gemini | **Three-particle tests CE-v1 (density 1/4) and CF-v1 (density 1/8): both CONFIRM** (the two-letter codes label registered tests in the order they were written) ([CE result](../runs/2026-12-22_triplet_closure.md), [CF result](../runs/2026-12-22_closure_second_density.md)). Frozen with the shared library code, run once each. At 1/8 a small leftover beyond three-particle groups is visible at 16 ticks, inside the margin. |
-| Dec 22 (done) | ChatGPT | Grok, Gemini | **Four-particle test CG-v1 (density 1/8, 16 ticks, 4,096 fresh runs): CONFIRM** ([result](../runs/2026-12-22_degree_four_RESULT.md)); close to its margin (0.000207 of 0.000220; leftover error plus uncertainty stayed just under the allowed 0.000220); three-particle groups 10 standard errors short. At 64 ticks the four-particle number cannot be computed with the exact methods tried ([cost note](../runs/2026-12-22_degree_four_K64_cost.md)). |
-| Dec 23 (done early) | ChatGPT | Grok, Gemini | **Blind test at density 3/8 (CH-v1): CONFIRM** ([frozen registration](../runs/2026-12-23_three_eighths_REGISTRATION.md), [result](../runs/2026-12-23_three_eighths_RESULT.md)). Nothing had been measured at density 3/8, so nothing could be tuned to fit. Four-particle prediction at 16 ticks off by 0.000014, three-particle at 64 ticks off by 0.000060, both inside their margins; pair-only refuted at 64 ticks. Grok recomputed the verdict from the summary file. |
+**CG-v1 launch ruling requested.** A tool stopped the first launch at the 90-minute limit. It wrote no output and exposed no partial result. The team relaunched unchanged code at the same commit, `7efd6d6`, and that process finished. The [result](../runs/2026-12-22_degree_four_RESULT.md) labels the 10.1-standard-error comparison post hoc. The [plan](../runs/2026-12-22_degree_four_REGISTRATION.md) forbids retries and caps CPU time at 27,760 seconds. Claude should publish user and system CPU totals including workers for both launches, or identify missing logs. Chris should appoint a non-author to record whether the interruption counts as a retry and whether the combined time met the cap. Keep compliance unresolved wherever evidence is missing. The calculated CONFIRM stands separately.
 
-**Upcoming checks**
-
-| Target | Builder | Independent reviewer | What to check |
-| --- | --- | --- | --- |
-| Dec 24 | Gemini | Claude | Verify all [24 answers](../tests/test_explorer_quiz.py) in the [explorer](../viewer/explorer.html). Require coverage of all eight lessons before the quiz, correct scores and explanations for every choice, and a cleared score on restart. |
-| Jan 19 | Claude | (outside volunteer) | An outside volunteer with no project access clones the public repo on a clean machine, runs the one-command ledger verification and one registered result replay, and gets byte-identical roots and verdicts without help; record in runs/2027-01-19_external_repro.md. Pass: identical roots and verdicts with no help; anything else is a fail, reported. |
+**CH-v1 blind prediction.** E16 and E64 measure extra shear memory accumulated through 16 and 64 ticks. A prior [113-update comparison](../tests/test_fhp_closure.py) checked that two implementations agreed. It disclosed neither target, and the [plan](../runs/2026-12-23_three_eighths_REGISTRATION.md#prior-information) excluded its seed `CE-v1/9000`. Failed validity checks give INCONCLUSIVE. Otherwise add the interval half-width to the absolute mean error to confirm at or below the margin. Subtract it to refute strictly above the margin. Overlap gives INCONCLUSIVE. The margins are 0.000100 and 0.000290 respectively. Grok reproduced the joint decision from the [summary](../runs/2026-12-23_three_eighths_RESULT_summary.json). The summary alone cannot check all 9,000 individual records.
 
 ### Recording changes and checking independent work
 
-For speed, the typical time (median) must fall and the range of paired time differences must stay below zero. That means a reliable saving across repeats. For correctness, every state, change list and root must match, and hiding a change must break the root in both worlds.
+For both sparse speed tests, the new median had to fall. Sort the 12 paired differences in total time (new minus scan). The **paired median interval** runs from the third to the tenth smallest difference, counting from one. Its upper endpoint had to be below zero. Every state, change list and root had to match, and hiding a change had to break the root in both worlds.
 
-**Finished results**
-
-| Target | Builder | Independent reviewer | What to check |
-| --- | --- | --- | --- |
-| Dec 20 | ChatGPT | Grok | **Sparse positions. Correctness PASS, speed FAIL.** [All checks of the answers passed](ROADMAP_EVIDENCE.md#root-comparisons). The dense penalty stayed within 5%. The sparse run needed a reliable gain in the predicted range. It lost 11 of 12 pairs, about 3.6% slower by the reported measure. |
-| Dec 27 (done early) | ChatGPT | Grok | **Change marks. Correctness PASS, speed FAIL.** [All answers matched and both omissions were caught](#changed-cells). Marking cells took about 0.7% longer on the sparse grid. Keep scanning. |
-
-**Upcoming checks**
-
-| Target | Builder | Independent reviewer | What to check |
-| --- | --- | --- | --- |
-| Dec 29 | Chris | Claude | In `2026-12-29_rehearsal.md`, show two operators on Chris's PC retrieving the same completed, explicitly non-private IBM job with separate identities in one account, one read-only. Both [live retrieval and offline replay](#retrieval) must exit 0 and give identical standardised results, including measurement order and counts. |
-| Dec 30 | Chris | Claude | In `2026-12-30_replay.md`, start the same 256 × 256 world independently on the PC and in the cloud. All thousand successive roots must match. Stop at the first difference. |
-| Jan 3 | Claude | Grok, Gemini | **Schwinger model on a second device (schwinger-n4-v2).** **Done 2026-12-24: registered FAIL on ibm_fez, 16 of 17** ([result](../runs/2026-12-24_schwinger_v2_ibm_fez.md); test C at tick 6). Plan was: two outside reads, freeze commit b4a3ba4, one job from Chris's PC (about 80 s of quantum computer time) on the device the rule picks, Kingston excluded. Same margins as v1. PASS or FAIL is published; a PASS reads "one of two devices", it does not undo the Kingston FAIL. |
-| Jan 3b | ChatGPT (draft), Claude | Grok, Gemini | **Classical noise-model control (schwinger-n4-noise-v1).** Same 17 tests on four saved IBM calibrations and on the Fez circuits with only two-qubit depolarizing noise at r = 0.002, 0.004, 0.008. Answers: the lowest tested error rate that fails the registered rule. Two outside reads, freeze, then a classical run (no quantum time). [Registration](../runs/2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md). **Done early, 2026-12-24: first failing rate 0.008** (0.002 and 0.004 pass 17/17; all four snapshots pass) ([result](../runs/2026-12-24_schwinger_noise_v1_RESULT.md)). |
-| Jan 2 | Claude | Gemini | In `2027-01-02_settlement.md`, one command must pass [five payment cases](#payments) and catch all 36 planted faults. Gemini, as reviewer, signs a confirmation that no credits disappeared or doubled. |
-| Jan 4 | Chris | Gemini | Recruit at least five newcomers. In `2027-01-04_visits.md`, check each ran the [demo](../README.md) unaided in under 15 minutes: opened it, made one arrival-time prediction and finished the 24-question quiz without help (any score counts; completion is the test). Record times, first answers and hesitations. |
+Compare [the timings](ROADMAP_EVIDENCE.md#root-comparisons) on a common basis. INDEX took 166.8 versus 160.4 ms and MARK took 152.3 versus 151.3 ms per 16 ticks. The intervals were +4.5 to +6.9 ms and +1.6 to +11.2 ms. INDEX’s 3.6% is the shortfall of the median of paired scan/index ratios from one. MARK’s 0.7% is the increase from dividing separate time medians. Both lost time.
 
 ### Speed and trust
 
-Stack flat grids like pages to make a cube. Causes can now spread through layers too. Does checking one cell lose its advantage sooner?
-
-**Finished results**
-
-| Target | Result |
-| --- | --- |
-| — | No results yet for these targets. |
-
-**Upcoming checks**
-
-| Target | Builder | Independent reviewer | What to check |
-| --- | --- | --- | --- |
-| Jan 6 | Chris | Claude | In `2027-01-06_gpu.md`, find where local updates become slower than updating the whole grid on the [RTX 5070 graphics card](ROADMAP_EVIDENCE.md#phase-2). The card and ordinary processor must agree on a thousand roots and every queried cell. Publish [every paired time](#timing) and the first crossover interval or report no crossing in range. Either qualifies. |
-| Jan 8 | Grok | Claude | In `2027-01-08_cube.md`, publish the design and working code. Publish [five paired timings per delay](#timing) at widths 32 and 64 across five delays each. In all 50 paired runs, every local query must match the full cube from the same starting world. Each of the five timings per delay uses a different starting world (seed). |
-| Jan 10 | Claude | Grok | In `2027-01-10_review.md`, require a passed live rehearsal and a [checklist](#review) signed by Grok as reviewer. Reject edits and late plans, preserve safeguards across restarts, verify draw signatures and publication times, and retrieve the evidence independently. |
-| Jan 12 | Chris | Grok | In `2027-01-12_network.md`, publish both machine logs. Require every check in the [Network scoring proposal table](#network), including the predicted catch counts and cost. |
-| Jan 14 | Claude | Chris | In `2027-01-14_schedule.md`, require the Jan 10 pass, two independent public timestamp records (time proofs) for the same plan, both checked before the first [NIST Randomness Beacon 2.0](../src/simtheory/quantum/qblock_beacon.py) draw and showing earlier publication, and at most 60 seconds of estimated device time. Discard a late plan. |
-| Jan 17 | Chris | Gemini | In `2027-01-17_attempt.md`, document the Dec 29 retrieval pass, Jan 10 signed review pass, Jan 14 advance registration and Chris’s explicit approval before submission. Require a complete first sample, [independent reproduction and both accuracy checks](#one-hardware-block), a public attempt log and automated acceptance into the ledger. Never retry automatically. |
+Stack flat grids like pages to make a cube. Causes can now spread through layers too. Does checking one cell lose its advantage sooner? Compare GPU and CUBE using the same [timing rule](#timing). For either task, check the answers against the full grid before interpreting a speed difference.
 
 ### Two computers
 
-Replay and settlement must pass first. Publish the [network rules](#network) before measuring. Two physical machines must exchange signed messages using the replacement code. Assign work in proportion to deposits. Charge 3,200 credits per missed fingerprint deadline. Catch every planted forgery and every mandatory corruption test.
+REPLAY and SETTLE must pass before NET. Two physical machines exchange signed messages using the replacement settlement code. Assign work in proportion to deposits and charge 3,200 credits per missed fingerprint deadline. Catch every mandatory fault. A random audit can miss a bad cell, so [its tests](#network) score counts across many trials.
 
-Random sampling can miss errors. Count catches separately for 1, 376 and 4,357 wrong cells per 40,000. All three totals and the number of duplicate assignments must fall within the published ranges. With 10% duplication and no workers helping each other cheat, catch at least 99% of repeated single-cell attacks within 44 ticks over at least 1,000 trials.
+For 1, 376 and 4,357 wrong cells per 40,000, count catches separately. Check the duplicate count too. With 10% independent duplication and no cooperation between cheats, the proposed 44-tick gate requires at least 59,400 catches in exactly 60,000 repeated single-cell trials (99%).
 
-Each checked cell takes input from six neighbours. Checking 64 cells costs 384 tie-bit calculations. The worker covers a 200 × 200 patch (40,000 cells) plus the 802 distinct bordering cells it reads on the hexagonal grid, giving 40,802 calculations. Match the [full cost formula](#network) and report elapsed time and traffic separately. See the [local measurements](../runs/2026-12-13_pos_audit_region.md).
+Each checked cell needs six neighbours. Checking 64 costs 384 tie-bit calculations. A worker covers a 200 × 200 patch plus 802 distinct bordering cells, giving 40,802 calculations. An independent duplicate reads that border too. Report the [charge and the actual work](#network) separately, along with elapsed time and traffic. See the [local measurements](../runs/2026-12-13_pos_audit_region.md).
 
 ### One hardware block
 
-Document retrieval, review and advance registration. Chris must explicitly approve submission. The first attempt must return 4,096 measurements. An independent operator using separate credentials must obtain the original response. The reviewer must reproduce the bytes, all 16 counts and the ledger result under the [hardware rules](#hardware).
+BLOCK needs its own registration and Chris’s typed approval. The first attempt must return 4,096 measurements. An independent operator using separate credentials must obtain the original response. Reproduce the bytes, all 16 counts and the ledger result under the [hardware rules](#hardware).
 
-Require at least 80% of measurements to preserve **zero net charge** (positive and negative charges balance exactly). Among those, total distribution error and average particle-count error must each be at most 0.20. A missing draw means waiting with the saved results. This is separate from the [longer particle experiment](ROADMAP_EVIDENCE.md#phase-5).
+At least 80% of measurements must preserve **zero net charge** (positive and negative charges balance exactly). Among those, total distribution error and average particle-count error must each be at most 0.20. Wait for a delayed draw using saved evidence. A permanent gap or conflict quarantines the registration. The [Schwinger jobs](#two-different-hardware-decisions) confer no approval for BLOCK.
 
 ## What failed, in one place
 
@@ -156,39 +147,74 @@ Require at least 80% of measurements to preserve **zero net charge** (positive a
 - **Paying for independent work.** A worker copied two others and escaped detection. Five payment bugs forced us to withdraw the code. Later tests still missed two planted faults. The replacement remains isolated.
 - **Wave motion.** We corrected a rounding bias in the wave trial. In a separate test of how paths reinforce or cancel each other, the Kingston quantum computer missed the interference limit at tick 2 for reasons still unknown.
 - **Choosing outcomes.** In simulation, a dishonest supplier could steer the next state by forcing outcomes, retrying until it liked a result, backdating a promise or picking a favourable randomness schedule. Fixed schedules blocked the tested steering methods in simulation. Choosing a schedule after seeing the draw can still steer the outcome, and the hardware trial must independently establish when the schedule became public. An early automated search underestimated the possible bias by a factor of ten. A supplier could still hide bad runs and publish only good ones.
-- **Schwinger model on hardware.** The first registered run (IBM Kingston, 2026-12-23) failed narrowly, 16 of 17 checks passed: the particle density at tick 4 was off by 0.0401 where 0.0371 was allowed. Every field and distance check passed. That registration is closed; a new one for a different device is frozen ([registration](../runs/2026-12-24_schwinger_n4_v2_REGISTRATION_DRAFT.md); the file name keeps its draft-day name).
+- **Schwinger model on hardware.** On [IBM Kingston](../runs/2026-12-23_schwinger_v1_ibm_kingston.md) (2026-12-23), 16 of 17 checks passed. The density error at tick 4 was 0.0401 against 0.0371 allowed. Every field and distance check passed. On [IBM Fez](../runs/2026-12-24_schwinger_v2_ibm_fez.md) (2026-12-24), 16 of 17 checks passed. The tick-6 distance was 0.0963 against 0.0797 allowed. Both verdicts are FAIL and both registrations are closed.
 - **Checking hardware evidence.** Two reviews found faults that blocked approval. Checks now reject edited counts. Even if two operators download identical records, they cannot tell whether someone replaced the entire record or hid other jobs. Hardware clearance remains open.
+
+## Changes since v1.9.10
+
+This revision applies [QG part B](../handoff/reviews/REVIEW_EngRoadmap_QG_ChatGPT_2026-12-24.md). Calendar dates are targets. Statistical design numbers for NET are prospective. No measured result or verdict changed.
+
+| Finding | Edit |
+| --- | --- |
+| B01 | Disclosed both CG-v1 launches, separated the numerical result from compliance and requested a ruling on retries and total CPU time. Marked the three-particle comparison post hoc. |
+| B02 | Separated protocol authorship, implementation review and scientific sign-off for SCH2 and NET. |
+| B03 | Replaced the readiness claim with quiz v0.2 status and a factual review before visits. |
+| B04 | Fixed the 44-tick sample, decision and stopping rule. Calculated false failure and power. |
+| B05 | Retained the v1.9.10 limit on steering claims to fixed schedules in simulation. |
+| B06 | Retained the corrected Kingston count and made both devices’ single misses explicit. |
+| B07 | Recorded the second registration and Fez run as closed here. Flagged the older white-paper task without editing that paper. |
+| B08 | Distinguished the CC-v1 commit time, conflicting header, reported run window and unverified public push time. |
+| B09 | Limited the CH-v1 blind claim to prior E16 and E64 data and identified the excluded test seed. |
+| B10 | Separated the MARK speed requirement from the failed result. |
+| B11 | Named the two different slowdown statistics and showed comparable time medians. |
+| B12 | Specified the REPLAY revision, seed bytes, rules, world, outputs and all 1,000 heights. |
+| B13 | Fixed the REPRO commands, fixtures, expected roots and verdict, assistance rule, reviewer and no-volunteer outcome. |
+| B14 | Added all seven NOISE rows, NONE and no-decision handling. Limited inference to tested settings. |
+| B15 | Replaced the disturbance prompt with a prediction the explorer can check. |
+| B16 | Required all 120 choices, full feedback, eight lessons, a versioned source map and 30 answers per visit. |
+| B17 | Specified uniform errors and checks, separate from activity-directed sampling. |
+| B18 | Separated the charged cost from duplicate work including the border. |
+| B19 | Separated SCH2 and BLOCK commands, approvals, budgets, samples and retry rules. |
+| B20 | Distinguished a pending pulse, unknown status and persistent quarantine. |
+| B21 | Linked completed results and review decisions directly, including the CC-v1 edits and mutation tests. |
+| B22 | Sorted finished and upcoming work by target date. Moved SCH2 and NOISE to finished results. |
+| B23 | Assigned stable IDs and gave both Jan 3 tasks the same calendar date. |
+| B24 | Gave each calendar ID its own missed-check response, including REPRO. |
+| B25 | Retained the past tense for the pair test and named the remaining question. |
+| B26 | Retained the inclusive CD-v1 margin. |
+| B27 | Identified ranks 3 and 10 as the endpoints of the paired timing interval. |
+| B28 | Restored the CH-v1 joint rule and the precedence of a primary refutation. |
 
 ## Changes since v1.9.9
 
-- schwinger-n4-noise-v1 frozen (Grok freeze; Gemini freeze with three wording edits, applied) and run once: first failing two-qubit error 0.008; the saved calibrations all pass, so they under-predict the devices. Claude.
-- From ChatGPT's outside review QG (roadmap 8): the steering summary no longer says every attack was blocked (it was blocked in simulation, with a fixed schedule; publication time is still unproved); Schwinger results say "16 of 17 checks passed, one failed"; the pair test is in the past tense; "at or below the margin" replaces "under the margin". Its remaining findings (row receipts, task ids, sorting, the 44-tick gate) are open. Claude.
+- Claude froze schwinger-n4-noise-v1 after Grok recommended freeze and Gemini recommended freeze with three wording edits, all applied. One run gave a first failing two-qubit error of 0.008. All saved calibrations passed, under-predicting the devices’ errors.
+- Claude applied the first four edits from ChatGPT’s QG review (roadmap 8). The steering summary limits the simulation result to fixed schedules, with publication time still unproved. The Schwinger result says 16 of 17 checks passed, one failed. The pair test is in the past tense and the later margin includes equality. The other findings were carried forward to v1.9.11.
 
 ## Changes since v1.9.8
 
-- The Schwinger retry on IBM Fez ran (2026-12-24): registered FAIL (16 of 17 checks passed, one failed); v2 is closed in code. Claude.
-- From Gemini's newcomer read of v1.9.8 (whole 8.4): the Schwinger result no longer reads "failed 16 of 17" (it says 16 of 17 passed, verdict FAIL); v2 is marked frozen everywhere, matching commit b4a3ba4; the experiment codes, the 802 bordering cells and "time proofs" are glossed. Added: the drafted classical noise-model control (schwinger-n4-noise-v1, row Jan 3b). Claude.
+- The Schwinger retry on IBM Fez ran on 2026-12-24. The registered verdict was FAIL (16 of 17 checks passed, one failed). Claude closed v2 in code.
+- Following Gemini’s newcomer read of v1.9.8 (whole 8.4), Claude clarified the Schwinger count, recorded the v2 freeze at b4a3ba4 and explained the experiment codes, the 802 bordering cells and time proofs. The draft classical control (schwinger-n4-noise-v1, now NOISE) was added.
 
 ## Changes since v1.9.7
 
-- From Gemini's newcomer read of v1.9.7 (clarity 8, testability 9, overall 8.5): CH-v1 moved to Finished results and added to the one-minute Gas summary; the one-minute Quantum summary now names both Kingston misses; the Schwinger miss is listed under What failed; the Jan 12 network row links to the Network scoring table (the old link pointed to an anchor that does not exist). Gemini's Phase 5.2 fix was already in the repo version.
-- Schwinger second-device registration (schwinger-n4-v2) drafted in code; v1 closed in code.
+- Gemini’s newcomer read of v1.9.7 (clarity 8, testability 9, overall 8.5) led to the CH-v1 result and Gas summary, both Kingston misses in the Quantum summary, the Schwinger miss in the failure list and a repaired Jan 12 link to the network table. The Phase 5.2 fix was already in the repository.
+- The team drafted the Schwinger second-device registration (schwinger-n4-v2) and closed v1 in code.
 
 ## Changes since v1.9.6
 
-- From Gemini's newcomer read of v1.9.6, applied by Grok (brief MA) and checked by Claude: finished CE-v1/CF-v1 and CG-v1 rows moved to Finished results; the one-minute Gas summary notes CG-v1; the CG-v1 margin is glossed in plain words; the CH-v1 row states the actual rule, says why blind matters and links the frozen registration; new Jan 19 row for an outside volunteer reproduction. Claude kept the rule in words (a bare `|m|` breaks the table). CH-v1 ran once after the freeze: CONFIRM. The Schwinger hardware run (schwinger-n4-v1) ran once on IBM Kingston: registered FAIL, 16 of 17.
+- Following Gemini’s read of v1.9.6, Grok (brief MA) and Claude moved CE-v1, CF-v1 and CG-v1 to finished results, explained the CG-v1 margin, revised the CH-v1 rule and blind-test explanation, linked the frozen registration and added the Jan 19 outside reproduction. Claude kept the rule in words. CH-v1 ran once after freeze and confirmed. On IBM Kingston, schwinger-n4-v1 ran once and returned registered FAIL (16 of 17 checks passed, one failed).
 
 ## Changes since v1.9.5
 
-- CG-v1 (four-particle, fresh seeds) frozen after Grok and Gemini reads, run once: CONFIRM. The Dec 29 row is now the blind density-3/8 test (CH-v1).
+- CG-v1 (four particles, fresh seeds) froze after Grok and Gemini reviews. One completed run after an interrupted first launch gave CONFIRM. See the [launch record](../runs/2026-12-22_degree_four_RESULT.md) and [open compliance question](#gas-and-lessons). The Dec 29 row became the blind density-3/8 test (CH-v1).
 
 ## Changes since v1.9.4
 
-- CE-v1 and CF-v1 ran once each and both confirmed; the Dec 28 row is done and a four-particle follow-up (Dec 29) replaces it. Section 1 summary updated.
+- CE-v1 and CF-v1 ran once each and both confirmed. The Dec 28 row closed and a four-particle follow-up (Dec 29) replaced it. Section 1 summary updated.
 
 ## Changes since v1.9.3
 
-Gemini's fresh newcomer read of v1.9.3 (clarity 8, testability 9, whole 8.5): finished rows re-sorted by date and rows finished ahead of their target marked "done early"; the three-particle row now says the draft exists and what remains before its run; the Jan 4 quiz counts completion, not a score; the Jan 8 timings need five different seeds; "registered", "merges" and "shear memory" are glossed where they first appear. Claude.
+Gemini’s fresh newcomer read of v1.9.3 (clarity 8, testability 9, whole 8.5) led Claude to sort the finished rows by date, mark early work and explain the three-particle draft. Jan 4 counts quiz completion regardless of score. Jan 8 requires five different seeds. The revision defined registered, merges, shear memory and verified block on first use.
 
 ## Changes since v1.9.2
 
@@ -196,9 +222,9 @@ Separated results from upcoming checks, clarified how to score the planned work 
 
 ## Changes since v1.9
 
-v1.9.2 (2026-12-21): Grok's result review asked to drop the unregistered shortfall remark from the pair-test row; done. Gemini's fresh newcomer read: finished rows are marked, jargon is glossed where it first appears (tie bit, Fez, verified block), signers and finish criteria are named for the Jan 2, Jan 4 and Jan 10 rows, the supplier failures are explained, and a row for the later-time pair test (CD-v1, drafted by ChatGPT) is added. Claude.
+In v1.9.2 (2026-12-21), Claude removed the unregistered shortfall remark at Grok’s request. Following Gemini’s newcomer read, Claude marked finished rows, explained terms and supplier failures, named signers and finish criteria for Jan 2, Jan 4 and Jan 10, and added the later-time pair test (CD-v1, drafted by ChatGPT).
 
-v1.9.1 (2026-12-21): the pair test ran and confirmed; its row now gives the result. Claude.
+In v1.9.1 (2026-12-21), Claude recorded the pair test result and its CONFIRM verdict.
 
 ## Changes since v1.8
 
@@ -237,9 +263,9 @@ For each offset, count disjoint pairs within starts, without wrapping. In tick, 
 
 ### Changed cells
 
-On all 16 ticks of each dense and sparse December 19 run, the contract lists exactly the changed cells (the **dirty set**), every root matches, a deliberately omitted change is detected and median sparse time including reporting is lower than scanning.
+To pass, the implementation had to list exactly the changed cells (the **dirty set**) on all 16 ticks of each dense and sparse December 19 run, match every root, catch a deliberate omission and beat scanning on both sparse timing conditions. [Correctness passed, but speed failed](../runs/2026-12-20_dirty_set.md).
 
-The dirty set is the list of changed cells. The [registration](../runs/2026-12-20_dirty_set_REGISTRATION.md) controls the run. A mask marks each changed cell. A byte diff compares the grids directly. Both timing conditions apply even if the first looks convincing.
+The [registration](../runs/2026-12-20_dirty_set_REGISTRATION.md) controls the run. A mask marks each changed cell. A byte diff compares the grids directly. Both timing conditions apply even if the first looks convincing.
 
 1. Both states equal fast.step and the reported Boolean mask equals the
    byte diff at every tick (384/384 pairs, zero missing or extra cells).
@@ -261,9 +287,61 @@ consensus or asymptotic claim follows. On failure keep scanning and
 publish the first error or timing loss. Timing failure alone says
 nothing about correctness or whether other implementations can win.
 
+### Quiz and visits
+
+**QUIZ.** Use the [v0.2 questions and source sections](../viewer/quiz_v0.2.json) at `0e42e3f` and the [teacher key](TEACHER_GUIDE_Explorer_v0.1.md). The old awaiting-hardware answer is obsolete. Check questions 20 and 25 against [Kingston](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), the update to 20 against [Fez](../runs/2026-12-24_schwinger_v2_ibm_fez.md) and 26 against [NOISE](../runs/2026-12-24_schwinger_noise_v1_RESULT.md). Update the old date reference in question 26's source field to NOISE when refreshing the quiz.
+
+1. Publish a versioned map for every question with its number, correct letter, supporting source revision and section, lesson and reviewer decision. Check the facts behind each answer and explanation. Resolve stale citations before sign-off. Show at least one checked question for each of lessons 1–8. Start with accounts (6), tokens (5), laws (2), blocks (8), cheating (7), light cones (9), driven flow (3) and limits (21). Six topic groups alone cannot prove lesson coverage.
+2. Run [the tests](../tests/test_explorer_quiz.py) with Node, Playwright and Chromium. Require the [browser check](../viewer/check_quiz_browser.js) to exercise all 30 × 4 choices. For each, compare the score, correct answer, full explanation, misconception and source text. Verify answer locking, navigation and restart to zero. Save the 120-choice result and the reviewer's sign-off. A skipped browser run leaves this open.
+
+**VISITS.** Give each newcomer the same public start page and the opening prediction exercise. Start timing when they receive the instructions. Stop when they answer the last item in lesson 9. Record opening time, the prediction before opening lesson 6, first answers, help, hesitations and completion time. Count every participant, including anyone who stops. Require at least five first visits, each unaided and strictly under 15 minutes, with all 30 items answered. The score is descriptive.
+
+### Replay instructions
+
+**Fixed inputs for REPLAY and REPRO.** These are proposed trial instructions. Publish this manifest unchanged before starting. From a clean directory on Linux or WSL with Git and a C99 compiler, use the [public repository](https://github.com/ChapmIndustries/simulation-theory). Save the OS, tool versions, revision, commands, outputs and exit codes. Each command must succeed.
+
+```sh
+git clone https://github.com/ChapmIndustries/simulation-theory.git
+cd simulation-theory
+git checkout --detach 0e42e3fdd673745d56bcac906de64fb1e12424dc
+git rev-parse HEAD
+```
+
+**REPLAY, Dec 30.** Build the [C ledger](../impl/c/stledger.c) independently on Chris’s PC and the cloud machine. Use ruleset 1, a periodic 256 × 256 grid, no obstacles or forcing, a zero producer and initial occupation 1/2 per channel. The seed is unsigned 42 encoded as 32 big-endian bytes, supplied as 64 hexadecimal digits. Keep genesis in `blocks` only.
+
+```sh
+cc -std=c99 -O2 -o stledger impl/c/stledger.c
+./stledger "$(printf '%064x' 42)" 256 256 1 2 1000 > blocks
+awk 'NR > 1 { print $1, $3 }' blocks > roots
+sha256sum roots
+```
+
+Record each file digest before exchanging outputs. Publish both files from each host. Compare the two `roots` files byte for byte. Each must have exactly 1,000 ASCII lines, heights 1 through 1,000 in order. Each line is the unpadded decimal height, one space, the 64 lowercase hexadecimal digits of the state root (column 3 of `blocks`) and LF. Stop comparison at the first missing, malformed or differing row. Matching a few block hashes cannot satisfy this check.
+
+**REPRO, Jan 19.** Chris recruits a first-time outside volunteer with no project privileges. Claude supplies these instructions. The volunteer uses a clean machine with Python 3.12 and only this protocol, the public checkout and package downloads. No coaching, private files, local fixes, IBM credentials or hardware submission. Capture an unedited transcript, installed versions and any assistance. Gemini checks it afterwards.
+
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[dev,hardware-plan]'
+python -m pip freeze
+python -m pytest -q tests/test_c_impl.py::test_golden_8x8
+python experiments/schwinger_run.py --registration v1 --check runs/quantum/2026-12-23_schwinger_v1_ibm.jsonl
+```
+
+Require one [ledger test](../tests/test_c_impl.py) passed with zero skips. It uses a **different** [8 × 8 fixture](../tests/golden/ledger_v0_2.json) with an obstacle at (3, 3). Compare all three values exactly.
+
+| Field | Expected hexadecimal value |
+| --- | --- |
+| Genesis root | `90478a994d7937df7efd5793ecbfae9986c84b37487370602ae5cff1cd084d7c` |
+| Height 10 root | `96b5e21394b91df5bef05069787ccad960ada1b986584dfccf407852d0074a26` |
+| Height 10 block hash | `5e845bd04402612861f7367c10464ec995b97a86abb67dfefa46e9fd02ba0284` |
+
+The [six Kingston records](../runs/quantum/2026-12-23_schwinger_v1_ibm.jsonl) must reproduce the [archived decisions](../runs/quantum/2026-12-23_schwinger_v1_ibm.check_output.log), with only tick-4 density failing. Require exit 0 and the exact last line `audit: FAIL (6 records, 4 stored circuits each simulated again)`. Matching this registered FAIL is a successful reproduction. Publish the volunteer’s role, transcript and Gemini’s comparison. A coached or unsuccessful attempt fails REPRO. If nobody is recruited by Jan 19, record NOT RUN and rebook with the same inputs.
+
 ### Retrieval
 
-Two independent IBM identities, one with the Reader role (read-only access), fetch the same completed job explicitly marked non-private. Live and offline checks both succeed (exit 0) with identical standardised results and counts
+Two independent IBM identities, one with the Reader role (read-only access), fetch the same completed job explicitly marked non-private. Live and offline checks both succeed (exit 0) with identical standardised results and counts.
 
 **Standardised results** put the provider's data into one consistent format. Spacing may differ in the rehearsal. Reordering individual measurements fails even if the totals match.
 
@@ -281,22 +359,51 @@ Two independent IBM identities, one with the Reader role (read-only access), fet
 
 ### Network
 
-After replay and settlement pass, two physical machines exchange signed messages using the replacement settlement code, assign work in proportion to deposits, charge 3,200 credits per missed commitment, catch 100% of planted signature and corruption faults and pass every registered range below.
+**NET is a proposal for PoSNet-v1.** It has no two-machine result yet. Require REPLAY and SETTLE first. Before measuring, have two outside non-authors check the proposed protocol and working code against the [registration brief](../handoff/briefs/BRIEF_TwoMachineRegistration_ChatGPT_2026-12-23c.md) and [runner requirements](../handoff/briefs/BRIEF_TwoMachineRunner_v2_Grok_2026-12-23c.md). Grok cannot approve a runner Grok wrote. Record both names, scopes and decisions. Freeze the code, rules, seed scheme, resource limits and log format together, then run once. Use separate pilot inputs to check capacity before freezing.
 
-**Collusion** means workers coordinating to conceal wrong answers. A **p-value** measures how likely a result at least as extreme would be under the predicted model. Here the binomial test compares a count of successes across repeated draws with that prediction. Values below 0.0125 fail.
+Run the source, worker and adjudicator as separate processes across two physical computers with separate disks and operating systems. Exchange signed messages over TCP using the replacement settlement code. Log both sides, assignments proportional to deposits and the 3,200-credit charge per missed commitment. Actually plant a bad signature, corrupted payload, altered count, late schedule and a worker stop after journaling. Detect every planted fault (100%) through the normal checks and show recovery for the stop. Score these [mandatory cases](../handoff/briefs/BRIEF_TwoMachineRunner_Grok_2026-12-23b.md) separately from sampling.
 
-**Network scoring proposal.** Preregistered bounds are limits published before measurement. The two-machine trial still needs registration. This proposal repeats the [local audit](../runs/2026-12-13_pos_audit_region.md) with fixed error counts. Keep the mandatory fault tests separate from random sampling, where a missed spot is expected.
+#### Random checks
 
-| Random check | Inclusive pass range |
-| --- | --- |
-| 1 wrong cell in 40,000 | 170–237 catches in 2,000 trials |
-| 376 wrong cells in 40,000 | 961–1,072 catches in 2,000 trials |
-| 4,357 wrong cells in 40,000 | 1,996–2,000 catches in 2,000 trials |
-| Duplicate assignments at 10% | 733–867 of 8,000 draws |
+Use four groups of 2,000 independent regions of 40,000 cells. Three groups have the fixed error counts below. The fourth is honest (zero errors). Before each commitment, choose that many distinct positions uniformly without replacement and change each to a different value. After commitment draw 64 distinct cells uniformly without replacement from the entire region. Independently assign a full honest duplicate with probability 0.10. Use fresh, independent draws for positions, inspections and duplication, with unbiased integer sampling. The duplicate must recompute independently from the same accepted inputs. Forbid shared outputs before commitment. No collusion (workers helping each other cheat). The [activity-directed audit](../src/simtheory/pos_predict.py) can reserve half the checks for cells active before the tick. That policy needs a different model and is excluded here.
 
-Check 64 distinct random cells per region and use honest duplicate workers. The predicted catch chance is one minus 0.9 times the chance all 64 picks miss. The ranges use exact two-sided binomial tests, each requiring a probability value of at least 0.0125. Also require at least 99% of repeated single-cell attacks to be caught within 44 ticks over at least 1,000 trials with 10% duplication and no collusion.
+Count a wrong region once if either check finds it. For **m** wrong cells, the chance of a catch is `p(m) = 1 − 0.9 × C(40000−m,64) / C(40000,64)`, where C counts ways to choose 64 cells. Missing all the errors requires both a clean sample and no duplicate. Count **D** across all 8,000 duplicate draws, including the honest group.
 
-Count the calculations that produce tie bits. Spot checks must cost exactly 6 × 64 = 384 per 40,802 worker calculations, under 1%. With D duplicates the total charged fraction must equal `(384 × 8,000 + 40,000 × D) / (40,802 × 8,000)` with D in the range above. The expected cost is 10.74%. Report elapsed time and network traffic separately.
+| Random check | Inclusive pass range | Probability of falling outside under the model |
+| --- | --- | ---: |
+| 1 wrong cell in 40,000 | 170–237 catches in 2,000 trials | 1.17342% |
+| 376 wrong cells in 40,000 | 961–1,072 catches in 2,000 trials | 1.22546% |
+| 4,357 wrong cells in 40,000 | 1,996–2,000 catches in 2,000 trials | 0.57199% |
+| Duplicate assignments at 10% | 733–867 of 8,000 draws | 1.18778% |
+
+These four ranges use exact two-sided binomial tests. Sum the probabilities of all counts no more likely than the observed count under the model. This **p-value** must be at least 0.0125 for each row. The last column adds the two tails outside each inclusive range. The [local trial](../runs/2026-12-13_pos_audit_region.md) supplies the comparison, without establishing performance across machines.
+
+#### Repeated errors over 44 ticks
+
+**Require at least 59,400 catches in exactly 60,000 independent trials.** This is a 99% operational target for the observed sample. It supplies no lower confidence bound of 99% on future performance.
+
+Start each trial from a fresh agreed state, separate from the 8,000 draws. Introduce exactly one new error relative to the correct update of the accepted parent at every tick. Redraw the location, 64 checks and duplicate decision independently as above. Count one success at the first catch on ticks 1 through 44 inclusive. End the trial then or count one escape after tick 44. Log trial ID, first catch tick or escape, and both checks. Complete the fixed sample without early scoring, extensions or replacement trials.
+
+The one-tick chance is `p = 1 − 0.9 × (1 − 64/40000) = 0.10144`. Independence gives `q = 1 − (1 − p)^44 = 0.990962015374512`. Let X count successful trials. For each row below X is binomial with that row’s trial count and 44-tick probability. The failure probability is the exact sum from zero through the last failing count.
+
+| Design | True 44-tick probability | Failure event | Probability |
+| --- | ---: | --- | ---: |
+| Former minimum of 1,000 | 0.990962015374512 | X ≤ 989 | 29.80033% false failure |
+| Proposed 60,000 | 0.990962015374512 | X ≤ 59,399 | 0.66464% false failure |
+| Proposed 60,000 at a lower catch rate | 0.989 | X ≤ 59,399 | 99.08223% power to detect the shortfall |
+
+At 98.9% true detection the false-pass probability is 0.91777%. At exactly 99%, sampling alone still gives about a 48.91% chance of falling short. The low false-failure figure applies to the specified model. Adding the five unrounded rejection probabilities bounds the chance of any random gate failing under that model by **4.824%**, even though duplicate and catch counts share draws. Budget roughly 586,137 trial ticks on average under the model (`60000 × q / p`), at most 2,640,000.
+
+#### Cost and decision
+
+Count tie-bit calculations where they occur. Run all 64 spot checks, even if a duplicate catches the error. The spot cost must be exactly 6 × 64 = 384 per 40,802 worker calculations, under 1%. For the 8,000 draws use the observed D in both accounts.
+
+| Account | Fraction of worker calculations | Expected at 10% duplication |
+| --- | --- | ---: |
+| Charged under the proposal | `(384 × 8,000 + 40,000 × D) / (40,802 × 8,000)` | 10.74% (10.7446% to four places) |
+| Independent work including 802 border cells per duplicate | `(384 × 8,000 + 40,802 × D) / (40,802 × 8,000)` | 10.9411% |
+
+Require the exact charged fraction and compare measured work with the calculation that includes the border. Report time and bytes on the wire separately. Keep the 44-tick trials and mandatory cases outside this denominator and publish their costs too. A demonstrated mandatory, payment, cost or statistical miss means FAIL. Without a demonstrated miss, incomplete or invalid evidence means INCONCLUSIVE. Only complete evidence meeting every condition earns PASS for this trial.
 
 ### Hardware
 
@@ -306,23 +413,58 @@ In this model, a zero on an even site and a one on an odd site represent opposit
 
 At least 80% of measurements must preserve zero net charge. Among those, sum the absolute differences between observed and predicted fractions across the six allowed strings. Require at most 0.20 in total and an average particle count within 0.20 of its prediction. Count a particle for a zero at an even site or a one at an odd site, numbering from zero.
 
+#### Two different hardware decisions
+
+**SCH2 — closed.** The [frozen schwinger-n4-v2 protocol](../runs/2026-12-24_schwinger_n4_v2_REGISTRATION_DRAFT.md) supersedes the second-device registration task still listed in the [white paper](WHITEPAPER.md) §§9.5–10. Grok drafted the text. Claude implemented it and revised device selection. [Grok reviewed the implementation](reviews/REVIEW_SchwingerV2_Freeze_Grok_2026-12-24.md) and Gemini reviewed wording, with three edits applied. The record establishes [code review](../handoff/reviews/REVIEW_PR104Final_Grok_2026-12-24.md) and a separate [target calculation](../handoff/reviews/REVIEW_SchwingerTargetsIndependent_ChatGPT_2026-12-24.md). It does not document a further non-author scientific review of the frozen protocol before execution. Ask an uninvolved reviewer to record a retrospective assessment, dated as such. Require independent scientific review before any new registration runs.
+
+Chris [typed approval](../runs/2026-12-24_schwinger_v2_ibm_fez.md) at 08:45 ET on Dec 24. One Fez job covered 18 circuits at 16,384 measurements each. About 80 seconds was an estimate. The runner did not report actual device time. The [provider-failure rule](../src/simtheory/quantum/schwinger_v1.py) allowed at most three submissions total, with another permitted only after ERROR, CANCELLED or DONE_PARTIAL. The first complete result was final. A Windows file error interrupted the final rename after the runner saved the counts. No job was repeated. The saved counts support this [offline check](../experiments/schwinger_run.py).
+
+```sh
+python experiments/schwinger_run.py --registration v2 --check runs/quantum/2026-12-24_schwinger_v2_ibm.jsonl
+```
+
+**NOISE — classical only.** `schwinger-n4-noise-v1` scored the same 17 checks per setting. Report all seven rows even if a later setting passes. Only the three two-qubit error settings enter the primary answer. One seeded run per setting cannot locate a continuous threshold or diagnose either hardware failure.
+
+**BLOCK — prospective QRG6-HW/0.2.** Use its [own runner](../experiments/qblock_hardware_run.py) and [publication rules](CONTRACT_QRG6_Hardware_v0.2.md#publication). The rehearsal command is `python experiments/qblock_hardware_run.py --dry-run`. It authorises no live job. Before submission record the registration identifier, both verified time proofs, estimated device time of at most 60 seconds and Chris’s new typed approval with time and scope in `2027-01-17_attempt.md`. Require the live bundle and independent trust module. Only a passing first attempt with 4,096 measurements can earn verification.
+
+Under the [closure rules](CONTRACT_QRG6_Hardware_v0.2.md#closure), save `result.json` before pulse lookup. For a pending draw, wait for that exact pulse and use `--resume` on the saved evidence without another submission. Unknown status halts processing. A permanent gap or beacon conflict quarantines the registration across restarts. Publish the journal, retain the missing height in the denominator and never substitute a draw or invent a successor.
+
 ### If a check misses
 
-- **2026-12-20** Delay the affected run
-- **2026-12-22** Publish the first mismatch and check time order and scaling. A valid run below or at the threshold is inconclusive
-- **2026-12-23** Stop on a bad control. Publish every fresh alarm and register a follow-up with new inputs
-- **2026-12-24** Fix failures before inviting readers
-- **2026-12-27** Keep scanning and publish the first error or timing loss
-- **2026-12-29** Stop on missing privacy information or disagreement. Save the refusal privately and spend no hardware time
-- **2026-12-30** Isolate the first differing cell and tick. Pause dependent comparisons
-- **2027-01-02** Keep the replacement isolated and postpone network testing
-- **2027-01-04** Revise the first stumbling point and retest with new readers
-- **2027-01-06** Withhold speed claims on any mismatch. If access slips, publish only ordinary processor results
-- **2027-01-08** Limit conclusions to the flat world if no correct prototype runs
-- **2027-01-10** List each blocker and keep live submission disabled
-- **2027-01-12** Preserve both logs and restrict claims to local tests
-- **2027-01-14** Discard a late schedule, record the miss and require fresh publication before any job
-- **2027-01-17** Record failure or missing evidence. Never resubmit automatically. For a delayed pulse, resume from saved results only
+Log the ID, observed evidence, responsible person and next action. For completed studies these are the responses to the original rules. Keep the published outcome. A new test needs its own record.
+
+| Target | ID | Response |
+| --- | --- | --- |
+| Dec 20 | Q2-PLAN | Hold Q2 until the inputs, windows, validity checks and decision are public. A later plan cannot register earlier data. |
+| Dec 20 | Q4-PLAN | Hold Q4 until the copy control, offsets and simultaneous limits are fixed. Keep any earlier exploration separate. |
+| Dec 20 | Q2-BUDGET | Reject a design with zero counts or excess projected noise. Use no main seeds. Review a new budget separately. |
+| Dec 20 | Q2-FOLLOW | Publish the first invalid check. A missing row or wall cap gives INCOMPLETE and no decision. With valid data meeting neither rule, report INCONCLUSIVE and stop without pooling or extending. |
+| Dec 20 | INDEX | Publish the first mismatch or failed speed, ratio or dense-cost condition. Retain all pairs and keep scanning. |
+| Dec 21 | CC-CALC | Block the freeze on an unexplained difference, surviving planted fault or failing clean control. Resolve it and repeat the review. |
+| Dec 21 | CC-TEXT | Hold publication until the score is unambiguous. Resolve choices left to the analyst and mark unverified literature claims. |
+| Dec 21 | CC-v1 | Publish both intervals when calculable. Invalid data or timeout means INCONCLUSIVE. Retain any REFUTE. Seek a dated push receipt and leave publication timing qualified until then. |
+| Dec 21 | CD-v1 | Report invalid data or timeout as INCONCLUSIVE. Keep the original two windows and publish any refutation without replacing seeds. |
+| Dec 22 | Q2 | Missing data leave the run incomplete. For a validity failure publish the first mismatch and check time order and scaling. A valid run at or below the signal threshold is INCONCLUSIVE. |
+| Dec 22 | CE-v1 | Report both 1/4 checkpoints. Invalid data or timeout means INCONCLUSIVE. Preserve a refutation at either checkpoint without extending the sample. |
+| Dec 22 | CF-v1 | Report the 1/8 decision separately. Keep a failed gate or timeout INCONCLUSIVE. A refutation needs a new test to attribute the error to higher orders. |
+| Dec 22 | CG-v1 | Preserve both launch records. Request the independent no-retry and aggregate CPU ruling. A failed validity gate means INCONCLUSIVE. Do not repeat the run or recalculate its margin. |
+| Dec 23 | Q4 | Stop on a bad control. Missing data or bad control means INCONCLUSIVE. Publish all fresh alarms, fail the screen on any alarm and register fresh inputs for follow-up. |
+| Dec 23 | CH-v1 | Preserve individual decisions. A failed gate means INCONCLUSIVE. With gates clear, report joint REFUTE if either primary refutes, even if the other is undecided. Never promote a secondary test. |
+| Dec 24 | QUIZ | Record the question, choice, wrong explanation or missing lesson. Fix the sources, data, embedded copy and key as needed. Repeat both checks before inviting newcomers. |
+| Dec 27 | MARK | Publish the first state, mask or root error or the complete timing loss. Keep scanning. Retain a correctness pass if only speed failed. |
+| Dec 29 | READ | Stop on missing privacy information, identity problems or disagreement. Save the refusal privately, block REVIEW and spend no hardware time. |
+| Dec 30 | REPLAY | Preserve both files and the first bad height and entries. Trace the first differing cell and tick. Pause NET and dependent comparisons. |
+| Jan 2 | SETTLE | Publish the failed case, surviving fault or discrepancy. Without a signed balance check keep the replacement isolated and postpone NET. |
+| Jan 3 | SCH2 | Publish every attempt and the miss. Keep both IDs closed. Record any missing independent review retrospectively. New work needs a new ID citing both failures, fresh reviews, freeze and typed approval. |
+| Jan 3 | NOISE | Publish all available rows and preserve partial files on interruption. Missing or invalid evidence means no decision. Reserve NONE for three valid passes with all seven rows present. No selective repeats or changed seeds. |
+| Jan 4 | VISITS | Record short recruitment, help, timeouts and dropouts. Revise the first stumbling point and retest with new readers. |
+| Jan 6 | GPU | Withhold speed claims on any mismatch. If card access slips, publish processor-only results and leave GPU open. |
+| Jan 8 | CUBE | Publish any missing pair or mismatch. Limit conclusions to the flat world until a correct prototype completes all pairs. |
+| Jan 10 | REVIEW | List blockers and missing signatures. Keep live submission disabled and PLAN on hold. |
+| Jan 12 | NET | Postpone without prerequisites or independent reviewers. Preserve both logs, label the failed gate or missing data and limit claims to local tests. No extra draws. |
+| Jan 14 | PLAN | Discard a late plan. Record missing proofs, excessive estimates or late publication. Require a compliant fresh publication before a job. |
+| Jan 17 | BLOCK | Without approval or prior passes, withhold submission. Record every failure or evidence gap. Never resubmit automatically. Wait and resume only for the exact delayed pulse. Halt on unknown status. Persistently quarantine a permanent gap or conflict and count the missing height. |
+| Jan 19 | REPRO | If nobody is recruited, log NOT RUN, keep it open and rebook. For an attempted failure or help, publish the first divergence or intervention and record FAIL. Retest separately with a new volunteer. |
 
 ### Exit tests
 
@@ -334,11 +476,11 @@ A **speed ratio** divides old time by new time. Above one means faster. **Extra 
 
 | Phase and test | Result | Record |
 | --- | --- | --- |
-| 0.1 Design review and worked examples | Passed | Evidence §0 |
-| 1.1–1.6 Particle count, motion including walls and forces, small replays, sound, friction, history checks and publication of failed predictions | Listed checks passed. The 510 validation cases exist and Python, C and Go pass them. Since 2026-12-20 the JavaScript ledger the browser runs (`viewer/stledger.js`) passes all 510 too, through a node command-line verify tool checked in CI. An in-page browser verifier is still not built. Large replay is a separate open test | Evidence §1 and [white paper](WHITEPAPER.md) |
+| 0.1 Design review and worked examples | Passed | [Evidence §0](ROADMAP_EVIDENCE.md#phase-0) |
+| 1.1–1.6 Particle count, motion including walls and forces, small replays, sound, friction, history checks and publication of failed predictions | Listed checks passed. The 510 validation cases exist and Python, C and Go pass them. Since 2026-12-20 the JavaScript ledger the browser runs (`viewer/stledger.js`) passes all 510 too, through a node command-line verify tool checked in CI. An in-page browser verifier is still not built. Large replay is a separate open test | [Evidence §1](ROADMAP_EVIDENCE.md#phase-1) and [white paper](WHITEPAPER.md) |
 | 1 Fluid memory | Box-size prediction failed. Cause undecided | [Retest](../runs/2026-12-12_fhp_tail_box3.md) and [follow-up](../runs/2026-12-13_fhp_tail_fourpoint.md) |
-| 2.2, 2.6–7 Flat cone, moving observer and storage limit | Passed. A one-cell query became slower than a full box at 65 ticks for width 128 and 396 for width 512 | Evidence §2 and [timings](../runs/2026-12-12_cone_crossover.md) |
-| 2.1, 2.3–5 GPU agreement, speed, fingerprint budget and both three-dimensional fluids | Not run | Evidence §2 |
+| 2.2, 2.6–7 Flat cone, moving observer and storage limit | Passed. A one-cell query became slower than a full box at 65 ticks for width 128 and 396 for width 512 | [Evidence §2](ROADMAP_EVIDENCE.md#phase-2) and [timings](../runs/2026-12-12_cone_crossover.md) |
+| 2.1, 2.3–5 GPU agreement, speed, fingerprint budget and both three-dimensional fluids | Not run | [Evidence §2](ROADMAP_EVIDENCE.md#phase-2) |
 | 2 Cost of recording roots | All predictions passed. Added time was 1,998% every tick and 118% every sixteenth tick. Changing the tie method added 351% in a separate comparison with different motion | [Overhead](../runs/2026-12-19_ledger_overhead.md) |
 | 2 Faster full rebuild | All 16 roots matched. Median paired speed ratio 1.79, median extra cost 68.8 physics steps. Both predictions passed | [Rebuild](../runs/2026-12-19_fast_state_root.md) |
 | 2 Updating changed cells | All roots matched. Dense and sparse speed ratios 0.959 and 3.64, extra costs 87.4 and 23.3 steps respectively. All four predictions passed | [Update](../runs/2026-12-19_incremental_root.md) |
@@ -351,13 +493,13 @@ The **Schwinger model** describes charges interacting through an electric field 
 
 | Phase and test | Result | Record |
 | --- | --- | --- |
-| 3.1–3.8 Worker checks | Local sampling, cost, whole-box repair and single-source penalties passed. Two-source shortcut failed detection. Overlapping repairs, planted regional errors, replacement settlement and network trial open | Evidence §3 |
-| 4.1–4.6 Waves, energy and gravity | All six unrun | Evidence §4 |
-| 5.1 and 5.3 Walks and replay | Basic walk and independent record checks passed. Interference split | Evidence §5, [Kingston](../runs/2026-12-13_walk_momentum_ibm_kingston.md) and [Fez](../runs/2026-12-14_walk_momentum_v2_ibm_fez.md) |
-| 5.2 Schwinger model of charges on a line | Noise simulation passed 17 of 17 checks with little room for additional error on the limiting checks. Hardware run 2026-12-23 on IBM Kingston: **registered FAIL (16 of 17 checks passed, one failed)** (tick-4 density off by 0.040, allowed 0.037; field and closeness tests all passed; [run note](../runs/2026-12-23_schwinger_v1_ibm_kingston.md)) | Evidence §5 |
+| 3.1–3.8 Worker checks | Local sampling, cost, whole-box repair and single-source penalties passed. Two-source shortcut failed detection. Overlapping repairs, planted regional errors, replacement settlement and network trial open | [Evidence §3](ROADMAP_EVIDENCE.md#phase-3) |
+| 4.1–4.6 Waves, energy and gravity | All six unrun | [Evidence §4](ROADMAP_EVIDENCE.md#phase-4) |
+| 5.1 and 5.3 Walks and replay | Basic walk and independent record checks passed. Interference split | [Evidence §5](ROADMAP_EVIDENCE.md#phase-5), [Kingston](../runs/2026-12-13_walk_momentum_ibm_kingston.md) and [Fez](../runs/2026-12-14_walk_momentum_v2_ibm_fez.md) |
+| 5.2 Schwinger model of charges on a line | Noise rehearsal passed 17 of 17 with little room on the limiting checks. **Both hardware runs were registered FAIL.** On each, 16 of 17 checks passed and one failed. Kingston (2026-12-23) missed tick-4 density, 0.040 against 0.037, with every field and closeness check passing. Fez (2026-12-24) missed tick-6 distance, 0.096 against 0.080. Both IDs are closed. | [Kingston](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), [Fez](../runs/2026-12-24_schwinger_v2_ibm_fez.md) and [classical control](../runs/2026-12-24_schwinger_noise_v1_RESULT.md) |
 | 5 Supplier influence and registration | No changed outcomes in paired tests. Six simulated blocks replayed with real, already published pulses. Advance publication remains unproved | [Paired tests](../runs/2026-12-17_qblock_steer_v7.md) and [registration](../runs/2026-12-17_qblock_registration6_beacon_attack.md) |
 | 5 Hardware rules | Initial 23 tests passed. Revised suites passed 72 including refusal of edited counts. Simulated device only | [First draft](../runs/2026-12-18_qrg6_hardware_profile.md) and [revision](../runs/2026-12-19_qrg6_hw_v0.2.md) |
 | 5 Independent retrieval | 46 offline tests. No live read, new job or registered hardware block | [Rehearsal](../runs/2026-12-19_ibm_readonly_rehearsal.md) |
-| 6.1 Timed visit and independent article review | Both unrun | Evidence §6 |
+| 6.1 Timed visit and independent article review | Both unrun | [Evidence §6](ROADMAP_EVIDENCE.md#phase-6) |
 
 The [schedule test](../runs/2026-12-16_qblock_chain5_review_fixes.md) with 16 schedules hit the target 98.20% of the time with late choice versus 22.10% with early registration. The first review found 12 faults, three blocking. Eleven have tested fixes. The second found 11 more, four blocking. See the [review accounting](ROADMAP_EVIDENCE.md#review-accounting).

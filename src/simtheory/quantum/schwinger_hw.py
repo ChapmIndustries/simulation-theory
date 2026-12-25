@@ -1,6 +1,6 @@
 """Shared helpers for the registered four-site Schwinger runs: circuit preparation, the hardware audit,
 record construction and atomic state saving. Used by experiments/schwinger_run.py (hardware) and
-experiments/schwinger_noise_run.py (classical control). Moved verbatim from experiments/schwinger_run.py."""
+experiments/schwinger_noise_run.py (classical control). Only circuit work imports Qiskit."""
 
 from __future__ import annotations
 
@@ -8,19 +8,23 @@ import json
 import math
 import os
 import sys
+import tempfile
 from fractions import Fraction
-from typing import Any
-
-from qiskit import QuantumCircuit, qasm3, transpile
-from qiskit.quantum_info import Statevector
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from simtheory.quantum import record as R
-from simtheory.quantum import schwinger_circuit as sc
 from simtheory.quantum import schwinger_v1 as V
+
+if TYPE_CHECKING:
+    from qiskit import QuantumCircuit
 
 
 def ideal_distribution(tc: QuantumCircuit) -> dict[int, float]:
     """Noiseless outcome distribution of a measured circuit, by classical bit, using only the qubits it touches."""
+    from qiskit import QuantumCircuit
+    from qiskit.quantum_info import Statevector
+
     skip = ("barrier", "delay")
     active = sorted({tc.find_bit(q).index for inst in tc.data for q in inst.qubits if inst.operation.name not in skip})
     pos = {q: i for i, q in enumerate(active)}
@@ -63,6 +67,8 @@ def hardware_audit(records: list[dict[str, Any]], prereg: dict[str, Any]) -> lis
     problem. Checked per record: the stored logical text and the stored transpiled text both give the
     contract's distribution for that tick; the two readout circuits give all zeros and all ones.
     """
+    from qiskit import qasm3
+
     limit, problems = float(V.AUDIT_LIMIT), []
     sites = prereg["sites"]
     for r in records:
@@ -89,6 +95,10 @@ def hardware_audit(records: list[dict[str, Any]], prereg: dict[str, Any]) -> lis
 
 def prepare(backend: Any, prereg: dict[str, Any]) -> tuple[list[QuantumCircuit], list[dict[str, Any]], dict[str, Any]]:
     """Transpile and audit. Returns the 18 circuits in manifest order, per-tick record blocks, and the manifest."""
+    from qiskit import QuantumCircuit, qasm3, transpile
+
+    from simtheory.quantum import schwinger_circuit as sc
+
     comp, params, sites = prereg["compile"], V.params_of(prereg), prereg["sites"]
     science, readout, blocks = [], [], []
     for t in prereg["ticks"]:
@@ -143,10 +153,25 @@ def records_from(blocks: list[dict[str, Any]], counts: list[dict[str, int]], bac
     return records
 
 
+def sync_directory(directory: Path) -> None:
+    """On POSIX, make a rename durable before the next irreversible action."""
+    if os.name == "posix":
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
 def save_state(path: str, state: dict[str, Any]) -> None:
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(state, f, sort_keys=True)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    directory = Path(path).parent
+    fd, tmp = tempfile.mkstemp(dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(state, f, sort_keys=True)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        sync_directory(directory)
+    finally:
+        Path(tmp).unlink(missing_ok=True)

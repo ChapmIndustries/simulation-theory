@@ -22,12 +22,10 @@ import sys
 import warnings
 
 import numpy as np
-from qiskit import QuantumCircuit, transpile
 
 from simtheory.contracts import schwinger as sw
 from simtheory.quantum import hardware as hw
 from simtheory.quantum import record as R
-from simtheory.quantum import schwinger_circuit as sc
 from simtheory.quantum import schwinger_v1 as V
 
 warnings.filterwarnings("ignore")
@@ -82,6 +80,10 @@ def snapshot(name: str):
 
 
 def half_field(name: str, shots: int) -> None:
+    from qiskit import QuantumCircuit, transpile
+
+    from simtheory.quantum import schwinger_circuit as sc
+
     backend, kind = snapshot(name)
     prereg = V.PREREG
     params = V.params_of(prereg)
@@ -113,6 +115,10 @@ def half_field(name: str, shots: int) -> None:
 
 
 def six_sites(name: str, shots: int) -> None:
+    from qiskit import transpile
+
+    from simtheory.quantum import schwinger_circuit as sc
+
     backend, kind = snapshot(name)
     p = sw.Params(6)
     ticks = list(range(1, 8))

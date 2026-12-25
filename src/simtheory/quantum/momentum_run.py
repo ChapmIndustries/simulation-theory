@@ -2,20 +2,27 @@
 
 from __future__ import annotations
 
-import gzip
 import os
 import sys
 import time
 from typing import Any
 
-from qiskit import QuantumCircuit, qasm3, transpile
-
 from simtheory.quantum import hardware as hw
-from simtheory.quantum import momentum_circuit as mc
 from simtheory.quantum import momentum_record as MR
 from simtheory.quantum import record as R
+from simtheory.quantum.snapshot import preflight_snapshot, write_snapshot
 
-DATE = "2026-12-13"
+
+def snapshot_path(name: str, prereg: dict, outdir: str) -> str:
+    """Select a fresh plan output, distinct from the dated archive names."""
+    if not name.startswith("fake_") or not name.isidentifier():
+        sys.exit("the plan runs on calibration snapshots only; use a name such as fake_fez")
+    if not outdir:
+        sys.exit("empty snapshot output directory")
+    tag = "v2" if prereg["id"].startswith("hwalk-momentum-L-v2") else "v1"
+    path = os.path.join(outdir, f"walk_momentum_{tag}_{name}.jsonl")
+    preflight_snapshot(path)
+    return path
 
 
 def dry_run(name: str, prereg: dict, outdir: str | None, out: str | None = None, hardware: bool = False) -> bool:
@@ -28,6 +35,15 @@ def dry_run(name: str, prereg: dict, outdir: str | None, out: str | None = None,
     if name == "ibm":
         sys.exit("both registrations have been used once (v1: ibm_kingston, FAIL; v2: ibm_fez, PASS) and are "
                  "closed; a further hardware job needs a new registration with a new id")
+    if out is not None:
+        preflight_snapshot(out)
+    elif outdir is not None:
+        out = snapshot_path(name, prereg, outdir)
+
+    from qiskit import QuantumCircuit, qasm3, transpile
+
+    from simtheory.quantum import momentum_circuit as mc
+
     backend, kind = hw.get_backend(name, tuple(prereg.get("exclude_devices", ())))
     circuits: list[QuantumCircuit] = []
     meta: list[dict[str, Any]] = []
@@ -108,23 +124,9 @@ def dry_run(name: str, prereg: dict, outdir: str | None, out: str | None = None,
     verdict = "INVALID" if problems else ("PASS" if MR.run_verdict(records) else "FAIL")
     print(f"run verdict ({'HARDWARE' if kind == 'hardware' else 'dry run'}): {verdict}; "
           f"verify: {'OK' if not problems else problems}")
-    if out:
-        outdir = os.path.dirname(out) or "."
-    if outdir:
-        os.makedirs(outdir, exist_ok=True)
-        v2 = prereg["id"].startswith("hwalk-momentum-L-v2")
-        out = out or os.path.join(outdir, f"2026-12-14_walk_momentum_v2_{backend.name}.jsonl" if v2
-                                  else f"{DATE}_walk_momentum_{backend.name}.jsonl")
-        R.dump(records, out)
-        archived = False
-        for fname in sorted(os.listdir(outdir)):
-            if fname.endswith(".calibration.json.gz"):
-                with gzip.open(os.path.join(outdir, fname)) as gz:
-                    archived = archived or R.blake(gz.read()) == bk["calibration_blake2b"]
-        if not archived or kind == "hardware":
-            with gzip.GzipFile(R.calibration_path(out), "wb", mtime=0) as gz:
-                gz.write(calib)
-        print(f"calibration snapshot: {'identical archived copy found' if archived else 'written beside the records'}")
+    if out is not None:
+        write_snapshot(out, records, calib)
+        print(f"records: {out}; calibration: {R.calibration_path(out)}")
     if problems:
         sys.exit(1)
     return verdict == "PASS"

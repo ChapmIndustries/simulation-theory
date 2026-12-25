@@ -1,0 +1,190 @@
+RA  |  Engineering review and complete replacement files  |  2026-12-24
+
+ChapmIndustries/simulation-theory  ·  PR 106  ·  claude/project-thread-8ucgwj
+Base 0e42e3fdd673745d56bcac906de64fb1e12424dc
+Git tree 85829a940dea05307673d4e036e8532cffdc0dda
+
+WHOLE engineering score 8/10, up from 7/10 in QG. I recommend integrating the 20 files below together and running the branch checks. These are proposed files for Claude's review. No branch was pushed, no IBM job was submitted, and no production FHP experiment was run.
+
+I used Chris's requested revision. It is three commits past the brief's internal e7d1384 baseline. The intervening files concern the briefs, README, explorer, teacher guide and independent targets. None changes the affected runners or hardware helpers. I compared 53 files from raw.githubusercontent.com at 0e42e3f with the pinned source archive, including all 14 existing files replaced below. All matched. I verified the base tree and both historical archive checkpoints. All 53 files under runs/quantum/ match the original bytes, including the historical state files. The seven registration definitions and their hashes are unchanged.
+
+
+Review of fixes already present in PR 106
+
+A02  ACCEPT. Fake DONE lengths 17, 18 and 19 produce 2, 1 and 1 submissions respectively. Surplus counts survive as DONE_OVERSIZED and block restart.
+A04  ACCEPT for existing Schwinger paths. The original two-path check was late and could race. RA moves it before work and uses exclusive publication for both outputs.
+A05  ACCEPT the README replication fix. Its offline verification returned []. The old CLI still reached backend lookup for the two consumed registrations. RA closes those calls too.
+A07  ACCEPT. The common CLI exit rejects INVALID, while a valid scientific FAIL exits successfully. I replayed both stored hardware failures with exit code zero.
+A09  ACCEPT for failure propagation. With Bash pipefail, all three pipeline probes returned 0 for the expected count, 1 for an added failure and 1 for a larger count ending in the expected digits. There is no separate assertion against extra skips.
+A10  ACCEPT. The quantum job names test_schwinger_noise.py. I ran both Aer-dependent cases, including the synthetic audit.
+A11  PARTIAL. Qiskit 2.6.3, Aer 0.18.4, Runtime 0.52.1 and QASM import 0.6.0 are pinned. The quantum job has no complete hash-checked lock.
+A13  ACCEPT. The test injects a draft and makes preparation fail immediately if reached. It remains safe with the real noise registration frozen.
+A14  ACCEPT. Explicit v2 against the stored Kingston v1 run returns INVALID. The default checker uses the stored registration.
+A15  ACCEPT the missing-result and malformed-nested-field fix in the runner. I also found uncaught errors on malformed JSON, null rows and missing registration data. RA returns INVALID for these and delays reporting until the circuit audit passes.
+
+
+Changes and operator guidance
+
+A01  Conservation replay. A pass must list the exact registered (box size, seed, ticks) jobs, including multiplicity. The full plan selects 30 seeds at L=128 and 60 at L=64, each at 4,000,000 ticks. A false result yields VOID. Missing, unreadable, count-only or mismatched evidence yields INCOMPLETE. Starting an audit invalidates a stale pass. The analysis command checks before loading measurements and publish() rechecks before either output. The array-only analyse() helper remains available for provisional statistical tests. An old count-only cache needs a fresh 'python experiments/fhp_tail_box.py audit' before 'analyse'. No reinterpretation of the published result is implied.
+
+A03  One Schwinger journal per registration. The checkout's runs/quantum/.attempts/<id>.json is authoritative for future hardware IDs. It replaces the output-specific state file for new submissions. The old v1 and v2 IDs stay closed. Use the original path for every resume. Reconcile any pre-upgrade attempt with the provider before adopting the new runner.
+
+The runner locks a stable sibling file for the entire run, including retries and publication. It creates the journal exclusively, checks registration, software, resolved output, manifest and calibration on restart, and persists intent before calling the sampler. State updates use atomic replacement with file sync and POSIX directory sync. A marker prevents a missing journal from silently becoming a fresh attempt. An interrupted SUBMITTED job is fetched again. A saved result can finish offline. A later short, surplus, cancelled or errored response cannot reopen a binding DONE. An unknown SUBMITTING attempt requires provider reconciliation and a written run note. No automatic cancellation or automatic retry on an ambiguous response was added.
+
+Keep the journal and lock with the checkout, and preserve the calibration. Never delete a journal to resolve uncertainty. A second checkout or loss of both files defeats a local guard. This design assumes a trusted operator and a filesystem that enforces locking, exclusive creation and hard links. I exercised Linux process locks, a killed owner and interrupted retrieval. I did not exercise Windows locking, sudden power loss or distributed coordination.
+
+A06  Provenance. Git runs from the resolved package checkout, without inherited Git directory or index overrides. The root, tracked source, index flags, full commit, command return codes and reported status commit must agree. Ordinary edits under src or experiments produce +dirty. Unknown provenance produces an empty commit. Only 40 lowercase hexadecimal characters authorize a hardware run. Outputs in the source directories are refused so a new calibration cannot block recovery by dirtying the source tree.
+
+A08  Optional dependencies. The seven failing entry points now defer SDK and circuit imports until needed. The same probe blocks the SDK in a fresh interpreter even when quantum packages are installed. I also reproduced ten collection errors with the bare pytest executable. The pytest path now includes the checkout root as well as src. No required runtime dependency was added and no import exception was added to a skip list.
+
+A04  Snapshot preservation. Momentum plans default to a fresh runs/snapshots/ directory. With --outdir, plan filenames encode version and fake backend. All outputs are checked before the first simulation. Quick plans write nothing. The single-run command also benefits from the shared checks. Position walk, momentum and Schwinger snapshots use the same pair writer. It stages complete files, publishes calibration first and JSONL last, and never replaces a competing entry. A crash or last-moment JSONL collision can leave a complete calibration file. Inspect it and choose a fresh output. Each new pair has its own calibration.
+
+A05 and A15  The registered position walk and replication now refuse before backend lookup. Existing unregistered quick and exploratory modes are distinct from the closed registrations. Use local fake backends for smoke tests. The Schwinger checker handles unreadable records and calibration before reporting a verdict.
+
+
+Evidence from the unmodified implementation
+
+I copied only the five new test modules into a separate pinned tree with the quantum packages installed. Pytest reported 66 failed, 1 passed. Some failures concern new interfaces or diagnostic text. The following behavioral regressions identify the underlying fixes.
+
+A01  test_no_verdict_without_exact_g1[missing], [failed] and [same-count-wrong-seed] let the previous CLI publish instead of stopping.
+A03  test_changing_out_and_cwd_cannot_repeat_a_completed_job and test_concurrent_launch_cannot_submit[two.jsonl] reached a second fake submission. test_process_death_releases_lock_but_retains_unknown_intent exposed the same bypass after a killed process. test_retrieval_cannot_reopen_a_binding_done[17] reached the forbidden submission preparation.
+A06  test_nested_cwd_cannot_hide_dirty_sources returned a bare commit for modified sources. test_git_error_rejects_even_plausible_stdout[status] accepted a failed Git command.
+A08  test_quantum_experiments_import_with_sdk_blocked reported seven eager imports. The existing test_every_experiment_script_imports failed with the same seven names in dev,fast.
+A04  test_default_plan_uses_new_directories_and_quick_writes_nothing[v1] and [v2] both reused runs/quantum. The explicit-path and later-backend tests reached work despite existing evidence. test_collision_refused_before_snapshot_work covered Schwinger and position walk.
+A05  test_position_walk_registration_is_closed_before_backend reached the stubbed backend for both the original run and replication.
+A15  test_unreadable_run_is_invalid_before_circuit_audit exposed JSONDecodeError, TypeError and KeyError. The null-registration control already passed.
+
+
+Engineering score after applying RA
+
+Tests                         9/10   Independent process races, crash recovery, replay, audit coverage and malformed-input tests materially improve the execution boundary. Several record assurance gaps remain explicit expected failures.
+CI and reproducibility        8/10   The quickstart, exit handling, pinning and local provenance checks are stronger. A11 and A12 remain open for a fully locked quantum job and measured coverage of the actual quantum paths.
+Code structure                7/10   A single snapshot writer and shared hardware helpers reduce duplication. The runner still combines orchestration and reporting. My static scan found 31 direct sibling imports across 17 experiment scripts both before and after RA.
+Documentation-to-code match   7/10   The recovery and reproduction instructions are safer. The README phase 3 summary still overstates the two-source result, and exact replay of some FHP analyses still depends on external inputs.
+WHOLE                         8/10   Equal weights give 7.75, rounded to 8.
+
+Remaining reasons to hold below 9 include unchecked circuit cost metadata, positive-integer count checks that accept booleans, and missing per-cache provenance. I confirmed in memory that a Torino copy with negative depth and gate counts and recomputed record links still passed validation and circuit audit. I also confirmed that the count validator accepts true as one. A local journal limits accidental reruns. It cannot establish the authenticity or completeness of a provider's history. These are separate from the P1 repairs.
+
+
+Verification
+
+I used Python 3.12.16 on Linux. These runs overlap. Their totals must not be added.
+
+- Full quickstart suite with a new editable .[dev,fast] installation and no Qiskit. Plain pytest collected 1,896 cases. I ran all 121 test modules in seven disjoint pytest groups and checked the JUnit IDs against the collection. Result — 1,876 passed, 17 skipped, 10 expected failures, 0 failures and 0 errors. The skip total includes modules skipped during collection. I used Go 1.24.13 and Chromium 152 with Playwright. The skips cover 12 optional quantum checks or modules, four IA_FULL checks and one ST_GO_FULL replication. The ten expected failures are existing cases. Eight Python warnings concerned fork in multithreaded FHP tests. The slowest case, test_replication_check_accepts_only_the_registered_shape, took 281.85 s.
+- Focused dev,fast run including the new tests, imports, hardware helpers, archive checks and original tail tests — 94 passed.
+- Main CI lock installed with --require-hashes. Ruff passed across src, tests and experiments. Pinned mypy passed all 48 source files. A focused run with the lock passed 147 cases and skipped the two Aer cases. A separate unpinned check with mypy 2.5.0 and NumPy 2.5.5 reports the same index typing error at src/simtheory/fhp_closure.py:135 on the base and on RA. That file is unchanged.
+- Quantum environment with all four versions named in A11. The five new test modules and all of tests/test_schwinger_run.py passed 86/86. Additional offline quantum, threat model, circuit, documentation and physics checks on a fresh copy — 178 passed, 8 xfailed in 284.58s (0:04:44). The eight expected failures document limitations in the record threat model. An earlier exploratory run loaded a mix of pre-edit and post-edit modules. Its import failure is excluded from the final result.
+- Read-only --check of both hardware files exited 0. Kingston v1 still failed density at tick 4 and Fez v2 still failed distance at tick 6. Each passed 16 of 17 checks. Offline Aer quick runs are smoke tests only, with no bearing on either registration. The quick Schwinger v2 snapshot and momentum v2 snapshot produced scientific FAIL and the momentum v1 snapshot produced PASS. Both quick Schwinger and position-walk plans finished on local snapshots. No new hardware evidence was generated.
+
+The main CI environment used mypy 2.4.1, Ruff 0.16.9 and NumPy 2.4.6. These are local checks. They do not certify a new hosted CI run or another Python version.
+
+Frozen definitions, canonical BLAKE2b-256 digests
+
+Schwinger v1 12da7e5a4300ee449580a434eff7ab2e6d9671f7ee4a8fd9978ba0b11626d2fb
+Schwinger v2 e45a386b57857a19437794deab5428db894f5c2c273769b59ee014b7d6dcfbc2
+noise 88aa82eb90fed60a6602dd6c29ad4586088e0c33adc05919b3e52b44768daaea
+walk e51d4ab64c614e32e30f8db9169f07ae8890800571368f5c67c37f9fe7ff6b7a
+replication 1ebd2de28b67f174613408ffb4cd063557e93544471513eacd144ef663ae7646
+momentum v1 c9c512f5fbb1538740472488f5e9b0557a720852bfe54c9cee1441de3747103a
+momentum v2 c56d432034c3698bfcd063763ea537116b71f000e3d3c5590d57000706d6dd32
+
+Full dev,fast group summaries from pytest
+
+================== 25 passed, 1 skipped in 539.75s (0:08:59) ===================
+============= 65 passed, 1 skipped, 8 xfailed in 270.88s (0:04:30) =============
+============ 642 passed, 9 skipped, 1 xfailed in 327.60s (0:05:27) =============
+======================== 99 passed in 163.36s (0:02:43) ========================
+============ 261 passed, 4 skipped, 8 warnings in 159.63s (0:02:39) ============
+============ 384 passed, 1 skipped, 1 xfailed in 300.41s (0:05:00) =============
+================== 400 passed, 1 skipped in 299.93s (0:04:59) ==================
+
+Required pytest transcript, including every new test and the full Schwinger runner module
+
+python -m pytest -v --tb=short tests/test_fhp_tail_box_g1.py tests/test_schwinger_journal.py tests/test_hardware_provenance.py tests/test_experiment_entrypoints.py tests/test_momentum_outputs.py tests/test_schwinger_run.py
+
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /workspace/scratch/37b08a4ac8b1/repo/../quantum/bin/python
+cachedir: .pytest_cache
+hypothesis profile 'default'
+rootdir: /workspace/scratch/37b08a4ac8b1/repo
+configfile: pyproject.toml
+plugins: hypothesis-6.178.0
+collecting ... collected 86 items
+
+tests/test_fhp_tail_box_g1.py::test_no_verdict_without_exact_g1[missing] PASSED [  1%]
+tests/test_fhp_tail_box_g1.py::test_no_verdict_without_exact_g1[failed] PASSED [  2%]
+tests/test_fhp_tail_box_g1.py::test_no_verdict_without_exact_g1[legacy-count-only] PASSED [  3%]
+tests/test_fhp_tail_box_g1.py::test_no_verdict_without_exact_g1[nonboolean] PASSED [  4%]
+tests/test_fhp_tail_box_g1.py::test_no_verdict_without_exact_g1[wrong-count] PASSED [  5%]
+tests/test_fhp_tail_box_g1.py::test_no_verdict_without_exact_g1[duplicate] PASSED [  6%]
+tests/test_fhp_tail_box_g1.py::test_no_verdict_without_exact_g1[same-count-wrong-seed] PASSED [  8%]
+tests/test_fhp_tail_box_g1.py::test_no_verdict_without_exact_g1[wrong-box] PASSED [  9%]
+tests/test_fhp_tail_box_g1.py::test_no_verdict_without_exact_g1[wrong-duration] PASSED [ 10%]
+tests/test_fhp_tail_box_g1.py::test_bad_json_stops_before_loading PASSED [ 11%]
+tests/test_fhp_tail_box_g1.py::test_audit_records_exact_jobs_and_unlocks_analysis PASSED [ 12%]
+tests/test_fhp_tail_box_g1.py::test_failed_replay_voids_audit_and_analysis PASSED [ 13%]
+tests/test_fhp_tail_box_g1.py::test_publish_cannot_bypass_g1 PASSED      [ 15%]
+tests/test_schwinger_journal.py::test_changing_out_and_cwd_cannot_repeat_a_completed_job PASSED [ 16%]
+tests/test_schwinger_journal.py::test_concurrent_launch_cannot_submit[one.jsonl] PASSED [ 17%]
+tests/test_schwinger_journal.py::test_concurrent_launch_cannot_submit[two.jsonl] PASSED [ 18%]
+tests/test_schwinger_journal.py::test_process_death_releases_lock_but_retains_unknown_intent PASSED [ 19%]
+tests/test_schwinger_journal.py::test_ambiguous_send_blocks_both_paths_until_explicit_reconciliation PASSED [ 20%]
+tests/test_schwinger_journal.py::test_resume_saved_job_after_interrupted_fetch PASSED [ 22%]
+tests/test_schwinger_journal.py::test_saved_counts_finish_offline_after_output_failure PASSED [ 23%]
+tests/test_schwinger_journal.py::test_intent_and_retry_are_durable_before_each_send PASSED [ 24%]
+tests/test_schwinger_journal.py::test_surplus_cannot_be_retried_with_a_different_filename PASSED [ 25%]
+tests/test_schwinger_journal.py::test_ambiguous_recovery_stops_before_provider[missing] PASSED [ 26%]
+tests/test_schwinger_journal.py::test_ambiguous_recovery_stops_before_provider[truncated] PASSED [ 27%]
+tests/test_schwinger_journal.py::test_ambiguous_recovery_stops_before_provider[invalid-state] PASSED [ 29%]
+tests/test_schwinger_journal.py::test_ambiguous_recovery_stops_before_provider[calibration] PASSED [ 30%]
+tests/test_schwinger_journal.py::test_ambiguous_recovery_stops_before_provider[commit] PASSED [ 31%]
+tests/test_schwinger_journal.py::test_ambiguous_recovery_stops_before_provider[registration] PASSED [ 32%]
+tests/test_schwinger_journal.py::test_unclaimed_sidecar_is_never_overwritten[one.jsonl.state.json] PASSED [ 33%]
+tests/test_schwinger_journal.py::test_unclaimed_sidecar_is_never_overwritten[one.calibration.json.gz] PASSED [ 34%]
+tests/test_schwinger_journal.py::test_unclaimed_sidecar_is_never_overwritten[one.jsonl.partial] PASSED [ 36%]
+tests/test_schwinger_journal.py::test_nonhex_commit_cannot_authorize_a_run PASSED [ 37%]
+tests/test_schwinger_journal.py::test_retrieval_cannot_reopen_a_binding_done[ERROR] PASSED [ 38%]
+tests/test_schwinger_journal.py::test_retrieval_cannot_reopen_a_binding_done[CANCELLED] PASSED [ 39%]
+tests/test_schwinger_journal.py::test_retrieval_cannot_reopen_a_binding_done[17] PASSED [ 40%]
+tests/test_schwinger_journal.py::test_retrieval_cannot_reopen_a_binding_done[19] PASSED [ 41%]
+tests/test_schwinger_journal.py::test_output_cannot_dirty_sources_and_block_recovery[src] PASSED [ 43%]
+tests/test_schwinger_journal.py::test_output_cannot_dirty_sources_and_block_recovery[experiments] PASSED [ 44%]
+tests/test_hardware_provenance.py::test_nested_cwd_cannot_hide_dirty_sources[src/simtheory/quantum/hardware.py] PASSED [ 45%]
+tests/test_hardware_provenance.py::test_nested_cwd_cannot_hide_dirty_sources[experiments/run.py] PASSED [ 46%]
+tests/test_hardware_provenance.py::test_unrelated_checkout_cannot_supply_commit PASSED [ 47%]
+tests/test_hardware_provenance.py::test_archive_inside_another_repo_is_unversioned PASSED [ 48%]
+tests/test_hardware_provenance.py::test_git_error_rejects_even_plausible_stdout[rev-parse] PASSED [ 50%]
+tests/test_hardware_provenance.py::test_git_error_rejects_even_plausible_stdout[ls-files] PASSED [ 51%]
+tests/test_hardware_provenance.py::test_git_error_rejects_even_plausible_stdout[status] PASSED [ 52%]
+tests/test_hardware_provenance.py::test_invalid_or_changing_head[malformed] PASSED [ 53%]
+tests/test_hardware_provenance.py::test_invalid_or_changing_head[changed] PASSED [ 54%]
+tests/test_hardware_provenance.py::test_hidden_index_changes_are_not_clean PASSED [ 55%]
+tests/test_experiment_entrypoints.py::test_quantum_experiments_import_with_sdk_blocked PASSED [ 56%]
+tests/test_experiment_entrypoints.py::test_position_walk_registration_is_closed_before_backend[first] PASSED [ 58%]
+tests/test_experiment_entrypoints.py::test_position_walk_registration_is_closed_before_backend[replication] PASSED [ 59%]
+tests/test_experiment_entrypoints.py::test_collision_refused_before_snapshot_work[records-walk] PASSED [ 60%]
+tests/test_experiment_entrypoints.py::test_collision_refused_before_snapshot_work[records-schwinger] PASSED [ 61%]
+tests/test_experiment_entrypoints.py::test_collision_refused_before_snapshot_work[calibration-walk] PASSED [ 62%]
+tests/test_experiment_entrypoints.py::test_collision_refused_before_snapshot_work[calibration-schwinger] PASSED [ 63%]
+tests/test_experiment_entrypoints.py::test_unreadable_run_is_invalid_before_circuit_audit[{] PASSED [ 65%]
+tests/test_experiment_entrypoints.py::test_unreadable_run_is_invalid_before_circuit_audit[null] PASSED [ 66%]
+tests/test_experiment_entrypoints.py::test_unreadable_run_is_invalid_before_circuit_audit[{}] PASSED [ 67%]
+tests/test_experiment_entrypoints.py::test_unreadable_run_is_invalid_before_circuit_audit[{"prereg":null}] PASSED [ 68%]
+tests/test_momentum_outputs.py::test_default_plan_uses_new_directories_and_quick_writes_nothing[v1] PASSED [ 69%]
+tests/test_momentum_outputs.py::test_default_plan_uses_new_directories_and_quick_writes_nothing[v2] PASSED [ 70%]
+tests/test_momentum_outputs.py::test_plan_preflights_second_backend_before_first_simulation PASSED [ 72%]
+tests/test_momentum_outputs.py::test_explicit_output_refused_before_backend_lookup[records] PASSED [ 73%]
+tests/test_momentum_outputs.py::test_explicit_output_refused_before_backend_lookup[calibration] PASSED [ 74%]
+tests/test_momentum_outputs.py::test_standalone_paths_avoid_all_five_archives_and_publish_complete_pairs PASSED [ 75%]
+tests/test_momentum_outputs.py::test_competing_file_between_preflight_and_publish_is_preserved[records] PASSED [ 76%]
+tests/test_momentum_outputs.py::test_competing_file_between_preflight_and_publish_is_preserved[calibration] PASSED [ 77%]
+tests/test_schwinger_run.py::test_committed_records_pass_the_hardware_audit PASSED [ 79%]
+tests/test_schwinger_run.py::test_substituted_circuit_with_every_hash_recomputed_fails_the_hardware_audit PASSED [ 80%]
+tests/test_schwinger_run.py::test_unparseable_or_wrong_stored_text_fails_closed PASSED [ 81%]
+tests/test_schwinger_run.py::test_network_errors_and_waiting_never_cause_a_second_submission PASSED [ 82%]
+tests/test_schwinger_run.py::test_a_job_that_cannot_be_resolved_stops_without_submitting PASSED [ 83%]
+tests/test_schwinger_run.py::test_provider_error_cancel_and_partial_result_allow_a_resubmission_up_to_three PASSED [ 84%]
+tests/test_schwinger_run.py::test_a_submission_whose_outcome_is_unknown_blocks_every_later_submission PASSED [ 86%]
+tests/test_schwinger_run.py::test_a_refusal_before_the_provider_is_called_leaves_no_open_intent PASSED [ 87%]
+tests/test_schwinger_run.py::test_a_result_already_on_disk_is_finished_without_submitting PASSED [ 88%]
+tests/test_schwinger_run.py::test_an_inconsistent_log_or_an_unknown_state_is_never_followed_by_a_submission PASSED [ 89%]

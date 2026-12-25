@@ -54,11 +54,13 @@ def test_software_info_records_versions_and_dirty_tree(monkeypatch):
     versions = {"qiskit": "q", "qiskit_aer": "a", "qiskit_ibm_runtime": "r"}
     for name, version in versions.items():
         monkeypatch.setitem(sys.modules, name, NS(__version__=version))
-    run = Mock(side_effect=[NS(stdout="abc\n"), NS(stdout=" M src/file.py\n"), OSError()])
-    monkeypatch.setattr(hw.subprocess, "run", run)
-    info = hw.software_info()
-    assert info["python"] and info == {**versions, "python": info["python"], "repo_commit": "abc+dirty"}
-    assert run.call_args.args[0] == ["git", "status", "--porcelain", "src", "experiments"]
+    dirty = "a" * 40 + "+dirty"
+    with monkeypatch.context() as patch:
+        # Real Git provenance (including dirty trees) is exercised in test_hardware_provenance.
+        patch.setattr(hw, "_source_commit", lambda: dirty)
+        info = hw.software_info()
+    assert info["python"] and info == {**versions, "python": info["python"], "repo_commit": dirty}
+    monkeypatch.setattr(hw.subprocess, "run", Mock(side_effect=OSError()))
     assert hw.software_info()["repo_commit"] == ""
 
 

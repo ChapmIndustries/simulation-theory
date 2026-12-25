@@ -50,6 +50,7 @@ from dataclasses import dataclass
 
 DEN = 4  # Faraday coefficient 1/DEN; c = 1/sqrt(DEN) cells per tick along an axis (long waves)
 THRESHOLD = 2
+MAX_ABS = 1 << 59  # safe range: curl and Ampere sums of four such values stay inside int64
 RULESET_LATTICE_EM_V0 = 2
 
 Grid = list[list[int]]
@@ -80,6 +81,7 @@ class EMState:
     bz: Grid
     pos: Grid
     neg: Grid
+    heat: int = 0  # cumulative work done by currents on the field (exact integer, see A4)
 
     @classmethod
     def vacuum(cls, width: int, height: int) -> EMState:
@@ -91,7 +93,7 @@ class EMState:
     def copy(self) -> EMState:
         c = lambda g: [row[:] for row in g]  # noqa: E731
         return EMState(self.width, self.height, self.tick, c(self.ex), c(self.ey), c(self.bz),
-                       c(self.pos), c(self.neg))
+                       c(self.pos), c(self.neg), self.heat)
 
     # --- exact audits -------------------------------------------------------------------------
     def divergence(self, i: int, j: int) -> int:
@@ -117,6 +119,7 @@ class EMState:
         h = hashlib.blake2b(digest_size=32, person=b"st-em-root")
         for v in (RULESET_LATTICE_EM_V0, self.width, self.height, self.tick):
             h.update(v.to_bytes(8, "little", signed=False))
+        h.update(self.heat.to_bytes(16, "little", signed=True))
         for g in (self.ex, self.ey, self.bz, self.pos, self.neg):
             for row in g:
                 for v in row:
@@ -150,7 +153,16 @@ class EMState:
                         out.append((i, j, d, -1))
         return out
 
+    def check_range(self) -> None:
+        """Refuse states whose values could overflow int64 inside a tick (|value| must be < MAX_ABS)."""
+        for g in (self.ex, self.ey, self.bz, self.pos, self.neg):
+            for row in g:
+                for v in row:
+                    if not -MAX_ABS < v < MAX_ABS:
+                        raise ValueError("field or token count outside the safe range")
+
     def step(self) -> EMState:
+        self.check_range()
         w, h = self.width, self.height
         s = self.copy()
         for j in range(h):  # 1. Faraday, rounded
@@ -171,6 +183,8 @@ class EMState:
             for i in range(w):
                 s.ex[j][i] = self.ex[j][i] + (s.bz[j][i] - s.bz[(j - 1) % h][i]) - jx[j][i]
                 s.ey[j][i] = self.ey[j][i] - (s.bz[j][i] - s.bz[j][(i - 1) % w]) - jy[j][i]
+        s.heat = self.heat + sum((self.ex[j][i] + s.ex[j][i]) * jx[j][i] + (self.ey[j][i] + s.ey[j][i]) * jy[j][i]
+                                 for j in range(h) for i in range(w))
         for i, j, d, sign in mv:  # 4. tokens arrive
             di, dj = DIRS[d]
             ti, tj = (i + di) % w, (j + dj) % h
@@ -200,12 +214,27 @@ class EMState:
 def to_arrays(s: EMState):  # type: ignore[no-untyped-def]
     import numpy as np
 
-    return tuple(np.array(g, dtype=np.int64) for g in (s.ex, s.ey, s.bz, s.pos, s.neg))
+    s.check_range()
+    return tuple(np.array(g, dtype=np.int64) for g in (s.ex, s.ey, s.bz, s.pos, s.neg)) + (s.heat,)
 
 
 def from_arrays(arrs, tick: int) -> EMState:  # type: ignore[no-untyped-def]
-    ex, ey, bz, pos, neg = (a.tolist() for a in arrs)
-    return EMState(len(ex[0]), len(ex), tick, ex, ey, bz, pos, neg)
+    ex, ey, bz, pos, neg = (a.tolist() for a in arrs[:5])
+    heat = int(arrs[5]) if len(arrs) > 5 else 0
+    return EMState(len(ex[0]), len(ex), tick, ex, ey, bz, pos, neg, heat)
+
+
+def work_adjusted_energy(before: EMState, after: EMState) -> int:
+    """A5 audit quantity: shadow energy + heat before the tick + E(before) . J(this tick).
+
+    Conserved exactly by the update without rounding (the derivation is in the contract, section 4);
+    with rounding it drifts like the vacuum shadow energy. J is recovered from Ampere's law.
+    """
+    a, b = to_arrays(before), to_arrays(after)
+    r = __import__("numpy").roll
+    jx = a[0] + (b[2] - r(b[2], 1, axis=0)) - b[0]
+    jy = a[1] - (b[2] - r(b[2], 1, axis=1)) - b[1]
+    return shadow_energy(a, b) + before.heat + int((a[0] * jx).sum() + (a[1] * jy).sum())
 
 
 def shadow_energy(before, after) -> int:  # type: ignore[no-untyped-def]
@@ -218,7 +247,10 @@ def step_arrays(arrs):  # type: ignore[no-untyped-def]
     """One tick on (ex, ey, bz, pos, neg) int64 arrays indexed [j, i]. Same order as EMState.step."""
     import numpy as np
 
-    ex, ey, bz, pos, neg = arrs
+    ex, ey, bz, pos, neg = arrs[:5]
+    heat = int(arrs[5]) if len(arrs) > 5 else 0
+    if max(int(np.abs(a).max()) for a in (ex, ey, bz, pos, neg)) >= MAX_ABS:
+        raise ValueError("field or token count outside the safe range")
     r = np.roll
     curl = r(ey, -1, axis=1) - ey - r(ex, -1, axis=0) + ex
     q = curl >> 2  # floor division by DEN = 4
@@ -248,4 +280,5 @@ def step_arrays(arrs):  # type: ignore[no-untyped-def]
             out += r(r(m, di, axis=1), dj, axis=0)
     ex2 = ex + (bz2 - r(bz2, 1, axis=0)) - jx
     ey2 = ey - (bz2 - r(bz2, 1, axis=1)) - jy
-    return ex2, ey2, bz2, pos2, neg2
+    heat += int(((ex + ex2) * jx).sum() + ((ey + ey2) * jy).sum())
+    return ex2, ey2, bz2, pos2, neg2, heat

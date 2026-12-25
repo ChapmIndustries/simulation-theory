@@ -121,3 +121,51 @@ def test_influence_spreads_at_most_two_cells_per_tick() -> None:
                 for i in range(21):
                     if g1[j][i] != g2[j][i]:
                         assert abs(i - 10) <= 2 * t and abs(j - 10) <= 2 * t
+
+
+def test_work_by_currents_is_accounted() -> None:
+    """A5: shadow energy + recorded heat stays flat while currents move a large share of the energy."""
+    s = random_state(16, 16, seed=5, charges=60, fields=True)
+    for g in (s.ex, s.ey, s.bz):
+        for row in g:
+            row[:] = [40 * v for v in row]
+    first = None
+    for _ in range(300):
+        nxt = s.step()
+        w = em.work_adjusted_energy(s, nxt)
+        first = first or w
+        assert w / first == pytest.approx(1, abs=0.01)
+        s = nxt
+    assert abs(s.heat) > 0.05 * first  # the heat term is doing real work in this test
+
+
+def test_capacitor_energy_exact_when_no_rounding_occurs() -> None:
+    """Fields uniform along y keep curl E = 0, so nothing is rounded and A5 holds exactly."""
+    n, sheet, gap = 24, 12, 4
+    s = em.EMState.vacuum(n, n)
+    a0 = n // 2 - gap // 2
+    for j in range(n):
+        s.pos[j][a0] = sheet
+        s.neg[j][a0 + gap] = sheet
+        for i in range(a0, a0 + gap):
+            s.ex[j][i] = sheet
+    values = set()
+    for _ in range(100):
+        nxt = s.step()
+        values.add(em.work_adjusted_energy(s, nxt))
+        s = nxt
+    assert len(values) == 1 and s.heat != 0
+
+
+def test_out_of_range_state_is_refused_by_both_engines() -> None:
+    s = em.EMState.vacuum(3, 3)
+    s.ey[0][0], s.ey[0][1] = -(2**62), 2**62
+    with pytest.raises(ValueError):
+        s.step()
+    with pytest.raises(ValueError):
+        em.to_arrays(s)
+    z = np.zeros((3, 3), dtype=np.int64)
+    big = z.copy()
+    big[0, 1] = 2**62
+    with pytest.raises(ValueError):
+        em.step_arrays((z, big, z, z, z))

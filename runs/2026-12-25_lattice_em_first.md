@@ -10,7 +10,8 @@ baseline that v0.2 and the independent implementation must reproduce.
 `tests/test_lattice_em.py`: Gauss residual and token totals identical on every one of 150 ticks with
 charges moving (with and without random initial fields); reference and NumPy engines agree bit for
 bit (state roots) over 4 x 60 ticks; 300 vacuum ticks forward then 300 back return the same root;
-one changed value influences at most 2 cells per tick. 18 tests pass.
+one changed value influences at most 2 cells per tick; heat accounting keeps shadow energy + heat
+flat; out-of-range states are refused. 21 tests pass.
 
 ## Light
 
@@ -45,5 +46,7 @@ exact field, on 32 x 32. Gauss and token totals were audited every 10 ticks for 
 The dipole moment per row went -12 (start), -10, -6, -2 and then stayed at -2; field energy fell
 from 832 to 64. The sheets attract and partly neutralise, but they do not overshoot: v0.1 tokens
 have no inertia, so the contract behaves like a resistor, not a plasma. The field energy that the
-moving tokens absorb is not stored anywhere. This is the main physics gap for v0.2 (give tokens
+moving tokens absorb is booked as `heat` (audit A4, added after the Codex review of PR 107), and
+shadow energy + heat is exactly constant in this run because nothing is rounded (fields stay
+uniform along y). This is the main physics gap for v0.2 (give tokens
 momentum, or move them with the quantum-walk contract: that is the planned combined test).

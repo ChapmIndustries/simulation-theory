@@ -20,6 +20,7 @@ out = {}
 for path in sorted(pathlib.Path("experiments").glob("*.py")):
     spec = importlib.util.spec_from_file_location("exp_" + path.stem, path)
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # as when run as a script: dataclasses look their module up here
     try:
         spec.loader.exec_module(module)
         out[path.name] = "ok"

@@ -90,16 +90,16 @@ Have both partners mark their prediction for tick 64 before pressing **+32 ticks
 | 64 | 32 | 32 ÷ 64 = ½ cell per tick |
 | 128 | 64 | 64 ÷ 128 = ½ cell per tick |
 
-This is the speed of a broad peak in this vacuum model. A sharp ripple can behave differently. In the second graph, electrons can move. The same flash changes shape and spreads. Avoid assigning it the vacuum speed. The hexagons in lesson 6 track possible causes in a gas. Here we follow a measured wave on a separate square grid.
+This is the speed of a broad peak in this vacuum model. A sharp ripple can behave differently: on a grid, tight zig-zags travel a little slower than wide, smooth waves. In the second graph, electrons can move. (A plasma is a gas whose electrons are loose and free to wiggle when a light wave passes.) The same flash changes shape and spreads. Avoid assigning it the vacuum speed. The hexagons in lesson 6 track possible causes in a gas. Here we follow a measured wave on a separate square grid.
 
-**3–7 minutes · Change one thing.** Switch roles. Choose **2. Two sources** and **Start sources**. Each graph now has its own copy of the same plasma. The biggest push and the detector distance stay fixed. The lower source completes two cycles while the upper one completes one. Watch where the wave shrinks. Pause to inspect a single tick, then resume or choose **Finish**.
+**3–7 minutes · Change one thing.** Switch roles. Choose **2. Two sources** and **Start sources**. Each graph now has its own copy of the same plasma. The biggest push (the peak strength, or amplitude, of the source's electric field) and the detector distance stay fixed. The lower source completes two cycles while the upper one completes one. Watch where the wave shrinks. Pause to inspect a single tick, then resume or choose **Finish**.
 
 | Time per wave | Height of that beat at cell 24 compared with cell 0 | What the class should see |
 |---|---|---|
 | 32 ticks | 1.40% | Strong near the source, weak at the detector |
 | 16 ticks | 100.01% | A repeating wave that reaches the detector at about full height |
 
-The line is a snapshot. At tick 320 the shading shows the size of the source’s beat measured over ticks 128–319. A strong wave crosses zero twice per cycle, so one snapshot can fool us. These percentages compare field amplitudes. Avoid reading them as energy fractions. A short measurement can read just over 100% even with essentially equal heights. Small ripples from starting the source can remain.
+The line is a snapshot. At tick 320 the shading shows the size of the source’s beat measured over ticks 128–319. A strong wave crosses zero twice per cycle, so one snapshot can fool us. These percentages compare field amplitudes. Wave energy grows with the amplitude squared, so half the height is only a quarter of the energy. Avoid reading them as energy fractions. A short measurement can read just over 100% even with essentially equal heights. Small ripples from starting the source can remain.
 
 **7–9 minutes · Explain the result.** Ask the on-screen question before opening **Show answer**. Accept the 16-tick source, with the explanation that the faster beat is above this plasma’s cutoff and the slower one is below it. Listen for the difference between beating faster and pushing harder. Both sources use the same peak push. The slow source can still disturb the field nearby.
 

@@ -40,7 +40,11 @@ Use mathematical integers during updates. Validate the predecessor and
 the entire candidate. Reject overflow, noncanonical scale, malformed input
 and open returns atomically. Never reduce precision to make a step fit.
 This format spends space to keep exact rotations. Denominators can grow
-multiplicatively. A long run may reach the cap even at bounded energy.
+multiplicatively. A long run may reach the cap even at bounded energy. As a
+quantitative horizon: the nonuniform case D1 grew to 812 bits in 12 ticks
+(about 68 bits per tick), so a comparable nonuniform run reaches the
+65,536-bit cap in roughly 1,000 ticks. Uniform runs grow far more slowly
+(1,542 bits in 256 ticks for C1/U2).
 
 Hash with BLAKE2b-256, personalization `st-em-root`. Encode the header
 as little-endian `<4QqQ` in order ruleset, W, H, tick, bz0, circuit.
@@ -98,7 +102,9 @@ The following integer solve specifies the remaining case exactly.
 
 Divide all three starred entries by their positive common gcd. This is
 twice the solved midpoint minus the incoming momentum. At equal density
-it is the Boris half electric kick, Cayley rotation, half electric kick.
+it is the Boris half electric kick, Cayley rotation, half electric kick
+(J. P. Boris, 1970; see Birdsall & Langdon, Plasma Physics via Computer
+Simulation, 1991).
 Swapping p and p' and negating both E and b8 gives exactly the inverse
 for the same densities. The canonical triple is recovered. This assertion
 concerns the local push. A capped grant can discard donor information

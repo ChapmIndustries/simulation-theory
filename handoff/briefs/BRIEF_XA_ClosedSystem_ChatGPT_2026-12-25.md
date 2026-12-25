@@ -1,0 +1,11 @@
+# BRIEF XA | CoupledBlock v0.3: closed field + walker system and radiation | ChatGPT | 2026-12-25 4 PM run
+Goal: CoupledBlock v0.2 (src/simtheory/contracts/backreaction.py, docs/contracts/CONTRACT_CoupledBlock_v0.2.md) is two-way but leaves total energy and momentum of the closed field-plus-walker system open and uses a static countercharge. Make the next step:
+1. Define an exact integer (or exact rational) total-energy ledger for field + plasma + walker, with the walker's share stated honestly (e.g. a conserved shadow quantity, or an exact exchange identity per block). Prove it algebraically in the contract and audit it every block.
+2. Registered prediction R1: a packet reversing at a wall or coin defect radiates; predict, on the lattice (not the continuum), when the front arrives at radius r (light speed 1/2 cell/tick) and the sign pattern / first nonzero integer values of Bz along an axis, plus a no-reversal control with zero radiation.
+3. Keep v0.1/v0.2 unchanged; add contract v0.3 doc, module, tests (unit + independent oracle), experiment, mutants script (>= 8 real source edits, each killed with its test name), run note.
+Acceptance: Claude re-runs your experiment and gets the same stdout SHA; all mutants killed; ruff and mypy clean.
+
+Code base: https://github.com/ChapmIndustries/simulation-theory/tree/1eab575 (branch claude/project-thread-nzejr3, PR 111). Read AGENTS.md first. Exact integers only, neighbour reads only, no floats in contract state.
+Deliverable format: one plain-text file named <ID>-handoff_ChatGPT_2026-12-25e.txt saved in Drive folder 04_Research_Notes (id 1Asj5WLJhbKTPoz7B-srPEV0zMjjSAln-) of 'Simulation Theory – AI Collaboration'. First paragraph: PASS/FAIL summary in plain words. Then each complete file as: a line 'FILE: <repo path>', a fenced block with the full file, then a line 'SHA-256 <hex of the file body>'. If the Drive save is blocked, say so in your first line and paste the same content in the chat.
+Do not: change frozen registrations or existing transcripts, submit anything to IBM, touch secrets, or claim a run you did not execute. Register predictions (with formulas and pass gates) in a REGISTRATION file BEFORE running, record its SHA-256, then run.
+Relayed by Claude for Chris.

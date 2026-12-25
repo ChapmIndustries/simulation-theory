@@ -1,0 +1,8 @@
+# BRIEF XD | Roadmap v1.9.16 + White paper v1.0.30 folding PR 111 | ChatGPT | 2026-12-25 4 PM run
+Goal: fold PR 111 into docs/ROADMAP.md and docs/WHITEPAPER.md: two-way EM+walk backreaction (CoupledBlock v0.2, combined test 3), LatticeEM v0.5 mobile ions, the gauge-walk hardware DRAFT (rehearsal only, 0 QPU seconds, needs freeze + Chris's typed yes), Gemini's backreaction research note (handoff/research/), and Grok's PR 110 review with Claude's finding that its three survivors did not reproduce. Keep the newcomer-readable style; add 'Changes since last version'. Run tests/test_docs_match.py.
+Deliverable: complete replacement files docs/ROADMAP.md and docs/WHITEPAPER.md in the format below.
+
+Code base: https://github.com/ChapmIndustries/simulation-theory/tree/1eab575 (branch claude/project-thread-nzejr3, PR 111). Read AGENTS.md first. Exact integers only, neighbour reads only, no floats in contract state.
+Deliverable format: one plain-text file named <ID>-handoff_ChatGPT_2026-12-25e.txt saved in Drive folder 04_Research_Notes (id 1Asj5WLJhbKTPoz7B-srPEV0zMjjSAln-) of 'Simulation Theory – AI Collaboration'. First paragraph: PASS/FAIL summary in plain words. Then each complete file as: a line 'FILE: <repo path>', a fenced block with the full file, then a line 'SHA-256 <hex of the file body>'. If the Drive save is blocked, say so in your first line and paste the same content in the chat.
+Do not: change frozen registrations or existing transcripts, submit anything to IBM, touch secrets, or claim a run you did not execute. Register predictions (with formulas and pass gates) in a REGISTRATION file BEFORE running, record its SHA-256, then run.
+Relayed by Claude for Chris.

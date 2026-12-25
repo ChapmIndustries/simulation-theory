@@ -35,7 +35,10 @@ PREREG_V3: Data = {
         "v2 ibm_fez dcmi4me3bgfs73dtg670 FAIL 16/17 (C at 6), closed",
         "schwinger-n4-noise-v1, Fez layout, one seed: r=0.004 PASS, r=0.008 FAIL. No fitted threshold.",
     ],
-    "question": "Do the charge-zero outcomes pass all 17 checks, and where do same-job pair echoes place the run?",
+    "question": (
+        "Do all 17 conditional science checks pass, and where do the isolated-pair echo intervals fall "
+        "relative to the two simulation reference rates? The comparison is descriptive."
+    ),
     "manifest": (
         "One job, same shots throughout. Six science circuits in tick order, all0 then all1 for each tick in "
         "tick order, then four probes per distinct unordered physical CZ edge in lexicographic order. Count "
@@ -76,8 +79,14 @@ PREREG_V3: Data = {
         ),
     },
     "reading": {
-        "LOW": {"PASS": "consistent with low noise", "FAIL": "low estimated error, model incomplete for this run"},
-        "HIGH": {"PASS": "agreement despite high estimated error", "FAIL": "consistent with noise limitation, cause unproven"},
+        "LOW": {
+            "PASS": "Agreement with LOW echo proxies on every pair.",
+            "FAIL": "Miss with LOW echo proxies on every pair. This result alone does not reject the noise model.",
+        },
+        "HIGH": {
+            "PASS": "Agreement with HIGH echo proxies on every pair.",
+            "FAIL": "Miss with HIGH echo proxies on every pair. The cause remains undetermined.",
+        },
         "OPEN": {"PASS": "agreement, noise comparison inconclusive", "FAIL": "miss, noise comparison inconclusive"},
         "UNRESOLVED": {"PASS": "agreement, proxy unresolved", "FAIL": "miss, proxy unresolved"},
     },

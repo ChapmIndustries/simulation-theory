@@ -55,10 +55,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements/ci.lock
+      - name: Lesson 8, every integer light state root versus Python
+        run: |
+          node --version
+          python -m pytest -q -s tests/test_explorer_light.py
       - run: npm install --no-save --no-package-lock playwright@1.63.0
       - run: npx playwright install --with-deps chromium
       - name: Lesson 7 and the width laboratory in Chromium (about 1 minute)
         run: node viewer/check_lesson7_browser.js
+      - name: Lesson 8, light and plasma from one offline HTML file
+        run: node viewer/check_lesson8_browser.js
       - name: Lesson 9, the quiz, in Chromium
         run: node viewer/check_quiz_browser.js
   go-implementation:
@@ -161,4 +171,4 @@ jobs:
       - run: PYTHONPATH=src python experiments/schwinger_run.py --backend fake_fez --quick
       - run: PYTHONPATH=src python experiments/schwinger_run.py --check runs/quantum/2026-12-13_schwinger_v1_fake_torino.jsonl
       # The hardware audit and the retry rule (fake jobs, no network); skipped in the pytest jobs, which have no qiskit.
-      - run: pip install pytest && PYTHONPATH=src python -m pytest -q -rs tests/test_schwinger_run.py tests/test_schwinger_v1.py tests/test_schwinger_v2.py tests/test_schwinger_noise.py tests/test_device_rules_property.py tests/test_record_threats.py
+      - run: pip install pytest && PYTHONPATH=src python -m pytest -q -rs tests/test_schwinger_run.py tests/test_schwinger_v1.py tests/test_schwinger_v2.py tests/test_schwinger_noise.py tests/test_device_rules_property.py tests/test_record_threats.py tests/test_schwinger_v3.py

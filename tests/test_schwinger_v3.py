@@ -24,7 +24,7 @@ N = P["shots"]
 
 def test_registration_isolated_and_science_unchanged():
     assert P["status"] == "DRAFT" and P["id"] == "schwinger-n4-v3"
-    assert R.blake(R.canonical(P)) == "4926a7e9345ce77a3c17880ba042b2b781700b9a2a9e3b4e66403e3bb091c798"
+    assert R.blake(R.canonical(P)) == "1809f6aeb62d38329daace4f037e3b5e3d166d89dd4e636917c73d24f6ab8a59"  # VF wording fix; reviewed draft was 4926a7e9...c798
     assert runner.REGISTRATIONS["v3"] == P and "v3" not in V.REGISTRATIONS
     assert P["compile"] is not V.PREREG["compile"]
     for key in V.PREREG.keys() - {"id", "status", "manifest", "retry"}:
@@ -73,6 +73,12 @@ def test_thresholds_use_exact_strict_comparisons():
 def test_no_diagnostic_overrides_primary(primary, bands, expected):
     assert S.reading(primary, bands) == {
         "primary": primary, "band": expected, "interpretation": P["reading"][expected][primary]}
+
+
+def test_low_fail_text_is_literal():
+    # VF (ChatGPT 2026-12-25): a single LOW miss must not be read as rejecting the noise model.
+    assert S.reading("FAIL", ["LOW", "LOW"])["interpretation"] == (
+        "Miss with LOW echo proxies on every pair. This result alone does not reject the noise model.")
 
 
 def test_balanced_contrast_cancels_fixed_bias_and_keeps_every_shot():

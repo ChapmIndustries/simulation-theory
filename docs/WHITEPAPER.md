@@ -4,7 +4,7 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.27** · 2026-12-25 · [Section 4.2](#contract-3-lattice-electromagnetism) reports independent replay, an oscillating plasma and a two-path quantum walk in a fixed field. See [Roadmap v1.9.13](ROADMAP.md) and [Changes since v1.0.26](#changes-since-last-version).
+**White paper v1.0.28** · 2026-12-25 · [Section 4.2](#contract-3-lattice-electromagnetism) follows light through plasma and a quantum walker through a changing field. [Section 6.2](#62-the-design) asks what a checker can catch. See [Roadmap v1.9.14](ROADMAP.md) and [Changes since v1.0.27](#changes-since-last-version).
 
 > **The idea in one minute**
 >
@@ -16,7 +16,7 @@ Code, experiments and interactive explorer: [ChapmIndustries/simulation-theory](
 >
 > On our two-dimensional grid, we computed only the region that could affect the observation. At the chosen place and time, the particles and their directions matched the full-grid calculation exactly. We also tested how closely the fluid follows theory. Some predictions failed. A faithful record lets us investigate why, without assuming our own universe runs this way.
 >
-> Now let two sheets of opposite charge move towards each other. They stop. Where did the energy in the electric field go? In the first model we can count it as heat. Give an electron fluid momentum and it can swing past the balance point, then swing back. [Contract 3](#contract-3-lattice-electromagnetism) shows how to check both accounts.
+> Now let two sheets of opposite charge move towards each other. They stop. Where did the energy in the electric field go? In the first model we can count it as heat. Give an electron fluid momentum and it can swing past the balance point, then swing back. Now shake one column of that fluid at a steady rate. In a [thin plasma](#contract-3-lattice-electromagnetism) the signal reaches the far side of a ring. Make the plasma four times as dense and the signal fades within a few cells. How far can we predict it will go?
 
 **How to read this**
 
@@ -24,7 +24,7 @@ Start with Section 1 for the one-page overview and status labels. Look for the d
 
 - **Continuous integration (CI)** runs automated software checks on every change. Anyone can rerun them in minutes.
 - **Registered** or **preregistered** means we committed the prediction and the decision rule to the repository before collecting data. We report the result and its uncertainty whether the test passes or fails. The number after ± tells you how far the uncertainty range extends on either side of an estimate. Ranges are not all of one kind (some are 95% intervals, some one standard error), so each experiment’s public **run note** says which kind it is and how to interpret it.
-- **Local pre-run predictions** have a weaker timing record. A hash identifies the exact text. By itself it cannot show when that text was written. The plasma and two-path walk records below say what was available before execution.
+- **Local pre-run predictions** have a weaker timing record. The authors wrote down their predictions and hashed them before the reported runs. A hash identifies the text. It cannot establish when someone wrote it. The EM and two-path walk records describe local registrations without external timestamps.
 - **Exploratory** measurements show what happened under the stated conditions. They can suggest a new test. They cannot count as a successful prediction made in advance.
 
 Sections 2 to 8 explain the design. Section 4 opens with a quick glossary. Section 9 discusses novelty, limitations and what we can infer about our universe. Section 9.5 answers four scientific questions. Sections 10 and 11 list the open questions. A longer glossary follows. Appendices A and B trace the two longest experimental programs. Appendix D lists changes by version.
@@ -145,11 +145,13 @@ We built a **lattice gas**, a fluid simulator that counts particles on a grid us
 
 **A wider question.** On 2026-12-24 the [project changed direction](https://github.com/ChapmIndustries/simulation-theory/blob/5d4ead605b59757f9e5eed15f58d53f4ec2d726e/handoff/briefs/BRIEF_TD_Docs_v1.9.12_WP1.0.26_ChatGPT_2026-12-25.md). The six-direction gas model (FHP-I) now takes a small share of the research effort. We keep the gas as a benchmark while testing new laws on the same ledger.
 
-In [lattice electromagnetism (EM)](#contract-3-lattice-electromagnetism), charges move across a square grid. An independent program matched every state fingerprint across 20 runs of 100 ticks each. Two additional cases exposed errors even though both programs still counted every charge correctly. Those cases now agree. A difference at the largest permitted tick remains open.
+In [lattice electromagnetism (EM)](#contract-3-lattice-electromagnetism), charges move across a square grid. An independent program matched every state fingerprint across 20 runs of 100 ticks each. Two additional cases exposed errors even though both programs still counted every charge correctly. Both examples now agree. Both programs also reject an attempt to step beyond the last allowed tick.
 
-Two software results go further. In a [slab of charged matter](#how-fast-do-the-electrons-swing-back), lowering the density to a quarter nearly doubled the time for one oscillation. In a [two-path walk](#can-a-walker-detect-flux-inside-a-loop), changing the magnetic flux inside a loop changed the chance of finding the walker at an exit. The field on the paths was zero. The walker read a fixed field and had no effect on it.
+In the [plasma model](#how-fast-do-the-electrons-swing-back), cutting the density to a quarter nearly doubled the time for one oscillation. We used that same restoring force to predict how rapidly a light signal would fade in a denser plasma. The predicted distance for the field amplitude to fall to about 37% was **1.62452625 cells**. We measured **1.62452628**.
 
-In two-dimensional gas tests, computing only the cells needed for the requested region gave the same answer as evolving the entire grid, bit for bit (every binary digit matched). How much work this saves depends on how far ahead the observation is and how large the region is (Section 3.5).
+In the [first combined test](#can-a-walker-detect-flux-inside-a-loop), a walker took two routes around a fixed patch of magnetic flux. Changing the flux changed the odds at the exits. In the second test the field changed while the walker moved. Reading a link one tick late sent all the weight to an exit that should have received half. The walker had no effect on the field. Both tests calculated exact probabilities in software.
+
+In two-dimensional gas tests, computing only the cells needed for the requested region gave the same answer as evolving the entire grid, bit for bit (every binary digit matched). How much work this saves depends on how far ahead the observation is and how large the region is (Section 3.5). For one EM cell at tick 4, [local replay](../runs/2026-12-25_em_cone.md) needed 140 updates on a 128 × 128 grid. We also [verified two complete EM chains](../runs/2026-12-25_em_ledger.md) of 1,000 steps each.
 
 Sound speed and several directional properties matched predictions. An initial **channel-flow batch** (a group of runs simulating fluid flowing between parallel walls) failed its registered test. A registered rerun passed.
 
@@ -163,7 +165,7 @@ The following remain open or pending:
 
 - An independent distributed deployment.
 - A complete 3D fluid simulation.
-- Light travelling through plasma, a walk in an evolving field, a field that responds to the walker, and realistic three-dimensional electromagnetic and gravitational dynamics.
+- A field that responds to the walker, a joint account of their energy and momentum, and realistic three-dimensional electromagnetic and gravitational dynamics.
 - Large GPU-based fluid demonstrations.
 - Implemented observer accounts.
 - A passing hardware test of the Schwinger model, in which charged particles interact with an electric field along a line (Martinez et al. 2016). Each run failed one required check. Both registrations are closed. The first ran on [IBM Kingston](../runs/2026-12-23_schwinger_v1_ibm_kingston.md) on 2026-12-23 (16 of 17 checks). The second ran on [IBM Fez](../runs/2026-12-24_schwinger_v2_ibm_fez.md) on 2026-12-24 (16 of 17 checks).
@@ -276,7 +278,7 @@ In the lattice gas, one tick moves a particle at most one step to a neighboring 
 
 We borrow the letter physicists use for the speed of light and write the gas grid’s speed limit as c = 1 (one cell per tick).
 
-This limit depends on the update rule. In [lattice electromagnetism](#contract-3-lattice-electromagnetism), successive local updates require allowing up to two cells per tick when tracing possible causes. A long light wave in that model travels only half a cell per tick. Neither figure measures the speed of light in nature.
+This limit depends on the update rule. In [lattice electromagnetism](#contract-3-lattice-electromagnetism), successive local updates require allowing up to two cells per tick when tracing possible causes. Allow three for a complete block that also moves the walker. In vacuum, a long light wave travels only half a cell per tick. None of these figures measures the speed of light in nature.
 
 The implemented fluid model uses a hexagonal arrangement of neighboring cells (Frisch et al. 1986).
 
@@ -376,9 +378,25 @@ The initial state is defined reproducibly from the seed.
 
 Each step uses the previous step's output. Recording fingerprints of intermediate layers lets an auditor check a step against those inputs without replaying the whole cone from the beginning (Appendix C).
 
-The implemented 2D calculations have been checked against corresponding full-box results for bit-exact agreement.
+**One EM cell, four ticks ahead.** Start with a checked snapshot. In each direction a charge transfer can depend on what a neighbouring cell saw on its far side. Allow two steps along grid edges for every tick we trace backwards. On a 128 × 128 grid that takes us to a diamond eight steps out from the target. Read its 145 starting cells. Work forwards through ever smaller diamonds.
 
-That does not establish a complete production network for publishing, storing, and independently auditing arbitrary cone claims.
+| Tick | 1 | 2 | 3 | 4 | Total updates |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Local replay | 85 | 41 | 13 | 1 | **140** |
+| Full grid | 16,384 | 16,384 | 16,384 | 16,384 | **65,536** |
+
+The [lazy EM renderer](../src/simtheory/em_cone.py) computes a cell only when the question needs it. The [comparison](../runs/2026-12-25_em_cone.md) covered the drift and undriven plasma rules. Every requested value matched the full box across 9,888 random comparisons and another 2,556 results in 84 timed pairs. A separate control kept all immediate neighbours unchanged and altered a cell two steps away. The answer changed under both laws.
+
+**When does the saving disappear?** Join opposite edges of a 16 × 16 grid to make a torus. By tick 8 even a one-cell question needs every starting cell. The cone still uses 960 updates against 2,048, but it also has to work out which cells to visit. Here are the [original median times](../runs/2026-12-25_em_cone.md#selected-cold-queries) in milliseconds for a fresh query, three pairs per case.
+
+| Tick | Drift, cone | Drift, box | Plasma, cone | Plasma, box |
+| --- | ---: | ---: | ---: | ---: |
+| 4 | 1.380 | 2.839 | 1.884 | 5.552 |
+| 8 | 10.677 | 7.892 | 11.484 | 9.194 |
+
+These samples bracket a timing crossover on that host for both laws. The work counts are repeatable, but the faster method can change with machine load. The clocks include planning and reading the cone from a resident snapshot. They exclude preparing and validating the common starting state. The [local plan](../runs/2026-12-25_em_cone.md#original-prediction-record) tested equality and work counts. It set no speed threshold.
+
+A local calculation assumes a valid full history. It could miss an overflow on the far side of the grid. It cannot certify an entire block, compute its full fingerprint or audit a network of workers.
 
 **Worked example**
 
@@ -402,7 +420,7 @@ The project begins with a simple form of physics whose rules can be checked exac
 
 It then investigates more complicated physical models.
 
-> **What has been tested?** Software tests cover the gas, two 2D electromagnetic rules and a quantum walk in a static field. The hardware experiments used different systems. Realistic gravity and a hardware-backed quantum block remain open.
+> **What has been tested?** Software tests cover the gas, two 2D electromagnetic rules, light in plasma and quantum walks in fixed and changing fields. The hardware experiments used different systems. Realistic gravity and a hardware-backed quantum block remain open.
 
 > **Quick glossary**
 >
@@ -567,9 +585,11 @@ The essential idea is that the calculation can be repeated without trusting the 
 
 #### Contract 3. Lattice electromagnetism
 
-**Three ways to check a field.** Can someone reproduce every step from the written rule? Where does the energy go when charges move? Can the field change a quantum walk on the same cells? The results below cover two draft EM rules and one software walk. Each question needs its own evidence.
+**How far can a signal travel?** We can ask which cells could affect the next tick, how far a wave actually travels, or whether its timing changes what a detector sees. Each question has a different test. All the results in this subsection come from classical software.
 
-“Contract 3” follows the walk and the Schwinger model in Appendix C. The [EM v0.1 drift rule](contracts/CONTRACT_LatticeEM_v0.1.md) uses five grids and ID 2. The [EM v0.2 plasma rule](contracts/CONTRACT_LatticeEM_v0.2.md) adds two momentum grids and uses `0x454D0002`. The [engine](../src/simtheory/contracts/lattice_em.py) hashes the rule ID, dimensions, tick and ordered grids together. The [core ledger](SPEC_CORE_LEDGER.md#9-open-points) also reserves 2 for a proposed gas rule. Mixed records still need a way to identify the law unambiguously.
+“Contract 3” follows the walk and the Schwinger model in Appendix C. Under the [2026-12-25 decision in the core ledger specification](SPEC_CORE_LEDGER.md#9-open-points), **ruleset 2 belongs to LatticeEM v0.1**. That [drift rule](contracts/CONTRACT_LatticeEM_v0.1.md) has five grids. The [v0.2 plasma](contracts/CONTRACT_LatticeEM_v0.2.md) adds two momentum grids and uses `0x454D0002`. The [v0.3 light experiment](contracts/CONTRACT_LatticeEM_v0.3.md) keeps the plasma identifier, grid layout and free evolution. It can also drive one column from outside.
+
+The [engine](../src/simtheory/contracts/lattice_em.py) hashes the identifier, dimensions, tick and ordered integer grids together. Neither EM fingerprint format changed. The decision in §9 supersedes the old reservation in §11. A future gas rule would need a free number. Gas rules 1 and 3 retain their original meaning.
 
 **What moves in a v0.1 tick?** Imagine a square grid with opposite edges joined. A node holds counts of positive and negative tokens. Each link carries an electric field. Each square carries a magnetic field. All are integers. The model first updates the magnetic field from the electric field around each square, rounding halfway cases to the nearest even integer. The electric field guides the tokens. For a positive token choose the strongest outward field. For a negative one choose the strongest inward field. A move needs a strength of at least 2. Break ties in the order east, north, west, south. At most one token of each sign can leave a node per tick. Each crossing contributes to the signed current on its link. The updated magnetic field and the current then change the electric field, and the tokens arrive.
 
@@ -583,7 +603,7 @@ The [first exploratory measurements](../runs/2026-12-25_lattice_em_first.md#exac
 
 Why check the whole state if charge always balances? In the [TA review](../handoff/reviews/REVIEW_LatticeEM_IndependentImpl_ChatGPT_2026-12-25.md) of the earlier engine, two additional inputs produced wrong but apparently balanced answers. A large difference wrapped around before rounding. In the other case a sign change overflowed and two tokens stayed put when they should have moved. Both errors passed A1 and A2.
 
-At [the revision examined here](https://github.com/ChapmIndustries/simulation-theory/tree/93e00cb7e85c28c54c7e22994297c171cf6225e2), both examples agree. **The tick limit still differs.** The v0.1 text and independent program stop at 2⁶³ − 1. The project program accepts the next tick. Even a correct final root cannot by itself identify the starting state. Two different charged arrangements can lead to the same successor. Start replay at a trusted checkpoint. [Appendix C](#replaying-the-em-checks) gives the boundary cases.
+At [PR 109, revision `e9f3389`](https://github.com/ChapmIndustries/simulation-theory/tree/e9f3389335d52cd0e3cafaf5909933750868ab3e), both arithmetic examples agree. The [boundary test](../tests/test_lattice_em_differential.py) also shows that both full-step programs stop at tick 2⁶³ − 1 for v0.1. Even a correct final root cannot identify the starting state on its own. Two different charged arrangements can lead to the same successor. Start replay at a trusted checkpoint. [Appendix C](#replaying-the-em-checks) gives the boundary cases.
 
 ##### How well do the waves follow the grid formula?
 
@@ -644,7 +664,30 @@ On a periodic 24 × 5 grid, the [release experiment](../runs/2026-12-25_lattice_
 
 For each density the [runner](../experiments/lattice_em_plasma.py) checked all 4,097 states including release. Both token totals stayed fixed. Counts remained nonnegative, ions stayed in place and the Gauss residual stayed zero at every node. The scalar and NumPy grids and roots matched. Every requested transfer went through. These drift bounds apply to this release and time window. Depleted cells can limit transfers and change that balance.
 
-The old capacitor had an empty gap. The new slab contains an electron fluid and fixed ions. Changing the geometry and material as well as the rule prevents a direct estimate of inertia’s effect alone. The oscillation here runs along the electric field with zero magnetic field throughout. Light crossing the plasma is a separate test.
+The old capacitor had an empty gap. The new slab contains an electron fluid and fixed ions. Changing the geometry and material as well as the rule prevents a direct estimate of inertia’s effect alone. The oscillation here runs along the electric field with zero magnetic field throughout. To study light we turned the motion sideways.
+
+##### How far does light travel in plasma?
+
+Imagine a row of electrons that can move up and down while a light wave travels to the right. The moving electrons create a current that changes the electric field. More electrons give a stronger response. As the density rises, so does the lowest frequency at which a wave can travel, the **cutoff**.
+
+We first let waves travel freely around a 64 × 3 grid with opposite edges joined. Five wavelengths at each of two densities gave ten tests of **dispersion**, the relation between wavelength and frequency. [All ten waves](../runs/2026-12-25_light_in_plasma.md#freely-traveling-waves) travelled predominantly in the predicted direction. The largest relative frequency error was 4.10 × 10⁻⁹ against a limit of 2 × 10⁻⁵. We tracked the oscillation of a wave throughout the ring. The speed of a travelling pulse would require another measurement.
+
+Then we started two 48 × 3 rings at rest. We drove one column with the same repeating signal, one cycle every 16 ticks. Its angular frequency was about 0.393 radians per tick. The [v0.3 calculation](contracts/CONTRACT_LatticeEM_v0.3.md) put that frequency above one cutoff and below the other.
+
+| Ions per cell | Predicted cutoff in radians per tick | What happened at the drive frequency |
+| ---: | ---: | --- |
+| 2²⁸ | 0.251 | Waves travelling both ways around the ring interfered and formed a standing pattern. |
+| 2³⁰ | 0.505 | The field amplitude fell at each of the first eight steps away from the source. |
+
+Below cutoff a field can still oscillate near the source. This fading response is called an **evanescent wave**. The [local registration](../runs/2026-12-25_light_in_plasma_REGISTRATION.md) predicted the distance over which the amplitude would fall to 1/e of its initial value, about 37%. The [measured length](../runs/2026-12-25_light_in_plasma.md#what-changed-at-the-cutoff) came from the slope of the logarithm of the amplitude at columns 1 through 8.
+
+| Quantity | Prediction | Measurement | Relative error | Allowed |
+| --- | ---: | ---: | ---: | ---: |
+| Evanescent length in cells | **1.62452625** | **1.62452628** | 2.14 × 10⁻⁸ | 0.002 |
+
+The relative error uses the unrounded values. This length describes **electric field amplitude** at one frequency. The squared amplitude decays over half that distance. The two rings bracket the cutoff without measuring its exact location. They tell us neither the fraction of power transmitted through a slab nor what a detector would see at every instant.
+
+The ions stayed fixed. No electron transfer hit its limit. This was a linear transverse test without magnetic rotation of the fluid. The [runner](../experiments/lattice_em_light_in_plasma.py) matched the direct and array states and roots at all 13,324 snapshots, including 12 starts. Its energy check accounted for the work of the source and the effect of rounding. The pre-run hash has no independent timestamp.
 
 ##### Can a walker detect flux inside a loop?
 
@@ -665,7 +708,27 @@ At tick 8 the paths meet in different direction channels. Looking only at the po
 
 The predicted weights and the SHA-256 of the prediction file were posted in the task conversation before the first walk. The [timing record](../runs/2026-12-25_walk_aharonov_bohm.md#what-was-fixed-and-when) has no independent timestamp or pre-run Git commit. These are exact calculations in software. The [hardware plan](../runs/2026-12-25_walk_aharonov_bohm_IBM_PLAN.md) is prospective.
 
-**The coupling goes one way.** The EM clock stayed at zero throughout the nine walk ticks. The walker supplied no current. This test measures neither field evolution nor energy exchange. The four published EM roots cover the snapshots alone. Field evolution, a response to the walker and a joint ledger record remain [open](ROADMAP.md#fields-and-the-quantum-walk).
+**The coupling in this first test goes one way.** The EM clock stayed at zero throughout the nine walk ticks. The four EM roots identify the four field snapshots. The next test advances both clocks.
+
+##### Combined test 2. Does a single tick change the detector counts?
+
+In [UA-1](../runs/2026-12-25_coupled_block.md), the walker takes two short routes across a 4 × 4 plasma grid. One arm crosses a link while the field is strong. The other crosses the opposite link a tick later, when the magnetic field has vanished. The two arms meet at tick 2. Their position alone cannot reveal the difference. At tick 3 they mix and separate, turning the difference in phase into an observable split.
+
+One [coupled block](contracts/CONTRACT_CoupledBlock_v0.1.md) advances the plasma, updates the phases on the links and then moves the walker one step. The program accepts both new states together. Keep the same starting input X, charge +1 and route. Change only the time at which the walker reads the links.
+
+| Links used for each hop | East weight | North weight | Chance of going east |
+| --- | ---: | ---: | ---: |
+| Newly updated | 2 | 2 | 1/2 |
+| Frozen at injection | 0 | 4 | 0 |
+| One tick old | 4 | 0 | 1 |
+
+The detector counts are **exact integer weights**. Dividing by four gives probabilities for this input. No device sampled these exits. Every row sums to four, so checking the total alone would miss either timing mistake.
+
+The [local plan](../runs/2026-12-25_coupled_block_REGISTRATION.md) set three starting inputs and four probe charges. All 12 predictions matched in both phase conventions, called gauges. One convention changes with time. Leaving out the corresponding rotation at the start of a hop also sent all the weight east in the example above. The hash of the plan was posted before the run without an external timestamp.
+
+The [runner](../experiments/coupled_block_run.py) replayed 24 histories of four blocks each. All **120 joint roots** matched on replay, counting 24 starts and 96 updates. Each root commits to the EM state, probe charge, walk amplitudes, links and walk counters in a particular gauge. Different gauges can have different roots while all detector probabilities agree. Keep the ordered instructions separately. At tick 4 the seven EM grids had returned to their starting values. Both clocks and the walker had advanced.
+
+**No backreaction.** The electrons contribute current to the field. The walker contributes none. The energy check covers the plasma and its field. A closed energy and momentum balance including the walker remains open. The [coupling rule](contracts/CONTRACT_CoupledBlock_v0.1.md#2-one-atomic-block) also requires the electric field on every link at the start of each block to be divisible by four. Both combined tests ran in software only.
 
 #### What remains open in three dimensions
 
@@ -698,7 +761,7 @@ First, can a quantum processor produce measurement distributions consistent with
 
 Second, can those measurements safely determine the next state of a shared ledger without giving the measurement supplier an opportunity to manipulate the outcome?
 
-The first question has been tested on small real quantum processors. The [two-path walk](#can-a-walker-detect-flux-inside-a-loop) in Section 4.2 is a separate classical calculation of exact probabilities.
+The first question has been tested on small real quantum processors. Both [two-path walks](#can-a-walker-detect-flux-inside-a-loop) in Section 4.2 calculate probabilities exactly on a classical computer.
 
 The second remains unresolved.
 
@@ -875,7 +938,7 @@ Bitcoin-style proof of work is a lottery: puzzles are hard to solve, trivial to 
 
 A **source** supplies data from the previous tick, a **worker** computes the next tick for a region and an **auditor** checks the work. In our simulations a second worker helped catch errors, but that protection largely disappeared when the workers teamed up.
 
-**The design in six steps** (full text with formulas: appendix C).
+**The gas design in six steps** (full text with formulas in Appendix C).
 
 1. **Split.** Each tick's work is cut into regions. In the gas, a worker needs only its region and a one-cell border around it. For the EM rule, allow a two-cell border. Workers can then compute a tick independently.
 2. **Commit first.** A worker publishes a fingerprint (Merkle root) of its result before anyone knows what will be checked.
@@ -884,7 +947,24 @@ A **source** supplies data from the previous tick, a **worker** computes the nex
 5. **Wait before it is final.** An error that slips through does not fix itself, because later ticks build on it. So results become final only after a challenge window (proposed: 1,000 ticks or 24 hours) in which anyone may replay a tick and prove it wrong; a proven error rolls the chain back and redoes only what depended on it. Optimistic rollups also leave time for challenges (Ethereum.org 2026, Arbitrum n.d.).
 6. **Put something at stake.** Once a machine outside Chris's own takes part, work is assigned in proportion to a deposit (a bond), and a caught cheater loses it.
 
-**What the simulations found.** Some tests used separate programs on one computer. All prices are assumptions and credits are simulated units of work. Appendix B gives the registered experiments, automated checks and failures in order.
+#### What can we check on an EM chain?
+
+Start with a magnetic pulse and a uniform electric field on a 12 × 10 grid. The [EM ledger](../src/simtheory/em_ledger.py) records one header for the starting state and one for every step. Each new header points to its predecessor and commits to the new state. The [demonstration](../runs/2026-12-25_em_ledger.md) built two undriven chains under a [local pre-run plan](../runs/2026-12-25_em_ledger_prereg.md). The [command-line verifier](../src/simtheory/verify_tool.py) ran in EM mode (`verify_tool --verify --em`) with a separately trusted starting fingerprint.
+
+| Chain | Ruleset | Successor blocks | Headers including the start | Verifier output |
+| --- | --- | ---: | ---: | --- |
+| Drift | `2` | 1,000 | 1,001 | `ok 1000` |
+| Plasma | `0x454D0002` | 1,000 | 1,001 | `ok 1000` |
+
+**Why replay the step?** Change one bit of the magnetic field and recompute the fingerprint. All the charges still balance. Full replay catches the change because the rule gives a different field. The [tests](../tests/test_em_ledger.py) also reject a substituted parent, a switch of law and a repeated block. The starting fingerprint matters because two different inputs can produce the same next state.
+
+**What if we check only one tile?** The [Proof of Simulation (PoS) check](../src/simtheory/em_pos.py) selects a tile after the worker commits to its result. In a [diagnostic](../runs/2026-12-25_em_ledger.md#what-a-region-check-proves), one altered cell lay in one of 30 tiles. The checker detected that same error in 36 of 1,000 drift challenges and 37 of 1,000 plasma challenges, exactly when it picked that tile. The demo derives repeatable challenges from the block height. A live audit would need fresh randomness revealed after commitment. Full replay caught it in both chains.
+
+Only the calculation of the next tile is local. Each EM fingerprint covers an entire state. The checker still reads both snapshots to verify the fingerprints and audit charge. These tests establish neither a proof from a tile alone nor agreement among independent machines. The verifier covers the two free EM laws. The driven column and the joint walk have separate replay instructions.
+
+#### What happened in the gas trials?
+
+Some tests used separate programs on one computer. All prices are assumptions and credits are simulated units of work. Appendix B gives the registered experiments, automated checks and failures in order.
 
 A [local TCP control](../runs/2026-12-25_pos_tcp_DESIGN.md#loopback-observation-and-limits) connected separate programs on one computer. Workers submitted 60 regions across 20 blocks, and all 960 sampled openings passed. This control did not test independent duplicates or payments. The [two-machine Proof of Simulation trial](ROADMAP.md#network) still needs independent replay, the replacement payment system and review before its rules are frozen.
 
@@ -935,7 +1015,7 @@ Putting every token in one cell at t = 0 is a natural reading of the Big Bang, b
 ### 7.3 Lazy light-cone rendering (the "infinite cosmos")
 We followed moving views across the grid and found we could discard the interior of each past light cone without repeating work. The prototype saved memory but ran more slowly.
 
-In the gas, a region of radius R at tick t depends only on the starting grid within radius R + t. For either EM rule in Section 4.2, R + 2t is a conservative bound on which initial cells can affect local values. Full-state acceptance and hashing are separate. The walk also needs its links prepared before the first hop. The following examples use the gas rule’s one-cell limit.
+In the gas, a region of radius R at tick t depends only on the starting grid within radius R + t. For the [undriven EM comparisons](#35-box-mode-and-cone-mode) allow R + 2t. For a [whole coupled block](contracts/CONTRACT_CoupledBlock_v0.1.md#2-one-atomic-block), the walk can add one hop after the EM stages, so R + 3t is a safe bound given prepared links and the schedule. The EM benchmark leaves local rendering of the combined system open. Full-state acceptance and hashing are separate. The following examples use the gas rule’s one-cell limit.
 
 - To see a 10-cell region at tick 100, we compute a cone that starts 210 cells across at genesis and shrinks each tick, not the whole universe.
 - As an observer wants to see farther, or later, we grow the cone. Distant regions are not "real" in the ledger until something needs them. This is a literal version of Chris's "rendered locally, information arrives on a delay".
@@ -958,7 +1038,7 @@ In the gas, a region of radius R at tick t depends only on the starting grid wit
 |---|---|---|
 | Reference gas ledger | Python, standard library, pytest (built). Independent C, JavaScript and Go ledgers must produce the same hashes (built) | Easy for every agent to read and review; independent builds test the spec, not just the code |
 | Fast engine | NumPy and C run on CPUs. The proposed GPU work would use CuPy, Numba-CUDA or Taichi on the RTX 5070. | Parallel updates must agree with the reference, including at integer limits. See [the EM boundary checks](#replaying-the-em-checks). |
-| State commitments | The gas uses a Merkle tree per block, sparse in cone mode. EM hashes a header followed by five grids in v0.1 or seven in v0.2. | The gas tree supports regional checks. The EM root covers the whole EM state. A joint field and walker record remains open. |
+| State commitments | The gas uses a Merkle tree. EM hashes a header and five drift grids or seven plasma grids. [UA-1](../runs/2026-12-25_coupled_block.md) adds a separate joint fingerprint. | The gas tree supports regional checks. EM checks still read complete snapshots. Replaying the coupled state also requires the external schedule. |
 | Chain | Custom ledger first. For teaching, we could post fingerprints to Anvil, a local Ethereum test network. MUD is an example of a framework for building worlds on Ethereum (Lattice n.d.). | Ethereum measures work in units called gas. In November 2025 the block budget rose to 60 million gas (Avan-Nomayo 2025). Saving one tick of a 32 × 32 × 32 cube would take more than twelve such budgets. Writing a nonzero value to a new, previously unused storage slot (32 bytes of data) costs about 22,100 gas on the first access in a transaction (Tang 2019, Buterin and Swende 2020). One per cell costs about 724 million for all 32,768 cells. Even the proposed 2026 target of about 200 million (Fenton 2025) covers less than a third of a tick. We could compute elsewhere and publish just the fingerprint. |
 | Quantum | Qiskit or Braket SDK simulators first (free, local). Then real hardware: IBM Quantum Open Plan (free, the resource-unit equivalent of up to 10 QPU minutes per rolling 28-day window, re-checked 2026-12-12; a 2026 promotion lets active users opt in to the resource-unit equivalent of 180 more minutes over 12 months, IBM Quantum 2026) or Amazon Braket (per-task plus per-shot fees, Amazon Web Services n.d.). Check the pricing page before each run. | Local simulation is free. Small hardware jobs may fit IBM’s allowance. |
 | Viewer | Open [the explorer](../viewer/explorer.html) with [its JavaScript ledger](../viewer/stledger.js) beside it. Teaching tabs 1–8 are live in this version. The seven interactive lessons cover accounts, tokens, laws as contracts, blocks, cheat and get caught, light cones and [driven flow](../runs/2026-12-13_explorer_channel_reference.md). Tab 8, “What this shows”, summarises the limits. Tab 9 is the [30-question quiz](../viewer/quiz_v0.2.json). | All nine tabs are available offline. [Independent factual sign-off and timed first visits](ROADMAP.md#quiz-and-visits) remain open. Flying an observer is planned. |
@@ -1040,19 +1120,19 @@ In our design each cell is an account in a public, replayable ledger. From one s
 
 ### 9.5 What it can tell us: four questions with measurable answers
 
-Building a simulation cannot show that we live in one (9.3). It can answer narrower questions that have right and wrong answers. The predictions described as registered experiments were committed to the repository before their data, and their failures are reported as failures. The table also includes engineering demonstrations and adversarial software tests, which are identified separately and are not all registered physics experiments. The [field tests](#contract-3-lattice-electromagnetism) have their own evidence labels. Neither the slab prediction nor the two-path table has a pre-run Git commit.
+Building a simulation cannot show that we live in one (9.3). It can answer narrower questions that have right and wrong answers. The predictions described as registered experiments were committed to the repository before their data, and their failures are reported as failures. The table also includes engineering demonstrations and adversarial software tests, which are identified separately and are not all registered physics experiments. The [field tests](#contract-3-lattice-electromagnetism) have their own evidence labels. The slab, both combined walks, light in plasma, the EM cone and the EM ledger have local pre-run records without independent timestamps.
 
 | | Question | Answer so far | Still open |
 |---|---|---|---|
 | Fluid | Which grid effects can we predict? | Sound speed and directional viscosity matched their tests, as did the stress carried by hidden conserved quantities. Viscosity levelled off near 0.704, 5.9% above the Boltzmann value of 0.665, and the predicted logarithmic growth rate **failed**. Even using measured inputs, changing the box size affected stress memory only about half to two thirds as much as predicted. The individual uncertainty ranges were wide. In the joint test, p = 0.003 means that if the prediction and test assumptions held, a discrepancy at least this large would be very rare (Appendix A). | Pair memory accounts for about 97% of the 64-tick excess viscosity (registered, confirmed). A second registered test confirmed the predicted drop in memory from ticks 65–96 to 161–256. Three-particle memory was confirmed at densities 1/4 and 1/8, and the four-particle model met its numerical margin on fresh runs at density 1/8 over 16 ticks (CE-v1, CF-v1, CG-v1). [CG-v1 launch compliance](ROADMAP.md#gas-and-lessons) remains open. The long-wave plateau near 0.704, the remaining ~0.001 and the box-size dependence remain open. |
-| Camera | When is it cheaper to compute only what a camera sees? | For one cell in the 2D gas, the saving lasts until the cone spans 0.4 to 0.8 of the box width. One cone covers the flight of a camera moving below the speed limit. Keeping two outer layers cut peak memory by a factor of 4.1 at T = 128 (section 7.3). | GPU timings, 3D, cheap rewinds and the cost of recording layer fingerprints. |
-| Checks | Can independent computers check the work? | Four gas implementations agree on the reference examples. The [independent EM program](#replaying-the-em-checks) matched all 2,000 sampled steps. In simulations a late repair cost 0.04% to 14% of a full box replay, but checking a 256-cell region with all roles paid cost 16.6 times a bare recomputation. A dishonest duplicate can defeat the second check, and bonds can make cheating costly without preventing it (sections 6 and 8, Appendix B). | The last legal EM tick, separate machines, meaningful stakes without money and independent review of the replacement settlement rules (section 9.4). |
+| Camera | When is it cheaper to compute only what a camera sees? | For one cell in the 2D gas, the saving lasts until the cone spans 0.4 to 0.8 of the box width. One cone covers the flight of a camera moving below the speed limit. Keeping two outer layers cut peak memory by a factor of 4.1 at T = 128 (section 7.3). On the 16 × 16 EM torus, the [original medians](../runs/2026-12-25_em_cone.md#selected-cold-queries) favoured the full grid at tick 8 despite fewer local updates. | GPU timings, 3D, cheap rewinds and the cost of recording layer fingerprints. |
+| Checks | Can independent computers check the work? | Four gas implementations agree on the reference examples. The [independent EM program](#replaying-the-em-checks) matched all 2,000 sampled drift steps. Both [EM chains](../runs/2026-12-25_em_ledger.md) passed 1,000 steps of full replay. In simulations a late repair cost 0.04% to 14% of a full box replay, but checking a 256-cell region with all roles paid cost 16.6 times a bare recomputation. A dishonest duplicate can defeat the second check, and bonds can make cheating costly without preventing it (sections 6 and 8, Appendix B). | Independent coupled replay, separate machines, meaningful stakes without money and independent review of the replacement settlement rules (section 9.4). |
 | Quantum | Where does quantum hardware help? | Nowhere yet. Both devices passed the walk distribution test, but only IBM Fez passed the phase test. Noise matters well before classical simulation becomes difficult. In software tests with a fixed schedule, fake or cherry-picked measurements could not steer the next state, but choosing the schedule after seeing the random number still can (Appendix C). The registered Schwinger runs on IBM Kingston (v1) and IBM Fez (v2) each passed 16 of 17 checks and closed with FAIL. A classical noise control showed all four saved calibration models pass although both devices failed. | The [v3 draft](../runs/2026-12-25_schwinger_v3_REGISTRATION_DRAFT.md) proposes a same-job estimate of two-qubit error. A second review, freeze and hardware approval remain open. |
 
 ## 10. What is still open
 
-- The [slab oscillation](#how-fast-do-the-electrons-swing-back) had no magnetic field. At which frequencies would a light wave travel through that plasma? How would rounding and restricted transfers affect the result?
-- What happens to the [two-path signal](#can-a-walker-detect-flux-inside-a-loop) if the field changes during the walk? Can a walker also supply current to the field while both laws preserve charge and account for energy?
+- How closely does the [plasma cutoff](../runs/2026-12-25_light_in_plasma.md#what-changed-at-the-cutoff) follow the prediction across a finer sweep of frequencies? When do rounding and limits on electron transfers change the answer?
+- Can the [walker](../runs/2026-12-25_coupled_block.md) supply current to the field while the combined rules preserve charge and account for energy and momentum?
 - Why does the fluid remember past forces differently from what the theory predicts as the box grows?
 - Can workers on separate machines agree on what happens when one misses a deadline?
 - Can independent reviewers find more ways to fool the repaired payment rules?
@@ -1061,7 +1141,7 @@ Building a simulation cannot show that we live in one (9.3). It can answer narro
 ## 11. What is still open in the design
 
 - Can independent reviewers confirm that the software follows the written rules, fixes the schedule in time and checks where the quantum data came from?
-- Can both EM implementations agree on the last valid tick and reject the same out-of-range inputs? Can one replay record distinguish the laws and commit to the field, walker and schedule?
+- Can an independent program replay the joint roots and the full phase schedule? Can a local query reproduce the coupled walk, and can an auditor check a tile without reading both full EM states?
 - Could measurements ever choose the next state safely if a supplier can hide unwanted results?
 - How much work can a graphics card save when a camera moves or rewinds in a three-dimensional world?
 - Can we extend the fluid and field models to three dimensions and add gravity while keeping an accurate account of matter and energy?
@@ -1080,11 +1160,14 @@ Appendix D records the project decisions and research priorities behind these qu
 - **Mode coupling / long-time tail:** in a fluid, a disturbance does not die away at once; slow, large-scale motions keep a memory of it. Mode-coupling theory predicts the size of that memory. Our registered tests found less of it than the formula predicts.
 - **Propagator:** how one slow motion of the fluid fades with time. An ingredient of the mode-coupling formula, which we first took from theory and then measured.
 - **Registered (preregistered) test:** the prediction and the rule for judging it are committed to the repository before the data exist, so the result cannot be tuned afterwards. A registered failure is a prediction that lost such a test.
+- **Local registration.** A plan written and hashed before the reported calculation. An external timestamp would give other people evidence of when it existed.
+- **Evanescent length.** The distance over which the amplitude of a fading wave falls to 1/e of its starting value, about 37%.
+- **Backreaction.** A change in the field caused by the probe itself. The simulated electrons affect the field. The walker only reads it.
 - **Spot audit / duplicate:** two ways to check a worker: recompute a few of its cells picked at random, or have a second worker redo the whole region (compare Sarmenta 2001 and Anderson 2020).
 - **Bond:** a deposit a worker or data source puts up and loses if caught cheating. Here always test tokens, never real money.
 - **Optimistic rollup:** a blockchain technique that accepts results provisionally and allows time to challenge them (Ethereum.org 2026, Arbitrum n.d.). Our challenge window serves a similar purpose.
 - **One-time (hash) signature:** a signature built only from hashes, where each key may sign once. Simple and checkable by anyone, but large, which is why it dominates the measured costs.
-- **Region, tick, halo.** A region is a block of cells given to one worker. A tick is one step of time. The halo is the border of neighbouring inputs needed for an update. Allow one cell for the gas and two for each lattice EM rule. A walk hop needs one cell after link preparation.
+- **Region, tick, halo.** A region is a block of cells given to one worker. A tick is one step of time. The halo is the border of neighbouring inputs needed for an update. Allow one cell for the gas and two for each lattice EM rule. A walk hop needs one cell after link preparation. Allow three as a safe upper bound for the two rules acting in sequence.
 - **Total variation distance:** a number from 0 to 1 saying how different two lists of probabilities are; 0 means identical.
 - **Navier-Stokes equations:** the standard equations of fluid flow. At low speeds and large scales, averages over a suitable lattice gas can recover their form, with known limitations (Frisch et al. 1986, Wolfram 1986).
 - **Galilean invariance:** the rule that physics looks the same from a steadily moving viewpoint. Simple lattice gases can break this symmetry (Wolfram 1986).
@@ -1165,8 +1248,8 @@ References 1–37 and 41–42 cover the work discussed in Sections 9.1 and 9.2. 
 | 38 | Ledger Universe | 2026a | Audit cost at the production region size: FHP-I, k = 64, d = 10% | Run note, 13 December | [Run note](../runs/2026-12-13_pos_audit_region.md) |
 | 39 | Ledger Universe | 2026b | schwinger-n4-v1 on IBM hardware | Kingston run note, 23 December | [Run note](../runs/2026-12-23_schwinger_v1_ibm_kingston.md) |
 | 40 | Ledger Universe | 2026c | Proof of Simulation: commit, post-commit challenge, spot audits, duplicates, bisection | Source code at `25c2931` | [Uniform checks](../src/simtheory/pos.py) · [Active cells](../src/simtheory/pos_predict.py) |
-| 41 | J. Villasenor and O. Buneman | 1992 | Rigorous charge conservation for local electromagnetic field solvers | Computer Physics Communications 69, 306–316 | [Publisher](https://www.sciencedirect.com/science/article/pii/001046559290169Y) · DOI 10.1016/0010-4655(92)90169-Y |
-| 42 | İ. Yalçınkaya and Z. Gedik | 2015 | Two-dimensional quantum walk under artificial magnetic field | Physical Review A 92, 042324 | [Article](https://doi.org/10.1103/PhysRevA.92.042324) · [Preprint](https://arxiv.org/abs/1508.03083) |
+| 41 | J. Villasenor and O. Buneman | 1992 | Rigorous charge conservation for local electromagnetic field solvers | Computer Physics Communications 69, 306–316 | [Publisher](https://www.sciencedirect.com/science/article/abs/pii/001046559290169Y) · DOI 10.1016/0010-4655(92)90169-Y |
+| 42 | İ. Yalçınkaya and Z. Gedik | 2015 | Two-dimensional quantum walk under artificial magnetic field | Physical Review A 92, 042324 | [Article](https://journals.aps.org/pra/abstract/10.1103/PhysRevA.92.042324) · [Preprint](https://arxiv.org/abs/1508.03083) |
 
 ### Additional sources for methods, hardware and costs
 
@@ -1194,7 +1277,7 @@ Section 4.1 summarises the current results in plain language; Appendix E, sectio
 - *It is not mainly a long-time tail.* Two-dimensional fluids are expected to show a viscosity that grows logarithmically with wavelength in mode-coupling theory. A lattice gas experiment observed this trend (Kadanoff et al. 1989). [We predicted the growth rate](../runs/2026-12-12_fhp_green_kubo.md) from an equilibrium Green-Kubo measurement and tested it on fresh shear waves: 0.0072 ± 0.0025 predicted, 0.0123 ± 0.0037 measured, a registered failure. The Green-Kubo sum reaches about 0.700 within 64 ticks and is flat to 512 ticks, so most of the excess is short-time correlation beyond Boltzmann theory. Doubling the wavelength again (L = 1024) changed the viscosity by +0.0004 ± 0.0032: it levels off near 0.704, 5.9% above Boltzmann. A tail below about 0.005 per e-fold (an e-fold is a stretch of wavelength by a factor e ≈ 2.718) is not excluded; our own estimate including the staggered modes is 0.0021. **The slow part, measured directly.** A finite periodic box has no 1/t tail but a discrete set of slow modes, and mode-coupling theory predicts their contribution to the stress correlation with no free parameter. Present state: the slow correlation is **demonstrated** (1.14 ± 0.24 of the predicted size in a 128 × 128 box, nine standard errors from zero). Its predicted dependence on box size is a **registered failure**: on fresh seeds with a window fixed in advance, the difference between boxes came out at 0.71 ± 0.29 and 0.57 ± 0.38 of the prediction, and at 0.64 ± 0.27 and 0.51 ± 0.36 (together p = 0.003) when the prediction was rebuilt from two-point propagators measured in the simulation instead of Boltzmann ones. The registered conclusion, in the wording fixed before the result: the discrepancy persists after replacing the Boltzmann two-point propagators with measured ones; the retained quadratic, Gaussian mode-coupling approximation is quantitatively inadequate at these lags and box sizes. In plain terms the box dependence is between about half and two thirds of the predicted one, with wide intervals. The result does not say which part of the approximation fails: neglected connected four-point correlations, limits of projecting the stress onto pairs of slow modes, higher-order terms and dynamical corrections to the couplings all remain possible. Limits: two box differences that share the small box, intervals wide enough that 0.9 is only just excluded, one lattice gas at one density, and the measured-input test reused the re-test's stress data. No parameter was fitted to the target data. The three registered tests behind this, including the explanation we proposed and then had to withdraw, are told in order below. We have no theory for the 5.9% itself, nor for the transient.
 - *Half of the wavelength dependence is plain kinetic theory.* The linearised Boltzmann operator gives a k² correction, computed exactly with no simulation. It also predicts that viscosity at finite wavelength depends on the wave's direction relative to the lattice. Registered and confirmed: +0.040 ± 0.005 measured, +0.0375 predicted at k near 0.1. Any quoted lattice viscosity therefore states its wavelength and direction.
 - *A second method agrees.* An earlier lattice gas study examined the parabolic profile of channel flow (Kadanoff et al. 1989). We drove gas down a channel between bounce-back walls and estimated viscosity from the curvature of the steady velocity profile. Our [channel result](../runs/2026-12-12_fhp_poiseuille.md) agrees with the shear-wave value at the same wavenumber: +0.008 ± 0.014 at 64 rows; at 128 rows the first batch sat +0.017 ± 0.015 high (a registered failure) and a registered re-run with 16 fresh seeds gave −0.001 ± 0.010 (0.698 against 0.699). The first result is kept as failed; chance is supported, not proven. Momentum is deliberately not conserved here, and the integer book still balances exactly: momentum = initial + 2 × (forcing events) − (impulse given to the walls).
-- *The lattice's hidden conserved quantities behave as predicted (pull request 36).* The hexagonal lattice with these collision rules keeps three extra totals, the staggered momenta, that no real fluid has (Zanetti 1989, Kadanoff et al. 1989). A gas started with one of them non-zero must carry a steady shear stress; we derived its size with no adjustable number, registered it, and [all nine registered cases](../runs/2026-12-12_fhp_staggered.md) (three axes, three strengths) came out within 2% of the prediction; pooled after the run, which is an analysis we did not register, the largest strength gives 1.0001 ± 0.0004. These modes diffuse nine times faster across their axis than along it (9.05 predicted, 9.00 ± 0.14 measured). They are an artifact a careful user must know about, so a genesis block should state its staggered momenta next to mass and momentum. They are conserved exactly only in a periodic box with an even number of cells per side and no obstacles or forcing (tested for rulesets 1 and 2 there); with walls, obstacles or a body force they are not conserved, and the block should then state them as initial values only. The fast C physics kernel used for these long runs draws its tie bits differently from the ledger; a registered comparison against the ledger's own hash came out different at two standard errors, and a registered replication with five times the data found no difference (pooled −0.0001 ± 0.0023).
+- *The lattice's hidden conserved quantities behave as predicted (pull request 36).* The hexagonal lattice with these collision rules keeps three extra totals, the staggered momenta, that no real fluid has (Zanetti 1989, Kadanoff et al. 1989). A gas started with one of them non-zero must carry a steady shear stress; we derived its size with no adjustable number, registered it, and [all nine registered cases](../runs/2026-12-12_fhp_staggered.md) (three axes, three strengths) came out within 2% of the prediction; pooled after the run, which is an analysis we did not register, the largest strength gives 1.0001 ± 0.0004. These modes diffuse nine times faster across their axis than along it (9.05 predicted, 9.00 ± 0.14 measured). They are an artifact a careful user must know about, so a genesis block should state its staggered momenta next to mass and momentum. They are conserved exactly only in a periodic box with an even number of cells per side and no obstacles or forcing (the gas tests used the original and experimental tie choices, before [ruleset 2 went to EM](SPEC_CORE_LEDGER.md#9-open-points)); with walls, obstacles or a body force they are not conserved, and the block should then state them as initial values only. The fast C physics kernel used for these long runs draws its tie bits differently from the ledger; a registered comparison against the ledger's own hash came out different at two standard errors, and a registered replication with five times the data found no difference (pooled −0.0001 ± 0.0023).
 
 **The stress-tail tests in order.** We then looked for the slow part directly (pull request 38; `runs/2026-12-12_fhp_tail_box.md`): 36 billion ticks in two small periodic boxes with a new bit-packed kernel, against a prediction with no free parameter for a finite box (a box has no 1/t tail but a discrete set of slow modes). Registered result, mixed: in the 128 × 128 box the slow correlation is there at 1.14 ± 0.24 of the predicted size, nine standard errors from zero, the first detection after a series of bounds compatible with zero; but the primary test, the difference between the 128 and 64 boxes, came out at 0.61 ± 0.31 of the prediction, which excludes both zero and one. By the registered rule that is "neither seen nor ruled out". Looked at afterwards (not registered), the shortfall seemed to sit at lags 32 to 63, where a local transient we cannot predict is many times larger than the box difference. A window chosen after seeing the data proves nothing, so we registered a re-test on fresh seeds with the window fixed at lags 64 to 256 and a third box of 192 × 192 (pull request 45, in review; registration reviewed by Grok and ChatGPT and amended twice before any data was read; 16,700 seeds, 67 billion ticks). **It failed cleanly:** the difference between the 128 and 64 boxes is 0.71 ± 0.29 of the prediction and between the 192 and 64 boxes 0.57 ± 0.38, with both registered diagnostics passing. The explanation by the transient is therefore withdrawn. One obvious escape remained: the prediction used Boltzmann-theory propagators for the slow modes, and those might simply be wrong. A third registered test (pull request 53, in review; analysis committed, reviewed by both outside reviewers and amended before the new inputs were looked at) showed that replacing them with measured propagators does not resolve the discrepancy. It used fresh measurements of the theory's inputs and the stress data of the re-test, so it is not a third independent measurement of the stress correlation. The static couplings of the theory turn out to be exact, because the equilibrium state is a product over channels (measured: ordinary coupling 1.014 ± 0.020 and staggered coupling 1.011 ± 0.026 times their exact values). The propagators of every slow mode were then measured in 160 fresh runs and put into the prediction in place of the Boltzmann ones; that makes the prediction 6% larger, and against it the same data give 0.64 ± 0.27 and 0.51 ± 0.36, which together reject the prediction at p = 0.003. No parameter was fitted to the target data in any of the three tests. The registered conclusion, in the wording fixed before the result: the discrepancy persists after replacing the Boltzmann two-point propagators with measured ones; the retained quadratic, Gaussian mode-coupling approximation is quantitatively inadequate at these lags and box sizes. In plain terms the slow stress correlation exists, and its box dependence is between about half and two thirds of the predicted one, with wide intervals. The result does not say which part of the approximation fails: neglected connected four-point correlations, limits of projecting the stress onto pairs of slow modes, higher-order terms and dynamical corrections to the couplings all remain possible. The next proposed registered test examines the first two; it is not guaranteed to identify the mechanism. The limits are plain: two box differences that share the small box, intervals wide enough that 0.9 is only just excluded, one lattice gas at one density.
 
@@ -1249,39 +1332,49 @@ The quantum-block results below distinguish experiments rerun by the project tea
 ### Section 3.1: neighbourhoods and the four speeds
 
 - **Neighbourhoods and direction bias.** A rule may read the 6 face neighbours (von Neumann) or all 26 (Moore). With 26 neighbours a signal can step diagonally, so along a body diagonal it covers √3 ≈ 1.73 lattice units per tick, while along an axis it covers 1. With 6 neighbours the reverse happens: reaching the diagonal point (n, n, n) takes 3n ticks, so diagonal signals are slower (about 0.58 units per tick). Either way the raw lattice has a preferred direction, which real physics does not (it is isotropic). Lattice physicists fix this by choosing rules whose large-scale behaviour is isotropic, for example the hexagonal lattice in 2D (Section 4.1, Frisch et al. 1986, Wolfram 1986) or weighted velocity sets in 3D (d’Humières et al. 2002). We will measure the remaining direction bias rather than assume it away.
-- **Speed limit is not the speed of light.** Four different speeds must not be confused: the *graph cone* (the furthest a rule can reach, one neighbour step per tick for the gas, a safe allowance of two for EM v0.1 and v0.2); the *model speed* c that a field rule is designed to have; the *phase* and *group* velocities that simulated waves actually have, which on a lattice depend on wavelength and direction; and the speed of a visible front, which depends on the threshold used to see it. Only the first is exact. The wider programme calls for measurements over at least 12 directions and several wavelengths in Phases 1 and 4. The [first EM run](../runs/2026-12-25_lattice_em_first.md) compared axis and diagonal modes only. Lattice rotational symmetry at long wavelengths is not Lorentz invariance, and nothing in this project shows that a lattice underlies real spacetime.
+- **Speed limit is not the speed of light.** Four different speeds must not be confused: the *graph cone* (the furthest a rule can reach, one neighbour step per tick for the gas, a safe allowance of two for EM v0.1 and v0.2, and three for a coupled block after link preparation); the *model speed* c that a field rule is designed to have; the *phase* and *group* velocities that simulated waves actually have, which on a lattice depend on wavelength and direction; and the speed of a visible front, which depends on the threshold used to see it. Only the first is exact. The wider programme calls for measurements over at least 12 directions and several wavelengths in Phases 1 and 4. The [first EM run](../runs/2026-12-25_lattice_em_first.md) compared axis and diagonal modes only. Lattice rotational symmetry at long wavelengths is not Lorentz invariance, and nothing in this project shows that a lattice underlies real spacetime.
 
 ### Section 3.5: how cone claims are committed and audited
 
-A cone claim must commit to every intermediate layer of its cone, not just the final region. Without those intermediate commitments, an auditor checking one output cell would have no trusted inputs and would have to recompute that cell's whole backward cone to genesis, which is not cheap. With them, cone claims are checked like box-mode work (section 6): a spot audit recomputes a cell at tick s from the committed layer at tick s - 1, and a dispute first bisects over ticks to the first layer where two workers disagree, then over the Merkle tree to the first differing cell. The first search resembles a dispute over a sequence of execution steps (Canetti et al. 2011, Teutsch and Reitwießner 2017, Arbitrum n.d.). The second locates a cell within a layer. Layer 0 needs no commitment, because anyone can regenerate it from the seed. Two claims about overlapping regions must also agree on the cells they share; a mismatch is a dispute, settled the same way. Committing every layer costs extra hashing, comparable per cell update to box mode (section 8 gives the budget). To cut that, a claim may commit only every s-th layer (for example s = 4) plus the final one: a spot audit then recomputes a cell from the committed layer s ticks earlier, which needs a cone of radius s for gas (a few hundred cells in 3D for s = 4) or a conservative 2s for EM v0.1, still cheap and local, and a dispute bisects to an s-tick segment before descending the Merkle tree. The stride is tuned in Phase 2. A useful built-in test: a region computed through a cone must equal, bit for bit, the same region taken from a full box run that is large enough not to feel its walls.
+In the proposed audit design, a worker commits to the intermediate layers of the cone as well as the final region. Without those intermediate commitments, an auditor checking one output cell would have no trusted inputs and would have to recompute that cell's whole backward cone to genesis, which is not cheap. With them, cone claims are checked like box-mode work (section 6): a spot audit recomputes a cell at tick s from the committed layer at tick s - 1, and a dispute first bisects over ticks to the first layer where two workers disagree, then over the Merkle tree to the first differing cell. The first search resembles a dispute over a sequence of execution steps (Canetti et al. 2011, Teutsch and Reitwießner 2017, Arbitrum n.d.). The second locates a cell within a layer. Layer 0 needs no commitment, because anyone can regenerate it from the seed. Two claims about overlapping regions must also agree on the cells they share; a mismatch is a dispute, settled the same way. Committing every layer costs extra hashing, comparable per cell update to box mode (section 8 gives the budget). To cut that, a claim may commit only every s-th layer (for example s = 4) plus the final one: a spot audit then recomputes a cell from the committed layer s ticks earlier, which needs a cone of radius s for gas (a few hundred cells in 3D for s = 4) or a conservative 2s for either free EM rule, and a dispute bisects to an s-tick segment before descending the Merkle tree. The stride is tuned in Phase 2. A useful built-in test: a region computed through a cone must equal, bit for bit, the same region taken from a full box run that is large enough not to feel its walls.
+
+**What the EM renderer checks today.** Let A(r) count distinct cells within r horizontal or vertical steps of the requested region, allowing paths across the original periodic seams. For t ticks from the checkpoint, a cold query reads A(2t) cells and computes A(2t − 2) + A(2t − 4) + … + A(0) updates. For a single point before wraparound, row counting gives A(r) = 1 + 2r(r + 1). That yields the [work counts in Section 3.5](#35-box-mode-and-cone-mode). The [benchmark](../experiments/em_cone_bench.py) counts extra work for donors and magnetic updates separately. The [renderer](../src/simtheory/em_cone.py) uses unsigned tick metadata. For drift, separately enforce the v0.1 limit and check that the full trajectory is valid. The renderer produces local values. The proposed layer commitments remain separate.
 
 ### Section 4.2: electromagnetism and gravity (Courant number means grid spacings travelled by a wave per time step)
 
 - **Electromagnetism, what we found.** The grid scheme updates electric and magnetic fields from neighbours only, and light waves emerge travelling at a finite speed (Yee 1966). In vacuum the unrounded scheme conserves a modified discrete energy. The original white paper v0.2 underestimated the difficulty of fixed-point arithmetic. An integer leapfrog update can always be made bit-exactly reversible (as in integer molecular dynamics, Levesque and Verlet 1993), but reversible is not the same as energy-conserving: an invertible integer map can still grow the sum of squares. Our 1D experiment ([experiments/integer_yee_1d.py](../experiments/integer_yee_1d.py) in the repo) found no energy drift only at Courant number 1, the special time step where no rounding is needed (the simple energy still oscillates by about ±3%, and its trend is about 0.02% per 10,000 ticks over 30,000 ticks). Even that needs a caveat: Courant 1 is the stability limit, where the checkerboard (shortest-wavelength) mode grows linearly in amplitude. Our rounded starting pulse contained a tiny checkerboard component, invisible at 30,000 ticks (0.1% of the energy) but, by a closed-form calculation of the mode's growth (not a direct run), larger than the whole starting energy by 10^6 ticks; with that component removed first, the mode stays exactly zero and energy stays bounded. At Courant numbers 1/2 and 1/4, where rounding is needed, energy grew steadily, by 14% to 46% per 10,000 ticks, **but that drift turned out to come from the rounding rule, not from rounding as such**: the script rounded halves upward, a systematic bias. With unbiased round-half-to-even ([experiments/integer_yee_rounding.py](../experiments/integer_yee_rounding.py)), the scheme's own discrete energy stayed within about 0.1% over 100,000 ticks at both Courant numbers, with a residual trend near 0.005% per 10,000 ticks. That is one 1D test with one pulse; it makes Track A more promising but proves nothing about 2D or about all initial data. In 2D and 3D the Yee scheme is only stable at Courant numbers up to 1/√2 and 1/√3, so rounding cannot be avoided there.
-- **Two-dimensional follow-up.** [Contract 3](#contract-3-lattice-electromagnetism) covers the v0.1 drift law, the v0.2 plasma and the walk in a fixed v0.1 field. The [draft](contracts/CONTRACT_LatticeEM_v0.1.md) uses a Courant number of 1/2. The [run note](../runs/2026-12-25_lattice_em_first.md) gives a finite test with two pulse amplitudes. It leaves the broader Track A comparison below open.
+- **Two-dimensional follow-up.** [Contract 3](#contract-3-lattice-electromagnetism) covers the v0.1 drift law, the v0.2 plasma, v0.3 light in that plasma and the two walks with static and evolving fields. The [draft](contracts/CONTRACT_LatticeEM_v0.1.md) uses a Courant number of 1/2. The [run note](../runs/2026-12-25_lattice_em_first.md) gives a finite test with two pulse amplitudes. It leaves the broader Track A comparison below open.
 - **Electromagnetism, the plan: two tracks.** *Track A (the faithful target):* 2D transverse electric (TE) mode on a staggered grid (Yee 1966) in 64-bit fixed point with 128-bit intermediate products, round-to-nearest-even, overflow rejected, Courant number 1/2 or 1/4, measuring both the plain energy and the scheme's own discrete energy against a 64-bit floating-point reference. A general energy bound over the planned states for 10^5 ticks still needs testing. *Track B (an exact transport automaton, not a fallback):* a "shift and scatter" integer model in which each tick applies, inside every cell, a fixed swap-and-sign-flip of the cell's integer field channels, then moves each channel one cell along its direction. Both steps only rearrange numbers and flip signs, so the sum of squares of all channels is conserved **exactly, every tick, forever** (barring overflow), and the update is exactly reversible. The catch is severe: each channel's value moves whole, so a pulse never splits, spreads or interferes. Track B therefore cannot show wave behaviour (dispersion, interference, polarisation, divergence constraints) at all; it is a baseline for the ledger and its invariant checks, **not a model of light and not a fallback for Track A**. The trade-off is forced: among linear maps given by square integer matrices, the only ones that preserve the plain sum of squares exactly are such signed permutations (nonlinear maps and other discrete energies are not covered by this argument and remain open), so a rotation-like Yee update with rounding cannot preserve it exactly; exact rational schemes that do (Cayley-type updates) need a global solve and break locality. If Track A fails, we raise precision or change the scheme, report electromagnetism as an open problem, and say so; we never hide drift by rescaling or clipping the fields. **[Open question 4]**
 - **Gravity: a scalar toy, in 3D only.** Newton's gravity acts instantly at a distance, which breaks our locality rule. We will use a scalar potential φ obeying a wave equation that travels at a finite speed c_g and is sourced by mass density, chosen so that a static source gives Newton's ∇²φ = 4πGρ; tokens feel the force −∇φ. This reproduces Newtonian gravity only for slow bodies in weak fields, and only in 3D: in 2D the same equation gives a logarithmic potential, so 2D orbits cannot be compared with Kepler's laws. A periodic box also needs a uniform background subtracted. A finite-speed scalar field produces its own artefacts (orbit drift from retardation) and is **not** general relativity: it gets light bending wrong, has no tensor gravitational waves and gets perihelion precession wrong. Demos test the static limit first, then slow orbits as c_g/v grows, and state at least one known failure next to the results. **[Open question 5]**
 
 #### Replaying the EM checks
 
-Use the [PR 108 source at `93e00cb`](https://github.com/ChapmIndustries/simulation-theory/tree/93e00cb7e85c28c54c7e22994297c171cf6225e2) with the `dev` and `fast` extras listed in [the package configuration](../pyproject.toml). From the repository root the following checks run locally.
+Use the [PR 109 source at `e9f3389`](https://github.com/ChapmIndustries/simulation-theory/tree/e9f3389335d52cd0e3cafaf5909933750868ab3e) with the `dev` and `fast` extras listed in [the package configuration](../pyproject.toml). From the repository root, keep the original registration files with LF line endings. Use a fresh output directory for the ledger example. These local commands require no quantum service.
 
 ```sh
-python -m pytest -q -s tests/test_lattice_em_differential.py tests/test_lattice_em.py tests/test_quantum_walk_gauge.py
+python -m pytest -q -s tests/test_lattice_em_differential.py tests/test_lattice_em.py tests/test_quantum_walk_gauge.py tests/test_coupled_block.py tests/test_lattice_em_light_in_plasma.py tests/test_em_cone.py tests/test_em_ledger.py
 PYTHONPATH=src python experiments/lattice_em_plasma.py
 PYTHONPATH=src python experiments/walk_aharonov_bohm.py
+PYTHONPATH=src python experiments/coupled_block_run.py
+PYTHONPATH=src python experiments/lattice_em_light_in_plasma.py
+PYTHONPATH=src python experiments/em_cone_bench.py
+PYTHONPATH=src python experiments/em_ledger_chain.py --output em-demo
+PYTHONPATH=src python -m simtheory.verify_tool --verify --em em-demo/drift.bin 586c307834210bede264b1caffd219648fe6fa8b1ca0597688acd6f8dd21bf9f < em-demo/drift.chain
+PYTHONPATH=src python -m simtheory.verify_tool --verify --em em-demo/plasma.bin d959441b6cd5f835bc21dfe17544dba7e4f870752008e081f59d4b10cd40b417 < em-demo/plasma.chain
 ```
+
+The [ledger example](../runs/2026-12-25_em_ledger.md#reproduce) supplies the two **genesis state roots** above. The final two commands should each print `ok 1000`. A valid prefix also passes at its own height. Insist on the expected height and obtain the starting fingerprint independently of the chain under test. The [drift comparison](../tests/test_em_ledger.py) uses the separate TA implementation. The plasma comparison uses the array calculation in the project module. Both checks independently encode the headers.
 
 **TA sample and boundaries.** The [comparison](../tests/test_lattice_em_differential.py) draws fields from −50 through 50 and counts from 0 through 4 for seeds 20261225 through 20261244. The [independent program](../impl/lattice_em_ref2.py) was written and hashed locally from the contract before inspecting the engine. The 20 starting roots and 2,000 post-tick roots, in seed then tick order, give SHA-256 `e354e2fe7bdb157fef10bc9083201f5dedad20e38626a288fbd82a18106d8c9a`. This is a digest of 2,020 raw roots, with each trajectory counted once.
 
-The [TA review](../handoff/reviews/REVIEW_LatticeEM_IndependentImpl_ChatGPT_2026-12-25.md) covers the earlier revision `5eb2f00`. To check the boundary cases below, use its five inputs, let each implementation step independently, and include both stepping and hashing in the overflow check. For the array path supply the successor tick when rebuilding the state. These are checks at `93e00cb`, separate from the sample.
+The [TA review](../handoff/reviews/REVIEW_LatticeEM_IndependentImpl_ChatGPT_2026-12-25.md) covers the earlier revision `5eb2f00`. To check the boundary cases below, use its five inputs, let each implementation step independently, and include both stepping and hashing in the overflow check. For the array path supply the successor tick when rebuilding the state. The table separates the earlier findings from the current behaviour.
 
-| Input or issue | Earlier finding | Behaviour at `93e00cb` |
+| Input or issue | Earlier finding | Behaviour at `e9f3389` |
 | --- | --- | --- |
 | Alternating vertical field ±2⁶² | A difference wrapped before division by four | All three roots agree. The [array path](../src/simtheory/contracts/lattice_em.py) falls back to exact arithmetic near the limit. |
 | Horizontal field −2⁶³ with both signs at one node | Its positive opposite cannot fit in a signed 64-bit word | All three roots agree. The two tokens move in opposite directions. |
 | Final field or count too large | The implementations could publish different outcomes | All three reject both examples. The project engine checks shape, range and counts. |
-| Tick 2⁶³ − 1 in vacuum | Header domains differ | **Open.** [v0.1](contracts/CONTRACT_LatticeEM_v0.1.md) restricts header values to below 2⁶³. The independent code rejects the next tick. The project’s unsigned header accepts it in the scalar and reconstructed array states. |
+| Tick 2⁶³ − 1 in vacuum | At [`93e00cb`](https://github.com/ChapmIndustries/simulation-theory/tree/93e00cb7e85c28c54c7e22994297c171cf6225e2) the project accepted another tick | The [v0.1](contracts/CONTRACT_LatticeEM_v0.1.md) header limit is now enforced. The project and independent full steps [both reject](../tests/test_lattice_em_differential.py) the successor at 2⁶³. |
 | Magnetic field 2³² on one face, other values zero | The array shadow energy wrapped to zero | Multiplying after widening gives 2⁶⁶. |
 
 **Rule details that matter.** For each available sign, multiply the outward fields by that sign and choose the first maximum in east, north, west, south order. Require that signed score to reach 2. A threshold of 1 could cause a token to return along its own field if that direction wins. A return would depend on the other links. Arrivals cannot be spent until the next tick. The [directed examples](../tests/test_lattice_em_differential.py) cover the two-cell dependency, all 7⁴ small outward field tuples and two different parents with one child. The conservative border for t ticks is 2t. TA also derives a tighter t + 1 bound for the five v0.1 grids before wraparound, excluding global acceptance. We use the conservative allowance for both drafts.
@@ -1295,6 +1388,10 @@ The following reviewer ratings apply to the earlier work named in each record. T
 | [ChatGPT TA](../handoff/reviews/REVIEW_LatticeEM_IndependentImpl_ChatGPT_2026-12-25.md#scores-for-the-pinned-draft-and-engine) | v0.1 text and engine at `5eb2f00`, before the arithmetic changes | Clarity 8, correctness 6, tests 7, overall for that review 7 |
 | [Grok SF](../handoff/reviews/REVIEW_LatticeEM_Mutants_SchwingerV3_Grok_2026-12-25.md) | v0.1 at `5eb2f00`, as summarised by Claude | Contract 9, code 9, tests 9, physics claims 8 |
 | [Gemini SG](../handoff/reviews/RESEARCH_LatticeEM_PriorWork_Gemini_2026-12-25.md) | v0.1 physics, subject to [Claude’s correction](../handoff/reviews/NOTE_Gemini_SG_spotcheck_2026-12-25.md) on reversal | Physics correctness 9 |
+| [Grok SH](https://github.com/ChapmIndustries/simulation-theory/blob/3d81a3a028ccf49e578be5408ff611bb75cb4978/handoff/reviews/REVIEW_PR108_Grok_SH_2026-12-25.md) | PR 108 at `93e00cb`. Repeated the slab and static walk. All 12 deliberate changes triggered test failures. | **WHOLE 9/10** |
+| Gemini SI, [ratings recorded in VD](https://github.com/ChapmIndustries/simulation-theory/blob/3d81a3a028ccf49e578be5408ff611bb75cb4978/handoff/briefs/BRIEF_VD_Docs_ChatGPT_2026-12-25.md) | PR 108 plasma and static walk. Recalculated both oscillation frequencies and the 12 pairs of detector weights. | **Physics 9/10, honesty 9.5/10** |
+
+**Project scorecard.** For this update, science moved from **8.5 to 9.0** and engineering from **8.0 to 8.5** out of ten. The [roadmap](ROADMAP.md) explains the timing and cutoff tests, local rendering and verified chains behind the changes. These project ratings are separate from the two reviews of PR 108. Neither review assessed PR 109.
 
 **A4 and A5 for drift.** Write B′ for the new magnetic field, E and E′ for old and new electric fields, and Cᵀ for the signed differences of neighbouring magnetic values in the electric update. Recover J = E + CᵀB′ − E′. A dot sums products over the grid. For the transition from n to n + 1 the [v0.1 specification](contracts/CONTRACT_LatticeEM_v0.1.md) gives
 
@@ -1311,9 +1408,23 @@ The last term of Wₙ aligns the times at which field and work are evaluated. W�
 
 The integer rule rounds the requested crossings to the nearest integer, with ties to even. Each donor can spend only its old electron count. The actual crossings update both field and charge, with no rounding in the electric update. The [runner](../experiments/lattice_em_plasma.py) evaluates Hₙ = M Sₙ + Σ N_link (p′)² for each of 4,096 transitions. It divides the largest absolute change from H₀ by H₀. For frequency, interpolate each downward zero crossing of the signed dipole linearly. Divide 2π times the number of complete intervals by the elapsed time from first crossing to last. Only the frequency prediction, crossing times and reported ratios use floating point. The fluid model omits pressure, advection, magnetic force on the carriers and ion recoil. The fixed background can absorb momentum.
 
+**From an oscillation to a cutoff.** For the [transverse wave](contracts/CONTRACT_LatticeEM_v0.3.md), let k be the angle advanced per cell, ω the angle per tick, u = N/M and M = 2³². With uniform density and no rounding, clipping or drive, the grid equation gives
+
+    4 sin²(ω/2) = u + sin²(k/2).
+
+At k = 0 this recovers the slab frequency. At the drive frequency f = 2π/16, set δ = u − 4 sin²(f/2). In the dense ring u = 1/4 and δ is positive. There is no real k. A spatial profile proportional to exp(−αx) gives sinh²(α/2) = δ. The [prediction](../runs/2026-12-25_light_in_plasma_REGISTRATION.md) is therefore
+
+    1/α = 1 / (2 asinh(√δ)) = 1.624526248828019 cells.
+
+The runner started at rest, isolated the drive frequency and fitted the log amplitude with a free intercept. The negative reciprocal slope gave 1.624526283550 cells. The [separate profile check](../runs/2026-12-25_light_in_plasma.md#what-changed-at-the-cutoff) included waves from both directions on the finite ring. The density ratio in this test is four, with N = 2²⁸ and 2³⁰. Keep these values distinct from the two slab densities above.
+
 **Walk calculation.** A unit positive probe acquires a factor i raised to a link’s integer exponent. Reversing a hop negates the exponent. The [link construction](contracts/CONTRACT_QuantumWalk_v0.2.md) uses W + H − 2 neighbour rounds, then a local consistency check. The product around the square in Section 4.2 is iᶠ for enclosed flux f. With inputs u and v, the tick-9 weights are the squared magnitudes of (u − v) ± (u + v)iᶠ. The common denominator is 4 times the sum of the squared magnitudes of u and v.
 
 For K, u = 1 + i and v = −i. At f = 1 the amplitudes in stored units are 1 + 3i and 1 + i. Their weights are 10 and 2 out of 12. The [target table](../runs/2026-12-25_walk_aharonov_bohm_REGISTRATION.md) also gives X and Y. The [runner](../experiments/walk_aharonov_bohm.py) checks the raw fields on the paths, the loop, the unchanged EM root, the occupied sites and the norm. It checks two gauges from ticks 0 through 9, transforming both links and input. The EM root does not include the walker.
+
+**Timing in the coupled walk.** In the [4 × 4 example](contracts/CONTRACT_CoupledBlock_v0.1.md#5-worked-example-and-scope), the [coupled step](../src/simtheory/contracts/coupled_block.py) uses the electron momentum change to update the phase. The momentum change on a conducting link is −E with E taken at the start of the block. Divide this change by four to update the link’s number of quarter-turns. If the phase convention changes with time, rotate the source amplitudes as well as adjusting the links. For input X and charge +1 the two meeting amplitudes in the original convention are 1 and −i. Mixing and routing give −1 + i and 1 + i. Their squared magnitudes are 2 and 2.
+
+For [replay](../runs/2026-12-25_coupled_block.md#replay-and-independent-byte-check), concatenate the raw joint roots in input order X, Y, K, then charges +1, −1, 0, 2, then the two gauges, then ticks 0–4. The SHA-256 is `997ca0fefe250bbf39b8a2e9f44ad818130e4ac1bf3c3cc43a82b471816841c8`. This digest is a post-run comparison value. The [pre-run plan](../runs/2026-12-25_coupled_block_REGISTRATION.md) predicted the detector weights and required replay equality. It did not predict the numerical digest.
 
 ### Section 4.3: quantum contracts, hardware evidence and quantum blocks
 
@@ -2019,6 +2130,16 @@ No hardware access is required to replay these software attack experiments.
 
 ### Changes since last version
 
+| Section | Change from v1.0.27 to v1.0.28 | Evidence |
+| --- | --- | --- |
+| 1, 4.2 and Appendix C | Added combined test 2, the one-tick timing controls and replay of both states. The field receives no current from the walker. | [Coupled block](contracts/CONTRACT_CoupledBlock_v0.1.md) and [UA-1](../runs/2026-12-25_coupled_block.md) |
+| 4.2, 10 and Appendix C | Explained the v0.3 cutoff, worked out the amplitude decay length and compared it with the measured slope. | [Local prediction](../runs/2026-12-25_light_in_plasma_REGISTRATION.md) and [UB](../runs/2026-12-25_light_in_plasma.md) |
+| 3.5, 7.3 and 9.5 | Counted reads and updates separately and reported where the full grid won on time. | [UC](../runs/2026-12-25_em_cone.md) |
+| 4.2, 6.2, 8 and 11 | Clarified ruleset 2, the corrected tick boundary and the difference between a tile check and full chain replay. | [§9](SPEC_CORE_LEDGER.md#9-open-points), [boundary test](../tests/test_lattice_em_differential.py) and [UE](../runs/2026-12-25_em_ledger.md) |
+| Appendices C and E | Recorded the PR 108 reviews, project score changes and limits of locally hashed plans. All new results are software results. | [Grok SH](https://github.com/ChapmIndustries/simulation-theory/blob/3d81a3a028ccf49e578be5408ff611bb75cb4978/handoff/reviews/REVIEW_PR108_Grok_SH_2026-12-25.md) and [VD](https://github.com/ChapmIndustries/simulation-theory/blob/3d81a3a028ccf49e578be5408ff611bb75cb4978/handoff/briefs/BRIEF_VD_Docs_ChatGPT_2026-12-25.md) |
+
+### Changes since v1.0.26
+
 | Section | Change from v1.0.26 to v1.0.27 | Evidence |
 | --- | --- | --- |
 | 1, 4.2, 5 and Appendix C | Added the independent replay sample, the earlier overflow failures, their present behaviour and the outstanding tick limit. | [TA review](../handoff/reviews/REVIEW_LatticeEM_IndependentImpl_ChatGPT_2026-12-25.md), [reference](../impl/lattice_em_ref2.py) and [comparison](../tests/test_lattice_em_differential.py) |
@@ -2240,9 +2361,12 @@ The main text of sections 1 to 4 is written for a first-time reader. This append
 | **Demonstrated** | Independently written programs reproduce the classical lattice-gas ledger's block fingerprints. Conservation checks are exact. Sound propagation and its directional behavior agree with tested predictions. Driven fluid flow runs inside the ledger. |
 | **Demonstrated** | The CPU implementation can calculate a requested region without evolving the entire world. Under specified conditions, its state-retention method reduces how quickly stored data grows. An interactive browser explorer demonstrates the underlying ideas. |
 | **Exploratory software result** | [EM v0.1](../runs/2026-12-25_lattice_em_first.md) preserved both token totals and every Gauss residual at the reported checks. The wave tests measured dispersion and energy drift. The work done by currents is counted as heat using successive states. |
-| **Independent software replay** | [TA](#replaying-the-em-checks) reproduced all 2,000 post-tick roots from the written v0.1 rule. Both former overflow examples now give matching roots. The header limit remains unresolved. |
+| **Independent software replay** | [TA](#replaying-the-em-checks) reproduced all 2,000 post-tick roots from the written v0.1 rule. Both former overflow examples now give matching roots. The two full-step programs also reject the same out-of-range tick. |
 | **Local pre-run prediction** | Both [EM v0.2 slab releases](../runs/2026-12-25_lattice_em_plasma.md) met the frequency and energy tolerances with exact charge audits. No external registration. |
-| **Simulation only** | The [Aharonov–Bohm walk](../runs/2026-12-25_walk_aharonov_bohm.md) matched all 12 targets in a fixed field that only acts on the walker. A joint record and feedback remain open. |
+| **Local pre-run prediction** | [Light in plasma](../runs/2026-12-25_light_in_plasma.md) met the frequency, direction and profile checks. The dense ring gave a decay length of 1.62452628 cells against 1.62452625 predicted. |
+| **Simulation only** | The [fixed-field walk](../runs/2026-12-25_walk_aharonov_bohm.md) and [changing-field walk](../runs/2026-12-25_coupled_block.md) each matched 12 predictions. Joint states replayed in the second test. Neither probe changed the field. |
+| **Local calculation** | [Both EM rules](../runs/2026-12-25_em_cone.md) matched the full grid for every query tested. On the small torus the original timings showed a crossover. |
+| **EM ledger** | Both [undriven chains](../runs/2026-12-25_em_ledger.md) passed full replay. A spot check can miss an altered tile. The joint walk and driven column fall outside these chains. |
 | **Demonstrated on quantum hardware** | A quantum walk passed its registered position-distribution tests on IBM Fez and IBM Kingston. A phase-sensitive test passed on Fez but failed on Kingston. |
 | **Registered failure** | Predictions concerning the growth of viscosity with wavelength and the dependence of long-lived stress correlations on box size were not confirmed by their registered tests. These failures are part of the scientific record. |
 | **Simulation only** | The proposed system for rewarding useful computation and penalizing dishonest results has been tested in simulations and between processes on one machine. Its economic results depend on assumed costs and rewards. |
@@ -2276,7 +2400,7 @@ The main text of sections 1 to 4 is written for a first-time reader. This append
 
 #### Section 3.5: Box mode and cone mode
 
-* **Technical detail:** Appendix C.
+* **Scope.** The table describes the proposed ledger design in [Appendix C](#section-35-how-cone-claims-are-committed-and-audited). The [EM benchmark](../runs/2026-12-25_em_cone.md) used finite periodic grids and an existing checkpoint.
 
 |  | **Box mode** | **Cone mode** |
 | --- | --- | --- |
@@ -2352,8 +2476,8 @@ The sound test labels the three directions q, r and q+r in the axial coordinates
 
 #### Section 4.2. Fields, light and the remaining 3D models
 
-* **Technical detail:** Appendix C; **[Open questions 4 and 5]**.
-* **Energy flows.** The v0.1 drift rule derives heat from the work of the current. The [v0.2 fluid](contracts/CONTRACT_LatticeEM_v0.2.md) carries kinetic energy on links. Neither of the two slab measurements establishes a general energy bound.
+* See [Appendix C](#replaying-the-em-checks) for replay commands and [Section 10](#10-what-is-still-open) for open questions.
+* **Energy flows.** The v0.1 drift rule derives heat from the work of the current. The [v0.2 fluid](contracts/CONTRACT_LatticeEM_v0.2.md) carries kinetic energy on links. Neither of the two slab measurements establishes a general energy bound. In the [v0.3 driven example](../runs/2026-12-25_light_in_plasma.md#exact-checks-and-energy), account for work supplied by the source. In [combined test 2](../runs/2026-12-25_coupled_block.md) the plasma energy excludes the walker.
 
 | Topic | The plan | What we know so far |
 | --- | --- | --- |

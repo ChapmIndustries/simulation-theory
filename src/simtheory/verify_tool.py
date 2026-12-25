@@ -2,6 +2,11 @@
 
     python -m simtheory.verify_tool --verify [--forced K THRESHOLD] SEED_HEX W H A D [q,r;q,r;...] < chain
 
+    python -m simtheory.verify_tool --verify --em GENESIS_FILE TRUSTED_ROOT_HEX < chain
+
+EM uses the same eight fields. Its separately trusted tick-zero root pins
+the binary initial state, including the EM ruleset and both dimensions.
+
 Standard output starts with "ok N" (exit status 0) or "reject N" (exit status 4); unusable arguments
 give exit status 2. It recomputes every block from the arguments alone and trusts nothing in the chain
 text. It shares no parsing code with the C and Go tools, so the three can be compared on the same
@@ -13,6 +18,7 @@ from __future__ import annotations
 import re
 import sys
 from dataclasses import replace
+from pathlib import Path
 
 from simtheory import forced_ledger as F
 from simtheory import ledger as L
@@ -107,12 +113,44 @@ def _parse_line(line: bytes, forced: bool) -> tuple[str, bytes] | None:
     return " ".join(fields), producer
 
 
+def _em_verdict(args: list[str], lines: list[bytes]) -> tuple[int, str]:
+    from simtheory import em_ledger as EL
+
+    if len(args) != 2 or not _HEX64.match(args[1]):
+        raise Unusable("--em needs GENESIS_FILE and a trusted lowercase 64-hex state root")
+    try:
+        state = EL.read_genesis(Path(args[0]).read_bytes(), bytes.fromhex(args[1]))
+    except (OSError, ValueError, L.InvalidBlock) as e:
+        raise Unusable(f"unusable EM genesis: {e}") from e
+    if not lines:
+        return REJECT, "reject 0"
+    block = EL.genesis(state)
+    for n, line in enumerate(lines):
+        parsed = _parse_line(line, False)
+        if parsed is None or parsed[1] != L.ZERO32:
+            return REJECT, f"reject {n}"
+        if n:
+            # The text omits the link and law. Derive both from accepted data.
+            parent = block
+            root = bytes.fromhex(parsed[0].split(" ")[2])
+            block = replace(parent, parent_hash=parent.hash(), height=n, state_root=root)
+            try:
+                state = L.validate(state, parent, block)
+            except L.InvalidBlock:
+                return REJECT, f"reject {n}"
+        if format_block(block) != parsed[0]:
+            return REJECT, f"reject {n}"
+    return OK, f"ok {len(lines) - 1}"
+
+
 def verdict(argv: list[str], chain: bytes) -> tuple[int, str]:
     """(exit status, verdict line) for the arguments after the program name and the bytes on standard input."""
-    seed, w, h, a, d, obstacles, force = parse_args(argv)
     lines = chain.split(b"\n")
     if lines[-1] == b"":
         lines.pop()  # the newline that ends the last line; a missing final newline is allowed
+    if argv[:2] == ["--verify", "--em"]:
+        return _em_verdict(argv[2:], lines)
+    seed, w, h, a, d, obstacles, force = parse_args(argv)
     if not lines:
         return REJECT, "reject 0"
     world = L.genesis_world(seed, w, h, a, d, obstacles)

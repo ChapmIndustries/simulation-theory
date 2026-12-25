@@ -160,6 +160,7 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Bootstrap coverage of the quantum pass rule at its boundary | `python experiments/quantum_bootstrap_coverage.py` | `runs/2026-12-12_walk_hardware_run.md` | ~20 s |
 | Integer Yee: checkerboard mode at Courant 1 | `python experiments/integer_yee_1d.py` | `docs/WHITEPAPER.md` section 4.2 | ~1 min |
 | Integer Yee: rounding bias causes the drift | `python experiments/integer_yee_rounding.py` | `docs/WHITEPAPER.md` section 4.2 | ~45 s |
+| Lattice EM contract: light speed, anisotropy, energy, capacitor | `python experiments/lattice_em_run.py` | `runs/2026-12-25_lattice_em_first.md` | ~1.5 min |
 
 ## Two independent implementations
 

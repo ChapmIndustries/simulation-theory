@@ -71,6 +71,18 @@ def test_bad_json_stops_before_loading(tail, monkeypatch):
         tb.main()
 
 
+@pytest.mark.parametrize("row", [[], [64, 10000], [64, 10000, tb.T_RUN, 0]],
+                         ids=["empty", "missing-ticks", "extra-field"])
+def test_g1_rejects_malformed_rows_even_if_the_plan_matches(tail, row, monkeypatch):
+    # A shared schema error in the producer and reader defeats equality alone.
+    tail.write_text(json.dumps({"pass": True, "seeds": 1, "jobs": [row]}))
+    monkeypatch.setattr(tb, "_audit_jobs", lambda *args: [tuple(row)])
+    monkeypatch.setattr(tb, "load", lambda *args: pytest.fail("malformed G1 reached kernel loading"))
+    with pytest.raises(SystemExit, match="^INCOMPLETE - G1"):
+        tb.main()
+    assert not tb.OUT.exists() and not tb.KERNELS.exists()
+
+
 def test_audit_records_exact_jobs_and_unlocks_analysis(tail, monkeypatch):
     monkeypatch.setattr(tb, "audit_job", lambda job: list(job) in JOBS)
     sys.argv[1] = "audit"

@@ -1,4 +1,9 @@
-"""Schwinger runs under simtheory.quantum.schwinger_v1. Both v1 and v2 are closed on hardware.
+"""Schwinger runner. Both v1 and v2 are closed on hardware. DRAFT v3 is local only.
+
+  --registration v3 --backend fake_fez --out NEW.jsonl
+      One local Aer job with the original 18 circuits and four CZ probes per physical pair.
+      Use --check NEW.jsonl to reconstruct the whole batch against the pinned snapshot.
+      No hardware path or shortened run for v3. The hardware journal below describes v1/v2.
 
   fake_fez | fake_torino   Aer noise model built from an IBM calibration snapshot. A dry run; never to be read
                            as hardware. Works while the registration is still a candidate.
@@ -12,6 +17,10 @@
 
 One registration has one authoritative journal in this checkout, runs/quantum/.attempts/<id>.json.
 Always use the original checkout and --out. Preserve the journal, its .lock and the calibration together.
+On Windows, a launch also reserves <id>.active by exclusive creation on the local filesystem.
+Windows removes it on last close, including after process termination. Never break a live lock or
+infer ownership from age. If a file remains, stop all launchers, verify that no owner remains and
+reconcile the journal with the provider before removing only the orphaned .active file.
 Independent copies of the checkout cannot coordinate. Never start another copy to recover a job.
 Before upgrading, reconcile any legacy <out>.state.json with the provider. Both historical IDs are closed.
 Order of events, each written to disk before the next:
@@ -47,7 +56,7 @@ import time
 import warnings
 import zlib
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -55,6 +64,7 @@ from typing import Any
 from simtheory.quantum import hardware as hw
 from simtheory.quantum import record as R
 from simtheory.quantum import schwinger_v1 as V
+from simtheory.quantum import schwinger_v3 as V3
 from simtheory.quantum.schwinger_hw import (  # noqa: F401  (re-exported for tests and the noise runner)
     audit,
     distance,
@@ -73,6 +83,7 @@ ATTEMPTS = ROOT / "runs" / "quantum" / ".attempts"
 POLL_SECONDS = 20
 RETRIEVALS = 30
 WAITING = ("INITIALIZING", "QUEUED", "RUNNING")
+REGISTRATIONS = {**V.REGISTRATIONS, "v3": V3.PREREG_V3}
 
 
 # -- preparing the 18 circuits -------------------------------------------------------------------------
@@ -200,6 +211,24 @@ def drive(state: dict[str, Any], save: Any, prepare_submission: Any, fetch: Any,
         log(f"job {cur['job']} ended as {cur['state']}: a new submission of the same circuits is allowed")
 
 
+@contextmanager
+def _windows_reservation(path: Path) -> Iterator[None]:
+    """Keep a separate, temporary name reserved for the entire journal operation."""
+    if os.name != "nt":
+        yield
+        return
+    slot = path.with_suffix(".active")
+    try:
+        fd = os.open(slot, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_TEMPORARY, 0o600)
+    except OSError as exc:
+        raise SystemExit(f"cannot exclusively lock {path} via {slot} ({exc}). Check for an active launch "
+                         "and reconcile any orphan before retrying.") from exc
+    try:
+        yield
+    finally:
+        os.close(fd)  # Delete on last close. Never unlink a possible successor by name.
+
+
 # Lock a stable file, never the inode replaced by save_state. Closing the descriptor releases
 # ownership even on process death. A nonempty lock file remembers that a journal must exist.
 @contextmanager
@@ -209,10 +238,11 @@ def _journal(registration: str) -> Iterator[Path]:
     ATTEMPTS.mkdir(parents=True, exist_ok=True)
     sync_directory(ATTEMPTS.parent)
     path = ATTEMPTS / f"{registration}.json"
-    with path.with_suffix(".lock").open("a+b") as lock:
+    with _windows_reservation(path), path.with_suffix(".lock").open("a+b") as lock:
         lock.seek(0)
         try:
             if os.name == "nt":
+                # Keep coordinating with older runners that only took the byte-range lock.
                 import msvcrt
                 msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
             else:
@@ -260,12 +290,18 @@ def _resume(path: Path, binding: dict[str, Any], expected: int) -> dict[str, Any
     return state
 
 
+def _refuse_v3_hardware(prereg: dict[str, Any]) -> None:
+    if prereg["id"] == V3.PREREG_V3["id"] or "probe" in prereg:
+        sys.exit("v3 is snapshot-only, even after a status edit: no hardware submission path")
+
+
 def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
     if V.closed(prereg):
         sys.exit(f"registration {prereg['id']} is closed ({V.CLOSED[prereg['id']]}); a further hardware job "
                  "needs a new registration with a new id")
     if not V.frozen(prereg):
         sys.exit("the registration is not frozen: hardware submission is refused")
+    _refuse_v3_hardware(prereg)
     if not out_path:
         sys.exit("a hardware run needs --out: the result is written whatever it shows")
     if os.path.lexists(out_path):
@@ -286,6 +322,7 @@ def run_hardware(prereg: dict[str, Any], out_path: str | None) -> str:
 
 
 def _run_locked(prereg: dict[str, Any], out_path: str, software: dict[str, str], journal: Path) -> str:
+    _refuse_v3_hardware(prereg)
     if os.path.lexists(out_path):
         sys.exit(f"{out_path} exists: a finished run is never overwritten or repeated")
     expected = 3 * len(prereg["ticks"])
@@ -361,9 +398,76 @@ def _run_locked(prereg: dict[str, Any], out_path: str, software: dict[str, str],
     return finish(records, prereg, calib, "hardware")
 
 
+def _sample_v3(backend: Any, circuits: list[Any], shots: int, log: Any) -> tuple[list[dict[str, int]], str]:
+    """One local job. Keep the provider's actual result length, even if it exceeds the plan."""
+    from qiskit_aer import AerSimulator
+
+    sim = AerSimulator.from_backend(backend, seed_simulator=hw.SEED_SIMULATOR)
+    job = sim.run(circuits, shots=shots)
+    jid = "aer-local:" + str(job.job_id())
+    log({"job": jid})
+    result = job.result()
+    counts = [dict(result.get_counts(i)) for i in range(len(result.results))]
+    log({"raw": counts, "success": bool(result.success)})
+    if not result.success:
+        raise ValueError("unsuccessful Aer job")
+    return counts, jid
+
+
+def _v3_snapshot(name: str, prereg: dict[str, Any], out_path: str | None) -> str:
+    # Guard even direct Python callers before get_backend can read credentials.
+    if R.canonical(prereg) != R.canonical(V3.PREREG_V3) or name not in V3.PREREG_V3["snapshot"]["calibrations"]:
+        sys.exit("v3 requires the exact registration and a registered fake snapshot")
+    backend, kind = hw.get_backend(name)
+    if kind != "fake-snapshot" or backend.name != name:
+        sys.exit("wrong v3 snapshot")
+    calib, software = hw.calibration_blob(backend), hw.software_info()
+    software["repo_commit"] = software["repo_commit"] or "unversioned-snapshot"
+    try:
+        V3.check_snapshot(name, calib, software)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    state = Path(out_path + ".state.jsonl") if out_path else None
+    if state:
+        if os.path.lexists(state):
+            sys.exit(f"{state} exists: snapshot state is never overwritten")
+        state.parent.mkdir(parents=True, exist_ok=True)
+    circuits, blocks, probes, man = V3.prepare(backend)
+    digest = R.blake(R.canonical(man))
+    print(f"DRAFT snapshot: {len(circuits)} circuits in one Aer job, manifest {digest}")
+    with (state.open("xb") if state else nullcontext()) as journal:
+        def log(entry: dict[str, Any]) -> None:
+            if journal is not None:
+                journal.write(R.canonical(entry) + b"\n")
+                journal.flush()
+                os.fsync(journal.fileno())
+
+        log({"manifest": man, "blocks": blocks, "probes": probes, "software": software, "prereg": prereg})
+        try:
+            counts, job = _sample_v3(backend, circuits, prereg["shots"], log)
+        except Exception as exc:
+            log({"error": type(exc).__name__})
+            print(f"INVALID snapshot: {exc}")
+            return "INVALID"
+    bk = {"name": name, "kind": kind, "job": job, "attempts": [{"job": job, "state": "DONE"}],
+          "calibration_blake2b": R.blake(calib), "pending_jobs": 0, "eligible": [],
+          "manifest_blake2b": digest, "retrieved_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    try:
+        records = V3.records_from(blocks, probes, counts, bk, software)
+    except (ValueError, TypeError) as exc:
+        print(f"INVALID snapshot: {exc}")
+        return "INVALID"
+    if out_path:
+        write_snapshot(out_path, records, calib)
+        print(f"records: {out_path}, calibration: {R.calibration_path(out_path)}")
+    return finish(records, prereg, calib, "DRAFT snapshot, local Aer")
+
+
 def run_snapshot(name: str, prereg: dict[str, Any], out_path: str | None) -> str:
     if out_path is not None:
         preflight_snapshot(out_path)
+    if prereg["id"] == V3.PREREG_V3["id"] or "probe" in prereg:
+        return _v3_snapshot(name, prereg, out_path)
     backend, kind = hw.get_backend(name)
     if kind != "fake-snapshot":
         sys.exit("use --backend ibm for hardware")
@@ -383,17 +487,36 @@ def run_snapshot(name: str, prereg: dict[str, Any], out_path: str | None) -> str
 
 def finish(records: list[dict[str, Any]], prereg: dict[str, Any], calib: bytes | None, label: str) -> str:
     try:
-        verdict, problems = V.accept(records, prereg, calibration=calib)   # validate before anything is printed
+        v3 = prereg["id"] == V3.PREREG_V3["id"]
+        if v3:
+            if R.canonical(prereg) != R.canonical(V3.PREREG_V3):
+                raise ValueError("v3 registration or status mismatch")
+            verdict, problems = V3.accept(records, calib)
+        else:
+            verdict, problems = V.accept(records, prereg, calibration=calib)
         if verdict != "INVALID":
-            audit_problems = hardware_audit(records, prereg)
+            science = records[:len(prereg["ticks"])] if v3 else records
+            audit_problems = hardware_audit(science, prereg)
             if audit_problems:
                 verdict, problems = "INVALID", problems + audit_problems
             else:
-                report(records, prereg)
+                report(science, prereg)
+                if v3:
+                    _report_probes(records[len(science):])
     except (AttributeError, KeyError, TypeError, ValueError, IndexError, ZeroDivisionError) as exc:
         verdict, problems = "INVALID", [f"malformed records: {type(exc).__name__}: {exc}"]
     print(f"run verdict ({label}; registration '{prereg['id']}'): {verdict}" + (f"; problems: {problems}" if problems else ""))
     return verdict
+
+
+def _report_probes(probes: list[dict[str, Any]]) -> None:
+    print("CZ pair, science uses, estimated r, simultaneous interval, band (snapshot only)")
+    for r in probes:
+        if "estimate" in r:
+            c, e = r["circuit"], r["estimate"]
+            print(c["pair"], c["science_uses"], e["r"], e["interval"], e["band"])
+    result = probes[-1]["reading"]
+    print(f"Secondary: {result['band']} ({result['interpretation']})")
 
 
 def report(records: list[dict[str, Any]], prereg: dict[str, Any]) -> None:
@@ -431,7 +554,7 @@ def check(path: str, prereg: dict[str, Any] | None = None) -> str:
         print(f"audit: INVALID; the records are under {stored.get('id')}, not the selected {prereg['id']}")
         return "INVALID"
     prereg = stored if prereg is None else prereg
-    known = [{k: v for k, v in p.items() if k != "status"} for p in V.REGISTRATIONS.values()]
+    known = [{k: v for k, v in p.items() if k != "status"} for p in REGISTRATIONS.values()]
     if {k: v for k, v in prereg.items() if k != "status"} not in known:
         print("audit: INVALID; the records are not under this registration")
         return "INVALID"
@@ -446,19 +569,21 @@ def main() -> None:
     ap.add_argument("--out", default=None)
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--check", default=None, metavar="RECORDS")
-    ap.add_argument("--registration", choices=tuple(V.REGISTRATIONS), default=None,
-                    help="v2 (default for snapshots) or v1; both are closed after their one hardware run. With "
+    ap.add_argument("--registration", choices=tuple(REGISTRATIONS), default=None,
+                    help="v2 (default), v1 (both closed), or v3 (DRAFT, full snapshots only). With "
                          "--check, the stored records' own registration is audited unless one is named here")
     args = ap.parse_args()
     if args.check:
-        chosen = dict(V.REGISTRATIONS[args.registration]) if args.registration else None
+        chosen = dict(REGISTRATIONS[args.registration]) if args.registration else None
         if chosen:
             print(f"registration {chosen['id']}, hash {R.blake(R.canonical(chosen))}")
         # exit 1 only for INVALID records: a valid scientific FAIL is a publishable result and exits 0
         sys.exit(1 if check(args.check, chosen) == "INVALID" else 0)
-    prereg = dict(V.REGISTRATIONS[args.registration or "v2"])
+    prereg = dict(REGISTRATIONS[args.registration or "v2"])
     print(f"registration {prereg['id']}, hash {R.blake(R.canonical(prereg))}")
     if args.quick:
+        if args.registration == "v3":
+            sys.exit("v3 uses the full registered shot count only")
         if args.backend == "ibm":
             sys.exit("--quick is for snapshots only")
         prereg.update(shots=2048, id=prereg["id"] + "-quick")

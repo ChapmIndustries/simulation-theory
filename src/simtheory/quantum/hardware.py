@@ -63,35 +63,61 @@ def calibration_blob(backend: Any) -> bytes:
     return json.dumps(blob, sort_keys=True, default=str, separators=(",", ":")).encode()
 
 
+def _windows_module_alias(name: str, source: Path) -> bool:
+    """Accept only a relative spelling of the same four entries, including real 8.3 names."""
+    parts = name.replace("\\", "/").split("/")
+    if len(parts) != 4 or ":" in name or any(p in ("", ".", "..") for p in parts):
+        return False
+    parent = source.parents[3]
+    for part, long_name in zip(parts, source.parts[-4:], strict=True):
+        target = parent / long_name
+        if part != long_name:
+            # Check both identity (no redirect or case-sensitive twin) and the
+            # expanded name (a different hard link is a different index path).
+            alias = parent / part
+            try:
+                if not os.path.samestat(alias.lstat(), target.lstat()) or alias.resolve(strict=True) != target:
+                    return False
+            except FileNotFoundError:
+                return False
+        parent = target
+    return True
+
+
 def _source_commit() -> str:
     """Name only the checkout that supplied this module. Unknown provenance cannot authorize a run."""
     module = "src/simtheory/quantum/hardware.py"
     try:
         source = Path(__file__).resolve(strict=True)
-        if source.parts[-4:] != Path(module).parts:
+        if Path(*source.parts[-4:]) != Path(module):
             return ""  # Installed wheel, not this project's source tree.
         root = source.parents[3]
         # A calling hook or shell may point Git at another checkout or index despite cwd.
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
         def git(*args: str) -> str:
-            result = subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, text=True)
+            result = subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, encoding="utf-8")
             result.check_returncode()
             return result.stdout
 
         top, commit = git("rev-parse", "--show-toplevel", "--verify", "HEAD^{commit}").splitlines()
-        if Path(top) != root or not re.fullmatch("[0-9a-f]{40}", commit):
+        # File identity survives drive case, slash direction and 8.3 paths.
+        checkout = Path(top)
+        if not checkout.is_absolute() or not checkout.samefile(root) or not re.fullmatch("[0-9a-f]{40}", commit):
             return ""  # Includes unversioned copies inside an unrelated repository.
         # Git status can silently omit assume-unchanged and skip-worktree entries.
         indexed = git("ls-files", "-v", "--", "src", "experiments").splitlines()
-        if f"H {module}" not in indexed or any(not row.startswith("H ") for row in indexed):
+        if any(not row.startswith("H ") for row in indexed):
             return ""
+        if f"H {source.relative_to(root).as_posix()}" not in indexed:
+            if os.name != "nt" or not any(_windows_module_alias(row[2:], source) for row in indexed):
+                return ""
         status = git("status", "--porcelain=v2", "--branch", "--untracked-files=all",
                      "--", "src", "experiments").splitlines()
         if f"# branch.oid {commit}" not in status:
             return ""  # HEAD changed between checks, or the status response is incomplete.
         return commit + ("+dirty" if any(not row.startswith("# ") for row in status) else "")
-    except (OSError, ValueError, subprocess.CalledProcessError):
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError):
         return ""
 
 

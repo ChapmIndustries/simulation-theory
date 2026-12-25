@@ -17,13 +17,13 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-
-from qiskit import QuantumCircuit, qasm3
-from qiskit.circuit.library import XXPlusYYGate
+from typing import TYPE_CHECKING
 
 from simtheory.contracts import schwinger as sw
 from simtheory.quantum import qblock as qb
-from simtheory.quantum import schwinger_circuit as sc
+
+if TYPE_CHECKING:
+    from qiskit import QuantumCircuit
 
 OUTDIR = Path(__file__).resolve().parents[1] / "experiments" / "frozen_circuits_regA"
 MANIFEST = OUTDIR / "manifest.json"
@@ -38,6 +38,11 @@ def _prepare_basis(qc: QuantumCircuit, basis: int) -> None:
 
 def schwinger_prepared(basis: int, ticks: int = 2) -> QuantumCircuit:
     """Four-site two-tick Schwinger circuit starting from a prepared basis state (not the vacuum)."""
+    from qiskit import QuantumCircuit
+    from qiskit.circuit.library import XXPlusYYGate
+
+    from simtheory.quantum import schwinger_circuit as sc
+
     p = sw.Params()
     al = sc.alpha(p)
     qc = QuantumCircuit(4, 4, name=f"schwinger_n4_t{ticks}_basis{basis}")
@@ -58,6 +63,8 @@ def schwinger_prepared(basis: int, ticks: int = 2) -> QuantumCircuit:
 
 def control_circuit() -> QuantumCircuit:
     """Readout control: prepare the vacuum (basis 5) and measure with no evolution."""
+    from qiskit import QuantumCircuit
+
     qc = QuantumCircuit(4, 4, name="control_vacuum_readout")
     _prepare_basis(qc, qb.VACUUM)
     qc.measure(range(4), range(4))
@@ -66,6 +73,8 @@ def control_circuit() -> QuantumCircuit:
 
 def write_all() -> dict[str, str]:
     """Write every circuit as OpenQASM 3 and return the name -> sha256 map."""
+    from qiskit import qasm3
+
     OUTDIR.mkdir(parents=True, exist_ok=True)
     digests: dict[str, str] = {}
     # six prepared-basis physics circuits

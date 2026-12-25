@@ -1,0 +1,494 @@
+{
+  "source": "Explorer quiz v0.2 (2026-12-24). Revised from v0.1 (Gemini, reviewed by Claude) by ChatGPT against docs/WHITEPAPER.md v1.0.23 and docs/ROADMAP.md v1.9.9 at da3393ecc5072e89744b486fcd0948e957834228.",
+  "groups": [
+    "Lattice Gas and Local Rules",
+    "The Ledger — Tokens, Conservation, Replay, and State Roots",
+    "Local Rendering and Light Cones",
+    "Useful Proof of Work and Catching Cheats",
+    "Quantum Blocks and What IBM Hardware Did and Did Not Show",
+    "What the Project Can and Cannot Say"
+  ],
+  "questions": [
+    {
+      "n": 1,
+      "group": "Lattice Gas and Local Rules",
+      "q": "Why does the gas use six equally spaced directions instead of the four directions of a simple square grid?",
+      "opts": [
+        "Six directions let a particle move two cells in one tick.",
+        "Six directions reduce directional bias in the average flow.",
+        "Six directions remove every trace of the grid at every distance.",
+        "Only a six-direction grid can conserve the number of particles."
+      ],
+      "limit": false,
+      "correct": 1,
+      "why": "On the old four-direction grid, each row kept its own horizontal momentum. In a fluid, motion can pass between rows. Six neighbors arranged around a hexagon give the gas more ways to share motion. Small directional effects can still show up.",
+      "section": "Sections 3.1, 4.1 and 9.1 (Why six directions?)",
+      "miscon": "Expecting a hexagonal layout to look exactly the same from every angle."
+    },
+    {
+      "n": 2,
+      "group": "Lattice Gas and Local Rules",
+      "q": "Two particles meet head-on in a plain gas cell. What is the order of events in one tick?",
+      "opts": [
+        "They stream to new cells and then collide at their destinations.",
+        "They stay in the cell until one of the two particles stops.",
+        "They move to a neighbor and then move again if the path is clear.",
+        "They collide in place and then stream to neighboring cells."
+      ],
+      "limit": false,
+      "correct": 3,
+      "why": "The collision rule acts first. A head-on pair turns one way or the other, keeping two particles and zero total momentum. A bit calculated from the seed, tick and cell coordinates picks the turn. Streaming then sends each particle to a neighbor.",
+      "section": "Sections 4.1 and 4.1.1 (One tick, worked example)",
+      "miscon": "Treating the two stages as two chances to move across the grid."
+    },
+    {
+      "n": 3,
+      "group": "Lattice Gas and Local Rules",
+      "q": "In Driven flow, viscosity measures how strongly layers resist sliding past each other. In separate tests, how did viscosity change as waves got longer?",
+      "opts": [
+        "Viscosity rose at the predicted rate across the entire range.",
+        "It rose faster than predicted at first, then leveled off near 0.704.",
+        "It fell back to the simple theory’s estimate of 0.665 at long wavelengths.",
+        "It rose by the same amount every time the wavelength doubled."
+      ],
+      "limit": true,
+      "correct": 1,
+      "why": "The measured growth rate was 0.0123 ± 0.0037 against a prediction of 0.0072 ± 0.0025. The registered rate test failed. Later work on pairs of particles explained about 97% of the extra viscosity accumulated over 64 ticks at density 1/4. What sets the long-wave plateau near 0.704 is still open.",
+      "section": "Sections 4.1 and 9.5 (Fluid), Appendix A and Appendix F, question 2",
+      "miscon": "Treating a successful short-time prediction as an explanation of the long-wave plateau."
+    },
+    {
+      "n": 4,
+      "group": "Lattice Gas and Local Rules",
+      "q": "Stress memory measures how closely later stresses track earlier ones. Did changing the box size affect this memory as much as predicted?",
+      "opts": [
+        "Yes. Using measured inputs brought both comparisons into exact agreement.",
+        "No. The effect stayed smaller than predicted even with measured inputs.",
+        "No. The larger boxes lost all memory of earlier motion.",
+        "Yes. The later follow-up confirmed the full effect in every box."
+      ],
+      "limit": true,
+      "correct": 1,
+      "why": "The team compared boxes 128 and 192 cells wide with a box 64 cells wide. With measured inputs the best estimates were about 64% and 51% of the predicted differences. The individual ranges were wide, but the joint test failed. Later tests of the unexplained part were inconclusive.",
+      "section": "Sections 4.1 and 9.5 (Fluid), Appendix A and Appendix F, question 2",
+      "miscon": "Reading an inconclusive follow-up as a reversal of the original failure."
+    },
+    {
+      "n": 5,
+      "group": "The Ledger — Tokens, Conservation, Replay, and State Roots",
+      "q": "Two computers replay the same gas. Why use whole numbers to record particles and check totals?",
+      "opts": [
+        "Whole numbers guarantee that every physical prediction will pass.",
+        "Whole numbers let the computers use different seeds and still agree.",
+        "Floating-point rounding can differ across computers.",
+        "Counting particles as integers makes an overflow impossible."
+      ],
+      "limit": false,
+      "correct": 2,
+      "why": "A tiny rounding difference can change a fingerprint. The ledger specifies integer operations and rejects overflow. With the same inputs and rules, the Python, C, JavaScript and Go programs reproduced the same reference fingerprints.",
+      "section": "Sections 3.2 and 5 (Determinism)",
+      "miscon": "Assuming that all processors round a long calculation in exactly the same way."
+    },
+    {
+      "n": 6,
+      "group": "The Ledger — Tokens, Conservation, Replay, and State Roots",
+      "q": "You pick a hexagon and press Step a few times. What is its cell account?",
+      "opts": [
+        "A wallet whose owner can move particles with a private key.",
+        "An address that travels with the first particle to enter the cell.",
+        "A fixed address with a balance governed by local rules.",
+        "A new address calculated from the particle count after every tick."
+      ],
+      "limit": false,
+      "correct": 2,
+      "why": "Coordinates determine the address for a given layer and format. The gas balance records which of six directions hold a particle. People cannot sign particles out of a cell. Personal observer accounts are still a proposal.",
+      "section": "Sections 3.2 (Cell accounts) and 3.3 (Where do people’s keys fit?)",
+      "miscon": "Thinking that an account here needs an owner or a password."
+    },
+    {
+      "n": 7,
+      "group": "The Ledger — Tokens, Conservation, Replay, and State Roots",
+      "q": "A block has the right particle count and total momentum. Does that prove every particle went to the right place?",
+      "opts": [
+        "Yes. The totals uniquely determine all occupied cells.",
+        "Yes. Any extra move changes at least one particle’s direction.",
+        "No. The totals have to equal zero before the block can be checked.",
+        "No. An extra move in the same direction can preserve both totals."
+      ],
+      "limit": false,
+      "correct": 3,
+      "why": "Move a particle one extra cell into an open slot without turning it. The totals stay the same. Replaying the rule gives a different arrangement and a different state root. In the driven channel, even the momentum check must include the pushes and the walls.",
+      "section": "Sections 4.1, 5.1 (Four different kinds of correct) and 6.2",
+      "miscon": "Equating a balanced total with the one transition the rule requires."
+    },
+    {
+      "n": 8,
+      "group": "The Ledger — Tokens, Conservation, Replay, and State Roots",
+      "q": "A state root is a fingerprint of all the cells. In the original 256 × 256 Python timing test, what did rebuilding it every tick cost?",
+      "opts": [
+        "Time per tick rose from 4.56 ms to 95.7 ms, about 21 times as long.",
+        "Time per tick rose by 118%, a little more than doubling.",
+        "Time per tick rose by about 1.2%, the cost of a spot audit.",
+        "Time per tick fell by a factor of 3.6 because most cells stayed the same."
+      ],
+      "limit": true,
+      "correct": 0,
+      "why": "The original Python tree took most of the time. Rebuilding only every sixteenth tick added 118% instead. Later code built the same fingerprints faster. Updating only affected branches helped on a sparse grid but gave no gain on the dense one.",
+      "section": "Appendix F, question 5 (Python reference code and incremental updates)",
+      "miscon": "Applying the cost of one implementation and schedule to every ledger."
+    },
+    {
+      "n": 9,
+      "group": "Local Rendering and Light Cones",
+      "q": "You want the state of one cell two ticks from now. How can cone mode get the same answer as the whole box?",
+      "opts": [
+        "Use the average particle count of the six closest cells.",
+        "Use the chosen cell alone and apply its collision rule twice.",
+        "Pick a random sample of cells and assume the rest are empty.",
+        "Trace all possible causes back and run the rules forward."
+      ],
+      "limit": false,
+      "correct": 3,
+      "why": "Nothing travels more than one neighbor step per tick. In two ticks a cell three steps away cannot affect the target. Running the rules on the whole past light cone gave the same bits at the target as running the full 2D box.",
+      "section": "Sections 3.1, 3.5 (Box mode and cone mode) and 7.3",
+      "miscon": "Confusing the complete set of possible causes with a random sample."
+    },
+    {
+      "n": 10,
+      "group": "Local Rendering and Light Cones",
+      "q": "A camera keeps the same view size and shape and moves at most one cell per tick. Which past cells are needed for the whole movie?",
+      "opts": [
+        "A separate set for every frame, with no work in common.",
+        "Only the cells and times in the first frame’s past cone.",
+        "Only the exact cells the camera passed over on its trip.",
+        "Exactly the cells and times in the last frame’s past cone."
+      ],
+      "limit": false,
+      "correct": 3,
+      "why": "The camera cannot outrun the growing reach of an earlier influence. Each earlier cone fits inside the last one. Sharing the work cut the number of calculations by a factor of 35 in one test. A faster camera can need more cells, and keeping track of shared work takes time.",
+      "section": "Section 7.3 (Observer theorem)",
+      "miscon": "Turning a count of distinct cell updates into a guaranteed speedup on a clock."
+    },
+    {
+      "n": 11,
+      "group": "Local Rendering and Light Cones",
+      "q": "In the skin theorem tests, what could a renderer keep at each time layer to avoid repeating work as a view moved within the speed limit?",
+      "opts": [
+        "Only the center cell of each view’s past cone.",
+        "Only the single outermost ring of each view’s past cone.",
+        "The outer two rings of each view’s past cone.",
+        "Every tenth cell, spread evenly across each view’s past cone."
+      ],
+      "limit": false,
+      "correct": 2,
+      "why": "Two rings worked in all 40 tests under the theorem’s conditions. One ring forced repeat work in all 12 trials. At 128 ticks the full cone needed 13 times the stored bytes, but peak memory fell by a factor of 4.1 because the program also used temporary space. The prototype ran more slowly.",
+      "section": "Section 7.3 (Skin theorem) and Appendix C (Storage growth)",
+      "miscon": "Assuming that using less storage always makes a calculation faster."
+    },
+    {
+      "n": 12,
+      "group": "Local Rendering and Light Cones",
+      "q": "For a single cell computed from the seed, when did the 2D CPU tests find that cone mode became slower than the whole box?",
+      "opts": [
+        "Only when the target was more than ten box widths into the future.",
+        "At exactly the same tick for every box size.",
+        "After about 0.4 to 0.8 times the box width in ticks.",
+        "As soon as the cone contained more than one cell."
+      ],
+      "limit": true,
+      "correct": 2,
+      "why": "The crossover came at 65 ticks for a box 128 cells wide and 396 ticks for a box 512 cells wide. Starting one cell from the seed takes six hashes, so counting later updates alone misses a cost. These are CPU timings for the tested setup.",
+      "section": "Section 7.3 and Appendix F, question 1",
+      "miscon": "Expecting a one-cell query to stay cheap however far ahead it looks."
+    },
+    {
+      "n": 13,
+      "group": "The Ledger — Tokens, Conservation, Replay, and State Roots",
+      "q": "Why must a worker publish a state root for a region before the random audit locations are known?",
+      "opts": [
+        "It fixes the answer before the worker learns which cells will be checked.",
+        "It lets the worker correct sampled cells after the auditor identifies them.",
+        "It tells the auditor which cells are wrong without replaying any rules.",
+        "It makes the chance of catching an error independent of the sample size."
+      ],
+      "limit": false,
+      "correct": 0,
+      "why": "If the sample were known in advance, a worker could get just those cells right. A root fixes the submitted result. Auditors then replay the rules at unpredictable locations. With 5% of cells wrong, 64 uniform checks catch at least one error about 96% of the time.",
+      "section": "Section 6.2 (The design) and Appendix C, Section 6.2",
+      "miscon": "Thinking that publishing a fingerprint proves the calculation was correct."
+    },
+    {
+      "n": 14,
+      "group": "Useful Proof of Work and Catching Cheats",
+      "q": "A worker reports one cell incorrectly in a 32 × 32 × 32 region every tick. Why have an independent worker redo some entire regions?",
+      "opts": [
+        "A second worker makes the first worker’s fingerprint smaller.",
+        "A full redo can catch a lone error that 64 spot checks would likely miss.",
+        "A full redo only needs the total number of particles in the region.",
+        "A second worker can guarantee correctness by copying the first fingerprint."
+      ],
+      "limit": false,
+      "correct": 1,
+      "why": "64 distinct checks cover only about 0.2% of the 32,768 cells. Two different roots let a checker narrow a disagreement to a cell and replay it. With an independent 10% chance of an honest redo each tick, a worker who repeats the error has about a 99% chance of being caught within 44 ticks. Partners who collude can defeat this safeguard.",
+      "section": "Section 6.2 and Appendix C, Section 6.2 (Duplicates and bisection)",
+      "miscon": "Confusing the chance over many repeated errors with the chance of catching one error on one tick."
+    },
+    {
+      "n": 15,
+      "group": "Useful Proof of Work and Catching Cheats",
+      "q": "In the one-particle trial, a worker kept answering “still empty” without doing the work. With uniform checks and a 20,000-credit deposit, what happened?",
+      "opts": [
+        "It lost its deposit every tick because every false guess was detected.",
+        "It earned the same as an honest worker because both submitted a root.",
+        "It beat honest work by 349 credits per region and tick, but every wrong region was repaired.",
+        "It beat honest work by 349 credits per region and tick. 70% of wrong regions became final."
+      ],
+      "limit": true,
+      "correct": 3,
+      "why": "Guessing saved work and was usually right on an almost empty grid. The revised audit spends half its checks on cells active before the tick. It caught 9,600 of 9,600 wrong regions with one particle and 16,486 of 16,800 with four. That leaves room for missed errors.",
+      "section": "Section 6.2 (What the simulations found) and Appendix B (Skipping the work by predicting it)",
+      "miscon": "Assuming uniform sampling and a deposit make every shortcut unprofitable."
+    },
+    {
+      "n": 16,
+      "group": "Useful Proof of Work and Catching Cheats",
+      "q": "The project tried holding back fees so a dishonest data source could lose them. Where was this tested, and did it lower the deposit needed against nine identities taking turns?",
+      "opts": [
+        "On one computer with simulated credits. The required deposit stayed the same.",
+        "On one computer with simulated credits. The deposit could be removed.",
+        "Across independent computers with real payments. The deposit stayed the same.",
+        "Across independent computers with real payments. The deposit fell by half."
+      ],
+      "limit": true,
+      "correct": 0,
+      "why": "The team simulated the workers or ran separate programs on one computer. A single persistent liar lost 420 credits per tick when fees were held back. Nine identities taking turns kept all 11,268 fees and gained 1,607 credits per tick. The prices were assumptions.",
+      "section": "Section 6.2 and Appendix B (Fee escrow), Roadmap Phase 3",
+      "miscon": "Generalizing from a single identity to several identities working together."
+    },
+    {
+      "n": 17,
+      "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show",
+      "q": "What did the quantum-walk position tests on IBM Fez and IBM Kingston establish?",
+      "opts": [
+        "Only Fez reproduced how often the particle reached each position.",
+        "Both passed all five. Interference needed a separate test.",
+        "Both showed a speed advantage over the best available classical calculation.",
+        "Both proved that the relative phases of the possible paths survived."
+      ],
+      "limit": false,
+      "correct": 1,
+      "why": "At ticks 3 through 7 the measured positions on each device met the rule comparing the quantum and ordinary walks. Different quantum states can give the same position counts. These small circuits can also be simulated on a laptop, so this comparison showed no speed advantage.",
+      "section": "Section 4.3 (The quantum walk) and Appendix C (Contract 1)",
+      "miscon": "Inferring interference or a speed advantage from a match in position counts."
+    },
+    {
+      "n": 18,
+      "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show",
+      "q": "The next quantum-walk test looked for interference between possible paths. Which result followed the rule set before the run?",
+      "opts": [
+        "Fez passed. Kingston missed the closeness check at tick 2.",
+        "Both passed because their tick-2 estimates were below the limit.",
+        "Both failed because each missed the closeness check at tick 5.",
+        "Kingston passed. Fez missed the contrast check at tick 3."
+      ],
+      "limit": true,
+      "correct": 0,
+      "why": "Only ticks 2 to 4 counted. The lower bound on contrast had to exceed 0.5, and the upper bound on distance had to be below its limit. At tick 2 Kingston’s distance estimate was 0.123, but its upper bound was 0.139 against a limit of 0.125. Both devices missed at tick 5, outside the verdict.",
+      "section": "Section 4.3 (The phase-sensitive test) and Appendix C (Contract 1 extension)",
+      "miscon": "Using a best estimate when the rule calls for a bound that includes uncertainty."
+    },
+    {
+      "n": 19,
+      "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show",
+      "q": "In the Chain 5 software tests, why fix the schedule before the public random numbers appear?",
+      "opts": [
+        "The measurements pick the next state, so a schedule stops the chip from drifting.",
+        "A scheduled draw picks the state. Late timing choices can bias it.",
+        "The most common measured outcome wins whenever a schedule is published.",
+        "The schedule makes every verified sample representative of the device."
+      ],
+      "limit": true,
+      "correct": 1,
+      "why": "Measurements affect the verification label. A public random number and the model probabilities choose the next state. In 2,000 trials, picking among 16 schedules after seeing the numbers raised the target share from 22.3% to 98.2%. With advance registration it was 22.1%. Selective reporting can still bias which records look successful.",
+      "section": "Section 4.3.1 and Appendix C (Chain 5, schedule grinding and selective verification)",
+      "miscon": "Assuming a verification label means the device chose the next state."
+    },
+    {
+      "n": 20,
+      "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show",
+      "q": "The four-site Schwinger test follows charged particles on a line. What happened when version 1 ran on IBM Kingston on 2026-12-23?",
+      "opts": [
+        "All 17 checks passed on the device, just as in the earlier rehearsals.",
+        "The device missed one electric-field check and passed all the density checks.",
+        "16 of 17 checks passed. The particle density missed its limit at tick 4.",
+        "The device missed one distribution check and passed all the density checks."
+      ],
+      "limit": true,
+      "correct": 2,
+      "why": "The registered verdict was FAIL. At tick 4 the density error was about 0.040, above the allowed 0.037. All five electric-field checks and all six distribution checks passed. The earlier 17-of-17 results came from software rehearsals with simulated noise. Version 1 is closed. Version 2 then ran once on IBM Fez on 2026-12-24 and also failed one of 17 checks (distance at tick 6); it is closed too.",
+      "section": "Sections 1 and 4.3 (The Schwinger model), Appendix C (Contract 2) and Roadmap, test 5.2",
+      "miscon": "Reporting a simulated rehearsal as the result measured on a real device."
+    },
+    {
+      "n": 21,
+      "group": "What the Project Can and Cannot Say",
+      "q": "If the explorer reproduces fluid behavior and has a speed limit, what can we infer about our own universe?",
+      "opts": [
+        "The universe must use a ledger because the explorer can replay a tick.",
+        "Every speed limit in nature must come from a grid with six directions.",
+        "Running the same program in three dimensions would settle the question.",
+        "The model shows one way these effects can arise. Others may exist."
+      ],
+      "limit": true,
+      "correct": 3,
+      "why": "The explorer lets us test how a chosen rule behaves. Observing a similar effect in nature does not identify a unique cause. The project provides no evidence that our universe runs on a blockchain.",
+      "section": "Sections 1, 9.3 and 9.5",
+      "miscon": "Treating a working example of one possible mechanism as proof that nature uses it."
+    },
+    {
+      "n": 22,
+      "group": "What the Project Can and Cannot Say",
+      "q": "How does the toy grid compare with the symmetries we observe in nature?",
+      "opts": [
+        "Its preferred directions and fixed frame can leave detectable effects.",
+        "Its six directions give perfect symmetry under every possible rotation.",
+        "Its one-cell speed limit guarantees the laws look identical to all moving observers.",
+        "Its measured sound speed establishes the speed of light in nature."
+      ],
+      "limit": true,
+      "correct": 0,
+      "why": "The grid can look nearly direction-independent for long waves and still reveal its axes up close. A fixed grid also picks out a frame of rest. The paper discusses observations of light from a distant burst that constrain particular ideas about nature. They do not test this classroom grid.",
+      "section": "Sections 3.1, 4.1 and 9.3",
+      "miscon": "Equating a grid’s speed limit with all the symmetries of relativity."
+    },
+    {
+      "n": 23,
+      "group": "Local Rendering and Light Cones",
+      "q": "Suppose we computed the whole observable universe instead of a local view. Roughly how many cubes one Planck length on a side would it take?",
+      "opts": [
+        "About 17 million, the size of a 256 × 256 × 256 grid.",
+        "About 10^80, the order of the volume in cubic meters.",
+        "About 10^185, far beyond the estimate for one graphics card.",
+        "About 10^115, the volume in cubic meters divided by one Planck length."
+      ],
+      "limit": true,
+      "correct": 2,
+      "why": "A tiny cube has volume (1.6 × 10^-35 m)³. Dividing about 3.6 × 10^80 cubic meters by that volume gives roughly 10^185 cells. The graphics card figures are estimates in the millions to billions of cells. Computing a local view saves work only when its cone is small enough.",
+      "section": "Sections 3.5, 8 (RTX 5070 estimate) and 9.3 (Scale)",
+      "miscon": "Dividing a volume by a length without cubing the length first."
+    },
+    {
+      "n": 24,
+      "group": "What the Project Can and Cannot Say",
+      "q": "What claim about originality does the white paper support?",
+      "opts": [
+        "The review found no matching combination. Who tried it first remains open.",
+        "The project invented six-direction lattice gases and cellular automata.",
+        "The project was the first to pay independent miners for running quantum devices.",
+        "A search that finds no exact match proves that no earlier example exists."
+      ],
+      "limit": false,
+      "correct": 0,
+      "why": "The project combines replayable cell accounts, local views from a seed, modeled rewards for computing physics and simulated quantum evidence. Earlier work supplies many of the ingredients. A coordinator assembles the blocks, and independent deployment remains a goal.",
+      "section": "Sections 9.1 (What already exists) and 9.2 (What is plausibly new here)",
+      "miscon": "Treating a review of selected work as an exhaustive search for a first invention."
+    },
+    {
+      "n": 25,
+      "group": "What the Project Can and Cannot Say",
+      "q": "A class votes to call the Kingston Schwinger run a PASS because 16 of 17 checks passed. The density error missed its limit by only 0.003. Which verdict belongs in the record?",
+      "opts": [
+        "FAIL, because the rule fixed beforehand required all 17 checks.",
+        "FAIL, because any nonzero error would disqualify the run.",
+        "PENDING, because a second device gets to settle the first verdict.",
+        "PASS, because the team got more than 90% of the checks right."
+      ],
+      "limit": true,
+      "correct": 0,
+      "why": "One required check missed. The tick-4 error was 0.0401 and the allowed error was 0.0371. The margin already accounted for sampling uncertainty. The 16 passes are useful evidence, but a new rule or another device would answer a separate question. The original FAIL stays on record.",
+      "section": "Sections 4.3 and 9.1, Appendix C (Contract 2) and Roadmap (What failed, in one place)",
+      "miscon": "Treating required checks as points that can compensate for one another."
+    },
+    {
+      "n": 26,
+      "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show",
+      "q": "The Schwinger noise control simulates noise on a classical computer. Suppose one of the tested error rates produces a FAIL. What would that tell us?",
+      "opts": [
+        "It would identify the exact fault that caused the Kingston miss.",
+        "It would count as a second hardware failure on a different chip.",
+        "Every real device above that rate must fail the same check.",
+        "A miss is possible with that simulated noise setting."
+      ],
+      "limit": true,
+      "correct": 3,
+      "why": "The control (run 2026-12-24: first failing rate 0.008) applies the same 17 checks to four saved device calibrations and to three two-qubit error rates on fixed circuits. It asks for the lowest tested rate that fails, if any. A simulated miss alone cannot diagnose Kingston, locate an exact threshold or replace a hardware run.",
+      "section": "Section 4.3 (The Schwinger model) and Roadmap (Jan 3b, classical noise-model control)",
+      "miscon": "Mistaking a possible explanation in a model for the measured cause on a device."
+    },
+    {
+      "n": 27,
+      "group": "Useful Proof of Work and Catching Cheats",
+      "q": "Exactly one of 40,000 cells is wrong. An auditor picks 64 distinct cells uniformly at random after the result is fixed. With spot checks alone, what is the chance of finding the error?",
+      "opts": [
+        "0.0016%",
+        "0.16%",
+        "10.144%",
+        "99.84%"
+      ],
+      "limit": true,
+      "correct": 1,
+      "why": "Each cell has the same chance to be one of the 64. The fraction is 64 / 40,000 = 0.0016. Multiply by 100 to get 0.16%. The chance of missing it is 99.84%. Adding an independent 10% chance of an honest full redo would raise detection to 10.144%.",
+      "section": "Sections 8 and 9.1 (How much work should a checker repeat?)",
+      "miscon": "Counting the full redo as part of a spot check, or forgetting to convert a fraction to a percent."
+    },
+    {
+      "n": 28,
+      "group": "Useful Proof of Work and Catching Cheats",
+      "q": "How do Golle and Mironov’s “ringers” differ from the project’s post-commit spot checks?",
+      "opts": [
+        "Both approaches tell the worker which outputs will be checked before work starts.",
+        "Both approaches assign a second worker to repeat the entire job and compare every output.",
+        "Ringers are real outputs sampled afterward. Here extra targets are hidden before the work starts.",
+        "Ringers are extra targets hidden in advance. Here actual cells are sampled after commitment."
+      ],
+      "limit": false,
+      "correct": 3,
+      "why": "In Golle and Mironov’s original scheme, payment depends on finding every hidden target in a search. Here a worker first publishes a fingerprint of the result. The auditor then picks actual cells from that job and recomputes them. No extra target has to be planted in the gas.",
+      "section": "Sections 6.2 and 9.1 (How much work should a checker repeat?)",
+      "miscon": "Assuming every unpredictable check uses a hidden test job."
+    },
+    {
+      "n": 29,
+      "group": "Lattice Gas and Local Rules",
+      "q": "The blind test CH-v1 used memory of past collisions to predict extra viscosity at density 3/8. Which two main forecasts met their limits?",
+      "opts": [
+        "Four-particle memory at 16 ticks and three-particle memory at 64 ticks.",
+        "Pair memory at 64 ticks and the old density-1/4 value at 16 ticks.",
+        "Only pair memory at 64 ticks, after fitting it to the new observations.",
+        "Only the old density-1/4 value, carried over unchanged to density 3/8."
+      ],
+      "limit": true,
+      "correct": 0,
+      "why": "In one run of 9,000 fresh simulations the two main predictions met their margins even with uncertainty included. At 16 ticks the models were too close to rank. At 64 ticks the pair-only prediction missed. Fixing the predictions before seeing data at 3/8 prevented tuning to those data. Other densities and longer times remain separate tests.",
+      "section": "Section 4.1 (What remains open?) and Roadmap (Gas and lessons, CH-v1)",
+      "miscon": "Assuming a good prediction at one density or time must work at every other one."
+    },
+    {
+      "n": 30,
+      "group": "What the Project Can and Cannot Say",
+      "q": "A team calls a test “registered.” What should a reader be able to find in the project record?",
+      "opts": [
+        "A passing score and a written rule chosen to match the result the team observed.",
+        "A routine software check that runs every time a developer changes the code.",
+        "A prediction and analysis plan, including the scoring rule, recorded before collecting data.",
+        "A public table of measurements, followed by the team’s first decision about what counts as a pass."
+      ],
+      "limit": false,
+      "correct": 2,
+      "why": "The team commits the prediction, analysis and decision rule before collecting the test data. It reports the result and uncertainty even when the prediction fails. A pattern spotted later can inspire a new test on fresh data.",
+      "section": "How to read this, Section 9.5 and Glossary (Registered test)",
+      "miscon": "Reading “registered” as a guarantee that the prediction was correct."
+    }
+  ],
+  "note": "Questions 1–24 retain their original numbers and correct letters. Questions 25–30 extend the same quiz. Each topic has five questions. Each answer position is correct seven or eight times."
+}

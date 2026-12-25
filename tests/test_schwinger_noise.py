@@ -88,7 +88,10 @@ def test_first_failure_refuses_bad_rows(bad):
         N.first_failure(P, bad)
 
 
-def test_frozen_run_refused_while_draft(runner, tmp_path):
+def test_frozen_run_refused_while_draft(runner, tmp_path, monkeypatch):
+    # inject a draft so this test can never reach the production path after the freeze (review QG, A13)
+    monkeypatch.setattr(N, "PREREG_NOISE", dict(N.PREREG_NOISE, status="DRAFT"))
+    monkeypatch.setattr(runner, "prepare", lambda *a: pytest.fail("sampling attempted while DRAFT"))
     with pytest.raises(SystemExit, match="DRAFT"):
         runner.run(tmp_path / "out")
     assert not (tmp_path / "out").exists()
@@ -127,3 +130,8 @@ def test_synthetic_path_runs_and_audits(runner, tmp_path):
     rate, passed, verdict = runner.run_model(S, tmp_path, p, software, prepared, "depol_0.004", "0.004")
     assert rate == "0.004" and verdict in ("PASS", "FAIL") and 0 <= passed <= 17
     assert (tmp_path / "depol_0.004.jsonl").exists()
+
+
+def test_frozen_registration_hash():
+    assert V.frozen(P)
+    assert R.blake(R.canonical(P)) == "88aa82eb90fed60a6602dd6c29ad4586088e0c33adc05919b3e52b44768daaea"

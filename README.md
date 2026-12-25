@@ -24,7 +24,10 @@ or clone the repo, then double-click the file; no install, no server, no network
 in JavaScript, block hashes identical to the Python reference, with seven short lessons: accounts, tokens,
 laws as contracts, blocks, *cheat and get caught* (forge a block three ways and watch which rule rejects
 it), light cones, and driven flow (a channel pushed by a body force that is part of the chain), plus a closing
-summary and a 24-question quiz drawn from the white paper (`viewer/quiz_v0.1.json`, checked by `tests/test_explorer_quiz.py`). `tests/test_js_viewer.py`
+summary and a [30-question quiz](viewer/quiz_v0.2.json) based on the white paper and roadmap.
+The [45-minute teacher guide](docs/TEACHER_GUIDE_Explorer_v0.1.md) includes three activities and an answer key.
+Use the **Question** menu in **9. Quiz** to jump to any item. `tests/test_explorer_quiz.py` checks the quiz,
+and `tests/test_js_viewer.py`
 checks the JavaScript against the Python golden vectors in CI, including 1,000 blocks on a 32 x 32 box, and
 `viewer/check_forced_chains.js` rebuilds the four published 5,136-block forced chains to their published hashes.
 The driven-flow lesson explains why the flow is a parabola, draws a prediction with nothing fitted, and shows a
@@ -63,7 +66,7 @@ impl/go/                  fourth ledger implementation, written by Grok from the
 
 ## Roadmap
 
-The current plan is `docs/ROADMAP.md` (v1.3.1, written for a first-time reader) with its technical record in `docs/ROADMAP_EVIDENCE.md` (older long-form text and change lists are in `docs/HISTORY.md`), which gives the status of every exit
+The current plan is `docs/ROADMAP.md` (v1.9.10, written for a first-time reader) with its technical record in `docs/ROADMAP_EVIDENCE.md` (older long-form text and change lists are in `docs/HISTORY.md`), which gives the status of every exit
 test. In short: Phase 1, the exact 2D lattice-gas ledger with preregistered physics tests, is done apart
 from one cross-machine replay at full size; Phase 2 (lazy light-cone rendering) is done on CPU in 2D, with
 the GPU engine and 3D not started; Phase 3 (Proof of Simulation) passes its tests in simulation and has not
@@ -79,10 +82,27 @@ pip install -e ".[dev,fast]"
 pytest
 ```
 
+The quickstart does not need Qiskit. To exercise the circuit and local calibration tests too, install
+`pip install -e ".[dev,fast,hardware-plan]"`. The registered position walk, its replication, both momentum
+walks and both Schwinger hardware runs have finished. Use the offline checks below for those results.
+
 ## Reproduce every result
 
 Every number in the run notes comes from one script. Commands assume the repo root and
 `PYTHONPATH=src` (or an editable install). Times are for one laptop-class core unless noted.
+
+- For the two-box tail, `all` runs the conservation audit before analysis. If a previous G1 pass records
+  only a count, run `python experiments/fhp_tail_box.py audit` before `analyse`. Analysis requires the
+  exact list of replayed box sizes, seeds and tick counts. A missing audit leaves the run incomplete.
+  A failed audit voids the run.
+- Momentum plans use fresh directories under `runs/snapshots/`. With `--outdir`, choose unused paths.
+  Each snapshot needs room for the JSONL and its calibration file on a filesystem supporting hard links.
+- A future Schwinger hardware registration uses one journal per ID under `runs/quantum/.attempts/`.
+  Use one checkout on a filesystem with working file locks and hard links. Retain the JSON, its lock
+  file and the original calibration. To resume, use the same checkout, commit, software and output path.
+  If submission is uncertain, check the provider's job list and follow the runner's reconciliation
+  instructions. A second checkout cannot see the journal. Never recover by deleting it or starting over.
+  Reconcile any legacy output-specific state before switching runners.
 
 | Result | Command | Run note | Time |
 |---|---|---|---|
@@ -129,8 +149,8 @@ Every number in the run notes comes from one script. Commands assume the repo ro
 | Quantum block checked in a second language: a Go program written by ChatGPT from the Python source alone reproduces all six block hashes and refuses the ten bad records | `go build -o /tmp/qblock impl/go/qblock/main.go && /tmp/qblock verify tests/golden/quantum_block_v0_1.json` | `runs/2026-12-14_qblock_steering_and_settlement_court.md` | under a second |
 | Rollback cost after a late-detected cheat | `python experiments/rollback_cost.py` | `runs/2026-12-12_rollback_cost.md` | ~2 min |
 | Quantum walk on noisy IBM device models | `python experiments/walk_hardware_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-12_walk_hardware_plan.md` | ~5 min |
-| Pre-registered quantum-hardware run as verifiable quantum blocks (dry run on IBM snapshots) | `python experiments/walk_hardware_run.py --backend fake_fez` (needs `.[hardware-plan]`; `--backend ibm` with `QISKIT_IBM_TOKEN` for hardware) | `runs/2026-12-12_walk_hardware_run.md` | ~1 min |
-| Replication of the hardware run on a second IBM device (IBM Kingston, 5 of 5 pass) | `python experiments/walk_hardware_run.py --backend ibm --replication` (needs an IBM account; re-check the records with `record.verify_replication`, no account needed) | `runs/2026-12-13_walk_replication_ibm_kingston.md` | ~1.5 min |
+| Pre-registered quantum-hardware run as verifiable quantum blocks (dry run on IBM snapshots) | `python experiments/walk_hardware_run.py --backend fake_fez` (needs `.[hardware-plan]`, no account required. The registered Fez job is closed) | `runs/2026-12-12_walk_hardware_run.md` | ~1 min |
+| Replication of the hardware run on a second IBM device (IBM Kingston, 5 of 5 pass) | `PYTHONPATH=src python -c "from simtheory.quantum import record as R; print(R.verify_replication(R.load('runs/quantum/2026-12-13_ibm_kingston.jsonl')))"` (offline check of the stored records, prints `[]`; the registration is consumed, so do not submit it again) | `runs/2026-12-13_walk_replication_ibm_kingston.md` | ~1.5 min |
 | Phase-sensitive walk witness: momentum measurement and interference contrast (frozen registration, dry runs on IBM snapshots, boundary rates) | `python experiments/walk_momentum_plan.py` (needs `.[hardware-plan]`) | `runs/2026-12-13_walk_momentum_plan.md` | ~3 min |
 | Same witness as one recorded run | `python experiments/walk_momentum_run.py --backend fake_fez` (both hardware registrations are closed) | `runs/2026-12-13_walk_momentum_plan.md` | ~1 min |
 | Phase-sensitive witness on IBM Kingston: registered verdict FAIL (contrast passes at all five ticks, distance to the prediction fails at t = 2) | re-check the records with `momentum_record.verify`, no account needed | `runs/2026-12-13_walk_momentum_ibm_kingston.md` | seconds |
@@ -156,7 +176,8 @@ cc -std=c99 -O2 -o stledger impl/c/stledger.c
 ./stledger $(printf '%064x' 42) 8 8 1 2 10 "3,3"   # one line per block: height hash root mass p1 p2 i1 i2
 ```
 
-Dependencies for CI are pinned with hashes in `requirements/ci.lock`; `mypy src` must pass.
+The main Python jobs use the hash-checked `requirements/ci.lock` and require `mypy src` to pass.
+The separate quantum job pins four SDK versions without a hash lock.
 
 `tests/test_docs_match.py` fails CI if a doc cites a file that does not exist, if a contract's key
 numbers drift from the code, or if an experiment has no entry here or in a run note.

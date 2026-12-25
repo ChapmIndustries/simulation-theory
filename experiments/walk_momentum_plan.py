@@ -18,7 +18,9 @@ What this script does, in order:
 
 Both registrations are closed to hardware. For a single snapshot run use experiments/walk_momentum_run.py.
 
-Usage: python experiments/walk_momentum_plan.py [--quick] [--backends fake_fez,fake_torino] [--outdir runs/quantum]
+Usage: python experiments/walk_momentum_plan.py [--quick] [--backends fake_fez,fake_torino] [--outdir DIR]
+       By default each plan gets a new directory under runs/snapshots/. In a specified directory
+       the plan refuses any existing record or calibration path before running the first backend.
        --quick: 1024 shots, 100 resamples, one backend, 50 coverage trials, nothing written to runs/.
 Needs numpy, qiskit, qiskit-aer, qiskit-ibm-runtime (pip install simtheory[hardware-plan]).
 """
@@ -26,18 +28,16 @@ Needs numpy, qiskit, qiskit-aer, qiskit-ibm-runtime (pip install simtheory[hardw
 from __future__ import annotations
 
 import argparse
+import os
+import tempfile
 import time
 import warnings
 
 import numpy as np
-from qiskit import QuantumCircuit
-from qiskit.quantum_info import Statevector
 
-from simtheory.quantum import momentum_circuit as mc
 from simtheory.quantum import momentum_record as MR
 from simtheory.quantum import record as R
-from simtheory.quantum import walk_circuit as wc
-from simtheory.quantum.momentum_run import dry_run
+from simtheory.quantum.momentum_run import dry_run, snapshot_path
 
 warnings.filterwarnings("ignore")
 
@@ -54,6 +54,12 @@ def vectors(t: int) -> tuple[list[tuple[int, int]], np.ndarray, np.ndarray, np.n
 
 def erased_probabilities(t: int) -> dict[tuple[int, int], float]:
     """Ideal circuit with the phases between positions erased on purpose, as (k, c) probabilities."""
+    from qiskit import QuantumCircuit
+    from qiskit.quantum_info import Statevector
+
+    from simtheory.quantum import momentum_circuit as mc
+    from simtheory.quantum import walk_circuit as wc
+
     walk = wc.walk_circuit_steps(t, start="L", measure=False, grow=True)
     m = walk.num_qubits - 1
     qc = QuantumCircuit(2 * m + 1)
@@ -70,6 +76,10 @@ def erased_probabilities(t: int) -> dict[tuple[int, int], float]:
 
 
 def exact_tables(ticks: list[int]) -> None:
+    from qiskit.quantum_info import Statevector
+
+    from simtheory.quantum import momentum_circuit as mc
+
     print("\n== 1. Exact prediction (integer contract), coin |L> start ==")
     print("tick  N   TV(q, phase-erased)  ideal circuit: max |p - q|   erased circuit: contrast")
     for t in ticks:
@@ -141,7 +151,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--backends", default="fake_fez,fake_torino")
-    ap.add_argument("--outdir", default="runs/quantum")
+    ap.add_argument("--outdir", help="output directory (default: fresh directory under runs/snapshots/)")
     ap.add_argument("--trials", type=int, default=2000)
     ap.add_argument("--registration", choices=("v1", "v2"), default="v1",
                     help="v1: the first registration (closed); v2: the second, with the phase check")
@@ -154,6 +164,15 @@ def main() -> None:
         if "phase_check" in prereg:
             prereg["phase_check"] = dict(prereg["phase_check"], shots=1024)
         backends, args.outdir, args.trials = backends[:1], None, 50
+    else:
+        if len(set(backends)) != len(backends):
+            ap.error("repeated backend would produce duplicate output paths")
+        if args.outdir is None:
+            os.makedirs("runs/snapshots", exist_ok=True)
+            args.outdir = tempfile.mkdtemp(prefix=f"momentum-{args.registration}-", dir="runs/snapshots")
+        for name in backends:
+            snapshot_path(name, prereg, args.outdir)
+        print(f"snapshot directory: {args.outdir}")
     print(f"pre-registration {prereg['id']}, hash {R.blake(R.canonical(prereg))}")
     exact_tables(prereg["ticks"] + [7])
     print("\n== 2. Dry runs on calibration snapshots ==")

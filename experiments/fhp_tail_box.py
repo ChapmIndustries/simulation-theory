@@ -455,6 +455,7 @@ def verdict(mean: float, half: float) -> str:
 
 
 def analyse(data: dict[int, np.ndarray]) -> tuple[list[str], dict]:
+    """Provisional statistics for supplied arrays. Only the G1-gated CLI can issue a run verdict."""
     tm = templates()
     c = {L: data[L].mean(axis=1) for L in data}  # per seed, mean of the two stresses
     lines, res = [], {}
@@ -586,6 +587,27 @@ def audit_job(job: tuple[int, int, int]) -> bool:
             and gk.staggered_momenta(cells, BURN) == (0, 0, 0))
 
 
+def _audit_jobs(plan: dict[int, tuple[int, ...]], ticks: int, pilot: bool = False) -> list[tuple[int, int, int]]:
+    return sorted((L, s, ticks) for L in plan for s in plan[L] if s % 100 == 0 or (pilot and s % 8 == 0))
+
+
+def _require_g1(path: Path, jobs: list[tuple[int, int, int]]) -> dict:
+    """Reject count-only legacy passes. Rerun the audit stage to establish exact replay coverage."""
+    try:
+        audit = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SystemExit("INCOMPLETE - G1 missing or unreadable (run the audit stage first)") from exc
+    if isinstance(audit, dict) and audit.get("pass") is False:
+        raise SystemExit("VOID - G1 FAILED")
+    rows = audit.get("jobs") if isinstance(audit, dict) else None
+    if (not jobs or not isinstance(rows, list) or audit.get("pass") is not True
+            or type(audit.get("seeds")) is not int or audit["seeds"] != len(jobs)
+            or not all(isinstance(row, list) and all(type(x) is int for x in row) for row in rows)
+            or sorted(map(tuple, rows)) != jobs):
+        raise SystemExit("INCOMPLETE - G1 requires a pass over the exact replay jobs (rerun the audit stage)")
+    return audit
+
+
 def provenance() -> dict:
     import hashlib
     cc = shutil.which(os.environ.get("CC", "cc")) or "cc"
@@ -598,6 +620,9 @@ def provenance() -> dict:
 
 
 def publish(data: dict[int, np.ndarray], res: dict) -> None:
+    # Also guard direct calls and check for changed evidence before opening either output.
+    if res.get("G1") != _require_g1(RAW / f"audit_{T_RUN}.json", _audit_jobs(BOXES, T_RUN)):
+        raise SystemExit("INCOMPLETE - G1 evidence differs from the report")
     tm = templates()
     blocks = {str(L): [data[L][i:i + BLOCK].mean(axis=0).tolist() for i in range(0, len(data[L]), BLOCK)]
               for L in data}
@@ -646,27 +671,29 @@ def main() -> None:
                 done += 1
                 if done % 500 == 0 or done == len(jobs):
                     print(f"{done}/{len(jobs)} jobs, {time.time() - t0:.0f} s", flush=True)
+    audit = RAW / f"audit_{ticks}.json"
+    jobs = _audit_jobs(plan, ticks, pilot)
     if what in ("audit", "all"):
-        jobs = [(L, s, ticks) for L in plan for s in plan[L] if s % 100 == 0 or pilot and s % 8 == 0]
+        RAW.mkdir(parents=True, exist_ok=True)
+        audit.write_text("{}", encoding="utf-8")  # an interrupted replay cannot leave a stale pass
         with Pool(workers) as pool:
             ok = pool.map(audit_job, jobs)
-        (RAW / f"audit_{ticks}.json").write_text(json.dumps({"seeds": len(jobs), "pass": all(ok)}))
-        print(f"G1 exact replay of {len(jobs)} seeds: {'PASS' if all(ok) else 'FAIL'}")
+        passed = bool(jobs) and len(ok) == len(jobs) and all(x is True for x in ok)
+        audit.write_text(json.dumps({"seeds": len(jobs), "jobs": jobs, "pass": passed}), encoding="utf-8")
+        print(f"G1 exact replay of {len(jobs)} seeds: {'PASS' if passed else 'FAIL'}")
+        if not passed:
+            raise SystemExit("VOID - G1 FAILED")
     if what in ("analyse", "all"):
+        g1 = _require_g1(audit, jobs)  # before loading kernels, computing either reading or publishing
         data = {L: load(L, plan[L], ticks) for L in plan}
         lines, res = analyse(data)
         lines += amendment_lines(data, res)
-        audit = RAW / f"audit_{ticks}.json"
-        if audit.exists():
-            ok = json.loads(audit.read_text())
-            res["G1"] = ok
-            lines.append(f"- G1 exact replay of {ok['seeds']} seeds: {'PASS' if ok['pass'] else 'FAIL (run void)'}")
-        else:
-            lines.append("- G1 exact replay: NOT RUN YET (python experiments/fhp_tail_box.py audit)")
+        res["G1"] = g1
+        lines.append(f"- G1 exact replay of {g1['seeds']} seeds: PASS (required before analysis)")
         res["lines"] = lines
-        print("\n".join(lines))
         if not pilot:
             publish(data, res)
+        print("\n".join(lines))
 
 
 if __name__ == "__main__":

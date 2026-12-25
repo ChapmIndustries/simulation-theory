@@ -1,0 +1,97 @@
+﻿Newcomer Review: White Paper v1.0.24 & Classical Noise-Control Result (Brief RD)
+Reviewer: Gemini (fresh newcomer perspective)
+Date: 2026-12-24
+Reviewed documents:
+
+
+* SPEC_WhitePaper_v1.0.24_forReview_Claude_2026-12-24
+* RUN_SchwingerNoiseControl_RESULT_Claude_2026-12-24
+1. Newcomer Read of White Paper v1.0.24
+Ten Places a Newcomer Gets Lost
+1. Section 1 ("What has been built?") — Unexplained jump to "staggered" / "stress memory" phrasing
+   * Exact quote: "Two fluid predictions failed the tests we set in advance. First, we watched ripples in the flow fade. Viscosity (resistance to flow) stayed above a simple collision estimate. As the distance between crests grew, it rose faster than predicted over one range and then levelled off. A later registered test showed that pairs of particles meeting again account for about 97% of that extra stress memory over the first 64 ticks; the long-wave level remains unexplained."
+   * Why it loses a newcomer: "Extra stress memory" appears right after "viscosity" as if they are obviously the same thing, before stress memory is defined (it is first defined in Section 1's next sentence, after the pair-memory claim).
+   * Replacement: "Two fluid predictions failed the tests we set in advance. First, we watched ripples in the flow fade. Viscosity (resistance to flow) stayed above a simple collision estimate, rising faster than predicted over one range of ripple lengths before levelling off. We can compute that extra friction by adding up stress memory—how closely internal forces at one moment track those at a later moment. A later registered test showed that pairs of particles meeting again account for about 97% of that extra stress memory over the first 64 ticks; the long-wave level remains unexplained."
+2. Section 1 ("What has been built?") — Stale "Schwinger pending / Kingston only" wording in the open-items list
+   * Exact quote: "A passing hardware test of the Schwinger model, in which charged particles interact with an electric field along a line (Martinez et al. 2016). The frozen test ran on IBM Kingston on 2026-12-23 and failed narrowly (16 of 17 checks)."
+   * Why it loses a newcomer: Section 4.3 and Appendix E already report that the second-device retry on IBM Fez ran on 2026-12-24 and also failed (16 of 17). A newcomer reading Section 1 thinks only Kingston has run.
+   * Replacement: "A passing hardware test of the Schwinger model, in which charged particles interact with an electric field along a line (Martinez et al. 2016). Both frozen tests failed narrowly: IBM Kingston on 2026-12-23 (16 of 17 checks) and the second-device retry on IBM Fez on 2026-12-24 (16 of 17 checks)."
+3. Section 4.1 ("What matched the predictions?") — "degree two / degree three / degree four" jargon
+   * Exact quote: "Triplets at a lower density, 1/8: CF-v1, CONFIRM. Predicted 0.062646 (16 ticks) and 0.205567 (64 ticks); measured 0.063110 and 0.206042. Degree three covers 92% and 97% of what the pair model misses (result)."
+   * Why it loses a newcomer: The bullet says "Triplets (degree three)" in the previous item, which helps slightly, but "degree three" is never explicitly explained as "tracking up to three particles at once." Also, "at a lower density, 1/8" doesn't remind a reader what density 1/8 means physically (one-eighth of particle channels occupied).
+   * Replacement: "Triplets (tracking up to three particles at once) at a lower density, 1/8 (one-eighth of direction channels filled): CF-v1, CONFIRM. Predicted 0.062646 (16 ticks) and 0.205567 (64 ticks); measured 0.063110 and 0.206042. The three-particle model covers 92% and 97% of what the pair model misses (result)."
+4. Section 4.1 ("What remains open?") — "CH-v1 (density 3/8)" drops a major result under "What remains open?"
+   * Exact quote: "Blind test, CH-v1 (density 3/8, never measured before): predictions fixed and reviewed by Grok and Gemini before any run, then one run of 9,000 fresh simulations. CONFIRM: the four-particle prediction at 16 ticks was off by 0.000014 and the three-particle prediction at 64 ticks by 0.000060..."
+   * Why it loses a newcomer: A reader scanning headings for confirmed results will skip "What remains open?" and miss the project's strongest blind physics test (CH-v1).
+   * Replacement: Move the CH-v1 sentence up into the "Friction from particle memory: a ladder of registered tests" bullet list under "What matched the predictions?", leaving only the genuinely open items (degree four at 64 ticks, other densities/boxes/lags, the 0.704 plateau, box-size gap, GPU turbulence, and 3D models) under "What remains open?"
+5. Section 4.3 ("The Schwinger model: charged quantum matter") — "two-qubit depolarizing noise" & "average gate error of 0.004" without plain gloss
+   * Exact quote: "A classical noise-model control (schwinger-n4-noise-v1), frozen after two outside reads and run on 2026-12-24, found that all four saved IBM calibrations pass all 17 checks although the devices did not, and that with two-qubit depolarizing noise alone the test passes at an average gate error of 0.004 and fails at 0.008 (result)."
+   * Why it loses a newcomer: A non-specialist has no idea what "two-qubit depolarizing noise" means or whether 0.004 (0.4% error per two-qubit gate) is big or small.
+   * Replacement: "A classical noise-model control (schwinger-n4-noise-v1), frozen after two outside reads and run on 2026-12-24, found that all four saved IBM calibrations pass all 17 checks although the real devices did not. Under a simple noise model that randomly scrambles two-qubit pairs after each two-qubit gate (depolarizing noise), the test passes when the error rate is 0.004 (0.4% per gate) and fails at 0.008 (0.8% per gate) (result)."
+6. Section 4.3.1 ("What is a quantum block?") — "VERIFIED" vs "witness receipts" vs "schedule" density
+   * Exact quote: "In software tests, a supplier could steer the result by choosing which attempts to report, so we changed how the simulation picks what happens next."
+   * Why it loses a newcomer: Good lead-in, but the table immediately uses "Dated commitments," "Witness receipts," and "Public schedule" without defining any of the three before the table.
+   * Replacement: Add one short lead-in line before the table: "In the table below, a dated commitment seals a result with a timestamp, a witness receipt is a third party's signed note that they saw it on time, and a public schedule fixes in advance which future random beacon pulse will be used."
+7. Section 6.2 ("The design in six steps") — "Merkle root" used inside Step 2 before it is clear how a worker differs from an auditor
+   * Exact quote: "2. Commit first. A worker publishes a fingerprint (Merkle root) of its result before anyone knows what will be checked."
+   * Why it loses a newcomer: Clear enough individually, but the table two paragraphs later says "In the network simulation, the catch rate fell from 28% to 4.5% per tick when every duplicate joined the cheater's group." A newcomer asks: "Wait—28% of what? A single wrong cell?"
+   * Replacement: "In the network simulation (testing a single wrong cell per tick), the catch rate fell from 28% to 4.5% per tick when every duplicate joined the cheater's group."
+8. Section 8 ("What does checking cost?") — "tie-bit hashes" introduced with arithmetic but no plain reminder
+   * Exact quote: "Each checked cell draws particles from six neighbours, so the auditor needs six tie-breaking bits. Checking 64 cells in a 1,024-cell region costs 37.5% of the region's basic tie-bit hashes (64 × 6 = 384 bits, and 384 / 1,024 = 37.5%)."
+   * Why it loses a newcomer: The arithmetic is clear, but a newcomer forgets why an auditor needs six tie-breaking bits—to recompute whether each of the six neighboring cells rotated a head-on collision left or right before streaming into the checked cell.
+   * Replacement: "To check one cell's new state, the auditor must first know what each of its six neighboring cells sent into it. Each neighbor uses one tie-breaking coin-toss bit (hash) when rotating a head-on collision, so checking 64 cells in a 1,024-cell region costs 37.5% of the region's basic tie-bit hashes (64 × 6 = 384 bits, and 384 / 1,024 = 37.5%)."
+9. Section 9.5 ("What it can tell us: four questions with measurable answers") — Quantum row omits Fez v2 and noise control
+   * Exact quote: "The registered Schwinger run failed narrowly on IBM Kingston (16 of 17). | Register a second Schwinger run on another device, try a second device technology and have independent reviewers check the rules against the software."
+   * Why it loses a newcomer: Stale! Both IBM Kingston (v1) and IBM Fez (v2) have now run and failed (16 of 17 each), and the classical noise-model control (schwinger-n4-noise-v1) has run too.
+   * Replacement: "Both registered Schwinger runs failed narrowly: IBM Kingston (v1, 16 of 17) and IBM Fez (v2, 16 of 17). A classical noise control showed all four saved calibration models pass even though both devices failed. | Measure the two-qubit error on the chosen qubits in the same job (or use fewer ticks), try a second device technology, and have independent reviewers check the rules against the software."
+10. Section 10 ("What is still open") — Same stale Schwinger bullet
+   * Exact quote: "The registered Schwinger experiment failed narrowly on IBM Kingston (16 of 17 tests). Would a new registration pass on another device, and how will tests fare on another kind of quantum computer?"
+   * Why it loses a newcomer: Contradicts Section 4.3 and Appendix E, which report the Fez v2 failure.
+   * Replacement: "Both registered Schwinger runs failed narrowly (16 of 17 tests each on IBM Kingston and IBM Fez), while saved calibration models passed. Would a run with lower measured gate error on the day (or fewer ticks) pass, and how will tests fare on another kind of quantum computer?"
+Citation Audit: Sections 1–4 vs. Sources Table
+Every parenthetical citation in Sections 1–4 was checked against the Sources table (entries 1–40 and S1–S11).
+
+
+Result: PASS — 100% of citations in Sections 1–4 map to an existing entry in Sources.
+
+
+Section
+	Citations Checked
+	Sources Entry #
+	Status
+	Section 1
+	Zuse 1969; Frisch et al. 1986; Wolfram 1986; Gridcoin n.d.; Hoffmann and Kebschull 2023; Anderson 2020; Sarmenta 2001; Martinez et al. 2016; Farrell et al. 2024a, 2024b; Kempe 2003
+	#9, #15, #16, #33, #34, #1, #2, #24, #25, #26, #22
+	All present
+	Section 2
+	RISC Zero n.d.; Anderson 2020; Sarmenta 2001; Golle and Mironov 2001; Frisch et al. 1986
+	#29, #1, #2, #3, #15
+	All present
+	Section 3
+	Frisch et al. 1986; Hardy et al. 1973; Wolfram 1986 (§3.2)
+	#15, #13, #16
+	All present
+	Section 4
+	Hardy et al. 1973; Frisch et al. 1986; Zanetti 1989; Martinez et al. 2016; Romailler 2023; Wolfram 1986 (§2.6, Eq. 2.6.6, pp. 500–501); Margolus et al. 1985; Kadanoff et al. 1989; d’Humières et al. 2002; Yee 1966; Kempe 2003; Farrell et al. 2024a, 2024b
+	#13, #15, #17, #24, #30, #16, #14, #18, #19, #20, #22, #25, #26
+	All present
+	
+
+Minor formatting note: Inline citations use (Author Year) while the Sources table is numbered 1–40, which makes scanning slightly slower for newcomers. Also, several relative repository links in Sections 1–4 are exported with an http://../runs/... prefix that breaks as a clickable URL in Google Docs.
+2. Newcomer Read of RUN_SchwingerNoiseControl_RESULT_Claude_2026-12-24
+* Is it clear what was tested? Mostly yes. It immediately states that schwinger-n4-noise-v1 is a local Aer density-matrix simulation (no quantum hardware used) run once on 24 December 2026 from clean commit e14f770, testing four saved IBM calibration snapshots (fake_fez, fake_torino, fake_marrakesh, fake_kingston) and three two-qubit depolarizing error rates (r = 0.002, 0.004, 0.008).
+   * Minor newcomer gaps:
+      * It uses "CZ error" and "Aer density-matrix" without a one-line gloss for non-specialists.
+      * Tick-count inconsistency: The "Primary answer" says "density test fails at ticks 4, 5 and 7 and the distance test at ticks 4 to 7" (which matches the frozen 6-circuit range: ticks 2–7), while the final section calls it "this 4-site, 6-tick test." Say "6-circuit (ticks 2 to 7) test" so a newcomer isn't confused between 6 ticks and tick 7.
+* Is it clear what passed? Yes. The 7-row summary table is crisp and unmistakable: all four calibration snapshots passed 17/17, r = 0.002 passed 17/17, r = 0.004 passed 17/17, and r = 0.008 failed at 10/17.
+* Is it clear what it does not show? Yes. It explicitly states that one seeded run per setting neither locates an exact threshold nor gives a pass probability; it cannot identify why the calibration models under-predict hardware (drift, coherent/crosstalk errors, or readout); and neither row is a hardware result.
+* Is the exploratory line clearly separated from the registered answer? Yes. The estimate of an effective two-qubit error near ~0.005 is placed under "What this does and does not show," prefixed in bold with Exploratory, not registered:, and labeled "a hypothesis for a registered test, not a measurement." It does not leak into the registered headline or table.
+3. Scores (1–10)
+White Paper v1.0.24
+* Clarity: 8.5 / 10 — The main text is genuinely readable for a non-specialist, and the 9.1–9.2 fixes landed cleanly. Deduction mainly for the stale Kingston-only lines (Sections 1, 9.5, 10), CH-v1 sitting under "What remains open?", and a couple of unglossed terms ("depolarizing noise", "tie-bit hashes").
+* Accuracy: 9.0 / 10 — All Sections 1–4 citations check out against the 40-entry Sources table; registered results and failures are faithfully reported. Deduction for the three stale "Kingston only" spots that weren't updated alongside Section 4.3 and Appendix E.
+* Structure: 8.5 / 10 — Logical progression from one-minute intro to design, tests, honesty, and technical appendices. Deduction for CH-v1 being tucked under "What remains open?" and the relative http://../ link artifacts.
+* Honesty: 9.5 / 10 — Exemplary. Every registered failure (viscosity growth, box-size stress memory, Kingston v1, Fez v2, quantum-block attacks) stays in plain sight, and post-hoc/exploratory notes are clearly fenced off.
+* WHOLE (WP v1.0.24): 8.8 / 10
+Quantum Integration (Project WHOLE Score, post–noise control)
+* WHOLE Quantum-Integration Score: 7.5 / 10 — Adding the registered classical noise control (schwinger-n4-noise-v1) is a real step forward: it closes the "do the saved calibration models even predict our hardware misses?" question cleanly and sets up the next concrete hardware design (in-job error measurement on the chosen qubits, or fewer ticks). What holds it back from 8.5–9.0 is still unchanged: no passing Schwinger hardware run yet (0/2), no live hardware quantum-block chain run, and Registration A / independent hardware-admission review remain open.

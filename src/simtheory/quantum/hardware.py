@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -61,20 +63,46 @@ def calibration_blob(backend: Any) -> bytes:
     return json.dumps(blob, sort_keys=True, default=str, separators=(",", ":")).encode()
 
 
+def _source_commit() -> str:
+    """Name only the checkout that supplied this module. Unknown provenance cannot authorize a run."""
+    module = "src/simtheory/quantum/hardware.py"
+    try:
+        source = Path(__file__).resolve(strict=True)
+        if source.parts[-4:] != Path(module).parts:
+            return ""  # Installed wheel, not this project's source tree.
+        root = source.parents[3]
+        # A calling hook or shell may point Git at another checkout or index despite cwd.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+        def git(*args: str) -> str:
+            result = subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, text=True)
+            result.check_returncode()
+            return result.stdout
+
+        top, commit = git("rev-parse", "--show-toplevel", "--verify", "HEAD^{commit}").splitlines()
+        if Path(top) != root or not re.fullmatch("[0-9a-f]{40}", commit):
+            return ""  # Includes unversioned copies inside an unrelated repository.
+        # Git status can silently omit assume-unchanged and skip-worktree entries.
+        indexed = git("ls-files", "-v", "--", "src", "experiments").splitlines()
+        if f"H {module}" not in indexed or any(not row.startswith("H ") for row in indexed):
+            return ""
+        status = git("status", "--porcelain=v2", "--branch", "--untracked-files=all",
+                     "--", "src", "experiments").splitlines()
+        if f"# branch.oid {commit}" not in status:
+            return ""  # HEAD changed between checks, or the status response is incomplete.
+        return commit + ("+dirty" if any(not row.startswith("# ") for row in status) else "")
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        return ""
+
+
 def software_info() -> dict[str, str]:
     import platform
 
     import qiskit
     import qiskit_aer
     import qiskit_ibm_runtime
-    try:
-        commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-        dirty = bool(subprocess.run(["git", "status", "--porcelain", "src", "experiments"],
-                                    capture_output=True, text=True).stdout.strip())
-    except OSError:
-        commit, dirty = "", False
     return {"python": platform.python_version(), "qiskit": qiskit.__version__, "qiskit_aer": qiskit_aer.__version__,
-            "qiskit_ibm_runtime": qiskit_ibm_runtime.__version__, "repo_commit": commit + ("+dirty" if dirty else "")}
+            "qiskit_ibm_runtime": qiskit_ibm_runtime.__version__, "repo_commit": _source_commit()}
 
 
 def sample(backend: Any, kind: str, circuits: list[QuantumCircuit], shots: int, *,

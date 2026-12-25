@@ -232,6 +232,8 @@ def test_hardware_is_refused_while_the_registration_is_a_candidate_and_without_a
 
 def test_hardware_refuses_a_device_without_calibration_data(tmp_path, monkeypatch):
     """Codex review of PR 104: an empty calibration blob must stop the run before any submission."""
+    monkeypatch.setattr(run, "ATTEMPTS", tmp_path / "attempts")
+
     class B:
         name = "ibm_fez"
     monkeypatch.setattr(run.hw, "software_info", lambda: {"python": "3", "qiskit": "2.6.3", "qiskit_aer": "x",
@@ -244,3 +246,57 @@ def test_hardware_refuses_a_device_without_calibration_data(tmp_path, monkeypatc
     with pytest.raises(SystemExit, match="no calibration data"):
         run.run_hardware(frozen, str(tmp_path / "x.jsonl"))
     assert not (tmp_path / "x.jsonl.state.json").exists()
+
+
+# -- review QG (ChatGPT, 2026-12-24): retry boundary, overwrite refusal, explicit registration, INVALID exit ----
+@pytest.mark.parametrize("size, submissions, final", [(17, 2, "DONE"), (18, 1, "DONE")])
+def test_retry_boundary_17_and_18(size, submissions, final):
+    provider = Provider([["DONE"], ["DONE"]], sizes={0: size})
+    counts, state, _ = drive(provider)
+    assert provider.submitted == submissions and len(counts) == 18
+    assert state["attempts"][-1]["state"] == final
+
+
+def test_an_oversized_result_stops_without_a_new_submission_and_is_kept():
+    provider = Provider([["DONE"], ["DONE"]], sizes={0: 19})
+    state = {"attempts": [], "raw": None}
+    with pytest.raises(SystemExit, match="more than the 18 submitted"):
+        drive(provider, state)
+    assert provider.submitted == 1
+    assert state["attempts"] == [{"job": "job0", "state": "DONE_OVERSIZED"}]
+    assert len(state["oversized"]["job0"]) == 19
+    with pytest.raises(SystemExit, match="does not allow a new submission"):   # a restart refuses as well
+        drive(provider, state)
+    assert provider.submitted == 1
+
+
+def test_snapshot_output_never_overwrites_stored_records(tmp_path, monkeypatch):
+    out = tmp_path / "x.jsonl"
+    out.write_text("sentinel")
+    monkeypatch.setattr(run, "prepare", lambda b, p: ([], [], {}))
+    monkeypatch.setattr(run.hw, "sample", lambda *a: ([], "fake"))
+    monkeypatch.setattr(run, "records_from", lambda *a: [])
+    with pytest.raises(SystemExit, match="never overwritten"):
+        run.run_snapshot("fake_fez", dict(V.PREREG_V2), str(out))
+    assert out.read_text() == "sentinel"
+
+
+def test_check_with_an_explicit_other_registration_is_invalid():
+    path = str(ROOT / "runs" / "quantum" / "2026-12-23_schwinger_v1_ibm.jsonl")
+    assert run.check(path, dict(V.PREREG_V2)) == "INVALID"
+
+
+def test_malformed_records_are_invalid_not_a_crash():
+    path = str(ROOT / "runs" / "quantum" / "2026-12-23_schwinger_v1_ibm.jsonl")
+    rows = R.load(path)
+    del rows[0]["result"]
+    assert run.finish(rows, rows[0]["prereg"], None, "test") == "INVALID"
+
+
+def test_main_exits_nonzero_on_an_invalid_run(monkeypatch):
+    monkeypatch.setattr(run, "run_snapshot", lambda *a: "INVALID")
+    monkeypatch.setattr(sys, "argv", ["schwinger_run.py", "--backend", "fake_fez"])
+    with pytest.raises(SystemExit, match="INVALID"):
+        run.main()
+    monkeypatch.setattr(run, "run_snapshot", lambda *a: "FAIL")
+    run.main()                                            # a valid FAIL is a result, not an error

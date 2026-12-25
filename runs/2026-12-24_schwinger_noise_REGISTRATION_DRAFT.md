@@ -1,7 +1,8 @@
 # How much simulated noise can the four-site test tolerate?
 
-**DRAFT, 24 December 2026.** The control is `schwinger-n4-noise-v1`. Two outside
-reads must precede a freeze. No control result is claimed here. The Kingston
+**FROZEN, 24 December 2026** (status-only commit after two outside reads: Grok
+freeze, Gemini freeze with three wording edits, applied; the file keeps its draft
+name so links stay valid). The control is `schwinger-n4-noise-v1`. No control result is claimed here. The Kingston
 hardware v1 failure and the earlier Fez and Torino snapshot rehearsals were
 already known. This control leaves both hardware registrations unchanged.
 
@@ -16,12 +17,14 @@ single-error curve below.
 
 We then keep the compiled Fez circuits fixed and replace all snapshot noise
 with one effect. After each two-qubit CZ gate, the pair is replaced by the
-maximally mixed state with probability 4r/3. The average gate error is r. We test 0.002,
+maximally mixed state with probability 4r/3, where r is the average two-qubit gate
+error (exact for a two-qubit depolarizing channel; the one-qubit factor would differ). We test 0.002,
 0.004 and 0.008 in order, with ideal readout and single-qubit gates. Each
 batch starts with simulator seed 2026. The transpiler seed is 11.
 
 **Primary answer.** Report the lowest tested r with a verified FAIL, or NONE
-if all three pass. Report all seven rows, including any later PASS. Missing
+if all three pass. Report all seven rows, including any later PASS; the four calibration snapshots
+are descriptive only and do not enter the primary answer. Missing
 or invalid data prevent a decision. A failure at the first point gives no
 lower passing point. One seeded run per setting cannot locate a continuous
 threshold or estimate how often a device would pass.
@@ -52,7 +55,7 @@ a model of a past calibration. Neither outcome is a hardware result.
 Use an editable install with the hardware-plan extras, Qiskit 2.6.3, IBM
 Runtime 0.52.1, Aer 0.18.4 and qiskit-qasm3-import 0.6.0. Run
 `python experiments/schwinger_noise_run.py --dry-run` for a separate 64-shot
-Fez smoke. Add `--out` with a new directory to retain its files.
+Fez smoke test. Add `--out` with a new directory to retain its files.
 
 Only after freeze, from a clean commit, run
 `python experiments/schwinger_noise_run.py --out runs/quantum/schwinger-n4-noise-v1`.

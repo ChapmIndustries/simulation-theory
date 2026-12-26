@@ -156,6 +156,17 @@ Leave origin unverified without corroboration. A writer can regenerate
 hashes after changing counts. See the [record threat model](../docs/THREAT_MODEL_QuantumRecords.md).
 Changing the draft status cannot enable submission.
 
+Review fixes adopted 2026-12-25 (Gemini SP, P1 and P2; Claude): the frozen
+record must carry a non-empty `software.repo_commit` from a clean Git
+checkout, not a bare archive (the local rehearsal left it empty). Before the
+single submission, publish the frozen manifest hash somewhere outside the
+writer's control (a pushed commit on GitHub, plus an OpenTimestamps or
+Sigstore Rekor entry where available) and archive the IBM Runtime job ID in
+the same place right after submission. On Heron devices Rz(π) is a virtual
+frame change with no pulse, so X_0 and X_π have the same physical gates:
+the test checks logical phase tracking through the compiled circuit, not a
+difference in pulse error.
+
 For one sub-job with default repetition delay and no mitigation,
 [IBM's baseline](https://quantum.cloud.ibm.com/docs/en/ibm-quantum-compute/estimate-job-run-time)
 gives 2 + 0.00035 × 40,960 = **16.336 QPU seconds**, about 3.3% of the

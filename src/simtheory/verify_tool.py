@@ -6,7 +6,9 @@
 
     python -m simtheory.verify_tool --verify --coupled GENESIS_FILE TRUSTED_ROOT_HEX < chain
 
-EM and coupled chains use the same eight fields. Supply the tick-zero
+    python -m simtheory.verify_tool --verify --rphase GENESIS_FILE TRUSTED_ROOT_HEX < chain
+
+EM, coupled and rational-phase chains use the same eight fields. Supply the tick-zero
 state root independently. Coupled rulesets prescribe identity streaming
 with T=0. Pin a length and tip as well if truncation must be detected.
 
@@ -119,21 +121,26 @@ def _parse_line(line: bytes, forced: bool) -> tuple[str, bytes] | None:
 def _field_verdict(mode: str, args: list[str], lines: list[bytes]) -> tuple[int, str]:
     from simtheory import coupled_ledger as CL
     from simtheory import em_ledger as EL
+    from simtheory import rphase_ledger as RP
     from simtheory.contracts.lattice_em import EMState
+    from simtheory.contracts.rational_phase_walk import RationalPhaseWalk
 
     if len(args) != 2 or not _HEX64.match(args[1]):
         raise Unusable(f"{mode} needs GENESIS_FILE and a trusted lowercase 64-hex state root")
     try:
         data, root = Path(args[0]).read_bytes(), bytes.fromhex(args[1])
-        state: EMState | CL.State
-        if mode == "--coupled":
+        state: EMState | CL.State | RationalPhaseWalk
+        if mode == "--rphase":
+            state = RP.read_genesis(data, root)
+            block = RP.genesis(state)
+        elif mode == "--coupled":
             state = CL.read_genesis(data, root)
             block = CL.genesis(state)
         else:
             state = EL.read_genesis(data, root)
             block = EL.genesis(state)
     except (OSError, ValueError, L.InvalidBlock) as e:
-        name = "coupled" if mode == "--coupled" else "EM"
+        name = mode[2:] if mode != "--em" else "EM"
         raise Unusable(f"unusable {name} genesis: {e}") from e
     if not lines:
         return REJECT, "reject 0"
@@ -160,7 +167,7 @@ def verdict(argv: list[str], chain: bytes) -> tuple[int, str]:
     lines = chain.split(b"\n")
     if lines[-1] == b"":
         lines.pop()  # the newline that ends the last line; a missing final newline is allowed
-    if argv[:2] in (["--verify", "--em"], ["--verify", "--coupled"]):
+    if argv[:2] in (["--verify", "--em"], ["--verify", "--coupled"], ["--verify", "--rphase"]):
         return _field_verdict(argv[1], argv[2:], lines)
     seed, w, h, a, d, obstacles, force = parse_args(argv)
     if not lines:

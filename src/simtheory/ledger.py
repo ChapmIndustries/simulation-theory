@@ -14,6 +14,7 @@ from simtheory.contracts import lattice_gas as lg
 from simtheory.contracts.backreaction import BackreactingBlock
 from simtheory.contracts.closed_system import ClosedBlock
 from simtheory.contracts.lattice_em import EMState
+from simtheory.contracts.rational_phase_walk import RationalPhaseWalk
 
 RULESET_FHP1_V1 = 1
 MAX_SIDE = 1 << 16  # spec v0.3 section 2: W, Hgt <= 65536, so W * Hgt <= 2^32 and totals fit in 64 bits
@@ -272,13 +273,23 @@ def validate(parent_world: BackreactingBlock, parent: Block, block: Block, seed:
 def validate(parent_world: ClosedBlock, parent: Block, block: Block, seed: None = None) -> ClosedBlock: ...
 
 
-def validate(parent_world: World | EMState | BackreactingBlock | ClosedBlock, parent: Block, block: Block,
-             seed: bytes | None = None) -> World | EMState | BackreactingBlock | ClosedBlock:
+@overload
+def validate(parent_world: RationalPhaseWalk, parent: Block, block: Block, seed: None = None) -> RationalPhaseWalk: ...
+
+
+def validate(parent_world: World | EMState | BackreactingBlock | ClosedBlock | RationalPhaseWalk, parent: Block, block: Block,
+             seed: bytes | None = None) -> World | EMState | BackreactingBlock | ClosedBlock | RationalPhaseWalk:
     """Verify a successor of an accepted header, selecting by the caller's state type.
 
     FHP replay supplies the trusted parent world and seed (spec section 7).
-    EM and coupled replay bind the entire predecessor to its accepted header.
+    EM, coupled and rational-phase replay bind the entire predecessor to its accepted header.
     """
+    if isinstance(parent_world, RationalPhaseWalk):
+        from simtheory import rphase_ledger
+
+        if seed is not None:
+            raise InvalidBlock("rational phase uses no gas seed")
+        return rphase_ledger.validate(parent_world, parent, block)
     if isinstance(parent_world, (BackreactingBlock, ClosedBlock)):
         from simtheory import coupled_ledger
 

@@ -183,14 +183,78 @@
     #openRecoil, #openLight, #openWalk { float:none; margin:0 3px 8px 0; font-size:13px; padding:6px 8px; }
     #recoilLab { padding:12px; }
   }
+  header { display:flow-root; }
+  .lab-links { float:right; display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; max-width:52%; margin:0 0 8px 14px; }
+  header .lab-links button { margin:0; font-size:13px; padding:6px 9px; color:#155d72; font-weight:600; }
+  #plasmaLab { min-width:0; align-self:start; container-type:inline-size; }
+  #plasmaLab h2 { font-size:21px; line-height:1.25; margin:2px 0 8px; }
+  #plasmaLab p { margin:7px 0; }
+  #plasmaLab button { min-height:36px; }
+  #plasmaLab :focus-visible { outline:3px solid #b56919; outline-offset:2px; }
+  #plasmaLab input { accent-color:#176f7f; cursor:pointer; }
+  #wpAsk { margin-top:14px; }
+  #wpQuestion { font-size:17px; font-weight:650; }
+  #wpChoices button { flex:1 0 auto; }
+  #wpChoices [aria-pressed=true] { background:#183749; color:white; border-color:#183749; }
+  #wpReveal { width:100%; }
+  .wp-start { margin:16px 0; padding:16px; border-radius:9px; background:#102738; color:#e6f1f5; }
+  .wp-start strong { font-size:18px; }
+  .wp-start p { font-size:14px; }
+  .wp-start svg { width:100%; max-height:164px; display:block; }
+  #wpVerdict, #wpRead { font-size:14px; }
+  #wpModes { flex-wrap:wrap; margin:12px 0; }
+  #wpModes button { flex:auto; padding:5px 8px; }
+  #wpDensity { width:100%; margin:4px 0 0; }
+  #wpDensityText { color:#155d72; font-weight:650; }
+  .wp-stops { display:flex; justify-content:space-between; color:#556575; font-size:13px; }
+  #wpPeriods { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin:6px 0; }
+  #wpPeriods button { padding:5px 3px; font-size:13px; color:#485963; }
+  #wpPeriods b { display:block; font-size:18px; color:var(--ink); font-variant-numeric:tabular-nums; }
+  #wpPeriods [aria-pressed=true] { background:#e7f5f6; border-color:#157081; box-shadow:inset 0 -2px #157081; }
+  #wpPeriods [aria-pressed=true] b { color:#115d69; }
+  #wpScope { margin:12px 0 6px; padding:12px 14px 8px; color:#dcebf3; background:#102738; border-radius:9px; }
+  .wp-key, .wp-axis { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 8px; justify-content:space-between; }
+  .wp-key { color:#60e4df; font-size:14px; font-weight:650; }
+  .wp-key.wp-v { color:#ffb36a; border-top:1px solid #345367; padding-top:8px; margin-top:2px; }
+  .wp-key span { font:600 14px ui-monospace,monospace; color:white; }
+  #wpScope svg { display:block; width:100%; height:120px; overflow:visible; }
+  #wpScope polyline { fill:none; stroke-width:2.2; stroke-linejoin:round; vector-effect:non-scaling-stroke; }
+  .wp-grid { stroke:#304c60; stroke-width:1; fill:none; vector-effect:non-scaling-stroke; }
+  .wp-zero { stroke:#7895a5; stroke-width:1; vector-effect:non-scaling-stroke; }
+  .wp-cursor { stroke:#fff; stroke-width:1.25; vector-effect:non-scaling-stroke; }
+  .wp-axis { color:#bed3df; font:12px ui-monospace,monospace; }
+  #wpScope figcaption { color:#bed3df; text-align:center; font-size:12px; padding-top:4px; }
+  #wpTime { font:600 14px ui-monospace,monospace; }
+  #wpSeek { min-width:78px; flex:1; margin:0; }
+  #wpPlay { min-width:75px; }
+  #wpCompare { margin:10px 0; font-size:14px; }
+  #wpRead { margin:8px 0; }
+  #wpActions { justify-content:space-between; margin-bottom:0; }
+  @container (max-width:525px) {
+    #wpSeek { order:5; flex-basis:100%; }
+    #wpScope svg { height:98px; }
+    #wpScope { padding:10px; }
+    #wpModes button, #wpPeriods button { font-size:12px; }
+    #wpPeriods b { font-size:16px; }
+    #wpActions button { font-size:13px; padding:5px 8px; }
+    .wp-key { font-size:13px; }
+  }
+  @media (max-width:760px) {
+    .lab-links { float:none; max-width:none; margin:0 0 10px; justify-content:flex-start; }
+    #plasmaLab { padding:12px; }
+  }
 </style>
 </head>
 <body>
 <header>
+  <nav class="lab-links" aria-label="Laboratories">
+  <button id="openPlasma">Open walk plasma lab →</button>
   <button id="openRecoil">Open recoil lab →</button>
   <button id="openWalk">Open walk lab →</button>
   <button id="openLight">Open light lab →</button>
+  </nav>
   <h1>Space-time ledger explorer</h1>
+  <p id="plasmaIntro" hidden>Lesson 11 · A walk that drives its own field</p>
   <p id="recoilIntro" hidden>Lesson 10 · The body that recoils</p>
   <p id="walkIntro" hidden>Lesson 9 · The walker that changes its own odds</p>
   <p id="lightIntro" hidden>Lesson 8 · Light and plasma</p>
@@ -199,6 +263,83 @@
   The ledger here is the same one the project's Python reference runs: block hashes match bit for bit.</p>
 </header>
 <main>
+  <section class="card" id="plasmaLab" aria-labelledby="wpTitle" hidden>
+    <div class="wl-tag">XB-3 · Uniform electric field</div>
+    <h2 id="wpTitle">Can the walk make its own rhythm?</h2>
+    <div id="wpAsk">
+      <p>Start a charged wave in a uniform electric field. Each step can change the field that guides the next step. Can a repeating beat emerge from just that first push?</p>
+      <div class="wp-start">
+        <strong>Tick 0 · Equal traffic both ways</strong>
+        <svg viewBox="0 0 460 144" role="img" aria-label="The horizontal field component points east at the start. West and east arrivals have equal weight, so mean velocity is zero.">
+          <g font-family="system-ui,sans-serif" font-size="16" font-weight="600" text-anchor="middle">
+            <text x="230" y="21" fill="#60e4df">Field E / E₀ = +1</text>
+            <path fill="#60e4df" d="M85 35H353V27L375 38L353 49V41H85Z"/>
+            <path stroke="#58768a" d="M25 62H435"/>
+            <path fill="#ffb36a" d="M213 84H110V75L88 87L110 99V90H213Z M247 84H350V75L372 87L350 99V90H247Z"/>
+            <circle cx="230" cy="87" r="7" fill="white"/>
+            <text x="230" y="128" fill="#ffb36a">Mean velocity v = 0</text>
+          </g>
+        </svg>
+        <p>We track the horizontal field and motion. When eastbound steps carry more weight than westbound steps, the mean velocity is positive.</p>
+      </div>
+      <div class="wl-tag">Make a prediction · Density 1/64</div>
+      <p id="wpQuestion">When the field first falls through zero, which way is the walk moving on average?</p>
+      <div class="row" id="wpChoices" role="group" aria-labelledby="wpQuestion">
+        <button aria-pressed="false">West</button><button aria-pressed="false">At rest</button><button aria-pressed="false">East</button>
+      </div>
+      <button id="wpReveal" class="primary" disabled>Show the two curves</button>
+    </div>
+    <div id="wpResult" hidden>
+      <p id="wpVerdict" tabindex="-1" role="status"></p>
+      <div id="wpModes" class="em-modes" role="group" aria-label="Connections from the start">
+        <button data-mode="full" aria-pressed="true">Both on</button>
+        <button data-mode="feedback-off" aria-pressed="false">Feedback off</button>
+        <button data-mode="phase-off" aria-pressed="false">Phase transport off</button>
+      </div>
+      <div class="em-head">
+        <label for="wpDensity">Density n · <span id="wpDensityText"></span></label>
+        <span class="muted">Mobile charge per site</span>
+      </div>
+      <input id="wpDensity" type="range" min="1" max="3" step="1" value="1">
+      <div class="wp-stops" aria-hidden="true"><span>1/64</span><span>4/64</span><span>9/64</span></div>
+      <div class="em-head"><b>Period in ticks</b><span class="muted">XB-3 · 1,024 ticks</span></div>
+      <div id="wpPeriods" role="group" aria-label="Set density and compare full-run periods">
+        <button></button><button></button><button></button>
+      </div>
+      <figure id="wpScope">
+        <div class="wp-key">Electric field · E / E₀ <span id="wpE"></span></div>
+        <svg id="wpField" viewBox="0 0 512 120" preserveAspectRatio="none" role="img">
+          <path class="wp-grid" d="M0 10H512M0 110H512M128 0V120M256 0V120M384 0V120"/>
+          <path class="wp-zero" d="M0 60H512"/>
+          <polyline stroke="#60e4df"/><line class="wp-cursor" y1="0" y2="120"/>
+          <circle r="4" fill="#60e4df" stroke="#102738"/>
+        </svg>
+        <div class="wp-key wp-v">Mean velocity · v × 10⁶ <span id="wpV"></span></div>
+        <svg id="wpSpeed" viewBox="0 0 512 120" preserveAspectRatio="none" role="img">
+          <path class="wp-grid" d="M0 10H512M0 110H512M128 0V120M256 0V120M384 0V120"/>
+          <path class="wp-zero" d="M0 60H512"/>
+          <polyline stroke="#ffb36a"/><line class="wp-cursor" y1="0" y2="120"/>
+          <circle r="4" fill="#ffb36a" stroke="#102738"/>
+        </svg>
+        <div class="wp-axis" aria-hidden="true"><span>0</span><span>64</span><span>128</span><span>192</span><span>256</span></div>
+        <figcaption>Time in ticks · Middle lines mark zero · <span id="wpScale"></span></figcaption>
+      </figure>
+      <div class="row">
+        <button id="wpPlay" class="primary">Play</button>
+        <button id="wpPrev" aria-label="Previous tick">−1</button>
+        <button id="wpNext" aria-label="Next tick">+1</button>
+        <input type="range" id="wpSeek" min="0" max="256" value="0" aria-label="Walk plasma tick">
+        <label id="wpTime" for="wpSeek"></label>
+      </div>
+      <div class="em-head"><button id="wpCross">First crossing</button><span id="wpWindow" class="muted"></span></div>
+      <div class="wl-note" id="wpRead" aria-live="polite"></div>
+      <p id="wpCompare"></p>
+      <div class="row" id="wpActions">
+        <button id="wpReset">New prediction</button>
+        <button id="wpQuiz" class="primary">Try question 34 →</button>
+      </div>
+    </div>
+  </section>
   <section class="card" id="recoilLab" aria-label="Recoil laboratory" hidden>
     <div class="em-head"><h2>Where does the kick go?</h2><span id="rcTime"></span></div>
     <p>Two packets travel east together. The gold <b>scatterer</b>, or tag, turns one packet at a time. The + packet turns first.</p>
@@ -1683,6 +1824,118 @@
 })(globalThis);
 </script>
 <!-- Keep the checked quiz intact. Append the three lesson 10 questions at runtime. -->
+<script id="walk_plasma_lab">
+/* Explorer 11. RationalPhaseWalk v0.1, XB-3 base preparation only.
+ * The uniform 4×4 mode has one independent site. No trajectory or
+ * fitted period enters the update. All numerical state is BigInt.
+ */
+(function (root) {
+  "use strict";
+  const Q = 1n << 30n;
+  const modes = ["full", "feedback-off", "phase-off"];
+
+  function start(s, mode = "full") {
+    if (![1, 2, 3].includes(s) || !modes.includes(mode)) throw new RangeError("XB-3 setting");
+    return { s: BigInt(s), mode, t: 0n, a: 0n, L: 1n, B: 1n << 17n,
+      U: 1n, V: 0n, W: 0n, I: 0n, psi: [[1n, 0n], [0n, -1n], [1n, 0n], [0n, -1n]] };
+  }
+
+  function nearestEven(n, d) {
+    if (d <= 0n) throw new RangeError("positive divisor required");
+    if (n < 0n) return -nearestEven(-n, d);
+    const q = n / d, r = n % d;
+    return q + (2n*r > d || (2n*r === d && q % 2n === 1n) ? 1n : 0n);
+  }
+
+  function link(a) {
+    if (a < -Q/256n || a > Q/256n) throw new RangeError("link outside pilot");
+    const base = 4n*Q*Q;
+    return [base - a*a, 4n*Q*a, base + a*a];
+  }
+
+  // Mix at the sender. Its carrier relative to the origin is turn*i.
+  function hop([x, y], [u, v], sign, turn, b, c) {
+    const r = -turn * (y + sign*v), j = turn * (x + sign*u);
+    return [b*r - c*j, b*j + c*r];
+  }
+
+  const square = ([x, y]) => x*x + y*y;
+  function velocity(w) {
+    const [e, n, west, south] = w.psi.map(square);
+    return [e - west, e + n + west + south];
+  }
+
+  function step(w) {
+    if (w.t >= 1057n) throw new RangeError("tick budget");
+    const h = w.mode === "phase-off" ? w.V : w.V - 355n*w.U;
+    const a = nearestEven(Q*h, 904n*w.B);
+    const [b, c, D] = link(a), f = 2n*D*D;
+    const [e, n, west, south] = w.psi;
+    // Only west, south, east and north neighbours, in arrival order.
+    const psi = [
+      hop(e, n, 1n, -1n, b, c),
+      hop(e, n, -1n, 1n, b, -c),
+      hop(west, south, 1n, 1n, b, -c),
+      hop(west, south, -1n, -1n, b, c),
+    ];
+    const j = 512n*w.s*w.s * (square(psi[0]) - square(psi[2]));
+    const applied = w.mode === "feedback-off" ? 0n : j;
+    const before = f*w.U, U = before - applied;
+    // I_old + j_old = 0 identically on every history from start().
+    return { s: w.s, mode: w.mode, t: w.t + 1n, a, L: D*w.L, B: f*w.B,
+      U, V: f*h, W: f*f*w.W + (before + U)*applied, I: -j, psi };
+  }
+
+  function crossing(old, next) {
+    if (old.U <= 0n || next.U > 0n) return null;
+    const before = old.U * (next.B / old.B);
+    const d = before - next.U;
+    return [BigInt(old.t)*d + before, d];
+  }
+
+  function meanInterval(times) {
+    if (times.length < 2) return null;
+    const [a, b] = times[0], [c, d] = times[times.length - 1];
+    return [c*b - a*d, BigInt(times.length - 1)*b*d];
+  }
+
+  // These small signed integers are for display only. Match Python floor
+  // division even just below zero, where BigInt division truncates to zero.
+  function floor(n, d) {
+    return Number(n / d - (n % d < 0n ? 1n : 0n));
+  }
+
+  function plotPoint(w) {
+    const [dx, mass] = velocity(w);
+    return [floor((w.U << 17n) * 1000000n, w.B), floor(dx * 1000000000n, mass)];
+  }
+
+  function tenths(period) {
+    if (!period) return null;
+    const [n, d] = period;
+    return Number((20n*n + d) / (2n*d));
+  }
+
+  function trace(s, mode, ticks = 256) {
+    if (!Number.isInteger(ticks) || ticks < 0 || ticks > 1057) throw new RangeError("tick budget");
+    let w = start(s, mode);
+    const plot = [plotPoint(w)], times = [];
+    while (w.t < ticks) {
+      const next = step(w), time = crossing(w, next);
+      if (time) times.push(time);
+      w = next;
+      plot.push(plotPoint(w));
+    }
+    return { plot, count: times.length, periodTenths: tenths(meanInterval(times)) };
+  }
+
+  const api = Object.freeze({ start, step, nearestEven, link, velocity, crossing, meanInterval, plotPoint, tenths, trace });
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.WalkPlasmaLab = api;
+})(globalThis);
+</script>
+<script type="application/json" id="xb3periods">[{"s": 1, "mode": "full", "count": 9, "periodTenths": 1133}, {"s": 1, "mode": "feedback-off", "count": 0, "periodTenths": null}, {"s": 1, "mode": "phase-off", "count": 0, "periodTenths": null}, {"s": 2, "mode": "full", "count": 18, "periodTenths": 565}, {"s": 2, "mode": "feedback-off", "count": 0, "periodTenths": null}, {"s": 2, "mode": "phase-off", "count": 0, "periodTenths": null}, {"s": 3, "mode": "full", "count": 28, "periodTenths": 375}, {"s": 3, "mode": "feedback-off", "count": 0, "periodTenths": null}, {"s": 3, "mode": "phase-off", "count": 0, "periodTenths": null}]</script>
+<script type="application/json" id="plasmaquiz">{"group": "Walk plasma", "questions": [{"n": 34, "group": "Walk plasma", "q": "Set the density to 1/64 and turn both connections on. As the field first crosses zero on its way down, what is the walk’s mean velocity along x doing?", "opts": ["It crosses zero on its way down too.", "It stays at zero until the field turns positive again.", "It is near a positive peak.", "It is near a negative peak."], "limit": false, "correct": 2, "why": "At tick 28 the field has just dipped below zero and velocity is close to its positive peak. The two curves are about a quarter of a cycle apart. Positive current drives the field downward even as it passes through zero.", "section": "Lesson 11, Walk plasma · RationalPhaseWalk v0.1, sections 2 and 4", "miscon": "Expecting the walk to stop as soon as the field reaches zero."}, {"n": 35, "group": "Walk plasma", "q": "Both controls give a flat field. A classmate hides the control labels. How can you identify the run with feedback off?", "opts": ["The mean velocity changes while the field stays fixed.", "The mean velocity stays at zero for the whole run.", "The field stays at zero for the whole run.", "The field changes sign more slowly than before."], "limit": false, "correct": 0, "why": "With feedback off, the field still changes the walk’s phase. The walk moves, but its current cannot change the field. With phase transport off, the mean velocity stays zero in this setup.", "section": "Lesson 11, Walk plasma · XB-3, Why the controls matter", "miscon": "Assuming that a steady field means the walk has stopped."}, {"n": 36, "group": "Walk plasma", "q": "Over 1,024 ticks at densities 1/64, 4/64 and 9/64, a cycle averages about 113.3, 56.5 and 37.5 ticks. Which claim do these measurements support?", "opts": ["Four times the density gives a quarter of the period.", "The period roughly follows one over the square root of density at these three settings.", "The period follows this rule exactly at every density.", "The period is independent of density because the starting field is the same."], "limit": true, "correct": 1, "why": "Four times the density gives about half the period. Nine times gives about a third. Those factors are the reciprocals of 2 and 3, the square roots of 4 and 9. Other densities still need testing.", "section": "Lesson 11, Walk plasma · XB-3, Measured periods", "miscon": "Turning an approximate trend in three measurements into a universal law."}]}</script>
 <script type="application/json" id="recoilquiz">{"group": "Recoil and Momentum", "questions": [{"n": 31, "group": "Recoil and Momentum", "q": "A packet reverses from east to west. Its x momentum changes from +128 to −128 in the chart’s doubled units. What kick does the free tag receive?", "opts": ["−256, toward the west", "+256, toward the east", "+128, toward the east", "Zero, since the packet keeps its speed"], "limit": false, "correct": 1, "why": "The packet’s change is −128 − 128 = −256. The tag receives the opposite kick, +256. The reversal gives no kick along y.", "section": "Lesson 10, Recoil · CoupledBlock v0.4, sections 3 and 5", "miscon": "Counting the push that stops the packet and forgetting the push that sends it back."}, {"n": 32, "group": "Recoil and Momentum", "q": "Freeze the body and replay the first reversal in vacuum. The packet turns and the body stays put. Where does the older model record the opposite kick?", "opts": ["In the plasma, even in vacuum", "In the packet’s y momentum", "In the motion of the fixed body", "In the support impulse account"], "limit": false, "correct": 3, "why": "The fixed support takes the kick in v0.3. Its account keeps track of momentum without moving the body. In v0.4 the free tag takes that first kick and moves.", "section": "Lesson 10, Freeze the body · CoupledBlock v0.4, section 1", "miscon": "Assuming that a support has to move across the grid to receive an impulse."}, {"n": 33, "group": "Recoil and Momentum", "q": "The free tag speeds up. Total energy and both momentum totals stay constant at every tick. What can you conclude?", "opts": ["The tag must have gained energy for free.", "Each individual account must have stayed constant.", "The tag can spend internal energy on motion while the totals stay fixed.", "The collision must be elastic in every real material."], "limit": true, "correct": 2, "why": "The tag pays for its kinetic energy from a finite internal supply. The totals check this model’s bookkeeping. They cannot establish how real materials scatter a packet.", "section": "Lesson 10, Recoil · CoupledBlock v0.4, sections 1 and 4", "miscon": "Confusing conservation of total energy with conservation of kinetic energy alone."}]}</script>
 <script type="application/json" id="quizdata">{"source": "Explorer quiz v0.2 (2026-12-24). Revised from v0.1 (Gemini, reviewed by Claude) by ChatGPT against docs/WHITEPAPER.md v1.0.23 and docs/ROADMAP.md v1.9.9 at da3393ecc5072e89744b486fcd0948e957834228.", "groups": ["Lattice Gas and Local Rules", "The Ledger — Tokens, Conservation, Replay, and State Roots", "Local Rendering and Light Cones", "Useful Proof of Work and Catching Cheats", "Quantum Blocks and What IBM Hardware Did and Did Not Show", "What the Project Can and Cannot Say"], "questions": [{"n": 1, "group": "Lattice Gas and Local Rules", "q": "Why does the gas use six equally spaced directions instead of the four directions of a simple square grid?", "opts": ["Six directions let a particle move two cells in one tick.", "Six directions reduce directional bias in the average flow.", "Six directions remove every trace of the grid at every distance.", "Only a six-direction grid can conserve the number of particles."], "limit": false, "correct": 1, "why": "On the old four-direction grid, each row kept its own horizontal momentum. In a fluid, motion can pass between rows. Six neighbors arranged around a hexagon give the gas more ways to share motion. Small directional effects can still show up.", "section": "Sections 3.1, 4.1 and 9.1 (Why six directions?)", "miscon": "Expecting a hexagonal layout to look exactly the same from every angle."}, {"n": 2, "group": "Lattice Gas and Local Rules", "q": "Two particles meet head-on in a plain gas cell. What is the order of events in one tick?", "opts": ["They stream to new cells and then collide at their destinations.", "They stay in the cell until one of the two particles stops.", "They move to a neighbor and then move again if the path is clear.", "They collide in place and then stream to neighboring cells."], "limit": false, "correct": 3, "why": "The collision rule acts first. A head-on pair turns one way or the other, keeping two particles and zero total momentum. A bit calculated from the seed, tick and cell coordinates picks the turn. Streaming then sends each particle to a neighbor.", "section": "Sections 4.1 and 4.1.1 (One tick, worked example)", "miscon": "Treating the two stages as two chances to move across the grid."}, {"n": 3, "group": "Lattice Gas and Local Rules", "q": "In Driven flow, viscosity measures how strongly layers resist sliding past each other. In separate tests, how did viscosity change as waves got longer?", "opts": ["Viscosity rose at the predicted rate across the entire range.", "It rose faster than predicted at first, then leveled off near 0.704.", "It fell back to the simple theory’s estimate of 0.665 at long wavelengths.", "It rose by the same amount every time the wavelength doubled."], "limit": true, "correct": 1, "why": "The measured growth rate was 0.0123 ± 0.0037 against a prediction of 0.0072 ± 0.0025. The registered rate test failed. Later work on pairs of particles explained about 97% of the extra viscosity accumulated over 64 ticks at density 1/4. What sets the long-wave plateau near 0.704 is still open.", "section": "Sections 4.1 and 9.5 (Fluid), Appendix A and Appendix F, question 2", "miscon": "Treating a successful short-time prediction as an explanation of the long-wave plateau."}, {"n": 4, "group": "Lattice Gas and Local Rules", "q": "Stress memory measures how closely later stresses track earlier ones. Did changing the box size affect this memory as much as predicted?", "opts": ["Yes. Using measured inputs brought both comparisons into exact agreement.", "No. The effect stayed smaller than predicted even with measured inputs.", "No. The larger boxes lost all memory of earlier motion.", "Yes. The later follow-up confirmed the full effect in every box."], "limit": true, "correct": 1, "why": "The team compared boxes 128 and 192 cells wide with a box 64 cells wide. With measured inputs the best estimates were about 64% and 51% of the predicted differences. The individual ranges were wide, but the joint test failed. Later tests of the unexplained part were inconclusive.", "section": "Sections 4.1 and 9.5 (Fluid), Appendix A and Appendix F, question 2", "miscon": "Reading an inconclusive follow-up as a reversal of the original failure."}, {"n": 5, "group": "The Ledger — Tokens, Conservation, Replay, and State Roots", "q": "Two computers replay the same gas. Why use whole numbers to record particles and check totals?", "opts": ["Whole numbers guarantee that every physical prediction will pass.", "Whole numbers let the computers use different seeds and still agree.", "Floating-point rounding can differ across computers.", "Counting particles as integers makes an overflow impossible."], "limit": false, "correct": 2, "why": "A tiny rounding difference can change a fingerprint. The ledger specifies integer operations and rejects overflow. With the same inputs and rules, the Python, C, JavaScript and Go programs reproduced the same reference fingerprints.", "section": "Sections 3.2 and 5 (Determinism)", "miscon": "Assuming that all processors round a long calculation in exactly the same way."}, {"n": 6, "group": "The Ledger — Tokens, Conservation, Replay, and State Roots", "q": "You pick a hexagon and press Step a few times. What is its cell account?", "opts": ["A wallet whose owner can move particles with a private key.", "An address that travels with the first particle to enter the cell.", "A fixed address with a balance governed by local rules.", "A new address calculated from the particle count after every tick."], "limit": false, "correct": 2, "why": "Coordinates determine the address for a given layer and format. The gas balance records which of six directions hold a particle. People cannot sign particles out of a cell. Personal observer accounts are still a proposal.", "section": "Sections 3.2 (Cell accounts) and 3.3 (Where do people’s keys fit?)", "miscon": "Thinking that an account here needs an owner or a password."}, {"n": 7, "group": "The Ledger — Tokens, Conservation, Replay, and State Roots", "q": "A block has the right particle count and total momentum. Does that prove every particle went to the right place?", "opts": ["Yes. The totals uniquely determine all occupied cells.", "Yes. Any extra move changes at least one particle’s direction.", "No. The totals have to equal zero before the block can be checked.", "No. An extra move in the same direction can preserve both totals."], "limit": false, "correct": 3, "why": "Move a particle one extra cell into an open slot without turning it. The totals stay the same. Replaying the rule gives a different arrangement and a different state root. In the driven channel, even the momentum check must include the pushes and the walls.", "section": "Sections 4.1, 5.1 (Four different kinds of correct) and 6.2", "miscon": "Equating a balanced total with the one transition the rule requires."}, {"n": 8, "group": "The Ledger — Tokens, Conservation, Replay, and State Roots", "q": "A state root is a fingerprint of all the cells. In the original 256 × 256 Python timing test, what did rebuilding it every tick cost?", "opts": ["Time per tick rose from 4.56 ms to 95.7 ms, about 21 times as long.", "Time per tick rose by 118%, a little more than doubling.", "Time per tick rose by about 1.2%, the cost of a spot audit.", "Time per tick fell by a factor of 3.6 because most cells stayed the same."], "limit": true, "correct": 0, "why": "The original Python tree took most of the time. Rebuilding only every sixteenth tick added 118% instead. Later code built the same fingerprints faster. Updating only affected branches helped on a sparse grid but gave no gain on the dense one.", "section": "Appendix F, question 5 (Python reference code and incremental updates)", "miscon": "Applying the cost of one implementation and schedule to every ledger."}, {"n": 9, "group": "Local Rendering and Light Cones", "q": "You want the state of one cell two ticks from now. How can cone mode get the same answer as the whole box?", "opts": ["Use the average particle count of the six closest cells.", "Use the chosen cell alone and apply its collision rule twice.", "Pick a random sample of cells and assume the rest are empty.", "Trace all possible causes back and run the rules forward."], "limit": false, "correct": 3, "why": "Nothing travels more than one neighbor step per tick. In two ticks a cell three steps away cannot affect the target. Running the rules on the whole past light cone gave the same bits at the target as running the full 2D box.", "section": "Sections 3.1, 3.5 (Box mode and cone mode) and 7.3", "miscon": "Confusing the complete set of possible causes with a random sample."}, {"n": 10, "group": "Local Rendering and Light Cones", "q": "A camera keeps the same view size and shape and moves at most one cell per tick. Which past cells are needed for the whole movie?", "opts": ["A separate set for every frame, with no work in common.", "Only the cells and times in the first frame’s past cone.", "Only the exact cells the camera passed over on its trip.", "Exactly the cells and times in the last frame’s past cone."], "limit": false, "correct": 3, "why": "The camera cannot outrun the growing reach of an earlier influence. Each earlier cone fits inside the last one. Sharing the work cut the number of calculations by a factor of 35 in one test. A faster camera can need more cells, and keeping track of shared work takes time.", "section": "Section 7.3 (Observer theorem)", "miscon": "Turning a count of distinct cell updates into a guaranteed speedup on a clock."}, {"n": 11, "group": "Local Rendering and Light Cones", "q": "In the skin theorem tests, what could a renderer keep at each time layer to avoid repeating work as a view moved within the speed limit?", "opts": ["Only the center cell of each view’s past cone.", "Only the single outermost ring of each view’s past cone.", "The outer two rings of each view’s past cone.", "Every tenth cell, spread evenly across each view’s past cone."], "limit": false, "correct": 2, "why": "Two rings worked in all 40 tests under the theorem’s conditions. One ring forced repeat work in all 12 trials. At 128 ticks the full cone needed 13 times the stored bytes, but peak memory fell by a factor of 4.1 because the program also used temporary space. The prototype ran more slowly.", "section": "Section 7.3 (Skin theorem) and Appendix C (Storage growth)", "miscon": "Assuming that using less storage always makes a calculation faster."}, {"n": 12, "group": "Local Rendering and Light Cones", "q": "For a single cell computed from the seed, when did the 2D CPU tests find that cone mode became slower than the whole box?", "opts": ["Only when the target was more than ten box widths into the future.", "At exactly the same tick for every box size.", "After about 0.4 to 0.8 times the box width in ticks.", "As soon as the cone contained more than one cell."], "limit": true, "correct": 2, "why": "The crossover came at 65 ticks for a box 128 cells wide and 396 ticks for a box 512 cells wide. Starting one cell from the seed takes six hashes, so counting later updates alone misses a cost. These are CPU timings for the tested setup.", "section": "Section 7.3 and Appendix F, question 1", "miscon": "Expecting a one-cell query to stay cheap however far ahead it looks."}, {"n": 13, "group": "The Ledger — Tokens, Conservation, Replay, and State Roots", "q": "Why must a worker publish a state root for a region before the random audit locations are known?", "opts": ["It fixes the answer before the worker learns which cells will be checked.", "It lets the worker correct sampled cells after the auditor identifies them.", "It tells the auditor which cells are wrong without replaying any rules.", "It makes the chance of catching an error independent of the sample size."], "limit": false, "correct": 0, "why": "If the sample were known in advance, a worker could get just those cells right. A root fixes the submitted result. Auditors then replay the rules at unpredictable locations. With 5% of cells wrong, 64 uniform checks catch at least one error about 96% of the time.", "section": "Section 6.2 (The design) and Appendix C, Section 6.2", "miscon": "Thinking that publishing a fingerprint proves the calculation was correct."}, {"n": 14, "group": "Useful Proof of Work and Catching Cheats", "q": "A worker reports one cell incorrectly in a 32 × 32 × 32 region every tick. Why have an independent worker redo some entire regions?", "opts": ["A second worker makes the first worker’s fingerprint smaller.", "A full redo can catch a lone error that 64 spot checks would likely miss.", "A full redo only needs the total number of particles in the region.", "A second worker can guarantee correctness by copying the first fingerprint."], "limit": false, "correct": 1, "why": "64 distinct checks cover only about 0.2% of the 32,768 cells. Two different roots let a checker narrow a disagreement to a cell and replay it. With an independent 10% chance of an honest redo each tick, a worker who repeats the error has about a 99% chance of being caught within 44 ticks. Partners who collude can defeat this safeguard.", "section": "Section 6.2 and Appendix C, Section 6.2 (Duplicates and bisection)", "miscon": "Confusing the chance over many repeated errors with the chance of catching one error on one tick."}, {"n": 15, "group": "Useful Proof of Work and Catching Cheats", "q": "In the one-particle trial, a worker kept answering “still empty” without doing the work. With uniform checks and a 20,000-credit deposit, what happened?", "opts": ["It lost its deposit every tick because every false guess was detected.", "It earned the same as an honest worker because both submitted a root.", "It beat honest work by 349 credits per region and tick, but every wrong region was repaired.", "It beat honest work by 349 credits per region and tick. 70% of wrong regions became final."], "limit": true, "correct": 3, "why": "Guessing saved work and was usually right on an almost empty grid. The revised audit spends half its checks on cells active before the tick. It caught 9,600 of 9,600 wrong regions with one particle and 16,486 of 16,800 with four. That leaves room for missed errors.", "section": "Section 6.2 (What the simulations found) and Appendix B (Skipping the work by predicting it)", "miscon": "Assuming uniform sampling and a deposit make every shortcut unprofitable."}, {"n": 16, "group": "Useful Proof of Work and Catching Cheats", "q": "The project tried holding back fees so a dishonest data source could lose them. Where was this tested, and did it lower the deposit needed against nine identities taking turns?", "opts": ["On one computer with simulated credits. The required deposit stayed the same.", "On one computer with simulated credits. The deposit could be removed.", "Across independent computers with real payments. The deposit stayed the same.", "Across independent computers with real payments. The deposit fell by half."], "limit": true, "correct": 0, "why": "The team simulated the workers or ran separate programs on one computer. A single persistent liar lost 420 credits per tick when fees were held back. Nine identities taking turns kept all 11,268 fees and gained 1,607 credits per tick. The prices were assumptions.", "section": "Section 6.2 and Appendix B (Fee escrow), Roadmap Phase 3", "miscon": "Generalizing from a single identity to several identities working together."}, {"n": 17, "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show", "q": "What did the quantum-walk position tests on IBM Fez and IBM Kingston establish?", "opts": ["Only Fez reproduced how often the particle reached each position.", "Both passed all five. Interference needed a separate test.", "Both showed a speed advantage over the best available classical calculation.", "Both proved that the relative phases of the possible paths survived."], "limit": false, "correct": 1, "why": "At ticks 3 through 7 the measured positions on each device met the rule comparing the quantum and ordinary walks. Different quantum states can give the same position counts. These small circuits can also be simulated on a laptop, so this comparison showed no speed advantage.", "section": "Section 4.3 (The quantum walk) and Appendix C (Contract 1)", "miscon": "Inferring interference or a speed advantage from a match in position counts."}, {"n": 18, "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show", "q": "The next quantum-walk test looked for interference between possible paths. Which result followed the rule set before the run?", "opts": ["Fez passed. Kingston missed the closeness check at tick 2.", "Both passed because their tick-2 estimates were below the limit.", "Both failed because each missed the closeness check at tick 5.", "Kingston passed. Fez missed the contrast check at tick 3."], "limit": true, "correct": 0, "why": "Only ticks 2 to 4 counted. The lower bound on contrast had to exceed 0.5, and the upper bound on distance had to be below its limit. At tick 2 Kingston’s distance estimate was 0.123, but its upper bound was 0.139 against a limit of 0.125. Both devices missed at tick 5, outside the verdict.", "section": "Section 4.3 (The phase-sensitive test) and Appendix C (Contract 1 extension)", "miscon": "Using a best estimate when the rule calls for a bound that includes uncertainty."}, {"n": 19, "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show", "q": "In the Chain 5 software tests, why fix the schedule before the public random numbers appear?", "opts": ["The measurements pick the next state, so a schedule stops the chip from drifting.", "A scheduled draw picks the state. Late timing choices can bias it.", "The most common measured outcome wins whenever a schedule is published.", "The schedule makes every verified sample representative of the device."], "limit": true, "correct": 1, "why": "Measurements affect the verification label. A public random number and the model probabilities choose the next state. In 2,000 trials, picking among 16 schedules after seeing the numbers raised the target share from 22.3% to 98.2%. With advance registration it was 22.1%. Selective reporting can still bias which records look successful.", "section": "Section 4.3.1 and Appendix C (Chain 5, schedule grinding and selective verification)", "miscon": "Assuming a verification label means the device chose the next state."}, {"n": 20, "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show", "q": "The four-site Schwinger test follows charged particles on a line. What happened when version 1 ran on IBM Kingston on 2026-12-23?", "opts": ["All 17 checks passed on the device, just as in the earlier rehearsals.", "The device missed one electric-field check and passed all the density checks.", "16 of 17 checks passed. The particle density missed its limit at tick 4.", "The device missed one distribution check and passed all the density checks."], "limit": true, "correct": 2, "why": "The registered verdict was FAIL. At tick 4 the density error was about 0.040, above the allowed 0.037. All five electric-field checks and all six distribution checks passed. The earlier 17-of-17 results came from software rehearsals with simulated noise. Version 1 is closed. Version 2 then ran once on IBM Fez on 2026-12-24 and also failed one of 17 checks (distance at tick 6); it is closed too.", "section": "Sections 1 and 4.3 (The Schwinger model), Appendix C (Contract 2) and Roadmap, test 5.2", "miscon": "Reporting a simulated rehearsal as the result measured on a real device."}, {"n": 21, "group": "What the Project Can and Cannot Say", "q": "If the explorer reproduces fluid behavior and has a speed limit, what can we infer about our own universe?", "opts": ["The universe must use a ledger because the explorer can replay a tick.", "Every speed limit in nature must come from a grid with six directions.", "Running the same program in three dimensions would settle the question.", "The model shows one way these effects can arise. Others may exist."], "limit": true, "correct": 3, "why": "The explorer lets us test how a chosen rule behaves. Observing a similar effect in nature does not identify a unique cause. The project provides no evidence that our universe runs on a blockchain.", "section": "Sections 1, 9.3 and 9.5", "miscon": "Treating a working example of one possible mechanism as proof that nature uses it."}, {"n": 22, "group": "What the Project Can and Cannot Say", "q": "How does the toy grid compare with the symmetries we observe in nature?", "opts": ["Its preferred directions and fixed frame can leave detectable effects.", "Its six directions give perfect symmetry under every possible rotation.", "Its one-cell speed limit guarantees the laws look identical to all moving observers.", "Its measured sound speed establishes the speed of light in nature."], "limit": true, "correct": 0, "why": "The grid can look nearly direction-independent for long waves and still reveal its axes up close. A fixed grid also picks out a frame of rest. The paper discusses observations of light from a distant burst that constrain particular ideas about nature. They do not test this classroom grid.", "section": "Sections 3.1, 4.1 and 9.3", "miscon": "Equating a grid’s speed limit with all the symmetries of relativity."}, {"n": 23, "group": "Local Rendering and Light Cones", "q": "Suppose we computed the whole observable universe instead of a local view. Roughly how many cubes one Planck length on a side would it take?", "opts": ["About 17 million, the size of a 256 × 256 × 256 grid.", "About 10^80, the order of the volume in cubic meters.", "About 10^185, far beyond the estimate for one graphics card.", "About 10^115, the volume in cubic meters divided by one Planck length."], "limit": true, "correct": 2, "why": "A tiny cube has volume (1.6 × 10^-35 m)³. Dividing about 3.6 × 10^80 cubic meters by that volume gives roughly 10^185 cells. The graphics card figures are estimates in the millions to billions of cells. Computing a local view saves work only when its cone is small enough.", "section": "Sections 3.5, 8 (RTX 5070 estimate) and 9.3 (Scale)", "miscon": "Dividing a volume by a length without cubing the length first."}, {"n": 24, "group": "What the Project Can and Cannot Say", "q": "What claim about originality does the white paper support?", "opts": ["The review found no matching combination. Who tried it first remains open.", "The project invented six-direction lattice gases and cellular automata.", "The project was the first to pay independent miners for running quantum devices.", "A search that finds no exact match proves that no earlier example exists."], "limit": false, "correct": 0, "why": "The project combines replayable cell accounts, local views from a seed, modeled rewards for computing physics and simulated quantum evidence. Earlier work supplies many of the ingredients. A coordinator assembles the blocks, and independent deployment remains a goal.", "section": "Sections 9.1 (What already exists) and 9.2 (What is plausibly new here)", "miscon": "Treating a review of selected work as an exhaustive search for a first invention."}, {"n": 25, "group": "What the Project Can and Cannot Say", "q": "A class votes to call the Kingston Schwinger run a PASS because 16 of 17 checks passed. The density error missed its limit by only 0.003. Which verdict belongs in the record?", "opts": ["FAIL, because the rule fixed beforehand required all 17 checks.", "FAIL, because any nonzero error would disqualify the run.", "PENDING, because a second device gets to settle the first verdict.", "PASS, because the team got more than 90% of the checks right."], "limit": true, "correct": 0, "why": "One required check missed. The tick-4 error was 0.0401 and the allowed error was 0.0371. The margin already accounted for sampling uncertainty. The 16 passes are useful evidence, but a new rule or another device would answer a separate question. The original FAIL stays on record.", "section": "Sections 4.3 and 9.1, Appendix C (Contract 2) and Roadmap (What failed, in one place)", "miscon": "Treating required checks as points that can compensate for one another."}, {"n": 26, "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show", "q": "The Schwinger noise control simulates noise on a classical computer. Suppose one of the tested error rates produces a FAIL. What would that tell us?", "opts": ["It would identify the exact fault that caused the Kingston miss.", "It would count as a second hardware failure on a different chip.", "Every real device above that rate must fail the same check.", "A miss is possible with that simulated noise setting."], "limit": true, "correct": 3, "why": "The control (run 2026-12-24: first failing rate 0.008) applies the same 17 checks to four saved device calibrations and to three two-qubit error rates on fixed circuits. It asks for the lowest tested rate that fails, if any. A simulated miss alone cannot diagnose Kingston, locate an exact threshold or replace a hardware run.", "section": "Section 4.3 (The Schwinger model) and Roadmap (Jan 3b, classical noise-model control)", "miscon": "Mistaking a possible explanation in a model for the measured cause on a device."}, {"n": 27, "group": "Useful Proof of Work and Catching Cheats", "q": "Exactly one of 40,000 cells is wrong. An auditor picks 64 distinct cells uniformly at random after the result is fixed. With spot checks alone, what is the chance of finding the error?", "opts": ["0.0016%", "0.16%", "10.144%", "99.84%"], "limit": true, "correct": 1, "why": "Each cell has the same chance to be one of the 64. The fraction is 64 / 40,000 = 0.0016. Multiply by 100 to get 0.16%. The chance of missing it is 99.84%. Adding an independent 10% chance of an honest full redo would raise detection to 10.144%.", "section": "Sections 8 and 9.1 (How much work should a checker repeat?)", "miscon": "Counting the full redo as part of a spot check, or forgetting to convert a fraction to a percent."}, {"n": 28, "group": "Useful Proof of Work and Catching Cheats", "q": "How do Golle and Mironov’s “ringers” differ from the project’s post-commit spot checks?", "opts": ["Both approaches tell the worker which outputs will be checked before work starts.", "Both approaches assign a second worker to repeat the entire job and compare every output.", "Ringers are real outputs sampled afterward. Here extra targets are hidden before the work starts.", "Ringers are extra targets hidden in advance. Here actual cells are sampled after commitment."], "limit": false, "correct": 3, "why": "In Golle and Mironov’s original scheme, payment depends on finding every hidden target in a search. Here a worker first publishes a fingerprint of the result. The auditor then picks actual cells from that job and recomputes them. No extra target has to be planted in the gas.", "section": "Sections 6.2 and 9.1 (How much work should a checker repeat?)", "miscon": "Assuming every unpredictable check uses a hidden test job."}, {"n": 29, "group": "Lattice Gas and Local Rules", "q": "The blind test CH-v1 used memory of past collisions to predict extra viscosity at density 3/8. Which two main forecasts met their limits?", "opts": ["Four-particle memory at 16 ticks and three-particle memory at 64 ticks.", "Pair memory at 64 ticks and the old density-1/4 value at 16 ticks.", "Only pair memory at 64 ticks, after fitting it to the new observations.", "Only the old density-1/4 value, carried over unchanged to density 3/8."], "limit": true, "correct": 0, "why": "In one run of 9,000 fresh simulations the two main predictions met their margins even with uncertainty included. At 16 ticks the models were too close to rank. At 64 ticks the pair-only prediction missed. Fixing the predictions before seeing data at 3/8 prevented tuning to those data. Other densities and longer times remain separate tests.", "section": "Section 4.1 (What remains open?) and Roadmap (Gas and lessons, CH-v1)", "miscon": "Assuming a good prediction at one density or time must work at every other one."}, {"n": 30, "group": "What the Project Can and Cannot Say", "q": "A team calls a test “registered.” What should a reader be able to find in the project record?", "opts": ["A passing score and a written rule chosen to match the result the team observed.", "A routine software check that runs every time a developer changes the code.", "A prediction and analysis plan, including the scoring rule, recorded before collecting data.", "A public table of measurements, followed by the team’s first decision about what counts as a pass."], "limit": false, "correct": 2, "why": "The team commits the prediction, analysis and decision rule before collecting the test data. It reports the result and uncertainty even when the prediction fails. A pattern spotted later can inspire a new test on fresh data.", "section": "How to read this, Section 9.5 and Glossary (Registered test)", "miscon": "Reading “registered” as a guarantee that the prediction was correct."}], "note": "Questions 1–24 retain their original numbers and correct letters. Questions 25–30 extend the same quiz. Each topic has five questions. Each answer position is correct seven or eight times."}</script>
 <script>
@@ -1922,8 +2175,9 @@ const LAB = { pair: 0b001001, triple: 0b010101, obstacle: L.OBSTACLE | 0b000011,
 S.lab = "pair"; S.labBit = 0; S.quiz = null; S.qz = { i: 0, ans: {} }; S.lab7 = false; S.labQ = {}; S.labOpen = {}; S.labTries = 0; S.diag = { b: 1.386, nu: 0.73 };
 const baseQuiz = JSON.parse($("quizdata").textContent);
 const recoilQuiz = JSON.parse($("recoilquiz").textContent);
-const QUIZ = { ...baseQuiz, groups: [...baseQuiz.groups, recoilQuiz.group],
-  questions: [...baseQuiz.questions, ...recoilQuiz.questions] };
+const plasmaQuiz = JSON.parse($("plasmaquiz").textContent);
+const QUIZ = { ...baseQuiz, groups: [...baseQuiz.groups, recoilQuiz.group, plasmaQuiz.group],
+  questions: [...baseQuiz.questions, ...recoilQuiz.questions, ...plasmaQuiz.questions] };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const LESSONS = [
   ["1. Accounts", () => `<p>The universe here is a ${G.w} x ${G.h} hexagonal box that wraps around at the edges. Each hexagon is an <b>account</b> with a fixed address derived from its coordinates. Unlike a crypto wallet, no one holds a private key to it: the only thing that can change its balance is the law of physics.</p><p>Click a hexagon to see its address and balance, then press Step a few times: the address stays the same while the balance changes.</p>`],
@@ -2040,7 +2294,27 @@ const LESSONS = [
       <p>The model counts electric and magnetic fields at staggered times. This energy formula is called a shadow energy. The chart uses 2M units with M = 2³². The fuel readout uses G = 2⁶⁴ in the contract’s 8G units.</p>
     </details>
     <div class="em-notes muted"><b>Model limits</b><p>The tag can use stored energy to turn packets. This toy rule does not describe every real collision or establish that our universe is simulated.</p></div>`],
-  ["11. Quiz", () => {
+  ["11. Walk plasma", () => `
+    <h2>Follow the two connections</h2>
+    <p>Every site in this small world starts with the same electric field. Follow one site through time. A <b>tick</b> is one step of the walk.</p>
+    <p><b>Field → walk.</b> A wave has a phase, like the angle of a clock hand. The field turns that hand on each hop. When waves mix, their phases affect how much travels east or west.</p>
+    <p><b>Walk → field.</b> Moving charge makes a current. In this model an eastward current lowers the field. A westward current raises it.</p>
+    <div class="em-try"><b>Try a blind test</b>
+      <p>Make a prediction, then try each “off” button. Cover the labels. Could a friend tell which connection you cut by seeing only the field? Show the velocity too.</p>
+      <p>Restore <b>Both on</b>. If you quadruple the density, what happens to the time for one cycle?</p>
+    </div>
+    <details class="em-notes"><summary>How do I read the curves?</summary>
+      <p>A field reading of +1 means the starting field. A negative reading means it has reversed. The walk’s mean velocity is eastward weight minus westward weight, divided by the weight arriving from all four directions.</p>
+      <p>The lower curve shows millionths of a cell per tick. We round both readings down to the last digit shown. Its vertical scale changes with the run. Compare the <b>timing</b> of the curves. Use the slider or its arrow keys to move the white line.</p>
+    </details>
+    <details class="em-notes"><summary>What counts as one cycle?</summary>
+      <p>Watch the field cross zero going down. Wait until it crosses zero <b>going down again</b>. That gap is one period. We estimate each crossing between ticks using a straight line, then average the gaps.</p>
+      <p>Changing a setting selects a fresh history from tick zero. The white line stays at the same time. The graph uses the first 256 ticks. The comparison above it uses all 1,024 ticks of the XB-3 run.</p>
+    </details>
+    <div class="em-notes muted"><b>Model limits</b>
+      <p>This 4 × 4 wrapping grid has a uniform field, a fixed background charge and a quantum walk. Both curves describe a computer model. Three densities cannot establish an exact law for all plasmas.</p>
+    </div>`],
+  ["12. Quiz", () => {
     const Q = QUIZ.questions, z = S.qz, q = Q[z.i], a = z.ans[z.i];
     const done = Object.keys(z.ans).length, right = Object.entries(z.ans).filter(([i, v]) => Q[i].correct === v).length;
     const opt = (o, k) => {
@@ -2058,12 +2332,22 @@ const LESSONS = [
     <p class="muted">See ${esc(q.section)}.</p>`}</div>
     <div class="row"><button data-qnav="-1"${z.i ? "" : " disabled"}>Previous</button><button data-qnav="1"${z.i < Q.length - 1 ? "" : " disabled"}>Next</button>
       <span class="muted" id="qscore">Score ${right} of ${done} answered (${Q.length} questions)</span><button data-qrestart="1">Start again</button></div>
-    <p class="muted">Questions 1–30 · Quiz v0.2 · White paper v1.0.23 and Roadmap v1.9.9<br>Questions 31–33 · Recoil · CoupledBlock v0.4</p>`;
+    <p class="muted">Questions 1–30 · Quiz v0.2 · White paper v1.0.23 and Roadmap v1.9.9<br>Questions 31–33 · Recoil · CoupledBlock v0.4<br>Questions 34–36 · Walk plasma · XB-3</p>`;
   }],
 ];
 function renderLesson() {
   if (S.liveOnly && S.lesson === 6 && S.forced && $("l7live")) { $("l7live").innerHTML = l7live(profile()); return; }
-  $("tabs").innerHTML = LESSONS.map(([t], i) => `<button data-l="${i}" class="${i === S.lesson ? "on" : ""}">${t}</button>`).join("");
+  // Keep tab buttons mounted while the gas redraws, including between
+  // pointer-down and pointer-up or when a keyboard user has focus.
+  const tabs = $("tabs");
+  if (!tabs.childElementCount) {
+    tabs.innerHTML = LESSONS.map(([name], i) => `<button data-l="${i}">${esc(name)}</button>`).join("");
+  }
+  for (const tab of tabs.children) {
+    const active = +tab.dataset.l === S.lesson;
+    tab.classList.toggle("on", active);
+    tab.setAttribute("aria-pressed", active);
+  }
   // The lesson is rebuilt on every redraw (every ten blocks during a run), so a half-typed answer and the caret
   // are carried over by hand.
   const old = $("guess"), typing = old && document.activeElement === old ? [old.value, old.selectionStart] : null;
@@ -2665,7 +2949,7 @@ const recoil = (() => {
   };
   $("rcQuiz").onclick = () => {
     S.qz.i = QUIZ.questions.findIndex(q => q.n === 31);
-    selectLesson(10);
+    selectLesson(LESSONS.length-1);
     $("qjump").focus();
   };
   return {
@@ -2678,7 +2962,152 @@ const recoil = (() => {
   };
 })();
 
-function inLab() { return S.lesson === 7 || S.lesson === 8 || S.lesson === 9; }
+// Lesson 11. The browser evolves all plotted samples locally. The long
+// XB-3 comparison contains only counts and periods, never input states.
+const plasma = (() => {
+  const runs = JSON.parse($("xb3periods").textContent);
+  const cache = new Map(), choices = [...$("wpChoices").children];
+  const modes = [...$("wpModes").children], periods = [...$("wpPeriods").children];
+  const charts = [$("wpField"), $("wpSpeed")];
+  const density = s => s*s + "/64";
+  const ticks = tenths => tenths === null ? "No cycle" : (tenths/10).toFixed(1);
+  const signed = (x, digits) => (x < 0 ? "−" : x > 0 ? "+" : "") + Math.abs(x).toFixed(digits);
+  let pick = null, s = 1, mode = "full", t = 0, timer = null;
+  let view, first, scale;
+
+  function pause() {
+    clearInterval(timer);
+    timer = null;
+    $("wpPlay").textContent = "Play";
+  }
+
+  const y = (i, k) => 60 - 50 * view.plot[k][i] / scale[i];
+  function cursor(k) {
+    t = Math.max(0, Math.min(256, k));
+    $("wpSeek").value = t;
+    $("wpTime").textContent = "Tick " + t + " / 256";
+    $("wpPrev").disabled = !t;
+    $("wpNext").disabled = t === 256;
+    const [e, v] = view.plot[t];
+    $("wpE").textContent = signed(e/1000000, 6);
+    $("wpV").textContent = signed(v/1000, 3);
+    charts.forEach((svg, i) => {
+      const line = svg.querySelector("line"), dot = svg.querySelector("circle");
+      line.setAttribute("x1", 2*t);
+      line.setAttribute("x2", 2*t);
+      dot.setAttribute("cx", 2*t);
+      dot.setAttribute("cy", y(i, t));
+    });
+    if (t === 256) pause();
+  }
+
+  function select(atFirst = false) {
+    pause();
+    const key = s + "/" + mode;
+    if (!cache.has(key)) cache.set(key, WalkPlasmaLab.trace(s, mode));
+    view = cache.get(key);
+    first = view.plot.findIndex(([e]) => e <= 0);
+    const both = mode === "full";
+    const full = runs.find(r => r.s === s && r.mode === mode);
+    $("wpCross").disabled = first < 0;
+    $("wpDensity").value = s;
+    $("wpDensity").setAttribute("aria-valuetext", density(s) + " charge per site");
+    $("wpDensityText").textContent = density(s);
+    modes.forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === mode));
+    periods.forEach((b, i) => {
+      const run = runs.find(r => r.s === i+1 && r.mode === mode);
+      const value = document.createElement("b");
+      value.textContent = ticks(run.periodTenths);
+      b.replaceChildren(density(i+1), value);
+      b.setAttribute("aria-pressed", i+1 === s);
+      b.setAttribute("aria-label", "Density " + density(i+1) + ", " +
+        (both ? value.textContent + " ticks" : "no field cycle"));
+    });
+    // Fixed field scale and a labelled speed scale. A silent run keeps
+    // the same speed scale as its coupled twin. The samples are unsmoothed.
+    scale = [1000000, both || mode === "phase-off" ? [30000, 16000, 11000][s-1] : 400000];
+    $("wpScale").textContent = "Guides at ±1 and ±" + scale[1]/1000;
+    charts.forEach((svg, i) => {
+      const points = view.plot.map((_, k) => (2*k) + "," + y(i, k)).join(" ");
+      svg.querySelector("polyline").setAttribute("points", points);
+      const label = i ? (both ? "Mean velocity alternates east and west" :
+        mode === "phase-off" ? "Mean velocity stays zero" : "Mean velocity changes in a steady field") :
+        (both ? "Electric field oscillates" : "Electric field stays at its starting value");
+      svg.setAttribute("aria-label", label + " over 256 ticks at density " + density(s));
+    });
+    $("wpWindow").textContent = "Graph · 256 ticks · " + (both ?
+      view.count + " downward crossings · " + ticks(view.periodTenths) + " ticks per cycle" : "No crossings");
+    $("wpRead").textContent = both ?
+      "At " + density(s) + ", the first sample after the field falls through zero is tick " + first +
+      ". The walk is still going east. Its current keeps driving the field down." +
+      (s === 3 ? " Notice the ripple. Velocity at tick 9 reaches 73% of its largest magnitude in ticks 0–64." : "") :
+      mode === "feedback-off" ?
+      "The field still turns the wave’s phase. The walk moves, but its current can’t feed back. The field stays at +1." :
+      "The field can’t turn the wave’s phase. East and west stay balanced, so mean velocity and current stay zero. The field stays at +1.";
+    $("wpCompare").textContent = both ?
+      "The longer run has " + full.count + " downward crossings. " +
+      (s === 1 ? "Averaging eight gaps gives 113.3 ticks. The two gaps on screen give 113.4 after rounding. " : "") +
+      "Four times the density roughly halves the period. Nine times the density cuts it to a third. That’s the 1/√n trend." :
+      "Both controls give the same flat field. Compare the lower curve to find out which connection is missing.";
+    cursor(atFirst ? first : t);
+  }
+
+  choices.forEach(b => b.onclick = () => {
+    pick = b.textContent;
+    choices.forEach(other => other.setAttribute("aria-pressed", b === other));
+    $("wpReveal").disabled = false;
+  });
+  $("wpReveal").onclick = () => {
+    if (!pick) return;
+    $("wpAsk").hidden = true;
+    $("wpResult").hidden = false;
+    select(true);
+    $("wpVerdict").textContent = (pick === "East" ? "Right!" : "You chose “" + pick + "”.") +
+      " At 1/64 the walk is moving east at tick 28. Its velocity peaks about a quarter cycle after the field starts high.";
+    $("wpVerdict").focus();
+  };
+  modes.forEach(b => b.onclick = () => { mode = b.dataset.mode; select(); });
+  periods.forEach((b, i) => b.onclick = () => { s = i+1; select(); });
+  $("wpDensity").oninput = e => { s = +e.target.value; select(); };
+  function seek(k) { pause(); cursor(k); }
+  $("wpSeek").oninput = e => seek(+e.target.value);
+  $("wpPrev").onclick = () => seek(t-1);
+  $("wpNext").onclick = () => seek(t+1);
+  $("wpCross").onclick = () => seek(first);
+  $("wpPlay").onclick = () => {
+    if (timer !== null) return pause();
+    if (t === 256) cursor(0);
+    $("wpPlay").textContent = "Pause";
+    timer = setInterval(() => cursor(t+1), 80);
+  };
+  $("wpReset").onclick = () => {
+    pause();
+    s = 1; mode = "full"; t = 0; pick = null;
+    $("wpAsk").hidden = false;
+    $("wpResult").hidden = true;
+    $("wpReveal").disabled = true;
+    for (const id of ["wpVerdict", "wpWindow", "wpE", "wpV", "wpTime", "wpRead", "wpCompare"])
+      $(id).textContent = "";
+    periods.forEach(b => { b.replaceChildren(); b.removeAttribute("aria-label"); });
+    choices.forEach(b => b.setAttribute("aria-pressed", false));
+    charts.forEach(svg => svg.querySelector("polyline").removeAttribute("points"));
+    choices[0].focus();
+  };
+  $("wpQuiz").onclick = () => {
+    S.qz.i = QUIZ.questions.findIndex(q => q.n === 34);
+    selectLesson(LESSONS.length-1);
+    $("qjump").focus();
+  };
+  return {
+    show(on) {
+      pause();
+      $("plasmaLab").hidden = $("plasmaIntro").hidden = !on;
+    },
+    focus() { ($("wpResult").hidden ? choices[0] : $("wpPlay")).focus({ preventScroll:true }); },
+  };
+})();
+
+function inLab() { return S.lesson >= 7 && S.lesson <= 10; }
 
 function selectLesson(index) {
   const changed = S.lesson !== index;
@@ -2689,6 +3118,8 @@ function selectLesson(index) {
   $("openLight").hidden = index === 7;
   $("openWalk").hidden = index === 8;
   $("openRecoil").hidden = index === 9;
+  $("openPlasma").hidden = index === 10;
+  plasma.show(index === 10);
   recoil.show(index === 9);
   $("walkLab").hidden = $("walkIntro").hidden = index !== 8;
   if (inLab()) {
@@ -2700,11 +3131,13 @@ function selectLesson(index) {
   if (index === 8) walker.paint();
   render();
   if (inLab() && changed) {
-    if (index === 9) recoil.focus();
+    if (index === 10) plasma.focus();
+    else if (index === 9) recoil.focus();
     else (index === 7 ? $("emPlay") : $("walkLab").querySelector("button[aria-pressed=true]")).focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
 }
+$("openPlasma").onclick = () => selectLesson(10);
 $("openLight").onclick = () => selectLesson(7);
 $("openWalk").onclick = () => selectLesson(8);
 $("openRecoil").onclick = () => selectLesson(9);

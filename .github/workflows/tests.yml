@@ -47,6 +47,10 @@ jobs:
         run: |
           python3 tests/fixtures/generate_lattice_em.py --check
           node --test tests/lattice_em.test.js
+      - name: Lesson 9, walk and field match Python at every tick
+        run: |
+          python3 tests/fixtures/generate_walk_lab.py --check
+          node --test tests/walk_lab.test.js
       - name: JavaScript ledger rebuilds all four published forced chains (four processes, about 6 minutes)
         run: node viewer/check_forced_chains.js runs/2026-12-12_forced_channel_chain.json
   explorer-browser:
@@ -73,7 +77,9 @@ jobs:
         run: node viewer/check_lesson7_browser.js
       - name: Lesson 8, light and plasma from one offline HTML file
         run: node viewer/check_lesson8_browser.js
-      - name: Lesson 9, the quiz, in Chromium
+      - name: Lesson 9, walker feedback from one offline HTML file
+        run: node viewer/check_lesson9_browser.js
+      - name: Tab 10, the quiz, in Chromium
         run: node viewer/check_quiz_browser.js
   go-implementation:
     # Fourth implementation, written by Grok from the specification alone (Go, own BLAKE2b).

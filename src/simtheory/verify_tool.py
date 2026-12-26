@@ -4,8 +4,11 @@
 
     python -m simtheory.verify_tool --verify --em GENESIS_FILE TRUSTED_ROOT_HEX < chain
 
-EM uses the same eight fields. Its separately trusted tick-zero root pins
-the binary initial state, including the EM ruleset and both dimensions.
+    python -m simtheory.verify_tool --verify --coupled GENESIS_FILE TRUSTED_ROOT_HEX < chain
+
+EM and coupled chains use the same eight fields. Supply the tick-zero
+state root independently. Coupled rulesets prescribe identity streaming
+with T=0. Pin a length and tip as well if truncation must be detected.
 
 Standard output starts with "ok N" (exit status 0) or "reject N" (exit status 4); unusable arguments
 give exit status 2. It recomputes every block from the arguments alone and trusts nothing in the chain
@@ -113,18 +116,27 @@ def _parse_line(line: bytes, forced: bool) -> tuple[str, bytes] | None:
     return " ".join(fields), producer
 
 
-def _em_verdict(args: list[str], lines: list[bytes]) -> tuple[int, str]:
+def _field_verdict(mode: str, args: list[str], lines: list[bytes]) -> tuple[int, str]:
+    from simtheory import coupled_ledger as CL
     from simtheory import em_ledger as EL
+    from simtheory.contracts.lattice_em import EMState
 
     if len(args) != 2 or not _HEX64.match(args[1]):
-        raise Unusable("--em needs GENESIS_FILE and a trusted lowercase 64-hex state root")
+        raise Unusable(f"{mode} needs GENESIS_FILE and a trusted lowercase 64-hex state root")
     try:
-        state = EL.read_genesis(Path(args[0]).read_bytes(), bytes.fromhex(args[1]))
+        data, root = Path(args[0]).read_bytes(), bytes.fromhex(args[1])
+        state: EMState | CL.State
+        if mode == "--coupled":
+            state = CL.read_genesis(data, root)
+            block = CL.genesis(state)
+        else:
+            state = EL.read_genesis(data, root)
+            block = EL.genesis(state)
     except (OSError, ValueError, L.InvalidBlock) as e:
-        raise Unusable(f"unusable EM genesis: {e}") from e
+        name = "coupled" if mode == "--coupled" else "EM"
+        raise Unusable(f"unusable {name} genesis: {e}") from e
     if not lines:
         return REJECT, "reject 0"
-    block = EL.genesis(state)
     for n, line in enumerate(lines):
         parsed = _parse_line(line, False)
         if parsed is None or parsed[1] != L.ZERO32:
@@ -148,8 +160,8 @@ def verdict(argv: list[str], chain: bytes) -> tuple[int, str]:
     lines = chain.split(b"\n")
     if lines[-1] == b"":
         lines.pop()  # the newline that ends the last line; a missing final newline is allowed
-    if argv[:2] == ["--verify", "--em"]:
-        return _em_verdict(argv[2:], lines)
+    if argv[:2] in (["--verify", "--em"], ["--verify", "--coupled"]):
+        return _field_verdict(argv[1], argv[2:], lines)
     seed, w, h, a, d, obstacles, force = parse_args(argv)
     if not lines:
         return REJECT, "reject 0"

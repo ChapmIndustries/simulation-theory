@@ -1,0 +1,17 @@
+baseline PASS
+KILL link tests/test_coupled_ledger.py::test_header_matrix[v02-change0]
+KILL height tests/test_coupled_ledger.py::test_header_matrix[v02-change1]
+KILL version tests/test_coupled_ledger.py::test_header_matrix[v02-change3]
+KILL producer tests/test_coupled_ledger.py::test_header_matrix[v02-change8]
+KILL parent-root tests/test_coupled_ledger.py::test_background_and_parent_rebinding
+KILL genesis-link tests/test_coupled_ledger.py::test_parent_authentication[v02]
+KILL child-root tests/test_coupled_ledger.py::test_every_plane[v02-ex]
+KILL claim tests/test_coupled_ledger.py::test_work_transfer_passes_totals_but_fails_replay
+KILL second-field tests/test_coupled_boundaries.py::test_two_em_copies_must_agree_even_if_both_encode
+KILL origin tests/test_coupled_boundaries.py::test_genesis_origin_is_data_not_a_constructor_default
+KILL anchor tests/test_coupled_ledger.py::test_codec[v02]
+KILL selector tests/test_coupled_ledger.py::test_post_commit_sampling
+KILL suffix tests/test_coupled_ledger.py::test_post_commit_sampling
+KILL wire tests/test_coupled_ledger.py::test_verifier[v02]
+KILL seed tests/test_coupled_ledger.py::test_dispatch_and_independent_wire[v02]
+PASS 15/15

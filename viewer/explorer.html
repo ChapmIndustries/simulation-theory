@@ -74,18 +74,131 @@
     .em-controls button { padding:6px 8px; }
     .em-head { gap:7px; }
   }
+  #openWalk { float:right; margin:0 0 8px 10px; color:var(--acc); font-weight:600; }
+  #walkLab { min-width:0; align-self:start; container-type:inline-size; }
+  #walkLab h2 { font-size:19px; line-height:1.25; margin:12px 0 8px; }
+  #walkLab p { margin:8px 0; }
+  #walkLab button:focus-visible, #walkLab input:focus-visible { outline:3px solid #b56919; outline-offset:2px; }
+  #walkLab .em-modes { flex-wrap:wrap; width:fit-content; }
+  .wl-layout { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(215px,1fr); gap:18px; margin:14px 0; }
+  .wl-layout figure { margin:0; min-width:0; }
+  .wl-layout svg { display:block; width:100%; max-height:385px; background:#102738; border-radius:9px; }
+  .wl-layout figcaption { margin-top:5px; font-size:13px; color:var(--muted); }
+  .wl-layout figcaption i { display:inline-block; width:12px; height:5px; border-radius:2px; vertical-align:middle; }
+  .wl-tag { color:#155d72; font-size:12px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; }
+  #wlQuestion { margin:10px 0 14px; font-size:17px; line-height:1.35; font-weight:600; }
+  #wlReveal { width:100%; min-height:41px; margin-top:8px; }
+  #wlPicks button { flex:1; min-height:40px; }
+  #wlPicks [aria-pressed=true], #wlTicks [aria-pressed=true] { color:white; background:var(--ink); }
+  #wlTicks { display:flex; gap:5px; }
+  #wlTicks button { flex:1; padding:7px 2px; font-size:13px; }
+  #wlTicks button:disabled { opacity:1; color:#6b747b; background:#f5f6f5; }
+  .wl-track { height:7px; background:#e6ebeb; border-radius:6px; overflow:hidden; margin:2px 0 8px; }
+  .wl-track div { height:100%; background:var(--acc); }
+  #wlOdds b, #wlSamples strong, #wlClock { font:600 14px/1.5 ui-monospace,monospace; }
+  .wl-note { margin:12px 0 0; background:#eef6f7; padding:10px 12px; border-left:3px solid var(--acc); }
+  #wlSamples button { width:100%; display:grid; grid-template-columns:1fr 1fr 1fr; text-align:right; margin:4px 0; }
+  #wlSamples [aria-pressed=true] { border-color:var(--acc); background:#e7f5f6; color:#134f65; }
+  #wlSamples span:first-child { text-align:left; }
+  #wlTime { flex:1; width:100%; min-width:70px; accent-color:var(--acc); }
+  @container (max-width: 550px) {
+    .wl-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
+    .wl-layout svg { max-height:300px; }
+    #walkLab .em-modes button { padding:6px 7px; font-size:13px; }
+  }
+  @media (max-width:540px) {
+    #openWalk { float:none; margin:0 0 8px; }
+    #walkLab { padding:12px; }
+  }
 </style>
 </head>
 <body>
 <header>
+  <button id="openWalk">Open walk lab →</button>
   <button id="openLight">Open light lab →</button>
   <h1>Space-time ledger explorer</h1>
+  <p id="walkIntro" hidden>Lesson 9 · The walker that changes its own odds</p>
   <p id="lightIntro" hidden>Lesson 8 · Light and plasma</p>
   <p id="gasIntro">Every hexagon is an account. Every particle is a token it holds. Each block is one tick, produced by
   local laws (the FHP-I lattice-gas contract and, in the driven channel, a body-force contract) and re-checked by a validator in your browser before it is added.
   The ledger here is the same one the project's Python reference runs: block hashes match bit for bit.</p>
 </header>
 <main>
+  <section class="card" id="walkLab" aria-label="Walker laboratory" hidden>
+    <div class="em-modes" role="group" aria-label="Walk experiment">
+      <button id="wlDetector" aria-pressed="true">1. Detectors</button>
+      <button id="wlFront" aria-pressed="false">2. Radiation front</button>
+    </div>
+    <div id="wlStrips">
+      <h2>A wave meets its own field</h2>
+      <p>Follow two parts of a quantum walk as they leave the center, turn around and meet again. They mix, then head toward two detectors. Each part has an amplitude. Squaring it gives its weight.</p>
+      <div class="em-modes" role="group" aria-label="Coupling">
+        <button id="wlOne" aria-pressed="true">One-way</button>
+        <button id="wlTwo" aria-pressed="false">Two-way</button>
+      </div>
+      <p id="wlMode"></p>
+      <div class="wl-layout">
+        <figure>
+          <svg id="wlMap" role="img" viewBox="0 0 320 320"></svg>
+          <figcaption>Bright dots show the wave. Larger dots carry more weight. Gray dots mark empty sites. Thicker stripes mean a stronger electric field.<br>
+            <i style="background:#14919b"></i> Positive &nbsp; <i style="background:#db7731"></i> Negative &nbsp; Gray links have zero field.</figcaption>
+        </figure>
+        <div>
+          <div id="wlAsk">
+            <div class="wl-tag">Predict the result</div>
+            <div id="wlQuestion">Which detector is more likely to register the walker?</div>
+            <p>The parts start with amplitudes 2 and 1. When they return, east gets their sum and north gets their difference.</p>
+            <div id="wlPicks" class="row" role="group" aria-labelledby="wlQuestion">
+              <button id="wlEast" aria-pressed="false">East →</button>
+              <button id="wlNorth" aria-pressed="false">North ↑</button>
+            </div>
+            <button id="wlReveal" class="primary" disabled>Reveal the odds</button>
+          </div>
+          <div id="wlResult" hidden>
+            <div class="wl-tag">Detector odds · Tick 3</div>
+            <p id="wlVerdict" role="status" tabindex="-1"></p>
+            <div id="wlOdds"></div>
+            <p id="wlMath"></p>
+            <button id="wlCompare"></button>
+            <p id="wlCompareNote" class="muted"></p>
+          </div>
+        </div>
+      </div>
+      <div id="wlTicks" role="group" aria-label="Inspect one tick">
+        <button>0 Start</button><button>1 Out</button><button>2 Back</button><button>3 Mix</button><button>4 After</button>
+      </div>
+      <div class="wl-note" id="wlStage" role="status"></div>
+      <div class="row"><button id="wlReset">Clear predictions</button></div>
+    </div>
+    <div id="wlPackets" hidden>
+      <h2>How far has the field reached?</h2>
+      <p>Two opposite charges travel east together. At tick 3 one can turn west. The packets keep moving along the same row. Watch the magnetic field spread above and below them.</p>
+      <div class="em-modes" role="group" aria-label="Packet to turn">
+        <button id="wlMinus" aria-pressed="true">Turn −</button>
+        <button id="wlPlus" aria-pressed="false">Turn +</button>
+        <button id="wlStraight" aria-pressed="false">Both straight</button>
+      </div>
+      <div class="wl-layout">
+        <figure>
+          <svg id="wlField" role="img" viewBox="0 0 330 330"></svg>
+          <figcaption>Magnetic field B on 33 × 33 faces. Brighter shading means a stronger field on a logarithmic scale. A white square marks the probe. The signs show each charge, with ± where they overlap.<br>
+            <i style="background:#14919b"></i> Positive &nbsp; <i style="background:#db7731"></i> Negative &nbsp; Dark means zero.</figcaption>
+        </figure>
+        <div>
+          <div class="wl-tag">North probes · Column 16</div>
+          <p>Pick a row to see the first magnetic signal from the turn. Compare it with the same tick when both packets go straight.</p>
+          <div id="wlSamples" role="group" aria-label="Tick, row and magnetic field B"></div>
+          <p class="muted">Each reading comes from a different row. This sequence cannot tell us how quickly the field fades at a single point.</p>
+        </div>
+      </div>
+      <div class="row">
+        <label id="wlClock" for="wlTime"></label>
+        <input type="range" id="wlTime" min="0" max="16" value="12" aria-label="Packet tick">
+        <button id="wlPrev" aria-label="Previous tick">−1</button><button id="wlNext" aria-label="Next tick">+1</button>
+      </div>
+      <div class="wl-note" id="wlProbe" role="status"></div>
+    </div>
+  </section>
   <section class="card" id="lightLab" aria-label="Light laboratory" hidden>
     <div class="em-head">
       <div class="em-modes" role="group" aria-label="Experiment">
@@ -783,7 +896,7 @@
     });
   }
 
-  function step(s, sheet = null) {
+  function step(s, sheet = null, current = null) {
     validate(s);
     const { width, height, ruleset, tick } = s, plasma = ruleset === PLASMA;
     if (sheet !== null) {
@@ -797,6 +910,19 @@
     for (const key of planes) t[key] = s[key].slice();
     const zeros = () => Array(width * height).fill(0n);
     const jx = zeros(), jy = zeros(), rx = plasma && zeros(), ry = plasma && zeros();
+    // CoupledBlock adds conventional walk current. Accumulate with electron grants
+    // in wide integers before checking the complete Ampere sum. Never spend a
+    // walk charge as an electron or modify the caller's current arrays.
+    if (current !== null) {
+      if (!plasma || sheet !== null) throw new RangeError("walk current needs an undriven plasma grid");
+      for (const [input, total] of [[current.jx, jx], [current.jy, jy]]) {
+        if (!Array.isArray(input) || input.length !== total.length) throw new RangeError("current shape");
+        for (let k = 0; k < input.length; k++) {
+          if (typeof input[k] !== "bigint") throw new TypeError("expected BigInt current");
+          total[k] = input[k];
+        }
+      }
+    }
 
     // Faraday and the plasma kick both read the old E.
     sites(s, (k, right, up) => {
@@ -871,9 +997,151 @@
     return ledger.hex(ledger.blake2b256("st-em-root", data));
   }
 
-  const api = { DRIFT, PLASMA, MASS, vacuum, step, stateRoot, roundEven };
+  const api = { DRIFT, PLASMA, MASS, vacuum, step, stateRoot, roundEven, sites };
   if (node) module.exports = api;
   else root.LatticeEM = api;
+})(globalThis);
+</script>
+<script id="walk_lab">
+/* Lesson 9. Local dynamics only, CONTRACT_CoupledBlock_v0.2 / v0.3.
+ * The lesson uses zero temporal gauge. No account or probe feeds a step.
+ * The clock, amplitudes, fields, links, weights and currents are BigInts.
+ */
+(function (root) {
+  "use strict";
+  const node = typeof module !== "undefined" && module.exports;
+  const EM = node ? require("./lattice_em.js") : root.LatticeEM;
+  const Z = Object.freeze([0n, 0n]);
+  const empty = () => [Z, Z, Z, Z];
+  const norm = ([a, b]) => a * a + b * b;
+  const weight = coin => norm(coin[0]) + norm(coin[1]) + norm(coin[2]) + norm(coin[3]);
+  const total = cells => cells.reduce((n, coin) => n + weight(coin), 0n);
+  const mod4 = x => x & 3n;
+  const limit = 1n << 63n;
+
+  function initial(name) {
+    const pair = ["minus", "plus", "straight"].includes(name);
+    const wide = name === "wide";
+    if (!pair && !wide && !["one", "two", "onePlasma", "twoPlasma"].includes(name))
+      throw new RangeError("unknown walk");
+    const w = pair ? 33 : wide ? 3 : 5;
+    const em = EM.vacuum(w, wide ? 4 : w, EM.PLASMA);
+    if (name.endsWith("Plasma")) {
+      em.pos.fill(EM.MASS);
+      em.neg.fill(EM.MASS);
+    }
+    const units = pair ? 4n ** 12n : wide ? 4n : name.startsWith("two") ? 8n : 0n;
+    const n = em.ex.length;
+    const ax = Array(n).fill(wide ? 1n : 0n), ay = Array(n).fill(wide ? 3n : 0n);
+    const walks = (pair ? [1n, -1n] : [1n]).map(q => {
+      const cells = Array.from({ length: n }, empty);
+      if (pair) cells[16 * w + 13][0] = [1n, 0n];
+      else if (wide) {
+        cells[0][2] = [(1n << 27n) + 1n, 0n];
+        cells[0][3] = [0n, 1n];
+      } else {
+        for (let i = 0; i < w; i++) {
+          cells[i * w][2] = [2n, 0n];
+          cells[i][3] = [1n, 0n];
+        }
+      }
+      return { q, cells, n0: total(cells), mixes: 0n, scale: q * units };
+    });
+    const background = walks[0].cells.map(c => pair ? 0n : -units * weight(c));
+    return { name, em, ax, ay, units, walks, background };
+  }
+
+  function links(a, e) {
+    return a.map((v, k) => {
+      if (e[k] % 4n) throw new RangeError("electric link must be divisible by four");
+      return mod4(v - e[k] / 4n);
+    });
+  }
+
+  function rotate([a, b], exponent) {
+    switch (mod4(exponent)) {
+      case 0n: return [a, b];
+      case 1n: return [-b, a];
+      case 2n: return [-a, -b];
+      case 3n: return [b, -a];
+    }
+  }
+
+  function mixPair([a, b], [c, d]) {
+    return [[a + c, b + d], [a - c, b - d]];
+  }
+
+  // Fixed local coins. The packet switch sits at one site for the whole run.
+  function transport(s, walk, ax, ay) {
+    const { em, name } = s, { q } = walk;
+    const strips = em.width === 5;
+    const reverse = strips && em.tick === 1n, mix = strips && em.tick === 2n;
+    const turn = (name === "minus" && q === -1n) || (name === "plus" && q === 1n);
+    if (mix && walk.scale % 2n) throw new RangeError("fractional charge per weight");
+    const scale = mix ? walk.scale / 2n : walk.scale;
+    const cells = Array.from({ length: em.ex.length }, empty);
+    EM.sites(em, (k, right, up, left, down) => {
+      const [e, n, w, south] = walk.cells[k];
+      let out = walk.cells[k];
+      if (reverse) out = [w, south, e, n];
+      if (mix) out = [...mixPair(e, n), ...mixPair(w, south)];
+      if (turn && k === 16 * em.width + 16) out = [w, n, e, south];
+      const dest = [right, up, left, down];
+      const phase = [ax[k], ay[k], -ax[left], -ay[down]];
+      for (let d = 0; d < 4; d++) {
+        if (!norm(out[d])) continue;
+        const z = rotate(out[d], q * phase[d]);
+        if (z.some(v => v <= -limit || v >= limit)) throw new RangeError("amplitude overflow");
+        cells[dest[d]][d] = z;
+      }
+    });
+    return { q, n0: walk.n0, cells, scale, mixes: walk.mixes + (mix ? 1n : 0n) };
+  }
+
+  // The east arrival at R and the west arrival here crossed the same link.
+  function current(em, { cells, scale }) {
+    const jx = [], jy = [];
+    EM.sites(em, (k, right, up) => {
+      jx[k] = scale * (norm(cells[right][0]) - norm(cells[k][2]));
+      jy[k] = scale * (norm(cells[up][1]) - norm(cells[k][3]));
+    });
+    return { jx, jy };
+  }
+
+  function advance(s) {
+    const ax = links(s.ax, s.em.ex), ay = links(s.ay, s.em.ey);
+    const walks = s.walks.map(w => transport(s, w, ax, ay));
+    const jx = Array(ax.length).fill(0n), jy = Array(ay.length).fill(0n);
+    walks.forEach((w, i) => {
+      const old = s.walks[i], j = current(s.em, w);
+      if (total(w.cells) !== (w.n0 << w.mixes)) throw new Error("norm mismatch");
+      EM.sites(s.em, (k, right, up, left, down) => {
+        const delta = w.scale * weight(w.cells[k]) - old.scale * weight(old.cells[k]);
+        if (delta + j.jx[k] - j.jx[left] + j.jy[k] - j.jy[down]) throw new Error("continuity");
+        jx[k] += j.jx[k];
+        jy[k] += j.jy[k];
+      });
+    });
+    const em = EM.step(s.em, null, { jx, jy });
+    EM.sites(em, (k, right, up, left, down) => {
+      const rho = walks.reduce((r, w) => r + w.scale * weight(w.cells[k]), s.background[k]);
+      if (em.ex[k] - em.ex[left] + em.ey[k] - em.ey[down] !== em.pos[k] - em.neg[k] + rho)
+        throw new Error("joint Gauss");
+      if (mod4(ax[k] + ay[right] - ax[up] - ay[k] - em.bz[k])) throw new Error("link curl");
+    });
+    return { ...s, em, ax, ay, walks };
+  }
+
+  function history(name) {
+    const path = [initial(name)];
+    const end = path[0].walks.length === 2 ? 16 : name === "wide" ? 1 : 4;
+    for (let t = 0; t < end; t++) path.push(advance(path[t]));
+    return path;
+  }
+
+  const api = { initial, advance, history, weight, transport, current, links };
+  if (node) module.exports = api;
+  else root.WalkLab = api;
 })(globalThis);
 </script>
 <script id="light_lab">
@@ -1119,7 +1387,7 @@ function arrowSVG(byte, label) {
 
 // ------------------------------------------------------------------ panels
 function render() {
-  if (S.lesson === 7) { renderLesson(); return; }
+  if (inLab()) { renderLesson(); return; }
   const c = S.chain, t = S.view, b = c.blocks[t];
   const world = (S.tamper && t === c.blocks.length - 1 && S.tamper.world) || (S.post && t === c.blocks.length - 1 && S.post) || c.worlds[t];
   $("scrub").max = c.blocks.length - 1; $("scrub").value = t;
@@ -1288,7 +1556,26 @@ const LESSONS = [
     <div class="em-notes muted"><b>What this shows</b>
       <p>Like the gas, these fields follow local rules we can replay. This experiment runs separately from the gas ledger. Agreement between programs checks our model. It cannot tell us whether our universe is a simulation.</p>
     </div>`],
-  ["9. Quiz", () => {
+  ["9. Walker feedback", () => `
+    <h2>What comes back?</h2>
+    <p>A quantum walk moves a wave one link per tick. Its <b>amplitude</b> is a number that can have a sign. When waves meet, their amplitudes can add up or cancel. This is interference.</p>
+    <p>In this experiment the walker can also change the field. <b>Ampère’s law</b> tells us how the current from a crossing changes the electric field on that link. On the return trip that field can change the sign of a wave.</p>
+    <div class="em-try"><b>Compare the same trip twice</b>
+      <p>Predict once for each mode. Compare the same tick in both runs. Check the first hop, then the return, then the mix.</p>
+    </div>
+    <details class="em-notes"><summary>How to read the grid</summary>
+      <p>The grid wraps at its edges. We center the view on the origin (0,0). East is right, north is up. Each dot adds the weights of all channels at its site.</p>
+      <p>At the start a whole column moves west with amplitude 2 and a whole row moves south with amplitude 1. Their total weight is 5 × 4 + 5 × 1 = 25. The mixer doubles the total, so a detector’s share is its weight divided by 50.</p>
+      <p>Each link records a phase in quarter turns. A hop reads the new phase, which depends on the previous electric field. Only a later hop can feel the current written now.</p>
+    </details>
+    <details class="em-notes"><summary>Why look away from the packets?</summary>
+      <p>Their currents cancel while the two charges travel together. Turning one creates a current. A signal on a row that neither charge visits shows that the field itself has spread.</p>
+      <p>Here “radiation front” means the first magnetic signal at each probe. The turn is prescribed and the sources keep separating. The arrival times describe the reach of this lattice rule.</p>
+    </details>
+    <div class="em-notes muted"><b>Model limits</b>
+      <p id="wlLimits">This lattice toy couples a quantum walk to a classical field with prescribed turns. Real quantum electrodynamics (QED) treats the field itself as quantum, so these detector odds apply only to the toy.</p>
+    </div>`],
+  ["10. Quiz", () => {
     const Q = QUIZ.questions, z = S.qz, q = Q[z.i], a = z.ans[z.i];
     const done = Object.keys(z.ans).length, right = Object.entries(z.ans).filter(([i, v]) => Q[i].correct === v).length;
     const opt = (o, k) => {
@@ -1526,31 +1813,236 @@ const light = (() => {
   return {
     show(on) {
       $("lightLab").hidden = !on;
-      for (const id of ["gasView", "gasBlock", "gasCell", "gasIntro", "openLight"]) $(id).hidden = on;
       $("lightIntro").hidden = !on;
       if (!on) { pause(); return; }
-      S.playing = S.running = false;
-      clearTimeout(timer);
-      $("play").textContent = "Play";
       if (trial) paint();
       else reset(lab.pulse);
     },
   };
 })();
 
+// Lesson 9. Readouts below consume the same integer histories as the Node tests.
+// Numbers for radii, colours and bar lengths never enter a physics step.
+const walker = (() => {
+  const lab = window.WalkLab, traces = new Map();
+  function run(name) {
+    if (!traces.has(name)) traces.set(name, lab.history(name));
+    return traces.get(name);
+  }
+  const press = (el, on) => el.setAttribute("aria-pressed", String(on));
+  const color = v => v > 0n ? "#60e4df" : "#ffad67";
+  const signed = v => v < 0n ? "−" + (-v) : String(v);
+  let mode = "one", tick = 1, predictions = {}, pick = null;
+  let packets = false, turn = "minus", time = 12;
+  const steps = [...$("wlTicks").children];
+
+  function drawWalk({ em, walks }) {
+    // Center periodic coordinates on (0,0). Split boundary links at the picture edge.
+    const axis = i => 32 + 64 * ((i + 2) % 5);
+    let wires = "", dots = "";
+    const line = (x, y, dx, dy, v) => {
+      const thickness = v ? 2 + Math.sqrt(Math.abs(Number(v))) : 1;
+      const ink = v ? color(v) : "#446174";
+      return `<line x1="${x}" y1="${y}" x2="${x+dx}" y2="${y+dy}" stroke="${ink}" stroke-width="${thickness}" data-field="${v}"/>`;
+    };
+    for (let k = 0; k < 25; k++) {
+      const x = axis(k % 5), y = 320 - axis(Math.floor(k / 5));
+      wires += line(x, y, 64, 0, em.ex[k]) + line(x, y, 0, -64, em.ey[k]);
+      if (x === 288) wires += line(-32, y, 64, 0, em.ex[k]);
+      if (y === 32) wires += line(x, 352, 0, -64, em.ey[k]);
+      const raw = lab.weight(walks[0].cells[k]);
+      const detector = k === 1 || k === 5;
+      const r = Math.sqrt(Number(raw) / Number(walks[0].n0 << walks[0].mixes)) * 38;
+      if (detector) dots += `<circle cx="${x}" cy="${y}" r="21" stroke="#ffc97b" fill="none" stroke-width="2"/>`;
+      dots += `<circle cx="${x}" cy="${y}" r="${raw ? r : 2.6}" fill="${raw ? "#e8fafc" : "#688394"}"/>`;
+      if (k === 0 || detector) {
+        const label = k === 0 ? "Start" : k === 1 ? "East" : "North";
+        const ty = k === 5 ? y - 27 : y + 31;
+        dots += `<text x="${x}" y="${ty}" text-anchor="middle" font-size="13" font-weight="600"
+          fill="${detector ? "#ffcf89" : "#d6e9ef"}" stroke="#102738" stroke-width="4" paint-order="stroke">${label}</text>`;
+      }
+    }
+    $("wlMap").innerHTML = wires + dots;
+    $("wlMap").setAttribute("aria-label", `Tick ${tick}. Electric field and wave weights. ${ $("wlStage").textContent }`);
+  }
+
+  function inspect() {
+    const path = run(mode), two = mode === "two", shown = !!predictions[mode];
+    const frame = path[tick], [a, b] = path[2].walks[0].cells[0].map(z => z[0]);
+    const ex = path[1].em.ex[4], ey = path[1].em.ey[20];
+    $("wlStage").textContent = [
+      "Tick 0 · A column and a row cross at the center. Follow the parts that leave the center going west and south.",
+      `Tick 1 · The electric fields just west and south of the center now read ${ex} and ${ey}. ` +
+        (two ? "These fields will affect the return trip." : "The walker has left the field unchanged."),
+      `Tick 2 · The parts meet again with amplitudes ${a} and ${signed(b)}. ` +
+        (two ? "The south link gave the returning wave a half turn, flipping its sign. The west link gave two full turns, so 2 stayed positive." : "Both parts kept their signs."),
+      "Tick 3 · The mixer sends the sum east and the difference north. Each squared amplitude gives the weight at that detector.",
+      `Tick 4 · The wave has moved on. The magnetic field on the face just northeast of the center is ${signed(frame.em.bz[0])}. The odds above refer to tick 3.`
+    ][tick];
+    steps.forEach((el, i) => { press(el, i === tick); el.disabled = i > 1 && !shown; });
+    drawWalk(frame);
+  }
+
+  function detector() {
+    const two = mode === "two", guess = predictions[mode];
+    press($("wlOne"), !two);
+    press($("wlTwo"), two);
+    $("wlMode").textContent = two
+      ? "Two-way · The wave reads the field and its current changes the field."
+      : "One-way · The wave reads the field but leaves it unchanged.";
+    $("wlAsk").hidden = !!guess;
+    $("wlResult").hidden = !guess;
+    for (const direction of ["East", "North"]) press($("wl" + direction), pick === direction);
+    $("wlReveal").disabled = !pick;
+    $("wlCompareNote").textContent = predictions.one && predictions.two
+      ? "Both runs used the same starting wave and turns. Try tick 2 and switch modes to see which amplitude changed sign."
+      : "";
+    if (guess) {
+      const path = run(mode), w = path[3].walks[0], total = w.n0 << w.mixes;
+      const east = lab.weight(w.cells[1]), north = lab.weight(w.cells[5]);
+      const winner = east > north ? "East" : "North";
+      $("wlVerdict").textContent = (guess === winner ? "You got it. " : "You chose " + guess + ". ") +
+        winner + " has the higher probability.";
+      const bar = ([label, v]) => `<div class="em-head"><span>${label}</span><b>${v}/${total}</b></div>
+        <div class="wl-track"><div style="width:${Number(100n * v / total)}%${label === "Elsewhere" ? ";background:#87999f" : ""}"></div></div>`;
+      $("wlOdds").innerHTML = [["East", east], ["North", north], ["Elsewhere", total-east-north]].map(bar).join("");
+      const [a, b] = path[2].walks[0].cells[0].map(z => z[0]);
+      const term = b < 0n ? "(" + signed(b) + ")" : signed(b);
+      $("wlMath").textContent = `East gets (${a} + ${term})² = ${east}. North gets (${a} − ${term})² = ${north}. Most of the wave is elsewhere.`;
+      $("wlCompare").textContent = two ? "Try one-way" : "Try two-way";
+    } else {
+      for (const id of ["wlVerdict", "wlOdds", "wlMath"]) $(id).textContent = "";
+    }
+    inspect();
+  }
+
+  function switchMode(name) {
+    if (name === mode) return;
+    mode = name;
+    pick = null;
+    if (!predictions[mode]) tick = 1;
+    detector();
+  }
+  $("wlOne").onclick = () => switchMode("one");
+  $("wlTwo").onclick = () => switchMode("two");
+  $("wlCompare").onclick = () => {
+    switchMode(mode === "one" ? "two" : "one");
+    $(predictions[mode] ? "wlVerdict" : "wlEast").focus();
+  };
+  for (const direction of ["East", "North"]) {
+    $("wl" + direction).onclick = () => { pick = direction; detector(); };
+  }
+  $("wlReveal").onclick = () => {
+    if (!pick || predictions[mode]) return;
+    predictions[mode] = pick;
+    tick = 3;
+    detector();
+    $("wlVerdict").focus({ preventScroll: true });
+  };
+  $("wlReset").onclick = () => {
+    predictions = {};
+    pick = null;
+    tick = 1;
+    detector();
+    $("wlEast").focus();
+  };
+  steps.forEach((el, i) => { el.onclick = () => { tick = i; inspect(); }; });
+
+  function front() {
+    const path = run(turn), { em, walks } = path[time];
+    const index = t => 33 * (16 + t - 5) + 16;
+    const sample = t => path[t].em.bz[index(t)];
+    const row = 16 + Math.max(0, time - 5);
+    let field = "", markers = "";
+    for (let k = 0; k < em.bz.length; k++) {
+      const x = 10 * (k % 33), y = 10 * (32 - Math.floor(k / 33)), b = em.bz[k];
+      const alpha = b ? 0.32 + 0.68 * Math.log2(Math.abs(Number(b))) / 24 : 0;
+      field += `<rect x="${x}" y="${y}" width="9" height="9" fill="${b ? color(b) : "#193749"}" fill-opacity="${b ? alpha : 1}" data-b="${b}"/>`;
+      const signs = walks.filter(w => lab.weight(w.cells[k])).map(w => w.q === 1n ? "+" : "−").join("");
+      // B[k] fills the face northeast of site k. Put the charge at its southwest corner.
+      if (signs) markers += `<circle cx="${x}" cy="${y+10}" r="9" fill="#f7f9f9"/>
+        <text x="${x}" y="${y+14}" text-anchor="middle" font-weight="bold" font-size="12" fill="#102738">${signs === "+−" ? "±" : signs}</text>`;
+    }
+    const y = 10 * (32 - row) + 5;
+    const probe = `<path d="M173 ${y} H261" stroke="#fff" stroke-dasharray="3 4"/>
+      <rect x="158" y="${y-7}" width="14" height="14" fill="none" stroke="#fff" stroke-width="2"/>
+      <text x="267" y="${y+4}" fill="#fff" font-size="13" stroke="#102738" stroke-width="3" paint-order="stroke">Row ${row}</text>`;
+    $("wlField").innerHTML = field + markers + probe;
+    $("wlTime").value = time;
+    $("wlClock").textContent = `Tick ${time} / 16`;
+    $("wlPrev").disabled = time === 0;
+    $("wlNext").disabled = time === 16;
+    const value = em.bz[33 * row + 16];
+    const lead = turn === "straight" ? "The two currents cancel on every link." :
+      time < 4 ? "The two packets still travel together." :
+      time === 4 ? "The turn has written an electric field. The magnetic response follows one tick later." :
+      time === 5 ? "The first magnetic signal has appeared beside the turn." :
+      "The first signal on this row is a quarter of the previous row’s first signal.";
+    $("wlProbe").textContent = `Tick ${time} · Row ${row} · B = ${signed(value)}. ${lead}`;
+    $("wlField").setAttribute("aria-label", $("wlProbe").textContent);
+    [...$("wlSamples").children].forEach((el, i) => {
+      const t = 12 + i;
+      press(el, time === t);
+      el.innerHTML = `<span>Tick ${t}</span><span>Row ${t+11}</span><strong>${signed(sample(t))}</strong>`;
+      el.setAttribute("aria-label", `Tick ${t}, row ${t+11}, B equals ${sample(t)}`);
+    });
+  }
+  for (const name of ["minus", "plus", "straight"]) {
+    const button = $("wl" + name[0].toUpperCase() + name.slice(1));
+    button.onclick = () => {
+      for (const el of button.parentElement.children) press(el, el === button);
+      turn = name;
+      front();
+    };
+  }
+  for (let t = 12; t <= 16; t++) {
+    const el = document.createElement("button");
+    el.onclick = () => { time = t; front(); };
+    $("wlSamples").appendChild(el);
+  }
+  $("wlTime").oninput = e => { time = Number(e.target.value); front(); };
+  $("wlPrev").onclick = () => { if (time > 0) time--; front(); };
+  $("wlNext").onclick = () => { if (time < 16) time++; front(); };
+
+  function paint() {
+    press($("wlDetector"), !packets);
+    press($("wlFront"), packets);
+    $("wlStrips").hidden = packets;
+    $("wlPackets").hidden = !packets;
+    if (packets) front();
+    else detector();
+  }
+  $("wlDetector").onclick = () => { packets = false; paint(); };
+  $("wlFront").onclick = () => { packets = true; paint(); };
+  return { paint };
+})();
+
+function inLab() { return S.lesson === 7 || S.lesson === 8; }
+
 function selectLesson(index) {
-  const wasLight = S.lesson === 7;
+  const changed = S.lesson !== index;
   S.lesson = index;
   S.tamper = null; S.localRun = null; S.post = null;
   if (S.lesson === 5 && !S.pick) S.pick = [G.w >> 1, G.h >> 1];
+  for (const id of ["gasView", "gasBlock", "gasCell", "gasIntro"]) $(id).hidden = inLab();
+  $("openLight").hidden = index === 7;
+  $("openWalk").hidden = index === 8;
+  $("walkLab").hidden = $("walkIntro").hidden = index !== 8;
+  if (inLab()) {
+    S.playing = S.running = false;
+    clearTimeout(timer);
+    $("play").textContent = "Play";
+  }
   light.show(index === 7);
+  if (index === 8) walker.paint();
   render();
-  if (index === 7 && !wasLight) {
-    $("emPlay").focus({ preventScroll: true });
+  if (inLab() && changed) {
+    (index === 7 ? $("emPlay") : $("walkLab").querySelector("button[aria-pressed=true]")).focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
 }
 $("openLight").onclick = () => selectLesson(7);
+$("openWalk").onclick = () => selectLesson(8);
 $("tabs").onclick = (e) => {
   const l = e.target.dataset.l;
   if (l !== undefined) selectLesson(+l);
@@ -1589,7 +2081,7 @@ function runBlocks(what) {
   S.running = true; S.playing = false; $("play").textContent = "Play"; clearTimeout(timer);
   const chain = S.chain; let left = +what, started = false;
   const chunk = () => {
-    if (S.chain !== chain || S.lesson === 7) return; // new genesis, or the light lab took over
+    if (S.chain !== chain || inLab()) return; // new genesis, or a lab took over
     for (let i = 0; i < 10 && left > 0 && S.running; i++, left--) if (!tick(true)) left = 0;
     if (left <= 0) S.running = false;
     S.liveOnly = S.running && started; started = true; // first and last redraw are full (Stop button appears, then goes)

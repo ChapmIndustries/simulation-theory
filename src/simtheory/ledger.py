@@ -11,6 +11,8 @@ from dataclasses import dataclass, field, replace
 from typing import overload
 
 from simtheory.contracts import lattice_gas as lg
+from simtheory.contracts.backreaction import BackreactingBlock
+from simtheory.contracts.closed_system import ClosedBlock
 from simtheory.contracts.lattice_em import EMState
 
 RULESET_FHP1_V1 = 1
@@ -262,13 +264,27 @@ def validate(parent_world: World, parent: Block, block: Block, seed: bytes) -> W
 def validate(parent_world: EMState, parent: Block, block: Block, seed: None = None) -> EMState: ...
 
 
-def validate(parent_world: World | EMState, parent: Block, block: Block,
-             seed: bytes | None = None) -> World | EMState:
+@overload
+def validate(parent_world: BackreactingBlock, parent: Block, block: Block, seed: None = None) -> BackreactingBlock: ...
+
+
+@overload
+def validate(parent_world: ClosedBlock, parent: Block, block: Block, seed: None = None) -> ClosedBlock: ...
+
+
+def validate(parent_world: World | EMState | BackreactingBlock | ClosedBlock, parent: Block, block: Block,
+             seed: bytes | None = None) -> World | EMState | BackreactingBlock | ClosedBlock:
     """Verify a successor of an accepted header, selecting by the caller's state type.
 
     FHP replay supplies the trusted parent world and seed (spec section 7).
-    EM binds even the supplied parent snapshot to that header before replay.
+    EM and coupled replay bind the entire predecessor to its accepted header.
     """
+    if isinstance(parent_world, (BackreactingBlock, ClosedBlock)):
+        from simtheory import coupled_ledger
+
+        if seed is not None:
+            raise InvalidBlock("coupled rulesets use no gas seed")
+        return coupled_ledger.validate(parent_world, parent, block)
     if isinstance(parent_world, EMState):
         from simtheory import em_ledger
 

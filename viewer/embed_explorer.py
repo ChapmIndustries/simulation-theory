@@ -8,7 +8,7 @@ HERE = Path(__file__).resolve().parent
 def main():
     page = HERE / "explorer.html"
     html = page.read_text(encoding="utf-8")
-    for name in ("stledger", "lattice_em", "light_lab"):
+    for name in ("stledger", "lattice_em", "light_lab", "walk_lab"):
         src = (HERE / f"{name}.js").read_text(encoding="utf-8")
         marker = f'<script id="{name}">\n'
         if html.count(marker) != 1 or "</script" in src.lower() or not src.endswith("\n"):

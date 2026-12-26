@@ -1,0 +1,8 @@
+packet beacon=b021b78311bff1ddf2e87f7d8be9952faa8246bf147398c95b3084a01f9ee730 sampled=700 sites=225 suffix_headers=302 recheck_ns=5638730 bound_check_ns=6127872
+packet ns/block build=4943705 replay=6077207 cli=6216658
+charged beacon=e2ed44a9595fe5cebb51a8a54610f3aae39c935e826e1773e43347cd74c9175c sampled=6 sites=225 suffix_headers=2 recheck_ns=4561648 bound_check_ns=4218842
+charged ns/block build=4777088 replay=4922594 cli=18114467
+sheet beacon=e13a5292608fa04eb1b59c8daed23cfa6103ba44b089dc00f8035bd45ad0fbf9 sampled=398 sites=225 suffix_headers=604 recheck_ns=5283624 bound_check_ns=9270994
+sheet ns/block build=7074219 replay=7417725 cli=7157584
+random beacon=93548a0aa860a73619d59b5db65df5f51e9c48199a170447af990edcfc89b6bc sampled=72 sites=35 suffix_headers=130 recheck_ns=4925766 bound_check_ns=6132158
+random ns/block build=4806664 replay=4645766 cli=5231702

@@ -1,5 +1,7 @@
 # YA-1 | What moved when the packet turned?
 
+**In plain words.** Two opposite-charge quantum-walk packets travel east from the same spot. A neutral, movable obstacle (the *tag*) reverses the first packet on contact and recoils. A light tag slides forward far enough to reverse the second packet too; a heavy tag barely moves, so the second packet passes. Energy and both momentum components are counted exactly throughout. (Plain-language opening added after the Gemini ST review.)
+
 **PASS on the first registered execution.** The light scatterer reached
 the other charge and turned it west. At the first affected north probe
 the magnetic magnitude fell by a factor of five, from 5,242,880 to

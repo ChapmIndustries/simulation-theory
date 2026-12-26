@@ -2,6 +2,8 @@
 
 YB · 2026-12-26 UTC · CoupledBlock v0.2 and v0.3 · Proof arm (b)
 
+**In plain words.** The smooth, dilute plasma oscillation that XB-1 looked for cannot happen under the v0.2 and v0.3 rules. Two independent reasons: a walk can only change the field back at a mixer that holds at least four charge units, more than the dilute regime allows, and Z4 link phases can only turn in quarter steps, never by a small angle. The "original numerical acceptance FAIL" below is a bookkeeping miscount in the registration (6,144 written where 3,072 was correct); every trajectory, control and replay passed. The rational-phase successor [XB-3](2026-12-26_walk_plasma3.md) removes both obstacles and PASSES. (Plain-language opening added after the Gemini ST review.)
+
 **The dilute XB branch is inaccessible under the current rules.** There
 are two obstacles. The first mixer whose output changes because of the
 walk source must see at least four local charge units in one species.

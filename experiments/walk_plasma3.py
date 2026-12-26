@@ -7,10 +7,9 @@ import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
-from itertools import combinations, product
+from itertools import combinations
 
 from simtheory.contracts.rational_phase_walk import (
-    FEEDBACK_OFF,
     FULL,
     PHASE_OFF,
     RationalPhaseWalk,
@@ -28,28 +27,7 @@ from simtheory.walk_plasma_xb3 import (
     mean_interval,
     period_ok,
 )
-
-T = 1024
-BITS = 80
-CASES = (("base", 1 << 30, 17, -3217), ("fine", 1 << 31, 17, -6434), ("half", 1 << 30, 18, -1608))
-JOBS = tuple(product(range(3), (1, 2, 3), (FULL, FEEDBACK_OFF, PHASE_OFF)))
-Series = tuple[int, ...]
-Job = tuple[int, int, int]
-
-
-def tangent(s: int, ticks: int = T) -> tuple[Series, Series]:
-    """Integer matrix for the *unit-pulse* smooth reference. Retain the fast branch."""
-    e = den = 1
-    x = z = delta = 0
-    m = 904 * 128
-    field, speed = [], []
-    for _ in range(ticks):
-        delta = m * delta + (355 * 128) * e
-        x, z, e = 2 * delta - m * z, m * x, m * e - 904 * s * s * x
-        den *= m
-        field.append((e << BITS) // den)
-        speed.append((z << (BITS - 1)) // den)
-    return tuple(field), tuple(speed)
+from simtheory.walk_plasma_xb3 import BITS, CASES, JOBS, T, Job, Series, tangent
 
 
 def bounds(actual: Series, other: Series, reference: Series) -> Ratio:

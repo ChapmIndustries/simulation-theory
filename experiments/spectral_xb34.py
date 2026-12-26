@@ -18,9 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if not __package__:
     sys.path.insert(0, str(ROOT))
 
-from experiments import walk_plasma3 as xb3  # noqa: E402
+from simtheory import walk_plasma_xb3 as xb3  # noqa: E402
 from experiments import walk_plasma4 as xb4  # noqa: E402
-from simtheory.walk_plasma_xb3 import PERIODS as XB3_PERIODS  # noqa: E402
 
 PLAN = ROOT / "runs/2026-12-26_spectral_xb34_REGISTRATION.md"
 DIGEST = "8923fde90e932d7f666d9d547e998aeddd00de8a59e19c8b2ced10d244f58d25"
@@ -234,7 +233,7 @@ def flag(ok: bool) -> str:
 
 
 def score(rows3: list[Record], rows4: list[Record]) -> bool:
-    cases3 = [(f"XB3-{xb3.CASES[i][0]}-s{s}", mode, s, 0, XB3_PERIODS[s - 1]) for i, s, mode in xb3.JOBS]
+    cases3 = [(f"XB3-{xb3.CASES[i][0]}-s{s}", mode, s, 0, xb3.PERIODS[s - 1]) for i, s, mode in xb3.JOBS]
     cases4 = [(f"XB4-m{m}", mode, 3, m, xb4.PERIODS[m]) for m, mode in xb4.JOBS]
     for label, rows, cases, count, ticks, pin in (
         ("XB3", rows3, cases3, 27, 1024, ROOTS3),

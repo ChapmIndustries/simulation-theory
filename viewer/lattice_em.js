@@ -72,7 +72,7 @@
     });
   }
 
-  function step(s, sheet = null) {
+  function step(s, sheet = null, current = null) {
     validate(s);
     const { width, height, ruleset, tick } = s, plasma = ruleset === PLASMA;
     if (sheet !== null) {
@@ -86,6 +86,19 @@
     for (const key of planes) t[key] = s[key].slice();
     const zeros = () => Array(width * height).fill(0n);
     const jx = zeros(), jy = zeros(), rx = plasma && zeros(), ry = plasma && zeros();
+    // CoupledBlock adds conventional walk current. Accumulate with electron grants
+    // in wide integers before checking the complete Ampere sum. Never spend a
+    // walk charge as an electron or modify the caller's current arrays.
+    if (current !== null) {
+      if (!plasma || sheet !== null) throw new RangeError("walk current needs an undriven plasma grid");
+      for (const [input, total] of [[current.jx, jx], [current.jy, jy]]) {
+        if (!Array.isArray(input) || input.length !== total.length) throw new RangeError("current shape");
+        for (let k = 0; k < input.length; k++) {
+          if (typeof input[k] !== "bigint") throw new TypeError("expected BigInt current");
+          total[k] = input[k];
+        }
+      }
+    }
 
     // Faraday and the plasma kick both read the old E.
     sites(s, (k, right, up) => {
@@ -160,7 +173,7 @@
     return ledger.hex(ledger.blake2b256("st-em-root", data));
   }
 
-  const api = { DRIFT, PLASMA, MASS, vacuum, step, stateRoot, roundEven };
+  const api = { DRIFT, PLASMA, MASS, vacuum, step, stateRoot, roundEven, sites };
   if (node) module.exports = api;
   else root.LatticeEM = api;
 })(globalThis);

@@ -1,12 +1,12 @@
 # Can a wrong move keep the right totals?
 
-**Explorer teacher guide v0.1 · Grades 9–12 · 45 minutes · Quiz v0.2**
+**Explorer teacher guide v0.1 · Grades 9–12 · 45 minutes · Quiz v0.2 plus recoil, walk plasma and walk waves questions**
 
 Draw two arrows pointing in opposite directions. Slide one arrow an extra square without turning it. Ask the class, “If I only tell you how many arrows I have and which way they point, could you tell I moved one?” Save the vote. Students will try the move on a simulated gas and decide what evidence would settle the question.
 
 ## Before class
 
-- Put one browser and a sheet of paper between each pair. Open [the explorer](../viewer/explorer.html) locally in a recent browser that supports BigInt. All nine lessons, including the quiz, run from this single HTML file. No account, server or internet connection is needed.
+- Put one browser and a sheet of paper between each pair. Open [the explorer](../viewer/explorer.html) locally in a recent browser that supports BigInt. All twelve lessons and the quiz run from this single HTML file. No account, server or internet connection is needed.
 - Select **Gas, 40 x 40, density 1/4**. Use the seed `hello universe`, press **New genesis** and leave the simulation paused. The button should read **Play**. Check that **Latest block** shows height 0 and total mass 2400.
 - One partner operates the controls. The other writes a prediction before each trial and records the evidence afterward. Swap jobs between activities. With one projector, collect individual predictions before a volunteer clicks.
 - Label three columns on the board **Prediction**, **What we saw** and **What that tells us**. Students can describe arrow directions and read the numbers aloud. Color is never the only clue.
@@ -21,7 +21,7 @@ By the end, students can sketch a collision that preserves mass and momentum, ex
 | 4–12 | 1. Turn a pair of particles | Two sketches and the valid state root |
 | 12–21 | 2. Predict a single cell | Two comparisons of local and full calculations |
 | 21–30 | 3. Test three forged blocks | A reason for each rejection |
-| 30–39 | Six quiz questions and pair discussion, or lesson 8 below | A calculation and a verdict |
+| 30–39 | Six quiz questions and pair discussion, or one of lessons 8, 11 and 12 below | A calculation and a verdict |
 | 39–45 | Return to the vote and collect exit tickets | Two short individual answers |
 
 ## 0–4 minutes · Opening vote
@@ -70,12 +70,14 @@ Use the arrow demonstration above. A **cell** is one place. A **tick** is one st
 
 ## 30–39 minutes · Quiz and discussion
 
-Open **9. Quiz**. Use the **Question** menu to visit **2, 9, 27, 7, 30, 25** in that order. Allow a minute per question and three minutes to discuss the audit and the hardware result. Pause before question 25 for the rule below. Each student writes a letter before the pair clicks. Ask each pair to explain one choice using an observation. Only answered questions count. Answers lock on the first click. **Start again** clears the quiz.
+Open **13. Quiz**. Use the **Question** menu to visit **2, 9, 27, 7, 30, 25** in that order. Allow a minute per question and three minutes to discuss the audit and the hardware result. Pause before question 25 for the rule below. Each student writes a letter before the pair clicks. Ask each pair to explain one choice using an observation. Only answered questions count. Answers lock on the first click. **Start again** clears the quiz.
 
 - **Q27.** Imagine a separate job with one wrong cell among 40,000. Why would checking 64 different cells at random usually miss it? Each cell has the same chance of selection. The chance is 64 ÷ 40,000 = 0.0016 = **0.16%**. In activity 3 the browser replayed the full block. Moving a particle changed two cells, its origin and destination.
 - **Q30 and Q25.** Before opening question 25, give the class the rule for a real test of charges on a line. All 17 checks must pass. Now open the question. IBM Kingston passed 16. At tick 4 the particle density error was 0.0401 against 0.0371 allowed. Ask, “What should the headline say? What do we still want to know?” Keep both the **FAIL** and the 16 successes. The result alone cannot identify the cause.
 
 If time is short, prioritize 7, 27 and 25. For later work, ask students to explain why a simulated failure cannot settle what happened on a device (26), when a checker chooses the work to inspect (28) and what made a new prediction blind (29).
+
+**Recoil follow-up.** In **10. Recoil**, ask each pair to predict where the body will go before revealing the first turn. Compare that tick with **Freeze the body**. Which account receives the kick in each case? Return to **13. Quiz** for questions 31–33.
 
 ## Lesson 8 · Light and plasma · 9-minute option
 
@@ -105,6 +107,60 @@ The line is a snapshot. At tick 320 the shading shows the size of the source’s
 
 **Optional replay check.** At a fixed tick, expand **Check the two state roots**. Record the first eight characters of each, reset and repeat the same steps. Compare each run with itself. The two different media have different states. Switching back to lesson 1 returns to the paused gas. See the [lesson 8 measurements](../runs/2026-12-25_explorer_lesson8.md) for the full checks.
 
+## Lesson 11 · Walk plasma · 9-minute option
+
+Use the 30–39 minute slot. Draw two arrows between **field** and **walk**. Label the arrow from field to walk **phase** and the return arrow **current**. Ask, “If the field stays steady, can we tell which arrow I erased?”
+
+**0–3 minutes · Find the delay.** Choose **11. Walk plasma** or **Open walk plasma lab**. Record a prediction, then reveal the curves. Select **Both on** and density 1/64. Every site starts with the same field. Follow how it changes in time at one site. A field reading of 1 means the starting value. A positive mean velocity means more weight arrives heading east than west.
+
+Use the tick slider to compare ticks 27 and 28. The field crosses zero while falling between those ticks. **First crossing** returns to tick 28. Ask partners to read the velocity there. It is near its positive peak, roughly a quarter of a cycle after the field started high. Positive current drives the field down through zero. The two curves use different vertical scales, so compare **when** they turn.
+
+**3–6 minutes · Hide the switch.** One partner secretly selects **Feedback off** or **Phase transport off** and sketches the two curves without labeling the setting. The other uses the sketch to identify the missing arrow. Swap roles and repeat.
+
+| Setting | Field | Mean velocity | What broke the cycle? |
+|---|---|---|---|
+| Feedback off | Stays at 1 | Changes | The field still turns the walk’s phase. The current cannot change the field. |
+| Phase transport off | Stays at 1 | Stays at zero | The field cannot turn the phase. East and west stay balanced. |
+
+Ask what would happen if the class saw only the field. Both controls give the same flat line. The velocity trace distinguishes them.
+
+**6–9 minutes · Predict a period.** Restore **Both on**. Measure one cycle from a downward zero crossing to the next downward crossing. Ask for a prediction at four times the density before moving the slider. Repeat at nine times the starting density. Compare the average gaps in the graph with the longer XB-3 run.
+
+| Mobile charge per site | Graph, 256 ticks | XB-3, 1,024 ticks | Check using XB-3 |
+|---|---|---|---|
+| 1/64 | 113.4 ticks | 113.3 ticks | Start here |
+| 4/64 | 56.5 ticks | 56.5 ticks | Twice 56.5 gives 113.0 |
+| 9/64 | 37.5 ticks | 37.5 ticks | Three times 37.5 gives 112.5 |
+
+The factors 2 and 3 are the square roots of 4 and 9. The period roughly follows 1/√n at these three densities. Ask students to explain why three cases cannot prove an exact rule at every density. **New prediction** resets the lab for a new pair. For follow-up, use **Try question 34** to reach questions 34–36.
+
+**Discuss two missed predictions.** At 1/64 the graph covers just two complete gaps between downward crossings. Their mean is about 113.355 ticks. Eight gaps in the longer run average about 113.342. The estimates fall on opposite sides of the 113.35 rounding boundary. At 9/64, check tick 9. The field has just crossed zero. Velocity is positive, but only about 73% of its largest magnitude through tick 64. That misses the planned 80% threshold. Look at ticks 7–11 together to see how much the velocity varies near this crossing.
+
+See the [XB-3 measurements](../runs/2026-12-26_walk_plasma3.md) for the 1,024-tick averages and [RationalPhaseWalk v0.1](contracts/CONTRACT_RationalPhaseWalk_v0.1.md) for the field and current rules. This is a uniform 4 by 4 model. The class is timing a local oscillation, with no traveling front to track.
+
+## Lesson 12 · Walk waves · 9-minute option
+
+Use the 30–39 minute slot. Ask, “If we fit more waves around the same ring, will they always beat faster?” Keep the class vote visible until the end. The **wave number m** counts repeats in space. The **period** counts ticks for one cycle in time.
+
+**0–3 minutes · Make a prediction.** Choose **12. Walk waves**. Start at m = 1. Ask each partner to sketch one ripple and predict whether it will take **Longer** or **Shorter** to repeat than a field that starts flat. Choose an answer, then **Reveal the wave**. Have partners subtract the two periods. Ask why a difference of 0.30 tick would be hard to see just by pressing **Play**.
+
+**3–6 minutes · Follow the charge.** Pause and compare ticks 0 and 2. Read the graph from left to right as 32 positions around a ring. Site 31 wraps back to 0. Each position represents a diagonal of identical cells on the square grid. **Field** measures the push along the link from that site to its eastern neighbor. **Walk density** shows the change in mobile charge at the site. Zero on the density graph means the site still holds its starting share of 9/64.
+
+Find one site with extra charge and one with less at tick 2. Use **New prediction** and try m = 0. This time compare the flat start with one ripple. Play the run. The field changes together everywhere while the density stays level. Have students pass one pencil each around a circle, then reverse direction. After each exchange everyone still holds one pencil. A flow can change even when the amount at each site stays fixed.
+
+**6–9 minutes · Test the vote.** Split the class between m = 2 and m = 3. Predict each period relative to m = 0. Combine the four results on the board, then open **Compare all four periods**. Ask for the pair of readings that disproves “more waves always beat faster.”
+
+| Waves around the ring | Period in ticks | Compared with the flat start |
+|---|---:|---|
+| 0 | 37.50 | Flat start |
+| 1 | 37.80 | 0.30 tick longer |
+| 2 | 35.93 | 1.57 ticks shorter |
+| 3 | 28.96 | 8.54 ticks shorter |
+
+Use m = 0 and 1 as the counterexample. All four trials share the same mean density. To time a cycle, the experiment tracks how strongly the field matches its starting shape, smooths out rapid wiggles and averages the gaps between peaks. At m = 3 a steady part of the field can hide the beat if students count only crossings of zero. The 136 ticks yield only two or three complete measured gaps in each run.
+
+Finish with **Try question 37** and use questions 37–39 for follow-up. Ask what would have to move to measure travel speed. A standing pattern can pulse in place. To measure the speed of a disturbance, follow a moving pulse as in lesson 8. See [XB-4 measurements](../runs/2026-12-26_walk_plasma4.md) and [RationalPhaseWalk v0.2](contracts/CONTRACT_RationalPhaseWalk_v0.2.md).
+
 ## 39–45 minutes · Exit ticket
 
 Repeat the opening vote. Give each student the last four minutes to answer independently.
@@ -124,7 +180,7 @@ Repeat the opening vote. Give each student the last four minutes to answer indep
 | “Checking 64 cells will catch nearly anything.” | “What fraction of the 40,000 possible locations did we actually check?” |
 | “Registered means it passed.” | “When was the rule written, and what happened at tick 4?” |
 
-## Teacher answer key · All 30 questions
+## Teacher answer key · All 39 questions
 
 | Q | Key | Reason to accept |
 |---|---|---|
@@ -158,5 +214,14 @@ Repeat the opening vote. Give each student the last four minutes to answer indep
 | 28 | D | Ringers are extra hidden targets. Here actual cells are sampled after commitment. |
 | 29 | A | At density 3/8, four-particle memory at 16 ticks and three-particle memory at 64 met the margins. Pairs alone missed at 64. |
 | 30 | C | The team records predictions and scoring rules before collecting the data. |
+| 31 | B | The packet loses 256 units of x momentum. The free tag gains 256. |
+| 32 | D | In the frozen run, the support account records the opposite kick. |
+| 33 | C | The tag pays for kinetic energy from its finite internal supply. |
+| 34 | C | At 1/64 the mean velocity is near a positive peak when the field first crosses zero. |
+| 35 | A | With feedback off, velocity changes despite the steady field. Phase transport off leaves velocity at zero. |
+| 36 | B | Four and nine times the density give roughly half and a third of the starting period in these runs. |
+| 37 | D | Equal inflow and outflow keep the amount of charge fixed even as the current changes. |
+| 38 | B | The period rises from 37.50 to 37.80 ticks, then falls to 35.93 and 28.96 ticks. |
+| 39 | A | The pattern repeats in place. A moving pulse would be needed to measure pulse speed. |
 
-**For preparation** · [White paper v1.0.23](WHITEPAPER.md), especially §§3–7 and 9, and [Roadmap v1.9.9](ROADMAP.md). The [Kingston report](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), [draft noise control](../runs/2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md) and [blind density test](../runs/2026-12-23_three_eighths_RESULT.md) give the experimental details. Lessons 1–7 use the gas model. Lesson 8 uses the integer light model. The quiz also asks about experiments conducted separately.
+**For preparation** · [White paper v1.0.23](WHITEPAPER.md), especially §§3–7 and 9, and [Roadmap v1.9.9](ROADMAP.md). The [Kingston report](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), [draft noise control](../runs/2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md) and [blind density test](../runs/2026-12-23_three_eighths_RESULT.md) give the experimental details. Lessons 1–7 use the gas model. Lesson 8 uses the integer light model. Lessons 9 and 10 couple walkers to a field. See [CoupledBlock v0.4](contracts/CONTRACT_CoupledBlock_v0.4.md) for the recoil rules. The quiz also asks about experiments conducted separately.

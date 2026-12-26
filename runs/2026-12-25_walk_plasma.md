@@ -54,6 +54,12 @@ of its three crossing records differed from either matched control.
 Neither primary arm passed. A sharp electric line alone would have given
 a false impression of a collective mode.
 
+The [XB-2 proof](2026-12-26_walk_plasma2.md#what-is-ruled-out) shows why
+the dilute limit was out of reach — the first mixer where feedback
+changes a weight needs at least four local charge units of one sign,
+the smooth uniform branch ends at 8/π (less than three per site), and
+the field can shift relative path phases only in quarter turns.
+
 ## Why the dilute comparison stops here
 
 For the selected coin branch the curvature with respect to
@@ -83,6 +89,21 @@ phases drop out of the next intensities. That explains the exact match
 to source-off even though the fields changed substantially. In F the
 first source comes from a stream before either mix, and this argument
 does not apply.
+
+**Three ticks of T, first density.** Take the [registered tilt](2026-12-25_walk_plasma_REGISTRATION.md#registered-rows-and-predictions)
+with s=1, K=2³², q=1 and zero starting fields and links. Write
+H = n × 128/16385 = 2⁴¹, the first peak in the table. The field at
+the start of a tick sets the link phase for that hop.
+
+1. **Tick 1.** The crossing v = −128/16385 gives (Jx,Jy) = (−H,H).
+   Subtract those currents to get (Ex,Ey) = (H,−H). The difference
+   Ex−Ey = 2⁴² is divisible by 16.
+2. **Tick 2.** The relative link phase changes by −(Ex−Ey)/4 = −2⁴⁰
+   quarter turns, exactly −2³⁸ full turns. This adds no relative phase
+   compared with the source-off hop. With v = 0 the fields stay at (H,−H).
+3. **Tick 3.** This mixer is the first that could see the tick-1 current
+   through the intervening hop. It gives v = +128/16385, just as with
+   the source off. The currents (H,−H) bring both fields back to zero.
 
 These results concern the specified homogeneous schedule and observable.
 They do not exclude other routing or nonuniform modes. The exact period

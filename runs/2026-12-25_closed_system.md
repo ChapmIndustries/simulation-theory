@@ -73,6 +73,10 @@ test a continuum emission law.
 
 ## Energy and recoil
 
+**Shadow energy** is the grid’s energy tally using values half a tick
+apart, and in E1 it balances with the work accounts only if we count
+the one electron each donor could send when asked for two.
+
 Every snapshot passed joint Gauss and all three conserved totals. Every
 transition passed the sitewise energy equation and both charge-continuity
 checks. The four histories contributed 49 transitions, or 52,284 site
@@ -108,6 +112,11 @@ conversation before executing any XA dynamics. This was a local freeze
 without an independent timestamp service. The first registered attempt
 passed with no changes to the registration, module or runner. No
 hardware job was submitted.
+
+To reproduce the module and edited-source hashes, use the
+[original source at cc75598](https://github.com/ChapmIndustries/simulation-theory/blob/cc755983685a16f9915fa4a287f4bc52e915da79/src/simtheory/contracts/closed_system.py).
+A later comment in `_book` explains the local energy check and changes
+the source bytes. The hashes below describe the original run.
 
 | First run input | SHA-256 |
 |---|---|

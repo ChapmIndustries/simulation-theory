@@ -1,0 +1,53 @@
+{
+  "group": "Recoil and Momentum",
+  "questions": [
+    {
+      "n": 31,
+      "group": "Recoil and Momentum",
+      "q": "A packet reverses from east to west. Its x momentum changes from +128 to −128 in the chart’s doubled units. What kick does the free tag receive?",
+      "opts": [
+        "−256, toward the west",
+        "+256, toward the east",
+        "+128, toward the east",
+        "Zero, since the packet keeps its speed"
+      ],
+      "limit": false,
+      "correct": 1,
+      "why": "The packet’s change is −128 − 128 = −256. The tag receives the opposite kick, +256. The reversal gives no kick along y.",
+      "section": "Lesson 10, Recoil · CoupledBlock v0.4, sections 3 and 5",
+      "miscon": "Counting the push that stops the packet and forgetting the push that sends it back."
+    },
+    {
+      "n": 32,
+      "group": "Recoil and Momentum",
+      "q": "Freeze the body and replay the first reversal in vacuum. The packet turns and the body stays put. Where does the older model record the opposite kick?",
+      "opts": [
+        "In the plasma, even in vacuum",
+        "In the packet’s y momentum",
+        "In the motion of the fixed body",
+        "In the support impulse account"
+      ],
+      "limit": false,
+      "correct": 3,
+      "why": "The fixed support takes the kick in v0.3. Its account keeps track of momentum without moving the body. In v0.4 the free tag takes that first kick and moves.",
+      "section": "Lesson 10, Freeze the body · CoupledBlock v0.4, section 1",
+      "miscon": "Assuming that a support has to move across the grid to receive an impulse."
+    },
+    {
+      "n": 33,
+      "group": "Recoil and Momentum",
+      "q": "The free tag speeds up. Total energy and both momentum totals stay constant at every tick. What can you conclude?",
+      "opts": [
+        "The tag must have gained energy for free.",
+        "Each individual account must have stayed constant.",
+        "The tag can spend internal energy on motion while the totals stay fixed.",
+        "The collision must be elastic in every real material."
+      ],
+      "limit": true,
+      "correct": 2,
+      "why": "The tag pays for its kinetic energy from a finite internal supply. The totals check this model’s bookkeeping. They cannot establish how real materials scatter a packet.",
+      "section": "Lesson 10, Recoil · CoupledBlock v0.4, sections 1 and 4",
+      "miscon": "Confusing conservation of total energy with conservation of kinetic energy alone."
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "group": "Walk plasma",
+  "questions": [
+    {
+      "n": 34,
+      "group": "Walk plasma",
+      "q": "Set the density to 1/64 and turn both connections on. As the field first crosses zero on its way down, what is the walk’s mean velocity along x doing?",
+      "opts": [
+        "It crosses zero on its way down too.",
+        "It stays at zero until the field turns positive again.",
+        "It is near a positive peak.",
+        "It is near a negative peak."
+      ],
+      "limit": false,
+      "correct": 2,
+      "why": "At tick 28 the field has just dipped below zero and velocity is close to its positive peak. The two curves are about a quarter of a cycle apart. Positive current drives the field downward even as it passes through zero.",
+      "section": "Lesson 11, Walk plasma · RationalPhaseWalk v0.1, sections 2 and 4",
+      "miscon": "Expecting the walk to stop as soon as the field reaches zero."
+    },
+    {
+      "n": 35,
+      "group": "Walk plasma",
+      "q": "Both controls give a flat field. A classmate hides the control labels. How can you identify the run with feedback off?",
+      "opts": [
+        "The mean velocity changes while the field stays fixed.",
+        "The mean velocity stays at zero for the whole run.",
+        "The field stays at zero for the whole run.",
+        "The field changes sign more slowly than before."
+      ],
+      "limit": false,
+      "correct": 0,
+      "why": "With feedback off, the field still changes the walk’s phase. The walk moves, but its current cannot change the field. With phase transport off, the mean velocity stays zero in this setup.",
+      "section": "Lesson 11, Walk plasma · XB-3, Why the controls matter",
+      "miscon": "Assuming that a steady field means the walk has stopped."
+    },
+    {
+      "n": 36,
+      "group": "Walk plasma",
+      "q": "Over 1,024 ticks at densities 1/64, 4/64 and 9/64, a cycle averages about 113.3, 56.5 and 37.5 ticks. Which claim do these measurements support?",
+      "opts": [
+        "Four times the density gives a quarter of the period.",
+        "The period roughly follows one over the square root of density at these three settings.",
+        "The period follows this rule exactly at every density.",
+        "The period is independent of density because the starting field is the same."
+      ],
+      "limit": true,
+      "correct": 1,
+      "why": "Four times the density gives about half the period. Nine times gives about a third. Those factors are the reciprocals of 2 and 3, the square roots of 4 and 9. Other densities still need testing.",
+      "section": "Lesson 11, Walk plasma · XB-3, Measured periods",
+      "miscon": "Turning an approximate trend in three measurements into a universal law."
+    }
+  ]
+}

@@ -1,4 +1,7 @@
-"""Cold, exact local projections of an accepted CoupledBlock v0.1 history.
+"""Cold, exact projections of accepted coupled histories.
+
+ReactiveCone covers the two feedback laws on the fixed YC schedule.
+Use replay_region for a range with authenticated endpoint snapshots.
 
 CoupledCone(block, steps).render(region, tick) uses an absolute tick and
 a sequence of (layer, temporal) pairs beginning at the checkpoint. Supply
@@ -13,12 +16,17 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
+from . import coupled_ledger as CL
+from . import ledger as L
+from .contracts.backreaction import BackreactingBlock, _scale
+from .contracts.closed_system import ClosedBlock
 from .contracts.coupled_block import CoupledBlock
 from .contracts.lattice_em import DEN, DIRS, RULESET_PLASMA
-from .contracts.quantum_walk import GInt
-from .contracts.quantum_walk_gauge import EMPTY, IDENTITY, Coin, Grid, Layer, Site, rotate
+from .contracts.quantum_walk import GInt, norm2
+from .contracts.quantum_walk_gauge import EMPTY, IDENTITY, Coin, GaugeWalk, Grid, Layer, Site, rotate
+from .coupled_publication import bind
 from .em_cone import Checkpoint as EMCheckpoint
-from .em_cone import EMCone, Values
+from .em_cone import EMCone, Values, _checked, _donor
 from .em_cone import Stats as EMStats
 
 Temporal = Grid | Callable[[int, int], int] | None
@@ -209,3 +217,182 @@ class CoupledCone:
                     for p, v in answer.items()}
         finally:
             self._fields.clear()
+
+
+
+class ReactiveOwner(NamedTuple):
+    """All local words, with a single shared connection and plus first in v0.3."""
+
+    em: Values
+    ax: int
+    ay: int
+    coins: tuple[Coin, ...]
+    background: int | None
+
+
+def walks(state: CL.State) -> tuple[GaugeWalk, ...]:
+    if isinstance(state, BackreactingBlock):
+        return (state.walk,)
+    return state.plus, state.minus
+
+
+def _fields(state: CL.State) -> EMCheckpoint:
+    # Borrow a stable, already validated slice. The public accessor copies every row.
+    core = state._core if isinstance(state, BackreactingBlock) else state._positive
+    return EMCheckpoint.from_state(core._em)
+
+
+def read_owner(state: CL.State, site: Site) -> ReactiveOwner:
+    """Read one in-range owner of an accepted, stable checkpoint without a scan."""
+    x, y = site
+    species = walks(state)
+    links = species[0].links
+    if type(x) is not int or type(y) is not int or not (0 <= x < links.width and 0 <= y < links.height):
+        raise ValueError("expected an in-range owner")
+    bg = state.background[y][x] if isinstance(state, BackreactingBlock) else None
+    return ReactiveOwner(
+        _fields(state).read(x, y), links.ax[y][x], links.ay[y][x],
+        tuple(w.cells.get(site, EMPTY) for w in species), bg,
+    )
+
+
+def current(scale: int, here: Coin, right: Coin, up: Coin) -> tuple[int, int]:
+    """Identity transport preserves each sender's channel weight."""
+    return (scale * (norm2(here[0]) - norm2(right[2])),
+            scale * (norm2(here[1]) - norm2(up[3])))
+
+
+Slice = dict[Site, ReactiveOwner]
+
+
+class ReactiveCone:
+    """YC streams only. Project a valid stable state, without validating remote data.
+
+    The cold plan uses one wrapped Manhattan diamond of radius two per
+    tick per target. Two adjacent stages suffice even in donor contention.
+    No stored account drives the recurrence. Stats exclude root checks.
+    """
+
+    def __init__(self, state: CL.State):
+        if type(state) not in (BackreactingBlock, ClosedBlock):
+            raise TypeError("expected a coupled ledger checkpoint")
+        self._state = state
+        cp = _fields(state)
+        self._grid = EMCone(cp)
+        self._species = walks(state)
+        self._scales = tuple(
+            _scale(state.units, w.mixes) * (-1 if i else 1) for i, w in enumerate(self._species)
+        )
+        self.stats = EMStats()
+
+    def _step(self, old: Slice, targets: set[Site]) -> tuple[Slice, int, int]:
+        cross = self._grid._grow(targets)
+        neighbors = {p: self._grid._neighbors(p) for p in cross}
+        donors = {}
+        links = {}
+        for p, (r, u, l, d) in neighbors.items():
+            c = old[p]
+            ex, ey = c.em[:2]
+            donors[p] = _donor(c.em, old[r].em, old[u].em, old[l].em, old[d].em)
+            links[p] = (c.ax - ex // DEN) % 4, (c.ay - ey // DEN) % 4
+
+        faces = targets.copy()
+        for p in targets:
+            faces.update(neighbors[p][2:])
+        bz = {}
+        for p in faces:
+            r, u, _, _ = neighbors[p]
+            ex, ey, b = old[p].em[:3]
+            curl = old[r].em[1] - ey - old[u].em[0] + ex
+            bz[p] = b - curl // DEN
+
+        out = {}
+        for p in targets:
+            r, u, l, d = neighbors[p]
+            c = old[p]
+            ex, ey, _, ions, stock = c.em[:5]
+            send = donors[p]
+            incoming = tuple(donors[n].neg[i ^ 2] for i, n in enumerate(neighbors[p]))
+            fx, fy = send.neg[0] - incoming[0], send.neg[1] - incoming[1]
+            coins: list[Coin] = []
+            for i, w in enumerate(self._species):
+                jx, jy = current(self._scales[i], c.coins[i], old[r].coins[i], old[u].coins[i])
+                fx -= jx
+                fy -= jy
+                # Reverse hops use the destination's newly advanced positive edge.
+                q = w.charge
+                coins.append((
+                    rotate(old[l].coins[i][0], q * links[l][0]),
+                    rotate(old[d].coins[i][1], q * links[d][1]),
+                    rotate(old[r].coins[i][2], -q * links[p][0]),
+                    rotate(old[u].coins[i][3], -q * links[p][1]),
+                ))
+            # Keep the unsourced Ampere sum wide through both currents.
+            em = _checked((
+                ex + bz[p] - bz[d] + fx, ey + bz[l] - bz[p] + fy, bz[p],
+                ions, stock - sum(send.neg) + sum(incoming), *send.momentum,
+            ), True)
+            out[p] = ReactiveOwner(em, *links[p], tuple(coins), c.background)
+        return out, len(donors), len(bz)
+
+    def render(self, region: Iterable[Site], tick: int) -> Slice:
+        self.stats = EMStats()
+        query = self._grid._query(region, tick)
+        if not query:
+            return {}
+        plan = self._grid.cone(query, tick)
+        layer = {p: read_owner(self._state, p) for p in plan[0]}
+        sizes = [len(layer)]
+        grants = faces = 0
+        for targets in plan[1:]:
+            if any(v.em[0] % DEN or v.em[1] % DEN for v in layer.values()):
+                raise ValueError("electric link must be divisible by four")
+            layer, ng, nb = self._step(layer, targets)
+            grants += ng
+            faces += nb
+            sizes.append(len(layer))
+        self.stats = EMStats(sizes[0], sum(sizes[1:]), grants, faces, tuple(sizes))
+        return layer
+
+
+def check_constants(before: CL.State, after: CL.State) -> None:
+    """Static and reduction checks on two *already authenticated* YC snapshots."""
+    a = before._core if isinstance(before, BackreactingBlock) else before._positive
+    b = after._core if isinstance(after, BackreactingBlock) else after._positive
+    if (type(before) is not type(after) or before.units != after.units
+            or a._em.pos != b._em.pos or a._em.token_totals() != b._em.token_totals()):
+        raise L.InvalidBlock("changed geometry, law, units, ions or stock total")
+    if isinstance(before, ClosedBlock) and isinstance(after, ClosedBlock) and before.origin != after.origin:
+        raise L.InvalidBlock("changed closed origin")
+    if isinstance(before, BackreactingBlock) and isinstance(after, BackreactingBlock):
+        if before.background != after.background:
+            raise L.InvalidBlock("changed countercharge")
+    for v, w in zip(walks(before), walks(after), strict=True):
+        if (v.charge, v.n0, v.mixes) != (w.charge, w.n0, w.mixes):
+            raise L.InvalidBlock("changed stream metadata")
+
+
+def replay_region(
+    before: CL.State, after: CL.State, headers: Sequence[L.Block], tip_hash: bytes, region: Iterable[Site],
+    *, start: int = 0,
+) -> tuple[Slice, EMStats]:
+    """Check a region against the last root, starting at the first root.
+
+    The caller fixes the first height and pins the last hash independently.
+    A nonzero start assumes a previously accepted checkpoint. Membership
+    alone cannot vouch for intermediate physics or unsampled outputs.
+    """
+    chain = bind(headers, tip_hash)
+    if type(start) is not int or chain[0].height != start:
+        raise L.InvalidBlock("wrong replay start")
+    first = CL._checkpoint(before, chain[0])
+    last = CL._checkpoint(after, chain[-1])
+    check_constants(first, last)
+    cone = ReactiveCone(first)
+    try:
+        answer = cone.render(region, chain[-1].height)
+    except (ValueError, OverflowError) as exc:
+        raise L.InvalidBlock("invalid local transition") from exc
+    if any(value != read_owner(last, p) for p, value in answer.items()):
+        raise L.InvalidBlock("committed region differs from replay")
+    return answer, cone.stats

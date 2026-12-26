@@ -1,0 +1,53 @@
+{
+  "group": "Walk waves",
+  "questions": [
+    {
+      "n": 37,
+      "group": "Walk waves",
+      "q": "At m = 0 the field rises and falls, yet each cell keeps the same amount of mobile charge. How is that possible?",
+      "opts": [
+        "The current must be zero throughout the run.",
+        "Charge piles up in a different cell on each tick.",
+        "The field changes only when the grid creates extra charge.",
+        "The current can change in step everywhere while equal amounts enter and leave each cell."
+      ],
+      "limit": false,
+      "correct": 3,
+      "why": "Picture people in a circle, each holding one ball. Pass every ball one place to the right. Next, pass every ball to the left. Everyone still has one ball after each pass. Here a changing current drives the field while the walk density stays uniform.",
+      "section": "Lesson 12, Walk waves · RationalPhaseWalk v0.2, Tick and exact checks",
+      "miscon": "Confusing how much charge a cell holds with how much passes through it."
+    },
+    {
+      "n": 38,
+      "group": "Walk waves",
+      "q": "Keep the mean density fixed at 9/64. Starting with the uniform field, try one, two and then three waves around the ring. What happens to the time per cycle?",
+      "opts": [
+        "It gets shorter at every step.",
+        "It gets a little longer at first, then shorter at each of the next two steps.",
+        "It gets longer at every step.",
+        "It stays the same because the mean density stays the same."
+      ],
+      "limit": false,
+      "correct": 1,
+      "why": "The periods for m = 0, 1, 2 and 3 are about 37.50, 37.80, 35.93 and 28.96 ticks. The first change is easy to miss. A single wave takes about 0.30 tick longer per cycle than the uniform field.",
+      "section": "Lesson 12, Walk waves · XB-4, Prediction and measurement",
+      "miscon": "Expecting more waves in the same space always to mean a faster beat."
+    },
+    {
+      "n": 39,
+      "group": "Walk waves",
+      "q": "At m = 3 a cycle takes about 29 ticks. A partner says a pulse must travel once around the ring in 29 ticks. What would you tell them?",
+      "opts": [
+        "The pattern beats in place. To measure pulse speed, launch a pulse and track how far it moves.",
+        "They are right because one cycle always covers the whole ring.",
+        "A pulse must take three times as long because the ring fits three waves.",
+        "A pulse must stay still because this standing pattern stays in place."
+      ],
+      "limit": true,
+      "correct": 0,
+      "why": "The period tells us when the pattern repeats. A standing wave can grow and shrink in the same places. This experiment never tracked the position of a moving pulse, so its travel time is still unknown.",
+      "section": "Lesson 12, Walk waves · XB-4, Prediction and measurement",
+      "miscon": "Reading a pulse travel time from the period of a standing wave."
+    }
+  ]
+}

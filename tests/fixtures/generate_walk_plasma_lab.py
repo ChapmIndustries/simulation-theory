@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
-from experiments.walk_plasma3 import MODES, Ratio, audit, check, crossing, display, freeze, mean_interval, period_ok
+from simtheory.walk_plasma_xb3 import MODES, Ratio, audit, check, crossing, display, freeze, mean_interval, period_ok
 from simtheory.contracts.rational_phase_walk import FEEDBACK_OFF, FULL, PHASE_OFF, RationalPhaseWalk
 
 PLAN = ROOT / "runs/2026-12-26_explorer_lesson11_REGISTRATION.md"

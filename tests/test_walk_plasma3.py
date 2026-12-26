@@ -12,13 +12,14 @@ from pathlib import Path
 import pytest
 
 from experiments import walk_plasma3 as xb
+from simtheory import walk_plasma_xb3 as xh
 from simtheory.contracts.rational_phase_walk import FEEDBACK_OFF, FULL, PHASE_OFF, RationalPhaseWalk
 
 
 def test_registration(tmp_path: Path) -> None:
     xb.freeze()
     plan = tmp_path / "plan.md"
-    plan.write_bytes(xb.REGISTRATION.read_bytes() + b" ")
+    plan.write_bytes(xh.REGISTRATION.read_bytes() + b" ")
     with pytest.raises(ValueError, match="registration mismatch"):
         xb.freeze(plan)
 
@@ -32,7 +33,7 @@ def test_analytic_brackets(s: int) -> None:
     def cos_sum(x: F, terms: int) -> F:
         return sum(((-1) ** i * x ** (2 * i) / factorial(2 * i) for i in range(terms)), F())
 
-    lo, hi = xb.PERIODS[s - 1]
+    lo, hi = xh.PERIODS[s - 1]
     upper = cos_sum(2000 * pi_lo / lo, 7)
     lower = cos_sum(2000 * pi_hi / hi, 6)
     assert F(1, 2) < upper < lower < 1
@@ -57,7 +58,7 @@ def test_readout_boundaries() -> None:
     assert xb.mean_interval(times[:1]) is None
     with pytest.raises(ValueError):
         xb.crossing(1, 0, -1)
-    lo, hi = xb.PERIODS[0]
+    lo, hi = xh.PERIODS[0]
     assert not xb.period_ok(1, 6, (113, 1))
     for endpoint, out in ((99 * hi, -1), (101 * lo, 1)):
         assert xb.period_ok(1, 7, (endpoint, 100000))
@@ -92,7 +93,7 @@ def test_score_cannot_hide_bad_controls_or_unstable_trace() -> None:
     rows = []
     for i, s, mode in xb.JOBS:
         e, v = reference[s]
-        period = (xb.PERIODS[s - 1][0], 1000) if mode == FULL else None
+        period = (xh.PERIODS[s - 1][0], 1000) if mode == FULL else None
         if mode != FULL:
             e, v = (1 << 80,) * xb.T, (0,) * xb.T
         rows.append(xb.Record((i, s, mode), e, v, 7 if period else 0, period, 0, 0, bytes(32 * (xb.T + 1))))

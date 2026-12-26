@@ -1,0 +1,8 @@
+# BRIEF SO | Full review of PR 111 with real runs and real mutants | Grok | 2026-12-25 4 PM run
+Clone https://github.com/ChapmIndustries/simulation-theory at commit 1eab575. Review the new parts of PR 111: src/simtheory/contracts/backreaction.py (+ CONTRACT_CoupledBlock_v0.2), src/simtheory/contracts/lattice_em_two_species.py (+ CONTRACT_LatticeEM_v0.5), src/simtheory/quantum/gauge_walk_hw.py (+ the hardware REGISTRATION_DRAFT and REHEARSAL run notes).
+1. Re-run: PYTHONPATH=src python experiments/walk_backreaction.py (expect stdout SHA 117391df...), experiments/lattice_em_two_species.py (transcript 7aedaa78...), experiments/backreaction_mutants.py, tests/mutate_two_species.py, and pytest on tests/test_backreaction*.py tests/test_lattice_em_two_species.py tests/test_two_species_oracle.py tests/test_gauge_walk_hw.py. Paste real output.
+2. Hand-check: is the walk current in backreaction._current the exact flux that makes joint Gauss hold? Is the ion-recoil prediction in runs/2026-12-25_two_species_REGISTRATION.md derived correctly?
+3. REAL mutants: >= 6 source edits per new module. For EVERY mutant paste the exact unified diff and the pytest summary line. Survivors without a diff will be discarded.
+4. Your PR 110 review listed three survivors (gcd reduction in lattice_em_magnetized.push, _z4 off-by-one and checkpoint_cells off-by-one in coupled_cone.py). Claude applied them and all three were killed (see handoff/reviews/REVIEW_PR110_Grok_SL_2026-12-25.md). Paste the exact diffs you used so we can reconcile.
+5. Scores 1-10: contract, code, tests, physics, ledger, quantum (hardware draft readiness for freeze), WHOLE; P0/P1 list.
+You cannot write to Drive or GitHub; give everything in this chat. Relayed by Claude for Chris.

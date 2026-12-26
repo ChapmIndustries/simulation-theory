@@ -462,25 +462,117 @@ def _currents(before: EMState, after: EMState) -> tuple[Grid, Grid]:
     return jx, jy
 
 
-def tick_heat(before: EMState, after: EMState) -> int:
-    """A4: work done by this tick's currents on the field, sum over links of (E_before + E_after) * J.
+@dataclass(frozen=True)
+class PlasmaWork:
+    """Signed terms in the 2*MASS units of total_shadow_energy. Never serialized.
 
-    Derived from two consecutive committed states (not stored in the state root), so any verifier
-    can recompute it; the cumulative sum over a chain is the v0.1 resistor's dissipated energy.
+    For granted electron crossings F, let D0 = N p' - MASS F.
+    flux_before and flux_after are the two endpoint fields dotted with D0.
+    The source terms use MASS times the inferred sheet instead. faraday
+    is the signed magnetic rounding contribution to the shadow increment.
     """
-    if before.ruleset != RULESET_LATTICE_EM_V0 or after.tick != before.tick + 1:
-        raise ValueError("expected consecutive v0.1 states")
+
+    faraday: int
+    flux_before: int
+    flux_after: int
+    source_before: int
+    source_after: int
+    sheet: SheetDrive | None
+
+    @property
+    def source_work(self) -> int:
+        return self.source_before + self.source_after
+
+    @property
+    def heat(self) -> int:
+        """Full signed correction for the cumulative account, including external work."""
+        return self.flux_before + self.flux_after - self.source_work - self.faraday
+
+    @property
+    def correction(self) -> int:
+        """Part charged against this half-tick shadow before adding the cumulative account."""
+        return self.flux_before - self.source_before - self.faraday
+
+
+def _check_pair(before: EMState, after: EMState, ruleset: int) -> None:
+    before.validate()
+    after.validate()
+    if (before.ruleset != ruleset or after.ruleset != ruleset or after.tick != before.tick + 1
+            or (before.width, before.height) != (after.width, after.height)):
+        raise ValueError("expected consecutive EM states of the same shape and ruleset")
+
+
+def plasma_work(before: EMState, after: EMState) -> PlasmaWork:
+    """Verify one v0.2/v0.3 transition and separate grant, rounding and sheet terms.
+
+    Recompute grants from old stock, independently of Ampere. A nonzero
+    residual must be one complete y sheet. A zero drive is indistinguishable
+    from None. Compare the inferred sheet with the intended external schedule
+    separately. All arithmetic, including the unsourced field, is wide.
+    """
+    _check_pair(before, after, RULESET_PLASMA)
+    replay = before.copy()
+    jx, jy = before._plasma_current(replay)  # conventional current = -F
+    if (replay.pos, replay.neg, replay.px, replay.py) != (after.pos, after.neg, after.px, after.py):
+        raise ValueError("inconsistent plasma tokens or momenta")
+
+    sheet = None
+    faraday = f0 = f1 = s0 = s1 = 0
+    for j in range(before.height):
+        for i in range(before.width):
+            b, bp = before.bz[j][i], after.bz[j][i]
+            curl = before.curl_e(i, j)
+            if bp != b - round_half_even_div(curl, DEN):
+                raise ValueError("inconsistent Faraday update")
+            faraday += MASS * (b + bp) * (curl + DEN * (bp - b))
+            ex, ey = before.ex[j][i], before.ey[j][i]
+            xp, yp = after.ex[j][i], after.ey[j][i]
+            if xp != ex + bp - after.bz[j - 1][i] - jx[j][i]:
+                raise ValueError("inconsistent x current")
+            source = yp - (ey + after.bz[j][i - 1] - bp - jy[j][i])
+            if j == 0 and source and sheet is None:
+                sheet = SheetDrive(i, source)
+            if source != (sheet.increment if sheet is not None and i == sheet.column else 0):
+                raise ValueError("expected at most one complete sheet drive")
+            nx, ny = before.link_densities(i, j)
+            dx = nx * after.px[j][i] + MASS * jx[j][i]
+            dy = ny * after.py[j][i] + MASS * jy[j][i]
+            f0 += ex * dx + ey * dy
+            f1 += xp * dx + yp * dy
+            s0 += MASS * ey * source
+            s1 += MASS * yp * source
+    return PlasmaWork(faraday, f0, f1, s0, s1, sheet)
+
+
+def tick_heat(before: EMState, after: EMState) -> int:
+    """Derived account increment. For drift this is A4 resistor work in field units.
+
+    Plasma already includes kinetic energy. Book the signed residual in
+    2*MASS units, including Faraday rounding and subtracting source work.
+    This can be negative and has no thermodynamic interpretation.
+    """
+    if before.ruleset == RULESET_PLASMA:
+        return plasma_work(before, after).heat
+    _check_pair(before, after, RULESET_LATTICE_EM_V0)
     jx, jy = _currents(before, after)
     return sum((before.ex[j][i] + after.ex[j][i]) * jx[j][i] + (before.ey[j][i] + after.ey[j][i]) * jy[j][i]
                for j in range(before.height) for i in range(before.width))
 
 
 def work_adjusted_energy(before: EMState, after: EMState, heat_before: int) -> int:
-    """A5 quantity: shadow energy + heat booked before this tick + E(before) . J(this tick).
+    """Use the sum of tick_heat strictly before this transition, in the same ruleset.
 
-    Exactly constant when no Faraday rounding occurs (derivation in CONTRACT_LatticeEM_v0.1 section 4);
-    with rounding it drifts like the vacuum shadow energy. Exact Python integers throughout.
+    Drift retains A5, including its Faraday drift. In plasma, write D = N p'
+    - MASS (F + S) and R = faraday. Then H[n]-H[n-1] = R[n] - E[n] dot
+    (D[n]+D[n-1]). Adding E[n] dot D[n] - R[n] and the previous signed
+    bookings makes the adjusted value exactly constant, even with limiting.
     """
+    if type(heat_before) is not int:
+        raise TypeError("expected an integer heat account")
+    if before.ruleset == RULESET_PLASMA:
+        work = plasma_work(before, after)
+        return total_shadow_energy(before, after) + heat_before + work.correction
+    _check_pair(before, after, RULESET_LATTICE_EM_V0)
     jx, jy = _currents(before, after)
     w, h = before.width, before.height
     shadow = sum(DEN * after.bz[j][i] ** 2 + before.ex[j][i] * after.ex[j][i] + before.ey[j][i] * after.ey[j][i]

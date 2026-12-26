@@ -6,7 +6,7 @@ Draw two arrows pointing in opposite directions. Slide one arrow an extra square
 
 ## Before class
 
-- Put one browser and a sheet of paper between each pair. Open [the explorer](../viewer/explorer.html) locally with `stledger.js` beside it in the same folder. The quiz is built into the page. No account, server or internet connection is needed.
+- Put one browser and a sheet of paper between each pair. Open [the explorer](../viewer/explorer.html) locally in a recent browser that supports BigInt. All nine lessons, including the quiz, run from this single HTML file. No account, server or internet connection is needed.
 - Select **Gas, 40 x 40, density 1/4**. Use the seed `hello universe`, press **New genesis** and leave the simulation paused. The button should read **Play**. Check that **Latest block** shows height 0 and total mass 2400.
 - One partner operates the controls. The other writes a prediction before each trial and records the evidence afterward. Swap jobs between activities. With one projector, collect individual predictions before a volunteer clicks.
 - Label three columns on the board **Prediction**, **What we saw** and **What that tells us**. Students can describe arrow directions and read the numbers aloud. Color is never the only clue.
@@ -21,7 +21,7 @@ By the end, students can sketch a collision that preserves mass and momentum, ex
 | 4–12 | 1. Turn a pair of particles | Two sketches and the valid state root |
 | 12–21 | 2. Predict a single cell | Two comparisons of local and full calculations |
 | 21–30 | 3. Test three forged blocks | A reason for each rejection |
-| 30–39 | Six quiz questions and pair discussion | A calculation and a verdict |
+| 30–39 | Six quiz questions and pair discussion, or lesson 8 below | A calculation and a verdict |
 | 39–45 | Return to the vote and collect exit tickets | Two short individual answers |
 
 ## 0–4 minutes · Opening vote
@@ -77,6 +77,34 @@ Open **9. Quiz**. Use the **Question** menu to visit **2, 9, 27, 7, 30, 25** in 
 
 If time is short, prioritize 7, 27 and 25. For later work, ask students to explain why a simulated failure cannot settle what happened on a device (26), when a checker chooses the work to inspect (28) and what made a new prediction blind (29).
 
+## Lesson 8 · Light and plasma · 9-minute option
+
+Use this activity in the 30–39 minute slot in place of the quiz discussion, or save it for another day. It keeps the 45-minute plan intact. Students will measure the speed of a broad flash in empty space and test whether changing a source’s frequency changes how far its signal travels in plasma.
+
+**0–3 minutes · Call the landing spot.** Choose **8. Light & plasma** or **Open light lab**. The gas pauses. Start in **1. Pulse** at tick 0. A tick is one step in time. Each square is one cell. Both graphs show the electric field along a row, with the launch point marked 0. The height above or below the middle line tells us the size and direction of that field.
+
+Have both partners mark their prediction for tick 64 before pressing **+32 ticks** twice. The dashed line moves at the predicted speed. The dot sits on the measured peak. Press **Finish** for tick 128. Use **Replay** to watch continuously or **Reset** and **1 tick** for a single step.
+
+| Tick | Measured vacuum peak, cells from launch | Average speed |
+|---|---|---|
+| 64 | 32 | 32 ÷ 64 = ½ cell per tick |
+| 128 | 64 | 64 ÷ 128 = ½ cell per tick |
+
+This is the speed of a broad peak in this vacuum model. A sharp ripple can behave differently: on a grid, tight zig-zags travel a little slower than wide, smooth waves. In the second graph, electrons can move. (A plasma is a gas whose electrons are loose and free to wiggle when a light wave passes.) The same flash changes shape and spreads. Avoid assigning it the vacuum speed. The hexagons in lesson 6 track possible causes in a gas. Here we follow a measured wave on a separate square grid.
+
+**3–7 minutes · Change one thing.** Switch roles. Choose **2. Two sources** and **Start sources**. Each graph now has its own copy of the same plasma. The biggest push (the peak strength, or amplitude, of the source's electric field) and the detector distance stay fixed. The lower source completes two cycles while the upper one completes one. Watch where the wave shrinks. Pause to inspect a single tick, then resume or choose **Finish**.
+
+| Time per wave | Height of that beat at cell 24 compared with cell 0 | What the class should see |
+|---|---|---|
+| 32 ticks | 1.40% | Strong near the source, weak at the detector |
+| 16 ticks | 100.01% | A repeating wave that reaches the detector at about full height |
+
+The line is a snapshot. At tick 320 the shading shows the size of the source’s beat measured over ticks 128–319. A strong wave crosses zero twice per cycle, so one snapshot can fool us. These percentages compare field amplitudes. Wave energy grows with the amplitude squared, so half the height is only a quarter of the energy. Avoid reading them as energy fractions. A short measurement can read just over 100% even with essentially equal heights. Small ripples from starting the source can remain.
+
+**7–9 minutes · Explain the result.** Ask the on-screen question before opening **Show answer**. Accept the 16-tick source, with the explanation that the faster beat is above this plasma’s cutoff and the slower one is below it. Listen for the difference between beating faster and pushing harder. Both sources use the same peak push. The slow source can still disturb the field nearby.
+
+**Optional replay check.** At a fixed tick, expand **Check the two state roots**. Record the first eight characters of each, reset and repeat the same steps. Compare each run with itself. The two different media have different states. Switching back to lesson 1 returns to the paused gas. See the [lesson 8 measurements](../runs/2026-12-25_explorer_lesson8.md) for the full checks.
+
 ## 39–45 minutes · Exit ticket
 
 Repeat the opening vote. Give each student the last four minutes to answer independently.
@@ -131,4 +159,4 @@ Repeat the opening vote. Give each student the last four minutes to answer indep
 | 29 | A | At density 3/8, four-particle memory at 16 ticks and three-particle memory at 64 met the margins. Pairs alone missed at 64. |
 | 30 | C | The team records predictions and scoring rules before collecting the data. |
 
-**For preparation** · [White paper v1.0.23](WHITEPAPER.md), especially §§3–7 and 9, and [Roadmap v1.9.9](ROADMAP.md). The [Kingston report](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), [draft noise control](../runs/2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md) and [blind density test](../runs/2026-12-23_three_eighths_RESULT.md) give the experimental details. The browser activities use the gas model. The quiz also asks about experiments conducted separately.
+**For preparation** · [White paper v1.0.23](WHITEPAPER.md), especially §§3–7 and 9, and [Roadmap v1.9.9](ROADMAP.md). The [Kingston report](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), [draft noise control](../runs/2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md) and [blind density test](../runs/2026-12-23_three_eighths_RESULT.md) give the experimental details. Lessons 1–7 use the gas model. Lesson 8 uses the integer light model. The quiz also asks about experiments conducted separately.

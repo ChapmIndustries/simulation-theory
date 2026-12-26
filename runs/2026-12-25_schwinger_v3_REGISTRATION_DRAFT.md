@@ -18,8 +18,12 @@ The [replay](2026-12-24_schwinger_noise_v1_REPLAY.md) reproduced all 42 records.
 That repeated the same random draws. These are two reference points from one
 seed per setting. The earlier guess of about 0.005 remains exploratory.
 
-Can all 17 checks pass while we measure a local error proxy on the very
-couplers used? Does the result fit the simple noise model?
+Do all 17 checks pass for the retained science outcomes in this one job?
+Where do the same-job, isolated-pair echo intervals fall relative to the two
+prespecified simulation reference rates?
+
+The echo comparison is descriptive. No goodness-of-fit test, prediction of the
+probability of PASS, or inference about either earlier device run is registered.
 
 ## One job and one primary verdict
 
@@ -100,13 +104,19 @@ Apply the first matching row. None changes the primary verdict.
 | Across all pairs | If PASS | If FAIL |
 |---|---|---|
 | UNRESOLVED if any pair is unresolved | Agreement, no reliable noise reading | Miss, no reliable noise reading |
-| LOW if every upper endpoint is below 0.004 | Consistent with low error | The low-error proxy alone gives an incomplete account of this miss |
-| HIGH if every lower endpoint exceeds 0.008 | Agreement despite high estimated error | Consistent with a noise limitation, without identifying its cause |
+| LOW if every upper endpoint is below 0.004 | Agreement with LOW echo proxies on every pair. | Miss with LOW echo proxies on every pair. This result alone does not reject the noise model. |
+| HIGH if every lower endpoint exceeds 0.008 | Agreement with HIGH echo proxies on every pair. | Miss with HIGH echo proxies on every pair. The cause remains undetermined. |
 | OPEN in every other case, including equality, mixed pairs and overlapping intervals | Agreement, comparison inconclusive | Miss, comparison inconclusive |
 
 Requiring all pairs on one side reflects the control's uniform rate. An average
 could conceal a weak link. This deliberately sacrifices the chance of a decisive
 reading. Even a LOW miss cannot refute a stochastic model from a single draw.
+The bands describe effective rates under the echo model. A pair can be OPEN even
+when its point estimate is below 0.004 or above 0.008. Report all intervals even
+when the aggregate is OPEN or UNRESOLVED, with unavailable intervals marked as
+such. The two reference rates were simulated on one fixed Fez compilation with
+one seed per setting. They do not calibrate a decision boundary for another
+layout or device.
 
 ## QPU budget
 
@@ -170,3 +180,17 @@ every record and recomputes the decisions without drawing new shots.
 A different compiled plan fails replay. The state log preserves the plan,
 job ID and raw batch for inspection. The audit uses the chain and calibration.
 Both PASS and FAIL exit successfully. INVALID exits nonzero.
+
+## Revision 2026-12-25 12 PM ET (still DRAFT)
+
+The second outside read (ChatGPT VF, FIX-THEN-FREEZE, WHOLE 8, physics 9,
+statistics 8, honesty 9; saved in
+`handoff/reviews/REVIEW_SchwingerV3_ChatGPT_VF_2026-12-25.md`) required wording
+changes only: the question, the LOW and HIGH interpretation cells, and a
+paragraph on what the bands mean. No rule, shot count, echo depth, cut point
+or acceptance criterion changed. The registered dictionary hash moved from
+`4926a7e9345ce77a3c17880ba042b2b781700b9a2a9e3b4e66403e3bb091c798` (reviewed
+draft) to `1809f6aeb62d38329daace4f037e3b5e3d166d89dd4e636917c73d24f6ab8a59`.
+The local fake_fez rehearsal at the new hash: PASS 17/17, secondary OPEN,
+stored-record audit PASS (42 records). A freeze still needs a status-only
+change naming the new frozen hash, then Chris's typed yes for the hardware job.

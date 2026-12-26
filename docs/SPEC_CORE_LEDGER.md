@@ -93,7 +93,7 @@ A validator holding block n−1's state and block n accepts it only if all hold.
 
 ## 9. Open points
 
-1. Settled for ruleset 1: CONTRACT_LatticeGas_v0.1 adopts FHP-I with the tie rule above. Rest channels (FHP-II/III) or a faster tie-bit PRF (`docs/PROPOSAL_TieBitPRF_v0.1.md`) would take the next free ruleset number. Ruleset 2 now belongs to LatticeEM v0.1 (`docs/contracts/CONTRACT_LatticeEM_v0.1.md`) and 0x454D0002 to its plasma draft (team decision 2026-12-25, Chris may override).
+1. Settled for ruleset 1: CONTRACT_LatticeGas_v0.1 adopts FHP-I with the tie rule above. Rest channels (FHP-II/III) or a faster tie-bit PRF (`docs/PROPOSAL_TieBitPRF_v0.1.md`) would take the next free ruleset number. Ruleset 2 now belongs to LatticeEM v0.1 (`docs/contracts/CONTRACT_LatticeEM_v0.1.md`) and 0x454D0002 to its plasma draft (team decision 2026-12-25, Chris may override). LatticeEM v0.3 keeps the v0.2 codec. Reserve draft EM box identifiers 0x454D0004 for the magnetized fluid (`docs/contracts/CONTRACT_LatticeEM_v0.4.md`) and 0x454D0005 for the two-species fluid (`docs/contracts/CONTRACT_LatticeEM_v0.5.md`). These reservations leave core headers, frozen vectors and the list of laws accepted by the EM chain unchanged.
 2. Whether obstacle bounce-back happens in the collide step (as here) or as a separate wall step; affects only receipts, not totals.
 3. Hash choice for GPU speed (BLAKE2b vs BLAKE3) after the Phase 2 benchmark.
 4. Phase 2 header additions (not in ruleset 1): a per-layer root for cone mode and a region-claim format, so a cone answer can be checked against the chain without a box replay. To be specified with the GPU engine.

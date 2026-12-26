@@ -38,17 +38,89 @@
   .sw { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; vertical-align:-1px; }
   svg.spark { width:100%; height:56px; display:block; }
   code { font-size:12.5px; background:#eef0ec; padding:1px 4px; border-radius:4px; }
+  #openLight { float:right; margin:0 0 8px 10px; color:var(--acc); font-weight:600; }
+  #lightLab { min-width:0; align-self:start; }
+  .em-head, .em-scope figcaption { display:flex; flex-wrap:wrap; gap:3px 10px; align-items:center; justify-content:space-between; }
+  .em-modes { display:flex; gap:2px; padding:3px; background:#ebefee; border-radius:9px; }
+  .em-modes button { background:none; border-color:transparent; font-weight:600; font-size:14px; }
+  .em-modes [aria-pressed=true] { background:#fff; color:#155d72; border-color:var(--line); box-shadow:0 1px 3px #142b3720; }
+  #emTime, .em-scope figcaption span { font:600 13px/1.6 ui-monospace, monospace; }
+  #emTime { color:var(--muted); }
+  #emLead { margin:12px 0; }
+  .em-scope { padding:0 16px 12px; background:#102738; color:#deedf2; border-radius:9px; }
+  .em-scope figure { margin:0; padding:13px 0 7px; color:#75e1ea; }
+  .em-scope figure + figure { color:#ffbf78; border-top:1px solid #355063; }
+  .em-scope figcaption span { color:#f5f9fa; }
+  .em-scope canvas { height:148px; background:transparent; cursor:default; }
+  #emAxis { color:#c2d4df; font-size:13px; text-align:center; }
+  .em-controls { margin:14px 0; }
+  .em-controls button { min-height:38px; }
+  #emPlay { min-width:132px; }
+  #emReading, .lesson .em-try { border-left:3px solid var(--acc); padding:10px 13px; background:#eef6f7; }
+  .lesson .em-try { margin:14px 0; }
+  #emReplay { color:var(--muted); font-size:13px; margin-top:12px; }
+  #emRoots dd { margin:2px 0 8px; overflow-wrap:anywhere; font:12px ui-monospace,monospace; }
+  #lightLab summary, .em-notes summary { cursor:pointer; font-weight:600; color:var(--acc); }
+  .em-notes { border-top:1px solid var(--line); padding:12px 0 4px; margin-top:14px; }
+  .em-notes h3 { margin:0 0 6px; font-size:16px; }
+  @media (max-width:540px) {
+    header, main { padding-left:10px; padding-right:10px; }
+    #openLight { float:none; margin:0 0 8px; }
+    #lightLab { padding:12px; }
+    .em-scope { padding:0 9px 9px; }
+    .em-scope canvas { height:126px; }
+    .em-scope figcaption { align-items:flex-start; flex-direction:column; }
+    .em-controls { gap:6px; }
+    .em-controls button { padding:6px 8px; }
+    .em-head { gap:7px; }
+  }
 </style>
 </head>
 <body>
 <header>
+  <button id="openLight">Open light lab →</button>
   <h1>Space-time ledger explorer</h1>
-  <p>Every hexagon is an account. Every particle is a token it holds. Each block is one tick, produced by
+  <p id="lightIntro" hidden>Lesson 8 · Light and plasma</p>
+  <p id="gasIntro">Every hexagon is an account. Every particle is a token it holds. Each block is one tick, produced by
   local laws (the FHP-I lattice-gas contract and, in the driven channel, a body-force contract) and re-checked by a validator in your browser before it is added.
   The ledger here is the same one the project's Python reference runs: block hashes match bit for bit.</p>
 </header>
 <main>
-  <section>
+  <section class="card" id="lightLab" aria-label="Light laboratory" hidden>
+    <div class="em-head">
+      <div class="em-modes" role="group" aria-label="Experiment">
+        <button id="emPulse" aria-pressed="true">1. Pulse</button>
+        <button id="emSources" aria-pressed="false">2. Two sources</button>
+      </div>
+      <span id="emTime"></span>
+    </div>
+    <p id="emLead"></p>
+    <div class="em-scope">
+      <figure>
+        <figcaption><strong id="emTitle0"></strong><span id="emValue0"></span></figcaption>
+        <canvas id="emPlot0" role="img"></canvas>
+      </figure>
+      <figure>
+        <figcaption><strong id="emTitle1"></strong><span id="emValue1"></span></figcaption>
+        <canvas id="emPlot1" role="img"></canvas>
+      </figure>
+      <div id="emAxis"></div>
+    </div>
+    <div class="row em-controls">
+      <button class="primary" id="emPlay">Launch pulse</button>
+      <button id="emStep">1 tick</button>
+      <button id="emJump">+32 ticks</button>
+      <button id="emFinish">Finish</button>
+      <button id="emReset">Reset</button>
+    </div>
+    <div id="emReading" role="status"></div>
+    <details id="emReplay">
+      <summary>Check the two state roots</summary>
+      <p>Each fingerprint covers the whole grid at this tick. To repeat a run, use the same start and the same pushes.</p>
+      <dl id="emRoots"></dl>
+    </details>
+  </section>
+  <section id="gasView">
     <div class="card">
       <div class="row">
         <button id="play" class="primary">Play</button>
@@ -86,7 +158,7 @@
     </div>
   </section>
   <aside>
-    <div class="card">
+    <div class="card" id="gasBlock">
       <h2>Latest block</h2>
       <dl class="kv" id="block"></dl>
       <p id="verdict" style="margin:8px 0 0"></p>
@@ -95,13 +167,810 @@
       <div class="tabs" id="tabs"></div>
       <div id="lesson"></div>
     </div>
-    <div class="card">
+    <div class="card" id="gasCell">
       <h2>Picked cell</h2>
       <div id="cell" class="muted">Click any hexagon.</div>
     </div>
   </aside>
 </main>
-<script src="stledger.js"></script>
+<!-- Refresh these offline copies with python viewer/embed_explorer.py -->
+<script id="stledger">
+/* stledger.js: the Simulation Theory ledger in plain JavaScript, for the browser explorer.
+ *
+ * A third implementation of SPEC_CoreLedger, rulesets 1 and 3 (Python reference in src/simtheory/ledger.py
+ * and forced_ledger.py, C in impl/c/stledger.c). It must produce the same state roots and block hashes
+ * bit for bit; tests/test_js_viewer.py checks that against tests/golden/ under Node.
+ * No dependencies. Integers only: cell bytes, counts, and BLAKE2b on 32-bit word pairs.
+ */
+(function (root) {
+  "use strict";
+
+  // ---------------------------------------------------------------- BLAKE2b (RFC 7693)
+  // 64-bit words are stored as (low, high) pairs of uint32 in a Uint32Array.
+  const IV = new Uint32Array([
+    0xf3bcc908, 0x6a09e667, 0x84caa73b, 0xbb67ae85, 0xfe94f82b, 0x3c6ef372, 0x5f1d36f1, 0xa54ff53a,
+    0xade682d1, 0x510e527f, 0x2b3e6c1f, 0x9b05688c, 0xfb41bd6b, 0x1f83d9ab, 0x137e2179, 0x5be0cd19,
+  ]);
+  const SIGMA = [
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3],
+    [11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4],
+    [7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8],
+    [9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13],
+    [2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9],
+    [12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11],
+    [13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10],
+    [6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5],
+    [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0],
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3],
+  ];
+  const v = new Uint32Array(32);
+  const m = new Uint32Array(32);
+
+  function add64(a, b) { // v[a] += v[b]
+    const lo = v[a] + v[b];
+    let hi = v[a + 1] + v[b + 1];
+    if (lo >= 0x100000000) hi++;
+    v[a] = lo; v[a + 1] = hi;
+  }
+  function add64m(a, i) { // v[a] += m[i]
+    const lo = v[a] + m[i];
+    let hi = v[a + 1] + m[i + 1];
+    if (lo >= 0x100000000) hi++;
+    v[a] = lo; v[a + 1] = hi;
+  }
+  function G(a, b, c, d, ix, iy) {
+    add64(a, b); add64m(a, ix);
+    let xl = v[d] ^ v[a], xh = v[d + 1] ^ v[a + 1];
+    v[d] = xh; v[d + 1] = xl; // rotr 32
+    add64(c, d);
+    xl = v[b] ^ v[c]; xh = v[b + 1] ^ v[c + 1];
+    v[b] = (xl >>> 24) ^ (xh << 8); v[b + 1] = (xh >>> 24) ^ (xl << 8); // rotr 24
+    add64(a, b); add64m(a, iy);
+    xl = v[d] ^ v[a]; xh = v[d + 1] ^ v[a + 1];
+    v[d] = (xl >>> 16) ^ (xh << 16); v[d + 1] = (xh >>> 16) ^ (xl << 16); // rotr 16
+    add64(c, d);
+    xl = v[b] ^ v[c]; xh = v[b + 1] ^ v[c + 1];
+    v[b] = (xh >>> 31) ^ (xl << 1); v[b + 1] = (xl >>> 31) ^ (xh << 1); // rotr 63
+  }
+  function compress(h, block, t, last) {
+    for (let i = 0; i < 16; i++) { v[i] = h[i]; v[i + 16] = IV[i]; }
+    v[24] ^= t; v[25] ^= t / 0x100000000; // byte counter (messages here are far below 2^53)
+    if (last) { v[28] = ~v[28]; v[29] = ~v[29]; }
+    for (let i = 0; i < 32; i++) {
+      m[i] = block[4 * i] | (block[4 * i + 1] << 8) | (block[4 * i + 2] << 16) | (block[4 * i + 3] << 24);
+    }
+    for (let r = 0; r < 12; r++) {
+      const s = SIGMA[r];
+      G(0, 8, 16, 24, s[0] * 2, s[1] * 2);
+      G(2, 10, 18, 26, s[2] * 2, s[3] * 2);
+      G(4, 12, 20, 28, s[4] * 2, s[5] * 2);
+      G(6, 14, 22, 30, s[6] * 2, s[7] * 2);
+      G(0, 10, 20, 30, s[8] * 2, s[9] * 2);
+      G(2, 12, 22, 24, s[10] * 2, s[11] * 2);
+      G(4, 14, 16, 26, s[12] * 2, s[13] * 2);
+      G(6, 8, 18, 28, s[14] * 2, s[15] * 2);
+    }
+    for (let i = 0; i < 16; i++) h[i] ^= v[i] ^ v[i + 16];
+  }
+  const PERSON_CACHE = new Map();
+  function personWords(person) {
+    let w = PERSON_CACHE.get(person);
+    if (w) return w;
+    if (person.length > 16 || !/^[\x00-\x7f]*$/.test(person)) throw new RangeError("personalisation must be ASCII, at most 16 bytes");
+    const p = new Uint8Array(16);
+    for (let i = 0; i < person.length; i++) p[i] = person.charCodeAt(i);
+    w = new Uint32Array(4);
+    for (let i = 0; i < 4; i++) w[i] = p[4 * i] | (p[4 * i + 1] << 8) | (p[4 * i + 2] << 16) | (p[4 * i + 3] << 24);
+    PERSON_CACHE.set(person, w);
+    return w;
+  }
+  const blk = new Uint8Array(128);
+  /** BLAKE2b-256 with a personalisation string (ASCII, at most 16 bytes), no key, no salt. */
+  function blake2b256(person, data) { return blake2b(person, data, 32); }
+  /** BLAKE2b with an outlen-byte digest (1..64). The digest length enters the initial state, so an 8-byte
+   * digest is NOT the first 8 bytes of a longer one. */
+  function blake2b(person, data, outlen) {
+    if (!Number.isInteger(outlen) || outlen < 1 || outlen > 64) throw new RangeError("digest length must be 1..64");
+    const h = new Uint32Array(IV);
+    h[0] ^= 0x01010000 ^ outlen; // digest length, key 0, fanout 1, depth 1
+    const pw = personWords(person);
+    h[12] ^= pw[0]; h[13] ^= pw[1]; h[14] ^= pw[2]; h[15] ^= pw[3];
+    const n = data.length;
+    let off = 0;
+    while (n - off > 128) {
+      blk.set(data.subarray(off, off + 128));
+      off += 128;
+      compress(h, blk, off, false);
+    }
+    blk.fill(0);
+    blk.set(data.subarray(off));
+    compress(h, blk, n, true);
+    const out = new Uint8Array(outlen);
+    for (let i = 0; i < outlen; i++) out[i] = h[i >> 2] >>> (8 * (i & 3));
+    return out;
+  }
+
+  // ---------------------------------------------------------------- byte helpers
+  function cat(...parts) {
+    let n = 0;
+    for (const p of parts) n += p.length;
+    const out = new Uint8Array(n);
+    let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  }
+  function u32(x) {
+    if (!Number.isInteger(x) || x < 0 || x > 0xffffffff) throw new RangeError("u32 out of range: " + x);
+    return new Uint8Array([x & 255, (x >>> 8) & 255, (x >>> 16) & 255, (x >>> 24) & 255]); }
+  function i64(x) { // little-endian two's complement of a safe integer
+    if (!Number.isSafeInteger(x)) throw new RangeError("not a safe integer: " + x);
+    const out = new Uint8Array(8);
+    if (x >= -0x80000000 && x <= 0xffffffff && Number.isInteger(x)) { // fast path: one 32-bit word + sign fill
+      const lo = x >>> 0, fill = x < 0 ? 255 : 0;
+      out[0] = lo & 255; out[1] = (lo >>> 8) & 255; out[2] = (lo >>> 16) & 255; out[3] = lo >>> 24;
+      out[4] = out[5] = out[6] = out[7] = fill;
+      return out;
+    }
+    let b = BigInt.asUintN(64, BigInt(x));
+    for (let i = 0; i < 8; i++) { out[i] = Number(b & 255n); b >>= 8n; }
+    return out;
+  }
+  function u64(x) { // unsigned: a negative value is an error, not a two's-complement pattern
+    if (!Number.isSafeInteger(x) || x < 0) throw new RangeError("u64 out of range: " + x);
+    return i64(x);
+  }
+  function hex(b) { let s = ""; for (const x of b) s += x.toString(16).padStart(2, "0"); return s; }
+  function fromHex(s) { const o = new Uint8Array(s.length / 2); for (let i = 0; i < o.length; i++) o[i] = parseInt(s.substr(2 * i, 2), 16); return o; }
+  function ascii(s) { return Uint8Array.from(s, (c) => c.charCodeAt(0)); }
+  function eq(a, b) { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
+
+  // ---------------------------------------------------------------- FHP-I contract
+  const OFFSETS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
+  const CHANNEL_MASK = 0x3f, OBSTACLE = 0x40;
+  function rot(ch, k) { k = ((k % 6) + 6) % 6; return ((ch << k) | (ch >> (6 - k))) & CHANNEL_MASK; }
+  const TABLE = [];
+  for (let s = 0; s < 64; s++) {
+    let o0 = s, o1 = s;
+    for (let i = 0; i < 3; i++) {
+      const pair = (1 << i) | (1 << (i + 3));
+      if (s === pair) { o1 = rot(pair, 1); o0 = rot(pair, -1); }
+    }
+    if (s === 0b010101) o0 = o1 = 0b101010;
+    else if (s === 0b101010) o0 = o1 = 0b010101;
+    TABLE.push([o0, o1]);
+  }
+  const MASS = new Int32Array(256), P1 = new Int32Array(256), P2 = new Int32Array(256);
+  for (let s = 0; s < 256; s++) {
+    for (let i = 0; i < 6; i++) if ((s >> i) & 1) { MASS[s]++; P1[s] += OFFSETS[i][0]; P2[s] += OFFSETS[i][1]; }
+  }
+  function collide(state, bit) {
+    const ch = state & CHANNEL_MASK;
+    if (state & OBSTACLE) return OBSTACLE | rot(ch, 3);
+    return TABLE[ch][bit];
+  }
+
+  // ---------------------------------------------------------------- ledger
+  const PREFIX_RAND = new Uint8Array(32 + 8 + 16);
+  /** Callers must pass a 32-byte seed; step, validate and coneReplay check it once per call. */
+  function tieBit(seed, tick, q, r) {
+    PREFIX_RAND.set(seed, 0); PREFIX_RAND.set(u64(tick), 32); PREFIX_RAND.set(i64(q), 40); PREFIX_RAND.set(i64(r), 48);
+    return blake2b256("st-rand", PREFIX_RAND)[0] & 1;
+  }
+  function genesisCell(seed, q, r, a, d, obst) {
+    if (obst.has(q + "," + r)) return OBSTACLE;
+    let s = 0;
+    const msg = cat(seed, i64(q), i64(r), new Uint8Array(1));
+    for (let i = 0; i < 6; i++) {
+      msg[msg.length - 1] = i;
+      const hsh = blake2b256("st-genesis", msg);
+      let u = 0n;
+      for (let k = 7; k >= 0; k--) u = (u << 8n) | BigInt(hsh[k]);
+      if (u % BigInt(d) < BigInt(a)) s |= 1 << i;
+    }
+    return s;
+  }
+  function obstacleSet(obstacles) { return new Set(obstacles.map(([q, r]) => q + "," + r)); }
+  /** Obstacles are a set (as in Python): duplicates removed, sorted by (q, r). */
+  function canonObstacles(obstacles) {
+    return [...obstacleSet(obstacles)].map((k) => k.split(",").map(Number)).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  }
+  function checkSeed(seed) { if (!(seed instanceof Uint8Array) || seed.length !== 32) throw new Error("seed must be 32 bytes"); }
+  /** Genesis inputs as SPEC_CoreLedger v0.3 sections 2 and 6 allow them, the same in Python and C: sides 4..65536,
+   * 0 <= a <= d, 0 < d < 2^32, and every obstacle an integer cell INSIDE the box. An obstacle outside the box
+   * would change the commitment but not the physics (two parameter hashes, one state), so it is rejected. */
+  function checkGenesis(seed, w, h, a, d, obstacles) {
+    checkSeed(seed);
+    const int = Number.isInteger;
+    if (!(int(w) && int(h) && int(a) && int(d) && w >= 4 && h >= 4 && w <= 65536 && h <= 65536 && a >= 0 && a <= d && d > 0 && d <= 0xffffffff)) throw new Error("bad genesis parameters");
+    if (!Array.isArray(obstacles)) throw new Error("obstacles must be an array of [q, r]");
+    for (const o of obstacles) {
+      if (!Array.isArray(o) || o.length !== 2 || !int(o[0]) || !int(o[1]) || o[0] < 0 || o[1] < 0 || o[0] >= w || o[1] >= h) throw new Error("obstacle outside the box");
+    }
+  }
+  function genesisWorld(seed, w, h, a, d, obstacles) {
+    checkGenesis(seed, w, h, a, d, obstacles);
+    const os = obstacleSet(obstacles);
+    const cells = new Uint8Array(w * h);
+    for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) cells[r * w + q] = genesisCell(seed, q, r, a, d, os);
+    return { width: w, height: h, cells };
+  }
+  function genesisParamsHash(seed, w, h, a, d, obstacles) {
+    checkGenesis(seed, w, h, a, d, obstacles);
+    const sorted = canonObstacles(obstacles);
+    // One preallocated buffer: spreading a large obstacle list into cat(...) can exceed the engine's argument limit.
+    const mask = new Uint8Array(16 * sorted.length);
+    sorted.forEach(([q, r], n) => { mask.set(i64(q), 16 * n); mask.set(i64(r), 16 * n + 8); });
+    return blake2b256("st-genesis-par", cat(seed, u32(w), u32(h), u32(a), u32(d), blake2b256("st-obstacles", mask)));
+  }
+  function stateRoot(world) {
+    const { width: w, height: h, cells } = world;
+    let level = new Array(w * h);
+    const leaf = new Uint8Array(17);
+    for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) {
+      leaf.set(i64(q), 0); leaf.set(i64(r), 8); leaf[16] = cells[r * w + q];
+      level[r * w + q] = blake2b256("st-leaf", leaf);
+    }
+    const node = new Uint8Array(64);
+    while (level.length > 1) {
+      const nxt = [];
+      for (let k = 0; k + 1 < level.length; k += 2) { node.set(level[k], 0); node.set(level[k + 1], 32); nxt.push(blake2b256("st-node", node)); }
+      if (level.length % 2) nxt.push(level[level.length - 1]); // promote, never duplicate
+      level = nxt;
+    }
+    return blake2b256("st-root", cat(u32(w), u32(h), level[0]));
+  }
+  function totals(world) {
+    let ms = 0, p1 = 0, p2 = 0;
+    for (const s of world.cells) { ms += MASS[s]; p1 += P1[s]; p2 += P2[s]; }
+    return [ms, p1, p2];
+  }
+  /** One tick: collide every cell with its tie bit, then stream to neighbours. */
+  function step(world, seed, tick) {
+    checkSeed(seed);
+    const { width: w, height: h, cells } = world;
+    const post = new Uint8Array(w * h);
+    let i1 = 0, i2 = 0;
+    for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) {
+      const s = cells[r * w + q];
+      // Lazy tie bits: only the three head-on pair states depend on the bit, so hash only for them.
+      const ch = s & CHANNEL_MASK;
+      const out = (s & OBSTACLE) || TABLE[ch][0] === TABLE[ch][1] ? collide(s, 0) : collide(s, tieBit(seed, tick, q, r));
+      if (s & OBSTACLE) { i1 += P1[s] - P1[out]; i2 += P2[s] - P2[out]; }
+      post[r * w + q] = out;
+    }
+    const nxt = new Uint8Array(w * h);
+    for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) {
+      let out = cells[r * w + q] & OBSTACLE;
+      for (let i = 0; i < 6; i++) {
+        const qq = (((q - OFFSETS[i][0]) % w) + w) % w, rr = (((r - OFFSETS[i][1]) % h) + h) % h;
+        if ((post[rr * w + qq] >> i) & 1) out |= 1 << i;
+      }
+      nxt[r * w + q] = out;
+    }
+    return { post: { width: w, height: h, cells: post }, next: { width: w, height: h, cells: nxt }, impulse: [i1, i2] };
+  }
+  const ZERO32 = new Uint8Array(32);
+  /** Canonical types and ranges of every header field, shared by the encoder and both validators (as Python's
+   * Block.check / ForcedBlock.check). Returns null or the first problem. Integers are limited to JavaScript's
+   * safe-integer domain |x| < 2^53: a header beyond it, legal on the wire up to 64 bits, is refused, never rounded. */
+  function checkBlock(b) {
+    for (const f of ["parentHash", "stateRoot", "producer"]) {
+      if (!(b[f] instanceof Uint8Array) || b[f].length !== 32) return f + " must be exactly 32 bytes";
+    }
+    const u64ok = (x) => Number.isSafeInteger(x) && x >= 0, i64ok = Number.isSafeInteger;
+    if (!u64ok(b.height) || !u64ok(b.mass) || !(Number.isInteger(b.ruleset) && b.ruleset >= 0 && b.ruleset <= 0xffffffff)) return "malformed header integer";
+    for (const f of ["momentum", "impulse"]) {
+      if (!Array.isArray(b[f]) || b[f].length !== 2 || !b[f].every(i64ok)) return f + " must be two integers";
+    }
+    if (b.ruleset !== RULESET_FORCED) return null;
+    if (!u64ok(b.forceFirings) || !u64ok(b.forceThreshold)) return "malformed header integer";
+    if (!Array.isArray(b.forceImpulse) || b.forceImpulse.length !== 2 || !b.forceImpulse.every(i64ok)) return "forceImpulse must be two integers";
+    if (!Number.isInteger(b.forceDir) || b.forceDir < 0 || b.forceDir > 5 || b.forceThreshold > THRESHOLD_MAX) return "force fields out of range";
+    return null;
+  }
+  /** Exact integer sum of header fields (a sum of two safe integers need not be a safe integer). */
+  function big(...xs) { let t = 0n; for (const x of xs) t += BigInt(x); return t; }
+  /** A collision may not change a fluid cell's particle count or momentum (obstacle cells bounce back). */
+  function collisionKeepsInvariants(before, post) {
+    for (let k = 0; k < post.cells.length; k++) {
+      const a = before.cells[k], o = post.cells[k];
+      if (!(a & OBSTACLE) && (MASS[a] !== MASS[o] || P1[a] !== P1[o] || P2[a] !== P2[o])) return false;
+    }
+    return true;
+  }
+  /** Header bytes. Refuses a header that is not canonical (throws), as the reference encoder does. */
+  function encodeBlock(b) {
+    const problem = checkBlock(b);
+    if (problem) throw new RangeError("cannot encode header: " + problem);
+    const base = cat(b.parentHash, u64(b.height), u32(b.ruleset), b.stateRoot, u64(b.mass),
+      i64(b.momentum[0]), i64(b.momentum[1]), i64(b.impulse[0]), i64(b.impulse[1]), b.producer);
+    if (b.ruleset !== RULESET_FORCED) return base;
+    // Ruleset 3 (SPEC_CoreLedger section 11): the ruleset 1 fields, then the force fields (33 more bytes).
+    return cat(base, new Uint8Array([b.forceDir]), u64(b.forceThreshold), u64(b.forceFirings),
+      i64(b.forceImpulse[0]), i64(b.forceImpulse[1]));
+  }
+  function blockHash(b) { return blake2b256("st-block", encodeBlock(b)); }
+  function blockFor(world, parent, impulse, genesisParams) {
+    const [ms, p1, p2] = totals(world);
+    if (parent === null) {
+      return { parentHash: genesisParams, height: 0, ruleset: 1, stateRoot: stateRoot(world), mass: ms, momentum: [p1, p2], impulse: [0, 0], producer: ZERO32 };
+    }
+    return {
+      parentHash: blockHash(parent), height: parent.height + 1, ruleset: parent.ruleset, stateRoot: stateRoot(world),
+      mass: ms, momentum: [p1, p2], impulse: [parent.impulse[0] + impulse[0], parent.impulse[1] + impulse[1]], producer: ZERO32,
+    };
+  }
+  /** Recompute the transition from the parent; report the first rule a block breaks.
+   * Accepts the same well-formed blocks as ledger.validate within JavaScript's safe-integer domain
+   * (|x| < 2^53; Python allows full 64-bit fields), given a valid parent state and seed. It checks the conservation rules before the
+   * state root (Python checks the root first) so the explorer can name the rule a forgery breaks. */
+  function validate(parentWorld, parent, block, seed) {
+    checkSeed(seed);
+    const problem = checkBlock(block); // field types and ranges exactly as the header encoding allows
+    if (problem) return { ok: false, why: problem };
+    if (block.ruleset === RULESET_FORCED) return { ok: false, why: "ruleset mismatch" }; // forced chains: validateForced
+    if (!eq(block.parentHash, blockHash(parent))) return { ok: false, why: "parent hash mismatch" };
+    if (block.height !== parent.height + 1) return { ok: false, why: "height mismatch" };
+    if (block.ruleset !== parent.ruleset) return { ok: false, why: "ruleset mismatch" };
+    const { post, next, impulse } = step(parentWorld, seed, parent.height);
+    if (!collisionKeepsInvariants(parentWorld, post)) return { ok: false, why: "collision broke a cell invariant" };
+    if (block.mass !== parent.mass) return { ok: false, why: "mass changed (a token was created or destroyed)" };
+    for (const i of [0, 1]) { // exact (BigInt): the sum of two safe integers can leave the safe range
+      if (big(parent.momentum[i], parent.impulse[i]) !== big(block.momentum[i], block.impulse[i])) return { ok: false, why: "momentum plus obstacle impulse changed" };
+    }
+    if (!eq(stateRoot(next), block.stateRoot)) return { ok: false, why: "state root does not match the recomputed transition" };
+    const e = blockFor(next, parent, impulse);
+    const same = eq(e.parentHash, block.parentHash) && e.height === block.height && e.ruleset === block.ruleset &&
+      eq(e.stateRoot, block.stateRoot) && e.mass === block.mass && e.momentum[0] === block.momentum[0] &&
+      e.momentum[1] === block.momentum[1] && e.impulse[0] === block.impulse[0] && e.impulse[1] === block.impulse[1];
+    if (!same) return { ok: false, why: "header totals do not match the recomputed state" }; // producer is opaque, as in Python
+    return { ok: true, why: "valid", world: next };
+  }
+  /** A chain that keeps every world, so the explorer can rewind and re-validate. */
+  function startChain(seed, w, h, a, d, obstacles) {
+    checkGenesis(seed, w, h, a, d, obstacles);
+    obstacles = canonObstacles(obstacles);
+    const world = genesisWorld(seed, w, h, a, d, obstacles);
+    const g = genesisParamsHash(seed, w, h, a, d, obstacles);
+    return { seed, worlds: [world], blocks: [blockFor(world, null, [0, 0], g)] };
+  }
+  function advance(chain) {
+    const t = chain.blocks.length - 1;
+    const { next, impulse } = step(chain.worlds[t], chain.seed, t);
+    const b = blockFor(next, chain.blocks[t], impulse);
+    chain.worlds.push(next); chain.blocks.push(b);
+    return b;
+  }
+  // ---------------------------------------------------------------- ruleset 3: one constant body force
+  // A third implementation of SPEC_CoreLedger section 11 / FORCING v0.1 (Python: forced_ledger.py, C: --forced).
+  // 64-bit PRF arithmetic uses BigInt; header integers stay within JavaScript's safe-integer domain.
+  const RULESET_FORCED = 3, THRESHOLD_MAX = 0x100000000;
+  const M64 = (1n << 64n) - 1n, FM1 = 0xBF58476D1CE4E5B9n, FM2 = 0x94D049BB133111EBn, FG = 0x9E3779B97F4A7C15n;
+  /** key = the 8-byte BLAKE2b digest (digest length 8, person "st-forcekey") of the seed, little endian. */
+  function forceKey(seed) {
+    checkSeed(seed);
+    const d = blake2b("st-forcekey", seed, 8);
+    let k = 0n;
+    for (let i = 7; i >= 0; i--) k = (k << 8n) | BigInt(d[i]);
+    return k;
+  }
+  function mix64(z) {
+    z = ((z ^ (z >> 30n)) * FM1) & M64;
+    z = ((z ^ (z >> 27n)) * FM2) & M64;
+    return z ^ (z >> 31n);
+  }
+  /** 32-bit draw for cell (q, r) at tick t (tick: u64, coordinates: i64 as two's complement). */
+  function forceDraw(key, tick, q, r) {
+    let z = mix64((key ^ (BigInt(tick) * FG)) & M64);
+    z = mix64(z ^ ((BigInt.asUintN(64, BigInt(q)) * FM1) & M64));
+    z = mix64(z ^ ((BigInt.asUintN(64, BigInt(r)) * FM2) & M64));
+    return Number(z >> 32n);
+  }
+  function checkForce(k, threshold) {
+    if (!Number.isInteger(k) || k < 0 || k > 5 || !Number.isInteger(threshold) || threshold < 0 || threshold > THRESHOLD_MAX) throw new Error("force direction must be 0..5 and threshold 0..2^32");
+  }
+  /** The force on a whole box after streaming: a fluid cell with channel k+3 occupied and channel k empty moves
+   * that particle to channel k when draw < threshold. Returns the new world and the number of firings. */
+  function forceWorld(world, key, tick, k, threshold) {
+    checkForce(k, threshold);
+    const { width: w, height: h } = world, src = (k + 3) % 6, cells = world.cells.slice();
+    let fired = 0;
+    for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) {
+      const s = cells[r * w + q];
+      if ((s & OBSTACLE) || !((s >> src) & 1) || ((s >> k) & 1)) continue;
+      if (forceDraw(key, tick, q, r) >= threshold) continue;
+      cells[r * w + q] = s ^ ((1 << src) | (1 << k));
+      fired++;
+    }
+    return { world: { width: w, height: h, cells }, fired };
+  }
+  /** One forced tick: collide and stream as in ruleset 1, then the force at the same tick index. */
+  function forcedStep(world, seed, tick, k, threshold) {
+    const { post, next, impulse } = step(world, seed, tick);
+    const f = forceWorld(next, forceKey(seed), tick, k, threshold);
+    return { post, next: f.world, impulse, fired: f.fired };
+  }
+  function forcedGenesisParamsHash(seed, w, h, a, d, k, threshold, obstacles) {
+    checkForce(k, threshold);
+    return blake2b256("st-genesis-frc", cat(genesisParamsHash(seed, w, h, a, d, obstacles), new Uint8Array([k]), u64(threshold)));
+  }
+  function forcedBlockFor(world, parent, impulse, fired, k, threshold, genesisParams) {
+    const [ms, p1, p2] = totals(world);
+    const base = { stateRoot: stateRoot(world), mass: ms, momentum: [p1, p2], producer: ZERO32, ruleset: RULESET_FORCED, forceDir: k, forceThreshold: threshold };
+    if (parent === null) return { ...base, parentHash: genesisParams, height: 0, impulse: [0, 0], forceFirings: 0, forceImpulse: [0, 0] };
+    const n = parent.forceFirings + fired;
+    const b = {
+      ...base, parentHash: blockHash(parent), height: parent.height + 1,
+      impulse: [parent.impulse[0] + impulse[0], parent.impulse[1] + impulse[1]],
+      forceFirings: n, forceImpulse: [2 * n * OFFSETS[k][0], 2 * n * OFFSETS[k][1]],
+    };
+    // A cumulative field that leaves the supported (safe-integer) domain makes the block unbuildable here,
+    // never silently rounded; the wire format itself allows 64 bits (Python and C cover that range).
+    const problem = checkBlock(b);
+    if (problem) throw new RangeError("cumulative header field outside the JavaScript ledger's domain: " + problem);
+    return b;
+  }
+  function startForcedChain(seed, w, h, a, d, k, threshold, obstacles) {
+    checkGenesis(seed, w, h, a, d, obstacles);
+    obstacles = canonObstacles(obstacles);
+    const world = genesisWorld(seed, w, h, a, d, obstacles);
+    const g = forcedGenesisParamsHash(seed, w, h, a, d, k, threshold, obstacles);
+    return { seed, k, threshold, worlds: [world], blocks: [forcedBlockFor(world, null, [0, 0], 0, k, threshold, g)] };
+  }
+  function advanceForced(chain) {
+    const t = chain.blocks.length - 1;
+    const { next, impulse, fired } = forcedStep(chain.worlds[t], chain.seed, t, chain.k, chain.threshold);
+    const b = forcedBlockFor(next, chain.blocks[t], impulse, fired, chain.k, chain.threshold);
+    chain.worlds.push(next); chain.blocks.push(b);
+    return b;
+  }
+  /** Recompute a forced transition from the parent state and name the first rule a block breaks (section 11):
+   * force parameters equal the parent's, firing count equals the recomputation, mass unchanged,
+   * momentum + obstacle impulse - force impulse unchanged, state root and every header total recomputed. */
+  function validateForced(parentWorld, parent, block, seed) {
+    checkSeed(seed);
+    const problem = checkBlock(block);
+    if (problem) return { ok: false, why: problem };
+    if (!eq(block.parentHash, blockHash(parent))) return { ok: false, why: "parent hash mismatch" };
+    if (block.height !== parent.height + 1) return { ok: false, why: "height mismatch" };
+    if (block.ruleset !== parent.ruleset || block.ruleset !== RULESET_FORCED) return { ok: false, why: "ruleset mismatch" };
+    if (block.forceDir !== parent.forceDir || block.forceThreshold !== parent.forceThreshold) return { ok: false, why: "force parameters differ from the genesis commitment" };
+    const { post, next, impulse, fired } = forcedStep(parentWorld, seed, parent.height, parent.forceDir, parent.forceThreshold);
+    if (!collisionKeepsInvariants(parentWorld, post)) return { ok: false, why: "collision broke a cell invariant" };
+    if (!eq(stateRoot(next), block.stateRoot)) return { ok: false, why: "state root does not match the recomputed transition" };
+    if (block.forceFirings !== parent.forceFirings + fired) return { ok: false, why: "force firing count does not match the recomputation" };
+    if (block.mass !== parent.mass) return { ok: false, why: "mass changed (a token was created or destroyed)" };
+    const book = (b, i) => big(b.momentum[i], b.impulse[i]) - BigInt(b.forceImpulse[i]); // exact, no rounding
+    if (book(parent, 0) !== book(block, 0) || book(parent, 1) !== book(block, 1)) return { ok: false, why: "momentum plus obstacle impulse minus force impulse changed" };
+    let e;
+    try { e = forcedBlockFor(next, parent, impulse, fired, parent.forceDir, parent.forceThreshold); }
+    catch (err) { return { ok: false, why: "cumulative field outside the supported integer domain" }; }
+    if (!eq(encodeBlock({ ...e, producer: block.producer }), encodeBlock(block))) return { ok: false, why: "header totals do not match the recomputed state" };
+    return { ok: true, why: "valid", world: next };
+  }
+
+  /** Hex distance on the axial lattice, ignoring wrap-around (the explorer's box is periodic: see coneCells). */
+  function hexDist(dq, dr) { return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2; }
+  /** Cells at tick t whose bytes can influence cell (q, r) at tick t + T: the hex ball of radius T. */
+  function coneCells(q, r, T, w, h) {
+    const out = new Set();
+    for (let dr = -T; dr <= T; dr++) for (let dq = -T; dq <= T; dq++) {
+      if (hexDist(dq, dr) <= T) out.add((((r + dr) % h) + h) % h * w + (((q + dq) % w) + w) % w);
+    }
+    return out;
+  }
+
+  /** Compute cell (q, r) at tick t + T from the tick-t world using ONLY its past light cone.
+   * Each tick k collides the cells within T - k hex steps and streams into those within T - k - 1.
+   * Returns the byte and the number of cell updates, to compare with T whole-box ticks. */
+  function coneReplay(world, seed, t, q, r, T) {
+    checkSeed(seed);
+    const { width: w, height: h } = world;
+    const wrap = (qq, rr) => (((rr % h) + h) % h) * w + (((qq % w) + w) % w);
+    if (2 * T + 1 > Math.min(w, h)) throw new RangeError("cone wraps around the box");
+    let cur = new Map();
+    for (let dr = -T; dr <= T; dr++) for (let dq = -T; dq <= T; dq++) {
+      if (hexDist(dq, dr) <= T) cur.set(dq + "," + dr, world.cells[wrap(q + dq, r + dr)]);
+    }
+    let updates = 0;
+    for (let k = 0; k < T; k++) {
+      const post = new Map();
+      for (const [key, s] of cur) {
+        const [dq, dr] = key.split(",").map(Number);
+        const qq = (((q + dq) % w) + w) % w, rr = (((r + dr) % h) + h) % h;
+        const ch = s & CHANNEL_MASK;
+        post.set(key, (s & OBSTACLE) || TABLE[ch][0] === TABLE[ch][1] ? collide(s, 0) : collide(s, tieBit(seed, t + k, qq, rr)));
+        updates++;
+      }
+      const nxt = new Map();
+      for (const [key, s] of cur) {
+        const [dq, dr] = key.split(",").map(Number);
+        if (hexDist(dq, dr) > T - k - 1) continue;
+        let out = s & OBSTACLE;
+        for (let i = 0; i < 6; i++) if ((post.get((dq - OFFSETS[i][0]) + "," + (dr - OFFSETS[i][1])) >> i) & 1) out |= 1 << i;
+        nxt.set(key, out);
+      }
+      cur = nxt;
+    }
+    return { byte: cur.get("0,0"), updates, boxUpdates: T * w * h };
+  }
+
+  const api = {
+    blake2b256, hex, fromHex, ascii, OFFSETS, OBSTACLE, CHANNEL_MASK, MASS, P1, P2, collide, tieBit,
+    genesisWorld, genesisParamsHash, stateRoot, totals, step, blockFor, blockHash, encodeBlock, validate,
+    startChain, advance, hexDist, coneCells, coneReplay, TABLE,
+    blake2b, forceKey, forceDraw, forceWorld, forcedStep, forcedGenesisParamsHash, forcedBlockFor, startForcedChain,
+    advanceForced, validateForced, RULESET_FORCED, checkBlock,
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.STLedger = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
+</script>
+<script id="lattice_em">
+/* LatticeEM v0.1 / v0.2 with the v0.3 external sheet. See docs/contracts/CONTRACT_LatticeEM_*.
+ * Flat, x-fastest planes. Only dimensions, indices and the ruleset use safe JS Numbers.
+ * Keep BigInts in normal arrays so an out-of-range result cannot silently wrap.
+ */
+(function (root) {
+  "use strict";
+  const node = typeof module !== "undefined" && module.exports;
+  const ledger = node ? require("./stledger.js") : root.STLedger;
+  const DRIFT = 2, PLASMA = 0x454d0002, MASS = 1n << 32n, LIMIT = 1n << 63n;
+  const planes = ["ex", "ey", "bz", "pos", "neg", "px", "py"];
+  const min = (a, b) => a < b ? a : b;
+
+  function roundEven(x, den) {
+    if (typeof x !== "bigint" || typeof den !== "bigint" || den <= 0n)
+      throw new TypeError("expected BigInt numerator and positive BigInt denominator");
+    // BigInt division truncates toward zero. Round the magnitude, then restore its sign.
+    const a = x < 0n ? -x : x, twice = 2n * (a % den);
+    let q = a / den;
+    if (twice > den || (twice === den && (q & 1n))) q++;
+    return x < 0n ? -q : q;
+  }
+
+  function size(width, height, ruleset) {
+    if (ruleset !== DRIFT && ruleset !== PLASMA) throw new RangeError("unknown EM ruleset");
+    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
+        width < 3 || height < 3 || width * height > 0xffffffff)
+      throw new RangeError("invalid EM dimensions");
+    return width * height;
+  }
+
+  function planeSize(key, ruleset, n) {
+    return ruleset === DRIFT && (key === "px" || key === "py") ? 0 : n;
+  }
+
+  function vacuum(width, height, ruleset = DRIFT) {
+    const n = size(width, height, ruleset);
+    const s = { width, height, ruleset, tick: 0n };
+    for (const key of planes) s[key] = Array(planeSize(key, ruleset, n)).fill(0n);
+    return s;
+  }
+
+  // Visit each node with its periodic neighbours in donor priority order.
+  function sites({ width: w, height: h }, visit) {
+    const n = w * h;
+    for (let k = 0; k < n; k++) {
+      const x = k % w;
+      visit(k, x === w - 1 ? k + 1 - w : k + 1, (k + w) % n,
+            x === 0 ? k - 1 + w : k - 1, (k + n - w) % n);
+    }
+  }
+
+  function int64(x) {
+    if (typeof x !== "bigint") throw new TypeError("expected BigInt");
+    if (x < -LIMIT || x >= LIMIT) throw new RangeError("outside signed int64");
+  }
+
+  function validate(s) {
+    const n = size(s.width, s.height, s.ruleset), plasma = s.ruleset === PLASMA;
+    if (typeof s.tick !== "bigint" || s.tick < 0n || s.tick >= (plasma ? 2n * LIMIT : LIMIT))
+      throw new RangeError("invalid tick");
+    for (const key of planes) {
+      const len = planeSize(key, s.ruleset, n);
+      if (!Array.isArray(s[key]) || s[key].length !== len) throw new RangeError("invalid plane " + key);
+      for (const x of s[key]) int64(x);
+    }
+    sites(s, (k, right, up) => {
+      if (s.pos[k] < 0n || s.neg[k] < 0n) throw new RangeError("negative count");
+      if (!plasma) return;
+      if (s.pos[k] > MASS) throw new RangeError("ion density exceeds MASS");
+      if ((s.px[k] && !min(s.pos[k], s.pos[right])) || (s.py[k] && !min(s.pos[k], s.pos[up])))
+        throw new RangeError("momentum on an inactive link");
+    });
+  }
+
+  function step(s, sheet = null) {
+    validate(s);
+    const { width, height, ruleset, tick } = s, plasma = ruleset === PLASMA;
+    if (sheet !== null) {
+      if (typeof sheet !== "object" || Array.isArray(sheet) || !Number.isSafeInteger(sheet.column))
+        throw new TypeError("expected a sheet with an integer column");
+      if (!plasma || sheet.column < 0 || sheet.column >= width)
+        throw new RangeError("sheet requires a plasma box and an in-range column");
+      int64(sheet.increment);
+    }
+    const t = { width, height, ruleset, tick: tick + 1n };
+    for (const key of planes) t[key] = s[key].slice();
+    const zeros = () => Array(width * height).fill(0n);
+    const jx = zeros(), jy = zeros(), rx = plasma && zeros(), ry = plasma && zeros();
+
+    // Faraday and the plasma kick both read the old E.
+    sites(s, (k, right, up) => {
+      const curl = s.ey[right] - s.ey[k] - s.ex[up] + s.ex[k];
+      t.bz[k] -= roundEven(curl, 4n);
+      if (!plasma) return;
+      const nx = min(s.pos[k], s.pos[right]), ny = min(s.pos[k], s.pos[up]);
+      if (nx) t.px[k] -= s.ex[k];
+      if (ny) t.py[k] -= s.ey[k];
+      rx[k] = roundEven(nx * t.px[k], MASS);
+      ry[k] = roundEven(ny * t.py[k], MASS);
+    });
+
+    sites(s, (k, right, up, left, down) => {
+      const dest = [right, up, left, down];
+      // Use the same crossings for charge and conventional current. A reversed
+      // crossing belongs to the neighbour's outgoing link and changes sign.
+      function send(d, amount, sign) {
+        const grid = sign > 0n ? t.pos : t.neg, j = d % 2 ? jy : jx;
+        grid[k] -= amount;
+        grid[dest[d]] += amount;
+        if (d < 2) j[k] += amount * sign;
+        else j[dest[d]] -= amount * sign;
+      }
+      if (plasma) {
+        let remaining = s.neg[k]; // Arrivals cannot be spent on this tick.
+        const requests = [rx[k], ry[k], -rx[left], -ry[down]];
+        for (let d = 0; d < 4 && remaining; d++) {
+          if (requests[d] <= 0n) continue;
+          const count = min(remaining, requests[d]);
+          send(d, count, -1n);
+          remaining -= count;
+        }
+      } else if (s.pos[k] || s.neg[k]) {
+        const fields = [s.ex[k], s.ey[k], -s.ex[left], -s.ey[down]];
+        function drift(sign) {
+          let best = 0;
+          for (let d = 1; d < 4; d++) if (sign * fields[d] > sign * fields[best]) best = d;
+          if (sign * fields[best] >= 2n) send(best, 1n, sign);
+        }
+        if (s.pos[k]) drift(1n);
+        if (s.neg[k]) drift(-1n);
+      }
+    });
+
+    // Ampere. Only the complete successor (including the sheet) must fit int64.
+    sites(s, (k, right, up, left, down) => {
+      t.ex[k] += t.bz[k] - t.bz[down] - jx[k];
+      t.ey[k] += t.bz[left] - t.bz[k] - jy[k];
+      if (sheet && k % width === sheet.column) t.ey[k] += sheet.increment;
+    });
+    validate(t);
+    return t;
+  }
+
+  function stateRoot(s) {
+    validate(s);
+    const count = s.ruleset === PLASMA ? 7 : 5;
+    const data = new Uint8Array(8 * (4 + count * s.width * s.height));
+    const view = new DataView(data.buffer);
+    let offset = 0;
+    for (const v of [s.ruleset, s.width, s.height, s.tick]) {
+      view.setBigUint64(offset, BigInt(v), true);
+      offset += 8;
+    }
+    for (const key of planes) { // Drift has empty momentum arrays, contributing zero bytes.
+      for (const v of s[key]) {
+        view.setBigInt64(offset, v, true);
+        offset += 8;
+      }
+    }
+    return ledger.hex(ledger.blake2b256("st-em-root", data));
+  }
+
+  const api = { DRIFT, PLASMA, MASS, vacuum, step, stateRoot, roundEven };
+  if (node) module.exports = api;
+  else root.LatticeEM = api;
+})(globalThis);
+</script>
+<script id="light_lab">
+/* Two pairs of live experiments. The table, geometry and time windows are fixed in
+ * runs/2026-12-25_explorer_lesson8_REGISTRATION.md. The meter never feeds the step. */
+(function (root) {
+  "use strict";
+  const node = typeof module !== "undefined" && module.exports;
+  const em = node ? require("./lattice_em.js") : root.LatticeEM;
+  const width = 224, origin = 24, probe = 24;
+  const period = { low: 32, high: 16 };
+  const quarter = [0n, 818268n, 1605091n, 2330230n, 2965821n, 3487436n, 3875032n, 4113712n, 4194304n];
+  const pulse = { names: ["vacuum", "plasma"], end: 128 };
+  const sources = { names: ["low", "high"], end: 320 };
+
+  function bell(z) {
+    const a = 4096n - z * z;
+    return a > 0n ? a ** 4n : 0n;
+  }
+
+  function initial(name) {
+    if (!pulse.names.includes(name) && !sources.names.includes(name)) throw new RangeError("unknown run");
+    const s = em.vacuum(width, 3, name === "vacuum" ? em.DRIFT : em.PLASMA);
+    if (s.ruleset === em.PLASMA) {
+      s.pos.fill(em.MASS / 16n);
+      s.neg.fill(em.MASS / 16n);
+    }
+    if (pulse.names.includes(name)) {
+      for (let i = 0; i < s.ey.length; i++) {
+        const z = 4n * BigInt(i % width - origin);
+        s.ey[i] = bell(z) >> 26n;
+        s.bz[i] = bell(z + 3n) >> 27n;
+      }
+    }
+    return s;
+  }
+
+  function advance(s, name) {
+    if (pulse.names.includes(name)) return em.step(s);
+    if (!sources.names.includes(name)) throw new RangeError("unknown run");
+    const n = s.tick, m = n < 96n ? n : 96n;
+    const i = Number(n * (32n / BigInt(period[name])) % 32n);
+    const r = i % 16, sample = quarter[r <= 8 ? r : 16 - r];
+    const level = sample * m * m * (288n - 2n * m) / (96n ** 3n);
+    return em.step(s, { column: 0, increment: i < 16 ? level : -level });
+  }
+
+  // Read-only diagnostics. In these transverse runs all three rows are identical.
+  function peak(s) {
+    const abs = x => x < 0n ? -x : x;
+    let best = 0;
+    for (let x = 1; x < width; x++) if (abs(s.ey[x]) > abs(s.ey[best])) best = x;
+    return best - origin;
+  }
+
+  // Accumulate two quadratures of the chosen rhythm from the pre-step fields.
+  // Each value used for drawing stays separate from the integer state.
+  function meter(name) {
+    const re = new Float64Array(width), im = new Float64Array(width);
+    let weight = 0;
+    return {
+      sample(s) {
+        const n = Number(s.tick);
+        if (n < 128 || n >= sources.end) return;
+        const w = Math.sin(Math.PI * (n - 128) / 192) ** 4, a = 2 * Math.PI * n / period[name];
+        const c = w * Math.cos(a), b = w * Math.sin(a);
+        for (let x = 0; x < width; x++) {
+          const e = Number(s.ey[x]);
+          re[x] += c * e;
+          im[x] += b * e;
+        }
+        weight += w;
+      },
+      amplitude(x) { return 2 * Math.hypot(re[x], im[x]) / weight; },
+    };
+  }
+
+  function experiment(mode) {
+    const runs = mode.names.map(name => ({ name, s: initial(name), meter: mode === sources ? meter(name) : null }));
+    return {
+      runs,
+      get tick() { return Number(runs[0].s.tick); },
+      step() {
+        if (this.tick >= mode.end) return;
+        for (const run of runs) {
+          if (run.meter) run.meter.sample(run.s);
+          run.s = advance(run.s, run.name);
+        }
+      },
+    };
+  }
+
+  const api = { pulse, sources, origin, probe, initial, advance, peak, experiment };
+  if (node) module.exports = api;
+  else root.LightLab = api;
+})(globalThis);
+</script>
 <!-- Quiz text: viewer/quiz_v0.2.json, embedded so the page works offline; tests/test_explorer_quiz.py checks they match. -->
 <script type="application/json" id="quizdata">{"source": "Explorer quiz v0.2 (2026-12-24). Revised from v0.1 (Gemini, reviewed by Claude) by ChatGPT against docs/WHITEPAPER.md v1.0.23 and docs/ROADMAP.md v1.9.9 at da3393ecc5072e89744b486fcd0948e957834228.", "groups": ["Lattice Gas and Local Rules", "The Ledger — Tokens, Conservation, Replay, and State Roots", "Local Rendering and Light Cones", "Useful Proof of Work and Catching Cheats", "Quantum Blocks and What IBM Hardware Did and Did Not Show", "What the Project Can and Cannot Say"], "questions": [{"n": 1, "group": "Lattice Gas and Local Rules", "q": "Why does the gas use six equally spaced directions instead of the four directions of a simple square grid?", "opts": ["Six directions let a particle move two cells in one tick.", "Six directions reduce directional bias in the average flow.", "Six directions remove every trace of the grid at every distance.", "Only a six-direction grid can conserve the number of particles."], "limit": false, "correct": 1, "why": "On the old four-direction grid, each row kept its own horizontal momentum. In a fluid, motion can pass between rows. Six neighbors arranged around a hexagon give the gas more ways to share motion. Small directional effects can still show up.", "section": "Sections 3.1, 4.1 and 9.1 (Why six directions?)", "miscon": "Expecting a hexagonal layout to look exactly the same from every angle."}, {"n": 2, "group": "Lattice Gas and Local Rules", "q": "Two particles meet head-on in a plain gas cell. What is the order of events in one tick?", "opts": ["They stream to new cells and then collide at their destinations.", "They stay in the cell until one of the two particles stops.", "They move to a neighbor and then move again if the path is clear.", "They collide in place and then stream to neighboring cells."], "limit": false, "correct": 3, "why": "The collision rule acts first. A head-on pair turns one way or the other, keeping two particles and zero total momentum. A bit calculated from the seed, tick and cell coordinates picks the turn. Streaming then sends each particle to a neighbor.", "section": "Sections 4.1 and 4.1.1 (One tick, worked example)", "miscon": "Treating the two stages as two chances to move across the grid."}, {"n": 3, "group": "Lattice Gas and Local Rules", "q": "In Driven flow, viscosity measures how strongly layers resist sliding past each other. In separate tests, how did viscosity change as waves got longer?", "opts": ["Viscosity rose at the predicted rate across the entire range.", "It rose faster than predicted at first, then leveled off near 0.704.", "It fell back to the simple theory’s estimate of 0.665 at long wavelengths.", "It rose by the same amount every time the wavelength doubled."], "limit": true, "correct": 1, "why": "The measured growth rate was 0.0123 ± 0.0037 against a prediction of 0.0072 ± 0.0025. The registered rate test failed. Later work on pairs of particles explained about 97% of the extra viscosity accumulated over 64 ticks at density 1/4. What sets the long-wave plateau near 0.704 is still open.", "section": "Sections 4.1 and 9.5 (Fluid), Appendix A and Appendix F, question 2", "miscon": "Treating a successful short-time prediction as an explanation of the long-wave plateau."}, {"n": 4, "group": "Lattice Gas and Local Rules", "q": "Stress memory measures how closely later stresses track earlier ones. Did changing the box size affect this memory as much as predicted?", "opts": ["Yes. Using measured inputs brought both comparisons into exact agreement.", "No. The effect stayed smaller than predicted even with measured inputs.", "No. The larger boxes lost all memory of earlier motion.", "Yes. The later follow-up confirmed the full effect in every box."], "limit": true, "correct": 1, "why": "The team compared boxes 128 and 192 cells wide with a box 64 cells wide. With measured inputs the best estimates were about 64% and 51% of the predicted differences. The individual ranges were wide, but the joint test failed. Later tests of the unexplained part were inconclusive.", "section": "Sections 4.1 and 9.5 (Fluid), Appendix A and Appendix F, question 2", "miscon": "Reading an inconclusive follow-up as a reversal of the original failure."}, {"n": 5, "group": "The Ledger — Tokens, Conservation, Replay, and State Roots", "q": "Two computers replay the same gas. Why use whole numbers to record particles and check totals?", "opts": ["Whole numbers guarantee that every physical prediction will pass.", "Whole numbers let the computers use different seeds and still agree.", "Floating-point rounding can differ across computers.", "Counting particles as integers makes an overflow impossible."], "limit": false, "correct": 2, "why": "A tiny rounding difference can change a fingerprint. The ledger specifies integer operations and rejects overflow. With the same inputs and rules, the Python, C, JavaScript and Go programs reproduced the same reference fingerprints.", "section": "Sections 3.2 and 5 (Determinism)", "miscon": "Assuming that all processors round a long calculation in exactly the same way."}, {"n": 6, "group": "The Ledger — Tokens, Conservation, Replay, and State Roots", "q": "You pick a hexagon and press Step a few times. What is its cell account?", "opts": ["A wallet whose owner can move particles with a private key.", "An address that travels with the first particle to enter the cell.", "A fixed address with a balance governed by local rules.", "A new address calculated from the particle count after every tick."], "limit": false, "correct": 2, "why": "Coordinates determine the address for a given layer and format. The gas balance records which of six directions hold a particle. People cannot sign particles out of a cell. Personal observer accounts are still a proposal.", "section": "Sections 3.2 (Cell accounts) and 3.3 (Where do people’s keys fit?)", "miscon": "Thinking that an account here needs an owner or a password."}, {"n": 7, "group": "The Ledger — Tokens, Conservation, Replay, and State Roots", "q": "A block has the right particle count and total momentum. Does that prove every particle went to the right place?", "opts": ["Yes. The totals uniquely determine all occupied cells.", "Yes. Any extra move changes at least one particle’s direction.", "No. The totals have to equal zero before the block can be checked.", "No. An extra move in the same direction can preserve both totals."], "limit": false, "correct": 3, "why": "Move a particle one extra cell into an open slot without turning it. The totals stay the same. Replaying the rule gives a different arrangement and a different state root. In the driven channel, even the momentum check must include the pushes and the walls.", "section": "Sections 4.1, 5.1 (Four different kinds of correct) and 6.2", "miscon": "Equating a balanced total with the one transition the rule requires."}, {"n": 8, "group": "The Ledger — Tokens, Conservation, Replay, and State Roots", "q": "A state root is a fingerprint of all the cells. In the original 256 × 256 Python timing test, what did rebuilding it every tick cost?", "opts": ["Time per tick rose from 4.56 ms to 95.7 ms, about 21 times as long.", "Time per tick rose by 118%, a little more than doubling.", "Time per tick rose by about 1.2%, the cost of a spot audit.", "Time per tick fell by a factor of 3.6 because most cells stayed the same."], "limit": true, "correct": 0, "why": "The original Python tree took most of the time. Rebuilding only every sixteenth tick added 118% instead. Later code built the same fingerprints faster. Updating only affected branches helped on a sparse grid but gave no gain on the dense one.", "section": "Appendix F, question 5 (Python reference code and incremental updates)", "miscon": "Applying the cost of one implementation and schedule to every ledger."}, {"n": 9, "group": "Local Rendering and Light Cones", "q": "You want the state of one cell two ticks from now. How can cone mode get the same answer as the whole box?", "opts": ["Use the average particle count of the six closest cells.", "Use the chosen cell alone and apply its collision rule twice.", "Pick a random sample of cells and assume the rest are empty.", "Trace all possible causes back and run the rules forward."], "limit": false, "correct": 3, "why": "Nothing travels more than one neighbor step per tick. In two ticks a cell three steps away cannot affect the target. Running the rules on the whole past light cone gave the same bits at the target as running the full 2D box.", "section": "Sections 3.1, 3.5 (Box mode and cone mode) and 7.3", "miscon": "Confusing the complete set of possible causes with a random sample."}, {"n": 10, "group": "Local Rendering and Light Cones", "q": "A camera keeps the same view size and shape and moves at most one cell per tick. Which past cells are needed for the whole movie?", "opts": ["A separate set for every frame, with no work in common.", "Only the cells and times in the first frame’s past cone.", "Only the exact cells the camera passed over on its trip.", "Exactly the cells and times in the last frame’s past cone."], "limit": false, "correct": 3, "why": "The camera cannot outrun the growing reach of an earlier influence. Each earlier cone fits inside the last one. Sharing the work cut the number of calculations by a factor of 35 in one test. A faster camera can need more cells, and keeping track of shared work takes time.", "section": "Section 7.3 (Observer theorem)", "miscon": "Turning a count of distinct cell updates into a guaranteed speedup on a clock."}, {"n": 11, "group": "Local Rendering and Light Cones", "q": "In the skin theorem tests, what could a renderer keep at each time layer to avoid repeating work as a view moved within the speed limit?", "opts": ["Only the center cell of each view’s past cone.", "Only the single outermost ring of each view’s past cone.", "The outer two rings of each view’s past cone.", "Every tenth cell, spread evenly across each view’s past cone."], "limit": false, "correct": 2, "why": "Two rings worked in all 40 tests under the theorem’s conditions. One ring forced repeat work in all 12 trials. At 128 ticks the full cone needed 13 times the stored bytes, but peak memory fell by a factor of 4.1 because the program also used temporary space. The prototype ran more slowly.", "section": "Section 7.3 (Skin theorem) and Appendix C (Storage growth)", "miscon": "Assuming that using less storage always makes a calculation faster."}, {"n": 12, "group": "Local Rendering and Light Cones", "q": "For a single cell computed from the seed, when did the 2D CPU tests find that cone mode became slower than the whole box?", "opts": ["Only when the target was more than ten box widths into the future.", "At exactly the same tick for every box size.", "After about 0.4 to 0.8 times the box width in ticks.", "As soon as the cone contained more than one cell."], "limit": true, "correct": 2, "why": "The crossover came at 65 ticks for a box 128 cells wide and 396 ticks for a box 512 cells wide. Starting one cell from the seed takes six hashes, so counting later updates alone misses a cost. These are CPU timings for the tested setup.", "section": "Section 7.3 and Appendix F, question 1", "miscon": "Expecting a one-cell query to stay cheap however far ahead it looks."}, {"n": 13, "group": "The Ledger — Tokens, Conservation, Replay, and State Roots", "q": "Why must a worker publish a state root for a region before the random audit locations are known?", "opts": ["It fixes the answer before the worker learns which cells will be checked.", "It lets the worker correct sampled cells after the auditor identifies them.", "It tells the auditor which cells are wrong without replaying any rules.", "It makes the chance of catching an error independent of the sample size."], "limit": false, "correct": 0, "why": "If the sample were known in advance, a worker could get just those cells right. A root fixes the submitted result. Auditors then replay the rules at unpredictable locations. With 5% of cells wrong, 64 uniform checks catch at least one error about 96% of the time.", "section": "Section 6.2 (The design) and Appendix C, Section 6.2", "miscon": "Thinking that publishing a fingerprint proves the calculation was correct."}, {"n": 14, "group": "Useful Proof of Work and Catching Cheats", "q": "A worker reports one cell incorrectly in a 32 × 32 × 32 region every tick. Why have an independent worker redo some entire regions?", "opts": ["A second worker makes the first worker’s fingerprint smaller.", "A full redo can catch a lone error that 64 spot checks would likely miss.", "A full redo only needs the total number of particles in the region.", "A second worker can guarantee correctness by copying the first fingerprint."], "limit": false, "correct": 1, "why": "64 distinct checks cover only about 0.2% of the 32,768 cells. Two different roots let a checker narrow a disagreement to a cell and replay it. With an independent 10% chance of an honest redo each tick, a worker who repeats the error has about a 99% chance of being caught within 44 ticks. Partners who collude can defeat this safeguard.", "section": "Section 6.2 and Appendix C, Section 6.2 (Duplicates and bisection)", "miscon": "Confusing the chance over many repeated errors with the chance of catching one error on one tick."}, {"n": 15, "group": "Useful Proof of Work and Catching Cheats", "q": "In the one-particle trial, a worker kept answering “still empty” without doing the work. With uniform checks and a 20,000-credit deposit, what happened?", "opts": ["It lost its deposit every tick because every false guess was detected.", "It earned the same as an honest worker because both submitted a root.", "It beat honest work by 349 credits per region and tick, but every wrong region was repaired.", "It beat honest work by 349 credits per region and tick. 70% of wrong regions became final."], "limit": true, "correct": 3, "why": "Guessing saved work and was usually right on an almost empty grid. The revised audit spends half its checks on cells active before the tick. It caught 9,600 of 9,600 wrong regions with one particle and 16,486 of 16,800 with four. That leaves room for missed errors.", "section": "Section 6.2 (What the simulations found) and Appendix B (Skipping the work by predicting it)", "miscon": "Assuming uniform sampling and a deposit make every shortcut unprofitable."}, {"n": 16, "group": "Useful Proof of Work and Catching Cheats", "q": "The project tried holding back fees so a dishonest data source could lose them. Where was this tested, and did it lower the deposit needed against nine identities taking turns?", "opts": ["On one computer with simulated credits. The required deposit stayed the same.", "On one computer with simulated credits. The deposit could be removed.", "Across independent computers with real payments. The deposit stayed the same.", "Across independent computers with real payments. The deposit fell by half."], "limit": true, "correct": 0, "why": "The team simulated the workers or ran separate programs on one computer. A single persistent liar lost 420 credits per tick when fees were held back. Nine identities taking turns kept all 11,268 fees and gained 1,607 credits per tick. The prices were assumptions.", "section": "Section 6.2 and Appendix B (Fee escrow), Roadmap Phase 3", "miscon": "Generalizing from a single identity to several identities working together."}, {"n": 17, "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show", "q": "What did the quantum-walk position tests on IBM Fez and IBM Kingston establish?", "opts": ["Only Fez reproduced how often the particle reached each position.", "Both passed all five. Interference needed a separate test.", "Both showed a speed advantage over the best available classical calculation.", "Both proved that the relative phases of the possible paths survived."], "limit": false, "correct": 1, "why": "At ticks 3 through 7 the measured positions on each device met the rule comparing the quantum and ordinary walks. Different quantum states can give the same position counts. These small circuits can also be simulated on a laptop, so this comparison showed no speed advantage.", "section": "Section 4.3 (The quantum walk) and Appendix C (Contract 1)", "miscon": "Inferring interference or a speed advantage from a match in position counts."}, {"n": 18, "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show", "q": "The next quantum-walk test looked for interference between possible paths. Which result followed the rule set before the run?", "opts": ["Fez passed. Kingston missed the closeness check at tick 2.", "Both passed because their tick-2 estimates were below the limit.", "Both failed because each missed the closeness check at tick 5.", "Kingston passed. Fez missed the contrast check at tick 3."], "limit": true, "correct": 0, "why": "Only ticks 2 to 4 counted. The lower bound on contrast had to exceed 0.5, and the upper bound on distance had to be below its limit. At tick 2 Kingston’s distance estimate was 0.123, but its upper bound was 0.139 against a limit of 0.125. Both devices missed at tick 5, outside the verdict.", "section": "Section 4.3 (The phase-sensitive test) and Appendix C (Contract 1 extension)", "miscon": "Using a best estimate when the rule calls for a bound that includes uncertainty."}, {"n": 19, "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show", "q": "In the Chain 5 software tests, why fix the schedule before the public random numbers appear?", "opts": ["The measurements pick the next state, so a schedule stops the chip from drifting.", "A scheduled draw picks the state. Late timing choices can bias it.", "The most common measured outcome wins whenever a schedule is published.", "The schedule makes every verified sample representative of the device."], "limit": true, "correct": 1, "why": "Measurements affect the verification label. A public random number and the model probabilities choose the next state. In 2,000 trials, picking among 16 schedules after seeing the numbers raised the target share from 22.3% to 98.2%. With advance registration it was 22.1%. Selective reporting can still bias which records look successful.", "section": "Section 4.3.1 and Appendix C (Chain 5, schedule grinding and selective verification)", "miscon": "Assuming a verification label means the device chose the next state."}, {"n": 20, "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show", "q": "The four-site Schwinger test follows charged particles on a line. What happened when version 1 ran on IBM Kingston on 2026-12-23?", "opts": ["All 17 checks passed on the device, just as in the earlier rehearsals.", "The device missed one electric-field check and passed all the density checks.", "16 of 17 checks passed. The particle density missed its limit at tick 4.", "The device missed one distribution check and passed all the density checks."], "limit": true, "correct": 2, "why": "The registered verdict was FAIL. At tick 4 the density error was about 0.040, above the allowed 0.037. All five electric-field checks and all six distribution checks passed. The earlier 17-of-17 results came from software rehearsals with simulated noise. Version 1 is closed. Version 2 then ran once on IBM Fez on 2026-12-24 and also failed one of 17 checks (distance at tick 6); it is closed too.", "section": "Sections 1 and 4.3 (The Schwinger model), Appendix C (Contract 2) and Roadmap, test 5.2", "miscon": "Reporting a simulated rehearsal as the result measured on a real device."}, {"n": 21, "group": "What the Project Can and Cannot Say", "q": "If the explorer reproduces fluid behavior and has a speed limit, what can we infer about our own universe?", "opts": ["The universe must use a ledger because the explorer can replay a tick.", "Every speed limit in nature must come from a grid with six directions.", "Running the same program in three dimensions would settle the question.", "The model shows one way these effects can arise. Others may exist."], "limit": true, "correct": 3, "why": "The explorer lets us test how a chosen rule behaves. Observing a similar effect in nature does not identify a unique cause. The project provides no evidence that our universe runs on a blockchain.", "section": "Sections 1, 9.3 and 9.5", "miscon": "Treating a working example of one possible mechanism as proof that nature uses it."}, {"n": 22, "group": "What the Project Can and Cannot Say", "q": "How does the toy grid compare with the symmetries we observe in nature?", "opts": ["Its preferred directions and fixed frame can leave detectable effects.", "Its six directions give perfect symmetry under every possible rotation.", "Its one-cell speed limit guarantees the laws look identical to all moving observers.", "Its measured sound speed establishes the speed of light in nature."], "limit": true, "correct": 0, "why": "The grid can look nearly direction-independent for long waves and still reveal its axes up close. A fixed grid also picks out a frame of rest. The paper discusses observations of light from a distant burst that constrain particular ideas about nature. They do not test this classroom grid.", "section": "Sections 3.1, 4.1 and 9.3", "miscon": "Equating a grid’s speed limit with all the symmetries of relativity."}, {"n": 23, "group": "Local Rendering and Light Cones", "q": "Suppose we computed the whole observable universe instead of a local view. Roughly how many cubes one Planck length on a side would it take?", "opts": ["About 17 million, the size of a 256 × 256 × 256 grid.", "About 10^80, the order of the volume in cubic meters.", "About 10^185, far beyond the estimate for one graphics card.", "About 10^115, the volume in cubic meters divided by one Planck length."], "limit": true, "correct": 2, "why": "A tiny cube has volume (1.6 × 10^-35 m)³. Dividing about 3.6 × 10^80 cubic meters by that volume gives roughly 10^185 cells. The graphics card figures are estimates in the millions to billions of cells. Computing a local view saves work only when its cone is small enough.", "section": "Sections 3.5, 8 (RTX 5070 estimate) and 9.3 (Scale)", "miscon": "Dividing a volume by a length without cubing the length first."}, {"n": 24, "group": "What the Project Can and Cannot Say", "q": "What claim about originality does the white paper support?", "opts": ["The review found no matching combination. Who tried it first remains open.", "The project invented six-direction lattice gases and cellular automata.", "The project was the first to pay independent miners for running quantum devices.", "A search that finds no exact match proves that no earlier example exists."], "limit": false, "correct": 0, "why": "The project combines replayable cell accounts, local views from a seed, modeled rewards for computing physics and simulated quantum evidence. Earlier work supplies many of the ingredients. A coordinator assembles the blocks, and independent deployment remains a goal.", "section": "Sections 9.1 (What already exists) and 9.2 (What is plausibly new here)", "miscon": "Treating a review of selected work as an exhaustive search for a first invention."}, {"n": 25, "group": "What the Project Can and Cannot Say", "q": "A class votes to call the Kingston Schwinger run a PASS because 16 of 17 checks passed. The density error missed its limit by only 0.003. Which verdict belongs in the record?", "opts": ["FAIL, because the rule fixed beforehand required all 17 checks.", "FAIL, because any nonzero error would disqualify the run.", "PENDING, because a second device gets to settle the first verdict.", "PASS, because the team got more than 90% of the checks right."], "limit": true, "correct": 0, "why": "One required check missed. The tick-4 error was 0.0401 and the allowed error was 0.0371. The margin already accounted for sampling uncertainty. The 16 passes are useful evidence, but a new rule or another device would answer a separate question. The original FAIL stays on record.", "section": "Sections 4.3 and 9.1, Appendix C (Contract 2) and Roadmap (What failed, in one place)", "miscon": "Treating required checks as points that can compensate for one another."}, {"n": 26, "group": "Quantum Blocks and What IBM Hardware Did and Did Not Show", "q": "The Schwinger noise control simulates noise on a classical computer. Suppose one of the tested error rates produces a FAIL. What would that tell us?", "opts": ["It would identify the exact fault that caused the Kingston miss.", "It would count as a second hardware failure on a different chip.", "Every real device above that rate must fail the same check.", "A miss is possible with that simulated noise setting."], "limit": true, "correct": 3, "why": "The control (run 2026-12-24: first failing rate 0.008) applies the same 17 checks to four saved device calibrations and to three two-qubit error rates on fixed circuits. It asks for the lowest tested rate that fails, if any. A simulated miss alone cannot diagnose Kingston, locate an exact threshold or replace a hardware run.", "section": "Section 4.3 (The Schwinger model) and Roadmap (Jan 3b, classical noise-model control)", "miscon": "Mistaking a possible explanation in a model for the measured cause on a device."}, {"n": 27, "group": "Useful Proof of Work and Catching Cheats", "q": "Exactly one of 40,000 cells is wrong. An auditor picks 64 distinct cells uniformly at random after the result is fixed. With spot checks alone, what is the chance of finding the error?", "opts": ["0.0016%", "0.16%", "10.144%", "99.84%"], "limit": true, "correct": 1, "why": "Each cell has the same chance to be one of the 64. The fraction is 64 / 40,000 = 0.0016. Multiply by 100 to get 0.16%. The chance of missing it is 99.84%. Adding an independent 10% chance of an honest full redo would raise detection to 10.144%.", "section": "Sections 8 and 9.1 (How much work should a checker repeat?)", "miscon": "Counting the full redo as part of a spot check, or forgetting to convert a fraction to a percent."}, {"n": 28, "group": "Useful Proof of Work and Catching Cheats", "q": "How do Golle and Mironov’s “ringers” differ from the project’s post-commit spot checks?", "opts": ["Both approaches tell the worker which outputs will be checked before work starts.", "Both approaches assign a second worker to repeat the entire job and compare every output.", "Ringers are real outputs sampled afterward. Here extra targets are hidden before the work starts.", "Ringers are extra targets hidden in advance. Here actual cells are sampled after commitment."], "limit": false, "correct": 3, "why": "In Golle and Mironov’s original scheme, payment depends on finding every hidden target in a search. Here a worker first publishes a fingerprint of the result. The auditor then picks actual cells from that job and recomputes them. No extra target has to be planted in the gas.", "section": "Sections 6.2 and 9.1 (How much work should a checker repeat?)", "miscon": "Assuming every unpredictable check uses a hidden test job."}, {"n": 29, "group": "Lattice Gas and Local Rules", "q": "The blind test CH-v1 used memory of past collisions to predict extra viscosity at density 3/8. Which two main forecasts met their limits?", "opts": ["Four-particle memory at 16 ticks and three-particle memory at 64 ticks.", "Pair memory at 64 ticks and the old density-1/4 value at 16 ticks.", "Only pair memory at 64 ticks, after fitting it to the new observations.", "Only the old density-1/4 value, carried over unchanged to density 3/8."], "limit": true, "correct": 0, "why": "In one run of 9,000 fresh simulations the two main predictions met their margins even with uncertainty included. At 16 ticks the models were too close to rank. At 64 ticks the pair-only prediction missed. Fixing the predictions before seeing data at 3/8 prevented tuning to those data. Other densities and longer times remain separate tests.", "section": "Section 4.1 (What remains open?) and Roadmap (Gas and lessons, CH-v1)", "miscon": "Assuming a good prediction at one density or time must work at every other one."}, {"n": 30, "group": "What the Project Can and Cannot Say", "q": "A team calls a test “registered.” What should a reader be able to find in the project record?", "opts": ["A passing score and a written rule chosen to match the result the team observed.", "A routine software check that runs every time a developer changes the code.", "A prediction and analysis plan, including the scoring rule, recorded before collecting data.", "A public table of measurements, followed by the team’s first decision about what counts as a pass."], "limit": false, "correct": 2, "why": "The team commits the prediction, analysis and decision rule before collecting the test data. It reports the result and uncertainty even when the prediction fails. A pattern spotted later can inspire a new test on fresh data.", "section": "How to read this, Section 9.5 and Glossary (Registered test)", "miscon": "Reading “registered” as a guarantee that the prediction was correct."}], "note": "Questions 1–24 retain their original numbers and correct letters. Questions 25–30 extend the same quiz. Each topic has five questions. Each answer position is correct seven or eight times."}</script>
 <script>
@@ -250,6 +1119,7 @@ function arrowSVG(byte, label) {
 
 // ------------------------------------------------------------------ panels
 function render() {
+  if (S.lesson === 7) { renderLesson(); return; }
   const c = S.chain, t = S.view, b = c.blocks[t];
   const world = (S.tamper && t === c.blocks.length - 1 && S.tamper.world) || (S.post && t === c.blocks.length - 1 && S.post) || c.worlds[t];
   $("scrub").max = c.blocks.length - 1; $("scrub").value = t;
@@ -404,8 +1274,20 @@ const LESSONS = [
     <div class="row"><button data-fcheat="hide">Hide the force</button><button data-fcheat="extra">Claim one extra push</button><button data-fcheat="harder">Push harder than committed</button></div>
     <p class="muted">A producer cannot push in secret, invent a push, or change the strength: the validator recomputes every draw from public inputs. A short run in a channel this narrow gives a noisy profile; the long run above shows what it settles into. The project's measurement used a 128 x 32 channel, four seeds and 5,136 blocks each (<code>runs/2026-12-12_forced_channel_chain.md</code>); this page's ledger code rebuilds those four chains to the published hashes (<code>viewer/check_forced_chains.js</code>).</p>`;
   }],
-  ["8. What this shows", () => `<p>You have explored a small, deterministic lattice universe whose evolution is kept and verified as a ledger: every particle is an integer token, every law is a local contract, every tick is a block anyone can replay, and any place can be computed from its light cone alone.</p>
-    <p>That shows such an architecture can be built and checked exactly. It does <b>not</b> show that our universe works this way. The project's scientific questions are about the model itself: how lattice artifacts show up in measured physics (the gas's viscosity), what local rendering really costs, how cheaply a distributed physics computation can be verified, and where quantum hardware helps. See <code>docs/WHITEPAPER.md</code>.</p>`],
+  ["8. Light & plasma", () => `
+    <div class="em-notes">
+      <h3>Follow the crest</h3>
+      <p>A tick is one step in time. Here light travels on a grid of squares. At each step, electric and magnetic fields change each other using values from nearby cells.</p>
+      <p>A vacuum is empty. Plasma is a gas with charged particles. Light shakes its free electrons back and forth. Their motion changes the wave.</p>
+      <p class="em-try"><b>Try this.</b> Start at tick 0. Predict where the vacuum peak will be after 64 ticks. Press <b>+32 ticks</b> twice to check. Then select <b>Two sources</b> and press <b>Start sources</b>. Watch the line at cell 24.</p>
+      <p><b>Which source keeps a strong signal at cell 24, and why?</b></p>
+      <details id="emAnswer"><summary>Show answer</summary>
+        <p>The faster one, with a wave every 16 ticks. Its beat is above the cutoff for this plasma, so the wave travels through. The slower beat, once every 32 ticks, falls below that cutoff. It shakes the field near the source but fades with distance.</p>
+      </details>
+    </div>
+    <div class="em-notes muted"><b>What this shows</b>
+      <p>Like the gas, these fields follow local rules we can replay. This experiment runs separately from the gas ledger. Agreement between programs checks our model. It cannot tell us whether our universe is a simulation.</p>
+    </div>`],
   ["9. Quiz", () => {
     const Q = QUIZ.questions, z = S.qz, q = Q[z.i], a = z.ans[z.i];
     const done = Object.keys(z.ans).length, right = Object.entries(z.ans).filter(([i, v]) => Q[i].correct === v).length;
@@ -471,7 +1353,208 @@ function renderLesson() {
     render();
   };
 }
-$("tabs").onclick = (e) => { const l = e.target.dataset.l; if (l !== undefined) { S.lesson = +l; S.tamper = null; S.localRun = null; S.post = null; if (S.lesson === 5 && !S.pick) S.pick = [G.w >> 1, G.h >> 1]; render(); } };
+// Lesson 8 keeps the gas chain intact. Only this view owns the light animation.
+const light = (() => {
+  const lab = window.LightLab;
+  let mode = lab.pulse, trial, frame = null, last = 0;
+  const driven = () => mode === lab.sources;
+
+  function plot(index, run, done) {
+    const cv = $("emPlot" + index), { s, meter } = run;
+    const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+    if (!w || !h) return;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d"), ink = getComputedStyle(cv).color;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.lineWidth = 1;
+    const first = driven() ? 0 : -16, end = driven() ? 48 : 80;
+    const mid = (h - 8) / 2, scale = (mid - 22) / (4194304 * (driven() ? 1.6 : 1.04));
+    const X = x => 15 + (w - 30) * (x - first) / (end - first);
+    const Y = e => mid - scale * e;
+    const field = x => Number(s.ey[x + (driven() ? 0 : lab.origin)]);
+    ctx.font = "12px system-ui";
+    ctx.textAlign = "center";
+    for (let x = first; x <= end; x += driven() ? 8 : 16) {
+      ctx.fillStyle = x === 0 ? "#66818f" : "#2b4659";
+      ctx.fillRect(X(x), 18, 1, h - 40);
+      ctx.fillStyle = "#bdd1dc";
+      ctx.fillText(x, X(x), h - 5);
+    }
+    ctx.fillStyle = "#547181";
+    ctx.fillRect(15, mid, w - 30, 1);
+    // A moving prediction in vacuum only. It has no role in finding the peak.
+    if (!index || driven()) {
+      const x = X(driven() ? lab.probe : trial.tick / 2);
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "#eaf4ff";
+      ctx.beginPath(); ctx.moveTo(x, 18); ctx.lineTo(x, h - 22); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#eaf4ff";
+      ctx.fillText(driven() ? "Detector" : "Prediction", Math.min(w - 37, Math.max(37, x)), 12);
+    }
+    if (meter && done) { // Envelope of the measured frequency, on the same scale.
+      ctx.fillStyle = ink;
+      ctx.globalAlpha = 0.15;
+      ctx.beginPath();
+      for (let x = 0; x <= end; x++) ctx.lineTo(X(x), Y(meter.amplitude(x)));
+      for (let x = end; x >= 0; x--) ctx.lineTo(X(x), Y(-meter.amplitude(x)));
+      ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+    }
+    ctx.beginPath();
+    for (let x = first; x <= end; x++) ctx.lineTo(X(x), Y(field(x)));
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    if (!index || driven()) {
+      const x = driven() ? lab.probe : lab.peak(s);
+      ctx.fillStyle = ink;
+      ctx.beginPath(); ctx.arc(X(x), Y(field(x)), 4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function roots() {
+    if (!$("emReplay").open) return;
+    $("emRoots").innerHTML = trial.runs.map(({ s }, i) =>
+      "<dt>" + $("emTitle" + i).textContent + " · tick " + s.tick + "</dt><dd>" +
+      window.LatticeEM.stateRoot(s) + "</dd>").join("");
+  }
+
+  function paint() {
+    const n = trial.tick, done = n === mode.end, playing = frame !== null;
+    $("emTime").textContent = "Tick " + n + " / " + mode.end;
+    $("emPlay").textContent = playing ? "Pause" : done ? "Replay" : n ? "Resume" :
+      driven() ? "Start sources" : "Launch pulse";
+    for (const id of ["emStep", "emJump", "emFinish"]) $(id).disabled = done || playing;
+    const distance = driven() ? 0 : lab.peak(trial.runs[0].s);
+    for (const [i, run] of trial.runs.entries()) {
+      plot(i, run, done);
+      const { meter } = run;
+      let text;
+      if (meter) {
+        text = done ? (100 * meter.amplitude(lab.probe) / meter.amplitude(0)).toFixed(2) + "% at cell 24"
+          : n < 128 ? "Measurement starts at tick 128" : "Measuring…";
+      } else {
+        text = i ? "Electrons can move" : "Peak at cell " + distance;
+      }
+      $("emValue" + i).textContent = text;
+      $("emPlot" + i).setAttribute("aria-label", $("emTitle" + i).textContent + ". " + text);
+    }
+    let reading;
+    if (playing) {
+      reading = driven() ? "The detector listens for each beat over many ticks." :
+        "The dashed line moves one cell every two ticks. The dot tracks the measured peak.";
+    } else if (driven()) {
+      reading = done ?
+        "Shading shows the height of each beat. The detector compares it with the height at the source. " +
+        "The fast beat stays about as tall. A short measurement can read just above 100%." :
+        "Finish both runs to see how much of each beat reaches the detector. One snapshot can miss a wave as it crosses zero.";
+    } else {
+      reading = n >= 32 ?
+        "The vacuum peak moved " + distance + " cells in " + n + " ticks, about " +
+        (distance / n).toFixed(2) + " cells per tick. In plasma the pulse spreads and changes shape." :
+        "The dashed line predicts half a cell per tick for a broad pulse in empty space. Follow the dot to check it.";
+    }
+    if ($("emReading").textContent !== reading) $("emReading").textContent = reading;
+    roots();
+  }
+
+  function pause() {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+  }
+
+  function reset(choice) {
+    pause();
+    mode = choice;
+    trial = lab.experiment(mode);
+    $("emPulse").setAttribute("aria-pressed", String(!driven()));
+    $("emSources").setAttribute("aria-pressed", String(driven()));
+    $("emLead").textContent = driven() ?
+      "Both sources push just as hard at cell 0. The lower one pushes twice as often." :
+      "Send the same flash through empty space and plasma. Watch one row of cells.";
+    $("emTitle0").textContent = driven() ? "Low frequency · 32 ticks per wave" : "Vacuum";
+    $("emTitle1").textContent = driven() ? "High frequency · 16 ticks per wave" : "Plasma";
+    $("emAxis").textContent = (driven() ? "Cells from source" : "Cells from launch") +
+      "  ·  The middle line means zero electric field.";
+    paint();
+  }
+
+  function advance(count) {
+    for (let i = 0; i < count && trial.tick < mode.end; i++) trial.step();
+    if (trial.tick === mode.end) pause();
+    paint();
+  }
+
+  function animate(now) {
+    // Tick count controls the physics. A slow display only changes playback time.
+    if (now - last >= 30) {
+      last = now;
+      advance(driven() ? 2 : 1);
+    }
+    if (frame !== null) frame = requestAnimationFrame(animate);
+  }
+
+  $("emPlay").onclick = () => {
+    if (frame !== null) { pause(); paint(); return; }
+    if (trial.tick === mode.end) reset(mode);
+    last = 0;
+    frame = requestAnimationFrame(animate);
+    paint();
+  };
+  $("emStep").onclick = () => advance(1);
+  $("emJump").onclick = () => advance(32);
+  $("emFinish").onclick = () => {
+    // Yield between batches even when skipping the animation on a slow device.
+    function batch() {
+      advance(16);
+      if (frame !== null) frame = requestAnimationFrame(batch);
+    }
+    frame = requestAnimationFrame(batch);
+    paint();
+  };
+  $("emReset").onclick = () => reset(mode);
+  $("emPulse").onclick = () => { if (driven()) reset(lab.pulse); };
+  $("emSources").onclick = () => { if (!driven()) reset(lab.sources); };
+  $("emReplay").ontoggle = roots;
+  window.addEventListener("resize", () => { if (!$("lightLab").hidden) paint(); });
+
+  return {
+    show(on) {
+      $("lightLab").hidden = !on;
+      for (const id of ["gasView", "gasBlock", "gasCell", "gasIntro", "openLight"]) $(id).hidden = on;
+      $("lightIntro").hidden = !on;
+      if (!on) { pause(); return; }
+      S.playing = S.running = false;
+      clearTimeout(timer);
+      $("play").textContent = "Play";
+      if (trial) paint();
+      else reset(lab.pulse);
+    },
+  };
+})();
+
+function selectLesson(index) {
+  const wasLight = S.lesson === 7;
+  S.lesson = index;
+  S.tamper = null; S.localRun = null; S.post = null;
+  if (S.lesson === 5 && !S.pick) S.pick = [G.w >> 1, G.h >> 1];
+  light.show(index === 7);
+  render();
+  if (index === 7 && !wasLight) {
+    $("emPlay").focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+}
+$("openLight").onclick = () => selectLesson(7);
+$("tabs").onclick = (e) => {
+  const l = e.target.dataset.l;
+  if (l !== undefined) selectLesson(+l);
+};
 $("lesson").onclick = (e) => {
   const d = e.target.dataset;
   if (d.cheat) cheat(d.cheat);
@@ -506,7 +1589,7 @@ function runBlocks(what) {
   S.running = true; S.playing = false; $("play").textContent = "Play"; clearTimeout(timer);
   const chain = S.chain; let left = +what, started = false;
   const chunk = () => {
-    if (S.chain !== chain) return; // a new genesis replaced the chain (restart cleared S.running)
+    if (S.chain !== chain || S.lesson === 7) return; // new genesis, or the light lab took over
     for (let i = 0; i < 10 && left > 0 && S.running; i++, left--) if (!tick(true)) left = 0;
     if (left <= 0) S.running = false;
     S.liveOnly = S.running && started; started = true; // first and last redraw are full (Stop button appears, then goes)

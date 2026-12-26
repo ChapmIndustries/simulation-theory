@@ -51,6 +51,12 @@ jobs:
         run: |
           python3 tests/fixtures/generate_walk_lab.py --check
           node --test tests/walk_lab.test.js
+      - name: Lesson 10, verify every replay and reject seeded JS errors
+        run: |
+          python3 viewer/embed_explorer.py --check
+          python3 tests/fixtures/generate_recoil_lab.py --check
+          node --test tests/recoil_lab.test.js
+          python3 experiments/recoil_lab_mutants.py
       - name: JavaScript ledger rebuilds all four published forced chains (four processes, about 6 minutes)
         run: node viewer/check_forced_chains.js runs/2026-12-12_forced_channel_chain.json
   explorer-browser:
@@ -79,7 +85,9 @@ jobs:
         run: node viewer/check_lesson8_browser.js
       - name: Lesson 9, walker feedback from one offline HTML file
         run: node viewer/check_lesson9_browser.js
-      - name: Tab 10, the quiz, in Chromium
+      - name: Lesson 10, recoil and fixed support from one offline HTML file
+        run: node viewer/check_lesson10_browser.js
+      - name: Tab 11, all 33 quiz questions in Chromium
         run: node viewer/check_quiz_browser.js
   go-implementation:
     # Fourth implementation, written by Grok from the specification alone (Go, own BLAKE2b).

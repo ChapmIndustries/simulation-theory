@@ -120,13 +120,13 @@ async function check(browser, url) {
   const paused = await el("emTime").textContent();
   assert.ok(await el("lightLab").isHidden());
   await pristine();
-  await page.click('#tabs button[data-l="9"]');
+  await page.click('#tabs button[data-l="10"]');
   assert.match(await text("qscore"), /Score 0 of 0 answered/);
   await page.click('button[data-qa="1"]');
   const score = await text("qscore");
   assert.match(score, /of 1 answered/);
   await click("openWalk");
-  await page.click('#tabs button[data-l="9"]');
+  await page.click('#tabs button[data-l="10"]');
   assert.equal(await text("qscore"), score);
   await click("openLight");
   assert.equal(await text("emTime"), paused);

@@ -1,12 +1,12 @@
 # Can a wrong move keep the right totals?
 
-**Explorer teacher guide v0.1 · Grades 9–12 · 45 minutes · Quiz v0.2**
+**Explorer teacher guide v0.1 · Grades 9–12 · 45 minutes · Quiz v0.2 plus recoil questions**
 
 Draw two arrows pointing in opposite directions. Slide one arrow an extra square without turning it. Ask the class, “If I only tell you how many arrows I have and which way they point, could you tell I moved one?” Save the vote. Students will try the move on a simulated gas and decide what evidence would settle the question.
 
 ## Before class
 
-- Put one browser and a sheet of paper between each pair. Open [the explorer](../viewer/explorer.html) locally in a recent browser that supports BigInt. All nine lessons, including the quiz, run from this single HTML file. No account, server or internet connection is needed.
+- Put one browser and a sheet of paper between each pair. Open [the explorer](../viewer/explorer.html) locally in a recent browser that supports BigInt. All ten lessons and the quiz run from this single HTML file. No account, server or internet connection is needed.
 - Select **Gas, 40 x 40, density 1/4**. Use the seed `hello universe`, press **New genesis** and leave the simulation paused. The button should read **Play**. Check that **Latest block** shows height 0 and total mass 2400.
 - One partner operates the controls. The other writes a prediction before each trial and records the evidence afterward. Swap jobs between activities. With one projector, collect individual predictions before a volunteer clicks.
 - Label three columns on the board **Prediction**, **What we saw** and **What that tells us**. Students can describe arrow directions and read the numbers aloud. Color is never the only clue.
@@ -70,12 +70,14 @@ Use the arrow demonstration above. A **cell** is one place. A **tick** is one st
 
 ## 30–39 minutes · Quiz and discussion
 
-Open **9. Quiz**. Use the **Question** menu to visit **2, 9, 27, 7, 30, 25** in that order. Allow a minute per question and three minutes to discuss the audit and the hardware result. Pause before question 25 for the rule below. Each student writes a letter before the pair clicks. Ask each pair to explain one choice using an observation. Only answered questions count. Answers lock on the first click. **Start again** clears the quiz.
+Open **11. Quiz**. Use the **Question** menu to visit **2, 9, 27, 7, 30, 25** in that order. Allow a minute per question and three minutes to discuss the audit and the hardware result. Pause before question 25 for the rule below. Each student writes a letter before the pair clicks. Ask each pair to explain one choice using an observation. Only answered questions count. Answers lock on the first click. **Start again** clears the quiz.
 
 - **Q27.** Imagine a separate job with one wrong cell among 40,000. Why would checking 64 different cells at random usually miss it? Each cell has the same chance of selection. The chance is 64 ÷ 40,000 = 0.0016 = **0.16%**. In activity 3 the browser replayed the full block. Moving a particle changed two cells, its origin and destination.
 - **Q30 and Q25.** Before opening question 25, give the class the rule for a real test of charges on a line. All 17 checks must pass. Now open the question. IBM Kingston passed 16. At tick 4 the particle density error was 0.0401 against 0.0371 allowed. Ask, “What should the headline say? What do we still want to know?” Keep both the **FAIL** and the 16 successes. The result alone cannot identify the cause.
 
 If time is short, prioritize 7, 27 and 25. For later work, ask students to explain why a simulated failure cannot settle what happened on a device (26), when a checker chooses the work to inspect (28) and what made a new prediction blind (29).
+
+**Recoil follow-up.** In **10. Recoil**, ask each pair to predict where the body will go before revealing the first turn. Compare that tick with **Freeze the body**. Which account receives the kick in each case? Return to **11. Quiz** for questions 31–33.
 
 ## Lesson 8 · Light and plasma · 9-minute option
 
@@ -124,7 +126,7 @@ Repeat the opening vote. Give each student the last four minutes to answer indep
 | “Checking 64 cells will catch nearly anything.” | “What fraction of the 40,000 possible locations did we actually check?” |
 | “Registered means it passed.” | “When was the rule written, and what happened at tick 4?” |
 
-## Teacher answer key · All 30 questions
+## Teacher answer key · All 33 questions
 
 | Q | Key | Reason to accept |
 |---|---|---|
@@ -158,5 +160,8 @@ Repeat the opening vote. Give each student the last four minutes to answer indep
 | 28 | D | Ringers are extra hidden targets. Here actual cells are sampled after commitment. |
 | 29 | A | At density 3/8, four-particle memory at 16 ticks and three-particle memory at 64 met the margins. Pairs alone missed at 64. |
 | 30 | C | The team records predictions and scoring rules before collecting the data. |
+| 31 | B | The packet loses 256 units of x momentum. The free tag gains 256. |
+| 32 | D | In the frozen run, the support account records the opposite kick. |
+| 33 | C | The tag pays for kinetic energy from its finite internal supply. |
 
-**For preparation** · [White paper v1.0.23](WHITEPAPER.md), especially §§3–7 and 9, and [Roadmap v1.9.9](ROADMAP.md). The [Kingston report](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), [draft noise control](../runs/2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md) and [blind density test](../runs/2026-12-23_three_eighths_RESULT.md) give the experimental details. Lessons 1–7 use the gas model. Lesson 8 uses the integer light model. The quiz also asks about experiments conducted separately.
+**For preparation** · [White paper v1.0.23](WHITEPAPER.md), especially §§3–7 and 9, and [Roadmap v1.9.9](ROADMAP.md). The [Kingston report](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), [draft noise control](../runs/2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md) and [blind density test](../runs/2026-12-23_three_eighths_RESULT.md) give the experimental details. Lessons 1–7 use the gas model. Lesson 8 uses the integer light model. Lessons 9 and 10 couple walkers to a field. See [CoupledBlock v0.4](contracts/CONTRACT_CoupledBlock_v0.4.md) for the recoil rules. The quiz also asks about experiments conducted separately.

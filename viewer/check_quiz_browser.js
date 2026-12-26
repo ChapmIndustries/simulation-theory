@@ -1,4 +1,4 @@
-/* Exercise all four choices on all 30 items in the quiz. The first pass alternates
+/* Exercise all four choices on all 33 items in the quiz. The first pass alternates
  * wrong and right answers. Each later pass rotates the choice one place. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -15,7 +15,9 @@ try {
   process.exit(0);
 }
 
-const quiz = JSON.parse(fs.readFileSync(path.join(__dirname, 'quiz_v0.2.json'), 'utf8'));
+const base = JSON.parse(fs.readFileSync(path.join(__dirname, 'quiz_v0.2.json'), 'utf8'));
+const extra = JSON.parse(fs.readFileSync(path.join(__dirname, 'quiz_recoil.json'), 'utf8'));
+const quiz = { ...base, groups: [...base.groups, extra.group], questions: [...base.questions, ...extra.questions] };
 const Q = quiz.questions;
 const errs = [];
 const summary = { ok: false, questions: Q.length, choicesChecked: 0, score: '', after: '', errs };
@@ -24,9 +26,11 @@ const score = (right, done) => `Score ${right} of ${done} answered (${Q.length} 
 async function check(page) {
   page.on('pageerror', e => errs.push(String(e)));
   await page.goto(pathToFileURL(path.join(__dirname, 'explorer.html')).href);
-  await page.click('#tabs button[data-l="9"]');
-  assert.deepEqual(await page.evaluate(() => QUIZ), quiz, 'embedded quiz differs from quiz_v0.2.json');
-  assert.equal(Q.length, 30);
+  await page.click('#tabs button[data-l="10"]');
+  assert.deepEqual(JSON.parse(await page.textContent('#quizdata')), base);
+  assert.deepEqual(JSON.parse(await page.textContent('#recoilquiz')), extra);
+  assert.deepEqual(await page.evaluate(() => QUIZ), quiz, 'quiz differs from the two source files');
+  assert.equal(Q.length, 33);
   const jump = page.locator('#qjump');
   const next = page.locator('button[data-qnav="1"]');
   const back = page.locator('button[data-qnav="-1"]');
@@ -36,9 +40,14 @@ async function check(page) {
 
   // Navigation alone must not count as an answer.
   assert.equal(await jump.locator('option').count(), Q.length);
+  await jump.selectOption({ label: '33' });
+  assert.equal(await page.textContent('#lesson > p > b'), Q[32].q);
+  assert.equal(await next.isDisabled(), true);
   await jump.selectOption({ label: '30' });
   assert.equal(await page.textContent('#lesson > p > b'), Q[29].q);
-  assert.equal(await next.isDisabled(), true);
+  assert.equal(await next.isEnabled(), true);
+  await next.click();
+  assert.equal(await page.textContent('#lesson > p > b'), Q[30].q);
   await jump.selectOption({ label: '1' });
   assert.equal(await readScore(), score(0, 0));
 
@@ -70,14 +79,16 @@ async function check(page) {
     }
     if (pass === 0) {
       summary.score = await readScore();
-      assert.equal(summary.score, score(15, 30));
+      assert.equal(summary.score, score(16, 33));
       await back.click();
-      assert.ok((await feedback()).includes(Q[28].why));
+      assert.ok((await feedback()).includes(Q[31].why));
       assert.equal(await page.locator('[data-qa]:disabled').count(), 4);
+      await jump.selectOption({ label: '29' });
+      assert.ok((await feedback()).includes(Q[28].why));
       await jump.selectOption({ label: '1' });
       assert.ok((await feedback()).includes(Q[0].why));
       assert.equal(await readScore(), summary.score);
-      await jump.selectOption({ label: '30' });
+      await jump.selectOption({ label: '33' });
     }
     await page.click('button[data-qrestart]');
     summary.after = await readScore();
@@ -93,7 +104,7 @@ async function check(page) {
   const browser = await pw.chromium.launch();
   try {
     await check(await browser.newPage());
-    summary.ok = !errs.length && summary.choicesChecked === 120;
+    summary.ok = !errs.length && summary.choicesChecked === 132;
   } finally {
     await browser.close();
   }

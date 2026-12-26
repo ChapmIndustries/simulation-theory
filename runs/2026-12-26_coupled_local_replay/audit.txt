@@ -1,0 +1,19 @@
+ZC-1 registration SHA-256 0b50ea50b83e290b5d8f49b48e6c42832a0d12ce933786b4b63b4964a4fd8ff6
+packet honest=1000 N=225 k=15 centers=15000 inputs=135245
+charged honest=6 N=225 k=15 centers=90 inputs=830
+sheet honest=1000 N=225 k=15 centers=15000 inputs=136127
+cell p=1/15 hits=62/1024 gate=43..97 challenges=2a8bccca1035dacbdb7986c86ec17e1c99b986999320d25b9b7ac05ac2a15a8e
+link p=1 hits=1024/1024 gate=1024..1024 challenges=bf8a3f864810b744d011f77f09ee885e6dd6140dcb10a2c4333e7d8b4965adbd
+face p=31/240 hits=135/1024 gate=98..170 challenges=82c36e9e5944c9826fce705fcc361b00e9d101355d87f3727c2f598bd98660e3
+seam p=14652761167097156762/22305286228229774043 hits=654/1024 gate=621..723 challenges=6ad9c0ecb6716fd796b0ddb8e072d532e3a85bec3713b0a299bca9aac4cb8836
+random honest=200 N=35 k=7 centers=1400 inputs=6811
+plus p=1/5 hits=222/1024 gate=163..249 challenges=ad8725bfcbf01e830c961854b9dce0bc9364512d652120e436f7f445f895517a
+minus p=1/5 hits=196/1024 gate=163..249 challenges=dda9b656ffe7f92ad2b6eeab0b3ec22d803296868eb505ed16deea705a7bd830
+w_plus p=1 hits=1024/1024 gate=1024..1024 challenges=f7d8cd26234d72f2abac3e68b8b4637d5454a28514571de0b1f561615199b31a
+w_minus p=1 hits=1024/1024 gate=1024..1024 challenges=70112cc545bee6557a60db089735ba868dbb2294140b464ea0b29860bfc4024a
+plasma p=1 hits=1024/1024 gate=1024..1024 challenges=8caa26aa68dd83d80b848c0bcfb8bdb8d6576ebebf8f2c9a1af41f4f67234e58
+support_x p=1 hits=1024/1024 gate=1024..1024 challenges=30a7a97679c282b1c42dbeb3b731d6d4ee5268684173aeda481911f49813b60a
+support_y p=1 hits=1024/1024 gate=1024..1024 challenges=cc7ab9fab11dbf1904522f8e170693338eb49bf12f265cb5010fdca2addd5bfa
+transfer p=1 hits=1024/1024 gate=1024..1024 challenges=dfea8e6473178da7be53eafa0e8e7b684e227796ccddd9d8be9398ceb800af2f
+residual p=1 hits=1024/1024 gate=1024..1024 challenges=168dc0bb437cad538f98e08dbc860815368c05a1dfcc5b485c96b005e8929be7
+PASS 2206 honest transitions | 13 rows | 13312 tamper trials | exact gates

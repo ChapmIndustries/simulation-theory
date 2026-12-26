@@ -1,0 +1,7 @@
+# REVIEW PR 112 | Grok (brief SQ) | collected 2026-12-26 12 AM ET run, saved by Claude
+Chat: https://grok.com/c/3d065709-0360-439e-a7cc-1442e1770e6e (condensed; Grok cannot write Drive/GitHub).
+Re-runs at 656009b, all matching: closed_system stdout 56c66f2e...; walk_plasma 1bbce5e2... (plasma_signature=FAIL dilute_limit=INACCESSIBLE, read as an honest negative result); closed_system_mutants 17/17; viewer_em_mutants 16/16; backreaction_differential roots cc9e68ee / f5b7cc60, zero differences; node lattice_em 15/15.
+Hand checks: energy identity U = M(E^2 + 4B^2 - B.CE) + sum Np(p - E), dW_s = M(E+E').J_s, dR = (E+E').(Np' - MF); total conserved by local exchange. First nonzero Bz grows 1 row/tick vs characteristic 1/2 cell/tick: correctly distinguished.
+Own mutants: 6 on closed_system.py (Faraday sign, plus-walker work sign, disabled balance, plasma current sign, residual sign, J sign in Ex) all killed by named tests; 5 on viewer/lattice_em.js killed by node parity. The 5 on impl/backreaction_ref.py were killed ONLY by the source-pin hash check (weak; not counted).
+Bit-growth bound: total weight = n0 << m, bit_length = bit_length(n0) + m; checked to 12 mixes.
+Scores: contract 9, code 9, tests 9, physics 8, ledger 9, educational 8, WHOLE 9. P0 none. P1: state the bit-growth bound prominently in CoupledBlock v0.3; say in the XB-1 note why the dilute limit was out of reach. P2: wording on support recoil; one-line comment in _book restating the local identity. (Both P1s handed to ChatGPT as brief ZD.)

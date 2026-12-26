@@ -13,6 +13,18 @@ measurable flux of the conserved lattice energy.
 [Registration](../../runs/2026-12-25_closed_system_REGISTRATION.md) ·
 [Run note](../../runs/2026-12-25_closed_system.md)
 
+> **Exact walk-weight growth, per sign.** Let `n0 > 0` be the initial
+> sum of squared channel magnitudes for one walk and `m` its number of
+> accepted mixing layers. Its **total weight = `n0 << m`**, so
+> **`bit_length(total weight) = bit_length(n0) + m`**. Each mix adds
+> exactly one bit because |a+b|² + |a−b|² = 2(|a|² + |b|²). Phases,
+> permutations and hops preserve the sum. Count mixes separately for
+> each sign, even if the clocks agree. Since `2^m` must divide K and
+> `0 < K < 2^63`, at most 62 mixes fit. With `n0 < 2^64`, the total
+> needs at most 126 bits.
+> This bounds raw weight. Halving the charge per unit at each mix keeps
+> the signed charge fixed. The amplitude and field limits still apply.
+
 ## 1. What closes
 
 The invariant is a **signed shadow energy**. It includes the staggered
@@ -23,8 +35,11 @@ The exact momentum balance also records recoil carried by the prescribed
 coins and fixed medium. Neither account feeds the transition. The model
 imposes no finite fuel budget.
 
-This defines conservation for the enlarged ledger. A freely recoiling wall,
-a walker Hamiltonian and an isolated mechanical system remain open. The
+This defines conservation for the enlarged ledger. The support records
+the impulse a fixed apparatus takes without changing its position or
+the next hop. [Version 0.4](CONTRACT_CoupledBlock_v0.4.md) separately
+models a moving scatterer and local grains for unmixed walks. A walker
+Hamiltonian and an isolated mechanical system remain open. The
 field is classical. Here radiation means a transverse disturbance carrying
 outward shadow energy through a source-free cut. The source keeps separating
 after the turn, so the measurement includes its subsequent field.

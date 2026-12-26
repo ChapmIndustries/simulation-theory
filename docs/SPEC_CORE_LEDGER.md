@@ -97,6 +97,7 @@ A validator holding block n−1's state and block n accepts it only if all hold.
 2. Whether obstacle bounce-back happens in the collide step (as here) or as a separate wall step; affects only receipts, not totals.
 3. Hash choice for GPU speed (BLAKE2b vs BLAKE3) after the Phase 2 benchmark.
 4. Phase 2 header additions (not in ruleset 1): a per-layer root for cone mode and a region-claim format, so a cone answer can be checked against the chain without a box replay. To be specified with the GPU engine.
+5. Reserve draft box ruleset `0x52500001` for [RationalPhaseWalk v0.1](contracts/CONTRACT_RationalPhaseWalk_v0.1.md) (ZA, 2026-12-26). Its independent state root uses `st-rphase-v01`. This reservation leaves core and EM chain acceptance, headers and vectors unchanged.
 
 ## 10. Conformance (new in v0.3)
 

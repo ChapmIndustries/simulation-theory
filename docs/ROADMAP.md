@@ -1,14 +1,15 @@
-# Roadmap v1.9.15 (2026-12-25)
+# Roadmap v1.9.16 (2026-12-25)
 
 > **Current blocking items**
 >
 > - **Two computers.** The network trial (NET) needs matching replay logs (REPLAY), tested payments (SETTLE) and independent review before the rules are fixed. The [draft caught 34 of 36 planted faults](../handoff/briefs/BRIEF_SettlementCourt_Round7_Grok_2026-12-15.md).
 > - **Independent checks.** The overdue quiz review (QUIZ) holds up first visits (VISITS). The gas test CG-v1 needs a ruling on its interrupted launch. The Fez test (SCH2) lacks a documented independent scientific review of the frozen plan. Both reviewers have read the [third Schwinger draft](#two-different-hardware-decisions), and the team has revised its wording. It still needs a freeze and Chris’s separate typed approval for hardware.
+> - **Gauge walk.** [WE-AB-1](#we-ab-1-can-one-qubit-show-the-switch) passed a local rehearsal only. Hardware is disabled. Review, a freeze and Chris’s separate typed yes are still required.
 > - **Live quantum block.** Independent retrieval (READ), a hardware audit (REVIEW) and advance publication (PLAN) must pass in order. BLOCK also needs Chris’s separate approval. The Schwinger jobs give no clearance.
 >
 > [Owners, dates and evidence](#upcoming-checks) · [What to do if a check misses](#if-a-check-misses)
 
-**Direction set on 2026-12-24.** Under the [new research plan](https://github.com/ChapmIndustries/simulation-theory/blob/5d4ead605b59757f9e5eed15f58d53f4ec2d726e/handoff/briefs/BRIEF_TD_Docs_v1.9.12_WP1.0.26_ChatGPT_2026-12-25.md), the six-direction lattice gas (FHP-I) takes a small share of new work. Keep it as a replay benchmark and resolve the outstanding review. In the [second combined test](#fields-and-the-quantum-walk), a quantum walker crosses a changing electromagnetic field. For one input, reading the field one tick late sends all the weight to a detector that should get half. The next question is whether the walker can change the field in return.
+**Direction set on 2026-12-24.** Under the [new research plan](https://github.com/ChapmIndustries/simulation-theory/blob/5d4ead605b59757f9e5eed15f58d53f4ec2d726e/handoff/briefs/BRIEF_TD_Docs_v1.9.12_WP1.0.26_ChatGPT_2026-12-25.md), the six-direction lattice gas (FHP-I) takes a small share of new work. Keep it as a replay benchmark and resolve the outstanding review. In the [second combined test](#fields-and-the-quantum-walk), a quantum walker crosses a changing electromagnetic field. For one input, reading the field one tick late sends all the weight to a detector that should get half. In [combined test 3](#wa-1-can-the-walker-change-its-own-odds), the walker changed the field on its way out. That changed which exit was more likely on its return. Where did the energy for the new field come from?
 
 ## Can you check a world without running all of it?
 
@@ -19,25 +20,24 @@ How far could a change travel? Open the [explorer](../viewer/explorer.html) offl
 ## Where we are today, in one minute
 
 - **0. Rules.** Computers can check the same history independently. This toy world cannot tell us whether our universe is simulated.
-- **1. Gas.** Sound and friction passed. The effect of box size on leftover memory remains unsettled. A registered model tracking pairs of particles that collide again accounted for about 97% of the extra friction over 64 ticks and held at later times too. Models tracking groups of three particles (at 1/4 and 1/8 of all direction slots filled) and four particles (at 1/8) also met their registered numerical limits. The four-particle test (CG-v1) passed narrowly, with its combined error and uncertainty (0.000207) just inside the allowed margin (0.000220). Its [launch history needs review](#gas-and-lessons).
-  - At density 3/8, the [project records](../runs/2026-12-23_three_eighths_REGISTRATION.md#prior-information) showed no previous measurement of the extra friction above the simple uncorrelated-collision estimate over 16 ticks (E16) or 64 ticks (E64). The blind test CH-v1 confirmed the four-particle prediction for 16 ticks and the three-particle prediction for 64 ticks on 2026-12-23.
-- **2. Speed.** Local answers matched the full grid for the gas, the [field alone](../runs/2026-12-25_em_cone.md) and the [field with a walker](../runs/2026-12-25_coupled_cone.md). To see a 4 × 4 patch four ticks later, the coupled calculation first skipped starting field cells on a 13 × 13 grid. How soon it ran faster depended on the walker’s starting state. Both attempts to skip the search for changed gas cells lost time.
-- **3. Shared work.** Local checks caught many cheats. Copying still paid. The [electromagnetic ledger](../runs/2026-12-25_em_ledger.md) replayed two 1,000-block chains. A spot check can miss an error outside the sampled region. [Workers exchanged data on one computer](../runs/2026-12-25_pos_tcp_DESIGN.md#loopback-observation-and-limits). The replacement payment code and a two-machine trial remain open.
-- **4. Fields.** An independent program matched [2,000 of 2,000 state fingerprints](#fields-and-the-quantum-walk) in the first lattice electromagnetism (EM) model. The [electron fluid](../runs/2026-12-25_lattice_em_plasma.md) swung back and forth. In the [light test](../runs/2026-12-25_light_in_plasma.md), the same source set up a standing wave in the thinner plasma and a rapidly fading signal in the denser one. In the [magnetized fluid](../runs/2026-12-25_magnetized_plasma.md), reversing the magnetic field reversed the electrons’ turn. The magnetic force did exactly zero work. Gravity remains open.
-- **5. Quantum tests.** The [first two-path walk](../runs/2026-12-25_walk_aharonov_bohm.md) matched all 12 predictions in software with one-way coupling to a static field. In a [changing field](../runs/2026-12-25_coupled_block.md), all 12 predictions held under two different phase conventions. A [second implementation](../runs/2026-12-25_coupled_differential.md) reproduced the changing-field histories. Neither walk changed the field or ran on hardware. The earlier hardware walks used a line of sites. Both IBM quantum processors (IBM Fez and IBM Kingston) passed the particle-spread test. Only IBM Fez passed the stricter interference test. IBM Kingston missed the limit at tick 2. Both registered tests of charges on a line (the Schwinger model) returned **FAIL**. Each passed 16 of 17 checks. Kingston missed density at tick 4 by 0.003. Fez missed distance at tick 6 on 2026-12-24 (0.096 against 0.080). The [third Schwinger plan](../runs/2026-12-25_schwinger_v3_REGISTRATION_DRAFT.md) remains **DRAFT**. No device has supplied a verified quantum step under the new rules.
-  - In a [classical software simulation](../runs/2026-12-24_schwinger_noise_v1_RESULT.md) on 2026-12-24 after two outside reviews, models built from all four saved IBM error-rate snapshots passed all 17 checks. The Kingston and Fez models under-predicted the errors seen on those devices. When we simulated only random scrambling after each two-qubit gate, an average error rate of 0.004 (0.4% per gate) passed and 0.008 (0.8%) failed.
-- **6. Learning.** The [explorer](../viewer/explorer.html) has eight interactive lessons. In [Light & plasma](../runs/2026-12-25_explorer_lesson8.md), predict which of two signals stays stronger at a detector. Lesson 8 includes the recap. Tab 9 holds the [30-question quiz](../viewer/quiz_v0.2.json). Independent factual sign-off and timed first visits remain open.
+- **1. Gas.** Sound and friction passed. Tracking pairs of particles explained about 97% of the extra friction over 64 ticks. How box size affects memory remains unsettled. A [four-particle result](#gas-and-lessons) needs a ruling on its interrupted launch.
+- **2. Speed.** Local answers matched the full grid for the gas, the [field alone](../runs/2026-12-25_em_cone.md) and the [field with a one-way walker](../runs/2026-12-25_coupled_cone.md). Reading fewer cells sometimes took longer.
+- **3. Shared work.** Two [electromagnetic (EM) chains](../runs/2026-12-25_em_ledger.md) replayed for 1,000 blocks each. A spot check can still miss an error. Copying still paid. Replacement payments and a [two-machine trial](#two-computers) remain open.
+- **4. Fields.** In a thinner plasma a [light signal](../runs/2026-12-25_light_in_plasma.md) crossed the ring. In a denser one it faded. Reversing a [magnetic field](../runs/2026-12-25_magnetized_plasma.md) reversed the electrons’ turn. In a separate cold plasma test, freeing the [positive ions](#wb-what-if-the-positive-charges-can-move) sped up the oscillation. Gravity remains open.
+- **5. Quantum tests.** In software, we tested a walker first in a fixed field and then in a changing field. In [test 3](#wa-1-can-the-walker-change-its-own-odds), its own current changed the field and swapped the detector odds. A [one-qubit rehearsal](#we-ab-1-can-one-qubit-show-the-switch) used **0 seconds on a quantum processor (QPU)**.
+  - On IBM hardware, Fez and Kingston passed the earlier walk along a line. Only Fez passed the interference test. [Both Schwinger runs failed](#what-failed-in-one-place) one check out of 17. The third plan remains **DRAFT**. A verified hardware block is still open.
+- **6. Learning.** Try [Light & plasma](../runs/2026-12-25_explorer_lesson8.md), the eighth [explorer](../viewer/explorer.html) lesson. The [30-question quiz](../viewer/quiz_v0.2.json) needs independent review before timed first visits.
 
-[Finished results](#finished-results) · [Upcoming checks](#upcoming-checks) · [If a check misses](#if-a-check-misses) · [Changes since v1.9.14](#changes-since-last-version)
+[Finished results](#finished-results) · [Upcoming checks](#upcoming-checks) · [If a check misses](#if-a-check-misses) · [Changes since v1.9.15](#changes-since-last-version)
 
 ### Project scorecard
 
 | Area | Previous / 10 | v1.9.14 / 10 | What changed | What would test the limit |
 | --- | ---: | ---: | --- | --- |
-| Science | 8.5 | **9.0** | The timing control changed the detector split as predicted. The dense plasma gave the predicted decay length. | Give the walker a current and check the combined energy balance. |
+| Science | 8.5 | **9.0** | The timing control changed the detector split as predicted. The dense plasma gave the predicted decay length. | Account for the walker’s own energy and momentum when its current changes the field. |
 | Engineering | 8.0 | **8.5** | Local EM answers matched the full box. Both EM chains replayed from fixed starting states. | Measure the full cost of authenticating a region after [independent coupled replay](../runs/2026-12-25_coupled_differential.md). |
 
-These are the [project ratings from v1.9.14](https://github.com/ChapmIndustries/simulation-theory/blob/3d81a3a028ccf49e578be5408ff611bb75cb4978/handoff/briefs/BRIEF_VD_Docs_ChatGPT_2026-12-25.md). We carry them forward without rescoring. [Grok SJ](../handoff/reviews/REVIEW_PR109_Grok_SJ_2026-12-25.md) reviewed PR 109. The results added here come from PR 110. Neither a score nor a local run clears a hardware or network requirement.
+These are the [project ratings from v1.9.14](https://github.com/ChapmIndustries/simulation-theory/blob/3d81a3a028ccf49e578be5408ff611bb75cb4978/handoff/briefs/BRIEF_VD_Docs_ChatGPT_2026-12-25.md). We carry them forward without rescoring. [Grok SJ](../handoff/reviews/REVIEW_PR109_Grok_SJ_2026-12-25.md) reviewed PR 109. [Grok SL](../handoff/reviews/REVIEW_PR110_Grok_SL_2026-12-25.md) rated PR 110 **8/10 overall and 7/10 for tests**. [Three disputed test results](#what-happened-to-the-three-reported-survivors) remain on record. These review scores apply to earlier code. This update covers [PR 111 at `dfe5e53`](https://github.com/ChapmIndustries/simulation-theory/tree/dfe5e537db9f6ac7384b47ecdf3ab6af032477c1). Neither a score nor a local run clears a hardware or network requirement.
 
 ## What would change our minds?
 
@@ -55,7 +55,7 @@ The pair test (finished, CONFIRM on 2026-12-21) asked a different question. If t
 
 ### Phase 2. How much can a viewer skip?
 
-Trace possible causes backwards from a cell. This **past light cone** widens with each tick. Allow one step per tick for the gas and two for [drift and the original plasma](../runs/2026-12-25_em_cone.md). The [one-way walk](../runs/2026-12-25_coupled_cone.md#why-the-two-laws-fit-in-one-cone) uses that same field region once its links and instructions are available. The separate [magnetized fluid](contracts/CONTRACT_LatticeEM_v0.4.md#3-crossings-circuits-and-locality) can need four steps. A timing **crossover** occurs when one method overtakes the other. Count the cells read, the updates made and the time spent separately.
+Trace possible causes backwards from a cell. This **past light cone** widens with each tick. Allow one step per tick for the gas and two for [drift and the original plasma](../runs/2026-12-25_em_cone.md). The [one-way walk](../runs/2026-12-25_coupled_cone.md#why-the-two-laws-fit-in-one-cone) uses that same field region once its links and instructions are available. A two-step bound also holds for the prepared [two-way walk](contracts/CONTRACT_CoupledBlock_v0.2.md) and [mobile ions](contracts/CONTRACT_LatticeEM_v0.5.md). Their local replay costs remain unmeasured. The separate [magnetized fluid](contracts/CONTRACT_LatticeEM_v0.4.md#3-crossings-circuits-and-locality) can need four steps. A timing **crossover** occurs when one method overtakes the other. Count the cells read, the updates made and the time spent separately.
 
 On a mostly empty (**sparse**) grid, updating just the affected branches of the fingerprint tree was [3.64 times as fast](../runs/2026-12-19_incremental_root.md) as rebuilding it. On a busy (**dense**) grid, rebuilding won. Finding the changes is a separate cost. Should we scan the grid, mark changed cells as we go, or record their positions? The timing tests below favour scanning.
 
@@ -71,7 +71,7 @@ In the [v0.1 draft](contracts/CONTRACT_LatticeEM_v0.1.md), a cell holds counts o
 
 The [first measurements](../runs/2026-12-25_lattice_em_first.md) distinguish the reach of an update from the speed of a wave. A change can reach up to 2 cells in one tick through successive neighbour updates. Long waves travel at 1/2 cell per tick. At the same wavelength the speed depends on direction (**anisotropy**). The eight measured frequencies agree with the grid formula to better than 4e-6 in relative error. Evaluating that formula at equal wave number gives diagonal/axis speed ratios from 1.0002 at 0.1 to 1.0517 at 1.5.
 
-Why did the first pair of charged sheets stop? The drift rule has no momentum. We can recover the field’s work as heat from consecutive states. In v0.2 the electrons form a fluid with momentum, so they can keep moving when the electric field falls to zero. The [white paper](WHITEPAPER.md#contract-3-lattice-electromagnetism) works through the energy totals. The [slab test](#fields-and-the-quantum-walk) measures an oscillation along the electric field. The [light test](contracts/CONTRACT_LatticeEM_v0.3.md) uses a uniform ring instead. A wave moving along the ring shakes the electrons sideways. Increasing the density raises the lowest frequency that can travel. In [v0.4](../runs/2026-12-25_magnetized_plasma.md), a magnetic field can turn the flow. Can the rule tell clockwise motion from anticlockwise motion when both have the same energy? Gravity remains a separate question.
+Why did the first pair of charged sheets stop? The drift rule has no momentum. We can recover the field’s work as heat from consecutive states. In v0.2 the electrons form a fluid with momentum, so they can keep moving when the electric field falls to zero. The [white paper](WHITEPAPER.md#contract-3-lattice-electromagnetism) works through the energy totals. The [slab test](#fields-and-the-quantum-walk) measures an oscillation along the electric field. The [light test](contracts/CONTRACT_LatticeEM_v0.3.md) uses a uniform ring instead. A wave moving along the ring shakes the electrons sideways. Increasing the density raises the lowest frequency that can travel. In [v0.4](../runs/2026-12-25_magnetized_plasma.md), a magnetic field can turn the flow. Can the rule tell clockwise motion from anticlockwise motion when both have the same energy? In a separate test we let both signs of charge move. How much does the oscillation slow when the positive charges get heavier?
 
 ### Phase 5. Can a supplier choose our future?
 
@@ -91,7 +91,7 @@ December dates are in 2026, January dates in 2027. Both tables are sorted by **t
 
 The builder produces the work. Codes CC through CH name registered gas tests in the order they were written. A reviewer may sign only for work they did not write. Record who drafted the protocol, who implemented it and who checked each part. New dates and assignments are planning targets until a linked record confirms them. An outside reviewer must be named in the report before signing. Chris controls access, merges and spending. Spending needs his explicit approval. Claude checks deadlines every six hours and records misses.
 
-A **pilot** is a small trial. **PASS** requires all listed checks. **FAIL** means a required check missed. **INCONCLUSIVE** means the evidence cannot decide. Each registered test governs its own outcomes, including missing evidence. A freeze fixes the plan before execution. A **standard error** estimates uncertainty from sampling. See the [evidence record](ROADMAP_EVIDENCE.md), [scoring rules](#appendix-exact-scoring-rules) and [phase results](#exit-tests). Italicised, dated filenames identify planned records in [runs](../runs/). The EM and walk studies below identify **local registrations** where the authors report writing and hashing a plan before its run. This includes VA, VB-1 and its later sparse supplement, VC and VE. The hash identifies the text but supplies no external timestamp. We reserve **registered** without qualification for a repository record that predates collection.
+A **pilot** is a small trial. **PASS** requires all listed checks. **FAIL** means a required check missed. **INCONCLUSIVE** means the evidence cannot decide. Each registered test governs its own outcomes, including missing evidence. A freeze fixes the plan before execution. A **standard error** estimates uncertainty from sampling. See the [evidence record](ROADMAP_EVIDENCE.md), [scoring rules](#appendix-exact-scoring-rules) and [phase results](#exit-tests). Italicised, dated filenames identify planned records in [runs](../runs/). The EM and walk studies below identify **local registrations** where the authors report writing and hashing a plan before its run. This includes VA, VB-1 and its later sparse supplement, VC, VE, WA-1 and WB. WE-AB-1 is a draft with a local simulation only. The hash identifies the text but supplies no external timestamp. We reserve **registered** without qualification for a repository record that predates collection.
 
 ### Finished results
 
@@ -123,6 +123,9 @@ A **pilot** is a small trial. **PASS** requires all listed checks. **FAIL** mean
 | Dec 25 | VC | ChatGPT | Separate implementation | **Final comparison PASS.** The [clean-room program](../runs/2026-12-25_coupled_differential.md) matched 1,024 random cases and the UA-1 and UB histories after two clarifications. |
 | Dec 25 | VE | ChatGPT | Python, JavaScript and offline browser | **Lesson 8 PASS.** [All 900 state fingerprints](../runs/2026-12-25_explorer_lesson8.md) matched. QUIZ and VISITS remain open. |
 | Dec 25 | VF | Claude (revision) | [Grok SF](../handoff/reviews/REVIEW_LatticeEM_Mutants_SchwingerV3_Grok_2026-12-25.md), [ChatGPT VF](../handoff/reviews/REVIEW_SchwingerV3_ChatGPT_VF_2026-12-25.md) | **Wording revised, still DRAFT.** The [local simulator rehearsal](../runs/2026-12-25_schwinger_v3_REGISTRATION_DRAFT.md) passed 17/17. The echo comparison was OPEN. |
+| Dec 25 | WA-1 | ChatGPT | Replay and [separate checks](../tests/test_backreaction_oracle.py) | **Combined test 3 PASS** under the [local plan](../runs/2026-12-25_walk_backreaction_REGISTRATION.md). The [walk changed its own interference](../runs/2026-12-25_walk_backreaction.md) in vacuum and plasma. All 108 snapshots replayed. Closed-system energy and momentum remain open. |
+| Dec 25 | WB | ChatGPT | [Second solver](../tests/test_two_species_oracle.py) with shared starts | **Mobile ions PASS** under the [local plan](../runs/2026-12-25_two_species_REGISTRATION.md). All [11 frequencies and 7,257 block audits](../runs/2026-12-25_two_species.md) met their limits. |
+| Dec 25 | WE-AB-1 | ChatGPT | Local record check | **Rehearsal PASS, 3/3.** The [one-qubit simulation](../runs/2026-12-25_walk_gauge_hardware_REHEARSAL.md) used a saved calibration. The [hardware plan](../runs/2026-12-25_walk_gauge_hardware_REGISTRATION_DRAFT.md) remains **DRAFT**. No IBM job. |
 | Dec 27 | MARK | ChatGPT | Grok | **Change marks. Correctness PASS, speed FAIL**, finished Dec 20. [All answers matched and both omissions were caught](../runs/2026-12-20_dirty_set.md). Sparse time rose about 0.7% using separate run medians. [Keep scanning](#changed-cells). |
 | Dec 28 | EM-CHECK | ChatGPT (TA) | Independent of EM1. Grok sign-off on TA pending | **Sample PASS**, finished Dec 25. From the [written rule](contracts/CONTRACT_LatticeEM_v0.1.md), a [separate implementation](../impl/lattice_em_ref2.py) matched [2,000/2,000 post-tick roots](../tests/test_lattice_em_differential.py) against each engine. The [review](../handoff/reviews/REVIEW_LatticeEM_IndependentImpl_ChatGPT_2026-12-25.md) found failures outside this sample. The [tick limit](#fields-and-the-quantum-walk) now agrees for full steps. |
 | Jan 3 | SCH2 | Grok (draft), Claude (code and run) | Grok (implementation), Gemini (wording) | **Schwinger second device. Registered FAIL**, finished Dec 24. After freeze `b4a3ba4` and [Chris’s typed approval](../runs/2026-12-24_schwinger_v2_ibm_fez.md), one job ran on IBM Fez, excluding Kingston. With the same margins, 16 of 17 checks passed and one failed, test C at tick 6. [Audit](../runs/quantum/2026-12-24_schwinger_v2_ibm.check_output.log) and [review limits](#two-different-hardware-decisions). Both device registrations are closed. |
@@ -151,6 +154,8 @@ A **pilot** is a small trial. **PASS** requires all listed checks. **FAIL** mean
 
 ### Gas and lessons
 
+**From pairs to groups.** The three-particle models at densities 1/4 and 1/8 and the four-particle model at 1/8 met their numerical limits. The CG-v1 margin was narrow. Error plus uncertainty came to 0.000207 against 0.000220 allowed. At 3/8, the [blind test](../runs/2026-12-23_three_eighths_REGISTRATION.md#prior-information) confirmed the four-particle prediction at 16 ticks and the three-particle prediction at 64 ticks.
+
 **CC-v1 timing correction.** The [registration header](../runs/2026-12-20_excess_viscosity_REGISTRATION.md) says about 02:30 ET on Dec 21. The [freeze commit](https://github.com/ChapmIndustries/simulation-theory/commit/3445dbe1679af80586122239cdc6ffc236222f19) records 02:06:16 ET (07:06:16 UTC). The [run note](../runs/2026-12-21_excess_viscosity.md#execution) puts execution at about 02:06–02:25 ET and reports a prior push. Use the Git time for the commit. The approximate header time does not match the Git commit timestamp. Git records the commit time locally. It does not record when the file was uploaded to GitHub, and no independent receipt here proves the exact minute it became public. Keep the original record.
 
 **CG-v1 launch ruling (CG-RULE, Dec 28).** A tool stopped the first launch at the 90-minute limit. It wrote no output and exposed no partial result. The team relaunched unchanged code at the same commit, `7efd6d6`, and that process finished. The [result](../runs/2026-12-22_degree_four_RESULT.md) labels the 10.1-standard-error comparison post hoc. The [plan](../runs/2026-12-22_degree_four_REGISTRATION.md) forbids retries and caps CPU time at 27,760 seconds. Claude will publish user and system CPU totals including workers for both launches, or identify missing logs. Wall time alone cannot settle the cap.
@@ -165,7 +170,7 @@ The [local plan](../runs/2026-12-25_explorer_lesson8_REGISTRATION.md) and [run](
 
 ### Fields and the quantum walk
 
-[PR 108](https://github.com/ChapmIndustries/simulation-theory/tree/93e00cb7e85c28c54c7e22994297c171cf6225e2) tested independent replay, an oscillating plasma and a walker in a fixed field. [PR 109 at `e9f3389`](https://github.com/ChapmIndustries/simulation-theory/tree/e9f3389335d52cd0e3cafaf5909933750868ab3e) added a moving field, light in plasma, local replay and a ledger for EM. [PR 110](https://github.com/ChapmIndustries/simulation-theory/tree/58210bbbba24b0642fa096569dd662855e5d57fe) tests magnetic rotation, local answers for the walker and a second implementation of the earlier rules. The [white paper](WHITEPAPER.md#contract-3-lattice-electromagnetism) works through the calculations. Each stage reads neighbours. Stored states use integers. Measured frequencies, fits and timings never drive an update.
+[PR 108](https://github.com/ChapmIndustries/simulation-theory/tree/93e00cb7e85c28c54c7e22994297c171cf6225e2) tested independent replay, an oscillating plasma and a walker in a fixed field. [PR 109 at `e9f3389`](https://github.com/ChapmIndustries/simulation-theory/tree/e9f3389335d52cd0e3cafaf5909933750868ab3e) added a moving field, light in plasma, local replay and a ledger for EM. [PR 110](https://github.com/ChapmIndustries/simulation-theory/tree/58210bbbba24b0642fa096569dd662855e5d57fe) tests magnetic rotation, local answers for the walker and a second implementation of the earlier rules. [PR 111](https://github.com/ChapmIndustries/simulation-theory/tree/dfe5e537db9f6ac7384b47ecdf3ab6af032477c1) adds a walk that changes the field, a separate plasma with moving ions and a local circuit rehearsal. The [white paper v1.0.30](WHITEPAPER.md#contract-3-lattice-electromagnetism) works through the calculations. Each stage reads neighbours. Stored states use integers. Measured frequencies, fits and timings never drive an update.
 
 #### EM-CHECK. Can another program replay the rule?
 
@@ -190,7 +195,7 @@ The [local pre-run plan and results](../runs/2026-12-25_lattice_em_plasma.md) gi
 
 The [walk](contracts/CONTRACT_QuantumWalk_v0.2.md) uses links prepared from one static EM v0.1 snapshot per flux setting. Both paths and both detectors touched only zero electric and magnetic fields. At tick 9 the primary input gave probabilities of **8/12, 10/12, 4/12 and 2/12** at the same detector for zero through three enclosed quarter-turns, respectively. The [run](../runs/2026-12-25_walk_aharonov_bohm.md) matched both weights and the denominator for all four fluxes and all three inputs. Total probability stayed one. Changing local phase conventions consistently left every probability unchanged.
 
-The [predicted weights](../runs/2026-12-25_walk_aharonov_bohm_REGISTRATION.md) and the prediction file’s hash were posted in the task conversation before execution, without an independent timestamp or advance Git commit. The EM clock stayed at zero and the walker supplied no current. This one-way test used software only. The [IBM circuit plan](../runs/2026-12-25_walk_aharonov_bohm_IBM_PLAN.md) remains a proposal.
+The [predicted weights](../runs/2026-12-25_walk_aharonov_bohm_REGISTRATION.md) and the prediction file’s hash were posted in the task conversation before execution, without an independent timestamp or advance Git commit. The EM clock stayed at zero and the walker supplied no current. This one-way test used software only. The [IBM circuit plan](../runs/2026-12-25_walk_aharonov_bohm_IBM_PLAN.md) led to the [local rehearsal below](#we-ab-1-can-one-qubit-show-the-switch).
 
 **Reviews of PR 108.** [Grok SH](https://github.com/ChapmIndustries/simulation-theory/blob/3d81a3a028ccf49e578be5408ff611bb75cb4978/handoff/reviews/REVIEW_PR108_Grok_SH_2026-12-25.md) repeated EM2 and AB, found that the tests caught all 12 planted faults and gave **WHOLE 9/10**. Gemini SI checked the two frequencies and all 12 static detector pairs by hand, rating physics **9/10** and honesty **9.5/10**. The [VD brief](https://github.com/ChapmIndustries/simulation-theory/blob/3d81a3a028ccf49e578be5408ff611bb75cb4978/handoff/briefs/BRIEF_VD_Docs_ChatGPT_2026-12-25.md) records both ratings. These reviews concern EM2 and AB. The four results below come from PR 109.
 
@@ -204,7 +209,7 @@ In [combined test 2](contracts/CONTRACT_CoupledBlock_v0.1.md), advance the plasm
 | Kept at their starting values | 0 | 4 |
 | One tick late | 4 | 0 |
 
-These counts give exact probabilities in software. The field acts on the walker. There is **no backreaction** from the walker onto the field and no hardware result. Each joint fingerprint covers both states. Replay still needs the ordered instructions for the hops and phase changes.
+These counts give exact probabilities in software. In UA-1 only the field acts on the walker. WA-1 tests the reverse effect too. Each joint fingerprint covers both states. Replay still needs the ordered instructions for the hops and phase changes.
 
 #### UB. How far does light reach?
 
@@ -254,10 +259,45 @@ The author wrote the [clean-room implementation](../impl/coupled_block_ref.py) f
 
 The [final comparison](../runs/2026-12-25_coupled_differential.md#coverage) matched all 1,024 random cases, 120 joint snapshots from UA-1 and 13,324 plasma snapshots from UB. Within a phase convention the fingerprints matched exactly. Across conventions the amplitudes and links changed together as predicted. This checks the earlier trajectories. Fitting the waves again and independently implementing v0.4 were outside its scope.
 
+#### What happened to the three reported survivors?
+
+A **mutant** is a deliberate change to the code. It survives if the tests still pass. [Grok SL’s review of PR 110 and Claude’s recheck](../handoff/reviews/REVIEW_PR110_Grok_SL_2026-12-25.md) differ on which changes escaped detection. Grok reported that the tests caught 16 of 19 edits. Claude tried to recreate the other three and the module tests caught each one.
+
+| Reported survivor | What caught Claude’s reconstruction |
+| --- | --- |
+| M4, leave a momentum fraction unreduced | The electron turn test rejected the stored form. |
+| C2, shift a bound on the four allowed phases | One test caught a rule allowing 4. Another caught a rule excluding 0. |
+| C4, count one extra starting cell | The input check requires exactly 145. |
+
+None of the three survivors reproduced in Claude’s check. The original score and count stand pending comparison with Grok’s exact edits. A dedicated test suite for the [JavaScript EM engine](../viewer/lattice_em.js) remains open alongside the existing [offline lesson check](../viewer/check_lesson8_browser.js).
+
+#### WA-1. Can the walker change its own odds?
+
+Imagine two paths out and back. A crossing changes the electric field on the very link the walker will use on its return. The changed field shifts the phase of one returning wave by half a turn. This is **backreaction**. The [two-way rule](contracts/CONTRACT_CoupledBlock_v0.2.md) uses the previous electric field to guide this hop. The current from the hop can affect the next one.
+
+In the [5 × 5 test](../runs/2026-12-25_walk_backreaction.md), switch off just the current supplied by the walker. At tick 3 the east and north detectors get 9 and 1 units out of 50. Switch it on and they get **1 and 9**. The other 40 stay elsewhere. The swap held in vacuum and full-density plasma, for both charge signs and both ways of labelling phase. On a separate 15 × 15 grid, a packet moved east. A magnetic probe moving north read **256, 64, 16, 4, 1** at ticks 2–6, all zeros with the source off. One row ahead, the magnetic probe still read zero. This traces a moving front. It gives no decay rate at a fixed point.
+
+[Gemini’s research note](../handoff/research/RESEARCH_Backreaction_WalkMaxwell_Gemini_2026-12-25.md) explains how using the same signed crossings in both updates keeps the charge and field in step. A current around a loop can leave every cell’s charge unchanged. Check the links too. The [run](../runs/2026-12-25_walk_backreaction.md#audit-and-replay) found zero local charge error and zero joint Gauss error. The work calculation balanced on all 88 blocks, even when field energy rose. The [tests caught all 11 deliberate code changes](../runs/2026-12-25_walk_backreaction.md#independent-tests-and-mutations). The field is classical. An opposite charge stays where the walker began, and the program prescribes the route. The walker’s own energy and recoil remain unaccounted for.
+
+#### WB. What if the positive charges can move?
+
+In the original v0.2 plasma the positive ions stayed fixed. Give them momentum and both signs move back towards balance. At 16 times the electron mass, [ion recoil](../runs/2026-12-25_two_species.md) raised the frequency from 0.355421201 to 0.366481963 radians per tick. At 64 times the mass it rose only to 0.358217009. The [white paper](WHITEPAPER.md#what-changes-when-ions-can-move) shows why a fourfold change of mass gives a fourfold change in the correction to the grid formula.
+
+With electron pressure, a neutral squeeze excited a slow wave and a fast oscillation at each of four wavelengths. The matching pressure-off control stayed still for 64 ticks. The worst frequency error was 2.85 × 10⁻⁹ radians per tick against a limit of 2 × 10⁻⁶. A second solver used the same starting data. The two programs agreed on a single digest covering 7,267 state fingerprints, including ten starts.
+
+[LatticeEM v0.5](contracts/CONTRACT_LatticeEM_v0.5.md) extends the original v0.2 plasma separately from magnetic rotation and the walker. The [ledger specification](SPEC_CORE_LEDGER.md#9-open-points) reserves `0x454D0005` for this draft box. The EM chain still accepts only drift and undriven v0.2 plasma. The [WB tests](../runs/2026-12-25_two_species.md#mutation-evidence) caught all ten deliberate code changes.
+
+#### WE-AB-1. Can one qubit show the switch?
+
+The [draft](../runs/2026-12-25_walk_gauge_hardware_REGISTRATION_DRAFT.md) represents the two paths of the first walk in a fixed field with one quantum bit. The two-arm cases use input X, which gives both paths equal weight. That changes the predictions from those for input K above. In a [local simulation](../runs/2026-12-25_walk_gauge_hardware_REHEARSAL.md) using a saved Fez calibration, the plus detector fired **8,087** times at zero phase, **114** at a half-turn (π) and **4,055** with one arm open at zero phase. Each case had 8,192 trials. The ideal counts are 8,192, zero and 4,096. The largest error including the safety margin was 0.037822. Each case needed less than 0.10.
+
+**DRAFT, 0 QPU seconds used.** The team estimates 16.336 seconds of quantum processor time for a future job. No job was submitted. Before any attempt, review the protocol, freeze it with the tested runner and software versions, verify safeguards and budget, and obtain Chris’s separate typed yes. Keep submission disabled meanwhile. The Schwinger plan and BLOCK have separate decisions.
+
 #### What still needs evidence?
 
 - **Replay records.** The [earlier roadmap](https://github.com/ChapmIndustries/simulation-theory/blob/93e00cb7e85c28c54c7e22994297c171cf6225e2/docs/ROADMAP.md#fields-and-the-quantum-walk) asked for every tick’s root. A digest of many roots cannot show the first mismatch. Keep the full sequences and the external schedules. The [two EM chains](../runs/2026-12-25_em_ledger.md) cover drift and undriven v0.2 plasma only.
-- **Next checks.** Can another program reproduce the [v0.4 rotations](../runs/2026-12-25_magnetized_plasma.md) and their exact energy balance? Can we check a local answer without reading two full states? Can the [walker](../runs/2026-12-25_coupled_block.md) supply current while the combined system accounts for energy and momentum?
+- **Next checks.** Can another program reproduce the [v0.4 rotations](../runs/2026-12-25_magnetized_plasma.md) and their exact energy balance? Can we check a local answer without reading two full states? Can a second implementation reproduce WA-1 from the written rule alone? Can we track the energy and momentum of the walker together with the field and everything that steers it?
+- **Research ideas.** [Gemini SN](../handoff/research/RESEARCH_Backreaction_WalkMaxwell_Gemini_2026-12-25.md) suggests reversing a packet and varying the density of the walk charge. Derive predictions for this grid and fix the checks before running either test. The moving probe in WA-1 and the ordinary ions in WB answer different questions.
 
 ### Recording changes and checking independent work
 
@@ -293,12 +333,22 @@ At least 80% of measurements must preserve **zero net charge** (positive and neg
 - **Fields and replay.** The [2D vacuum pulse](../runs/2026-12-25_lattice_em_first.md) drifted most at low amplitude. The v0.1 capacitor stopped short of reversal. We can reconstruct the work as heat. The [plasma result](../runs/2026-12-25_lattice_em_plasma.md) bounds drift for two releases only. [TA](#fields-and-the-quantum-walk) found two arithmetic errors invisible to charge checks and a disagreement over the last legal tick. The full-step checks now agree.
 - **Local EM checks.** A one-cell border missed an influence two cells away under drift and undriven v0.2 plasma. The [renderer](../runs/2026-12-25_em_cone.md) allows two. A [tile check](../runs/2026-12-25_em_ledger.md#what-a-region-check-proves) missed the altered magnetic field whenever it sampled a different tile.
 - **Coupled timing.** The [dense walk](../runs/2026-12-25_coupled_cone.md) ran faster locally even on the smallest grid, against the prediction. The subsequent sparse runs changed which method won more than once.
-- **Interference on hardware.** IBM Kingston missed the interference limit at tick 2 for reasons still unknown. Both software walks leave that miss unchanged.
+- **Interference on hardware.** IBM Kingston missed the interference limit at tick 2 for reasons still unknown. The software walks and local circuit rehearsal leave that miss unchanged.
 - **Choosing outcomes.** In simulation, a dishonest supplier could steer the next state by forcing outcomes, retrying until it liked a result, backdating a promise or picking a favourable randomness schedule. Fixed schedules blocked the tested steering methods in simulation. Choosing a schedule after seeing the draw can still steer the outcome, and the hardware trial must independently establish when the schedule became public. An early automated search underestimated the possible bias by a factor of ten. A supplier could still hide bad runs and publish only good ones.
 - **Schwinger model on hardware.** On [IBM Kingston](../runs/2026-12-23_schwinger_v1_ibm_kingston.md) (2026-12-23), 16 of 17 checks passed. The density error at tick 4 was 0.0401 against 0.0371 allowed. Every field and distance check passed. On [IBM Fez](../runs/2026-12-24_schwinger_v2_ibm_fez.md) (2026-12-24), 16 of 17 checks passed. The tick-6 distance was 0.0963 against 0.0797 allowed. Both verdicts are FAIL and both registrations are closed.
 - **Checking hardware evidence.** Two reviews found faults that blocked approval. Checks now reject edited counts. Even if two operators download identical records, they cannot tell whether someone replaced the entire record or hid other jobs. Hardware clearance remains open.
 
 ## Changes since last version
+
+| Area | Change from v1.9.15 to v1.9.16 | Evidence |
+| --- | --- | --- |
+| Two-way walk | Recorded the detector swap, the moving probe and the limits of the work check. | [WA-1](../runs/2026-12-25_walk_backreaction.md) |
+| Plasma | Separated ion recoil from the pressure needed for the slow wave. Kept the box identifier separate from chain acceptance. | [WB](../runs/2026-12-25_two_species.md) |
+| Quantum | Added the one-qubit rehearsal, raw counts and remaining approval steps. Hardware stays disabled. | [WE-AB-1](../runs/2026-12-25_walk_gauge_hardware_REHEARSAL.md) |
+| Research | Distinguished the tested current rule from proposed radiation and density tests. | [Gemini SN](../handoff/research/RESEARCH_Backreaction_WalkMaxwell_Gemini_2026-12-25.md) |
+| Review | Kept Grok’s PR 110 score, Claude’s unsuccessful attempt to reproduce three survivors and the outstanding tests for the JavaScript EM engine. | [Grok SL and Claude](../handoff/reviews/REVIEW_PR110_Grok_SL_2026-12-25.md) |
+
+## Changes since v1.9.14
 
 | Area | Change from v1.9.14 to v1.9.15 | Evidence |
 | --- | --- | --- |
@@ -618,6 +668,8 @@ python experiments/schwinger_run.py --registration v2 --check runs/quantum/2026-
 
 **NOISE — classical only.** `schwinger-n4-noise-v1` scored the same 17 checks per setting. Report all seven rows even if a later setting passes. Only the three two-qubit error settings enter the primary answer. One seeded run per setting cannot locate a continuous threshold or diagnose either hardware failure.
 
+In a [classical software simulation](../runs/2026-12-24_schwinger_noise_v1_RESULT.md) on 2026-12-24 after two outside reviews, models built from all four saved IBM error-rate snapshots passed all 17 checks. The Kingston and Fez models under-predicted the errors seen on those devices. When we simulated only random scrambling after each two-qubit gate, an average error rate of 0.004 (0.4% per gate) passed and 0.008 (0.8%) failed.
+
 **Schwinger v3 · DRAFT.** [Grok SF](../handoff/reviews/REVIEW_LatticeEM_Mutants_SchwingerV3_Grok_2026-12-25.md) recommended **FREEZE** and reported 14 passes and 14 skips without Qiskit. [ChatGPT VF](../handoff/reviews/REVIEW_SchwingerV3_ChatGPT_VF_2026-12-25.md) gave the second outside read, **FIX-THEN-FREEZE**. The [revision](../runs/2026-12-25_schwinger_v3_REGISTRATION_DRAFT.md#revision-2026-12-25-12-pm-et-still-draft) changed the question and the interpretation of LOW and HIGH. The 17 science checks, shot count, echo depths, cut points and acceptance rule stayed fixed.
 
 On the revised draft (dictionary hash beginning `1809f6ae`), the local `fake_fez` rehearsal passed 17/17, the secondary reading was OPEN and the audit of 42 stored records passed. Only local simulation is allowed. A freeze with its own hash and Chris’s separate typed approval for hardware remain outstanding. Neither outside read supplies SCH2-REVIEW or clears BLOCK.
@@ -630,7 +682,7 @@ Under the [closure rules](CONTRACT_QRG6_Hardware_v0.2.md#closure), save *result.
 
 ### If a check misses
 
-Log the ID, observed evidence, responsible person and next action. For completed studies these are the responses to the original rules. Keep the published outcome. A new test needs its own record.
+Log the ID, observed evidence, responsible person and next action. For completed studies keep the published outcome. The responses below guide follow-up. The original plan governs the decision. A new test needs its own record.
 
 | Target | ID | Response |
 | --- | --- | --- |
@@ -656,6 +708,14 @@ Log the ID, observed evidence, responsible person and next action. For completed
 | Dec 25 | UB | Report the density, mode or drive, first failed check and original margin. Keep the fit window fixed. |
 | Dec 25 | UC | Save the first mismatched cell, delay and input region. Report a timing loss separately from equality. |
 | Dec 25 | UE | Stop at the first invalid height. Preserve the trusted starting root, parent and failed check. Distinguish a missed sample from a full replay failure. |
+| Dec 25 | VA | Preserve any wrong turn, failed work identity or missed frequency even when the energy magnitude agrees. |
+| Dec 25 | VB-1 | Keep the first differing input or output. Report the timing miss separately from the exact comparisons. |
+| Dec 25 | VC | Record each interpretation difference and keep the initial discrepancies with the final comparisons. |
+| Dec 25 | VE | Preserve the first divergent tick or failed browser action and hold claims about the affected lesson. |
+| Dec 25 | VF | Keep Schwinger v3 in draft if a review issue remains unresolved. No hardware approval follows from a simulation. |
+| Dec 25 | WA-1 | Record the first failing link, site, detector or replay step. A rejected or missing planned case fails the test. |
+| Dec 25 | WB | Keep the first failed case or audit with its original targets. Report drift even if the work identity holds. |
+| Dec 25 | WE-AB-1 | A valid miss is FAIL. Incomplete or inconsistent records are INVALID. Preserve the first batch and keep hardware disabled. |
 | Dec 27 | MARK | Publish the first state, mask or root error or the complete timing loss. Keep scanning. Retain a correctness pass if only speed failed. |
 | Dec 28 | CG-RULE | Identify any missing log or reviewer. Leave compliance open without a supported determination. No additional launch. |
 | Dec 28 | EM-CHECK | Trace mismatches to their first tick, state and rule. Retain the sample result and test both sides of the terminal tick on each implementation. |
@@ -710,7 +770,10 @@ The **Schwinger model** describes charges interacting through an electric field 
 | 4.1–4.6 Waves, energy and gravity | Formal phase tests remain open. EM1 measured wave dispersion and energy drift. A4 derives current work. Independent replay agreed on the sample and the [terminal tick check](../tests/test_lattice_em_differential.py) now agrees. | [Evidence §4](ROADMAP_EVIDENCE.md#phase-4) and [EM1](../runs/2026-12-25_lattice_em_first.md) |
 | 4 Light in plasma | EM2 met both slab predictions. The v0.3 test met ten free-wave predictions and both driven profiles. | [EM2](../runs/2026-12-25_lattice_em_plasma.md) and [UB](../runs/2026-12-25_light_in_plasma.md) |
 | 4 Magnetized plasma | Signed turns, constrained oscillations and both free modes passed. Exact magnetic work was zero. Long runs remain open. | [VA](../runs/2026-12-25_magnetized_plasma.md) |
-| 4–5 Shared fields and walk | Both static and evolving fields gave the predicted detector weights in software. A [second program](../runs/2026-12-25_coupled_differential.md) reproduced the joint states. Feedback and hardware remain open. | [AB](../runs/2026-12-25_walk_aharonov_bohm.md) and [UA-1](../runs/2026-12-25_coupled_block.md) |
+| 4 Mobile ions | Recoil and both pressure modes passed. The two-species rule remains a draft outside the chain. | [WB](../runs/2026-12-25_two_species.md) |
+| 4–5 Shared fields and walk | Both static and evolving fields gave the predicted detector weights in software. A [second program](../runs/2026-12-25_coupled_differential.md) reproduced the joint states. These first two tests used one-way coupling. | [AB](../runs/2026-12-25_walk_aharonov_bohm.md) and [UA-1](../runs/2026-12-25_coupled_block.md) |
+| 4–5 Backreaction | The walk changed the field and its own interference. The joint charge and signed work checks passed. Closed-system energy and momentum remain open. | [WA-1](../runs/2026-12-25_walk_backreaction.md) |
+| 5 Gauge walk | Local simulator 3/3. Circuit hardware plan still DRAFT. | [WE-AB-1](../runs/2026-12-25_walk_gauge_hardware_REHEARSAL.md) |
 | 5.1 and 5.3 Walks and replay | Basic walk and independent record checks passed. Interference split | [Evidence §5](ROADMAP_EVIDENCE.md#phase-5), [Kingston](../runs/2026-12-13_walk_momentum_ibm_kingston.md) and [Fez](../runs/2026-12-14_walk_momentum_v2_ibm_fez.md) |
 | 5.2 Schwinger model of charges on a line | Noise rehearsal passed 17 of 17 with little room on the limiting checks. **Both hardware runs were registered FAIL.** On each, 16 of 17 checks passed and one failed. Kingston (2026-12-23) missed tick-4 density, 0.040 against 0.037, with every field and closeness check passing. Fez (2026-12-24) missed tick-6 distance, 0.096 against 0.080. Both IDs are closed. [Both v3 reviews](#two-different-hardware-decisions) are in. The [revised plan](../runs/2026-12-25_schwinger_v3_REGISTRATION_DRAFT.md) remains DRAFT. | [Kingston](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), [Fez](../runs/2026-12-24_schwinger_v2_ibm_fez.md) and [classical control](../runs/2026-12-24_schwinger_noise_v1_RESULT.md) |
 | 5 Supplier influence and registration | No changed outcomes in paired tests. Six simulated blocks replayed with real, already published pulses. Advance publication remains unproved | [Paired tests](../runs/2026-12-17_qblock_steer_v7.md) and [registration](../runs/2026-12-17_qblock_registration6_beacon_attack.md) |

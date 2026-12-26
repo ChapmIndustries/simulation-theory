@@ -43,6 +43,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node --version
+      - name: Explorer EM matches the scalar Python contract at every tick
+        run: |
+          python3 tests/fixtures/generate_lattice_em.py --check
+          node --test tests/lattice_em.test.js
       - name: JavaScript ledger rebuilds all four published forced chains (four processes, about 6 minutes)
         run: node viewer/check_forced_chains.js runs/2026-12-12_forced_channel_chain.json
   explorer-browser:

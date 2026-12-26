@@ -1,4 +1,4 @@
-"""The explorer's quiz (lesson 9): embedded data equals viewer/quiz_v0.2.json, is well formed, and the page
+"""The explorer's quiz (tab 10): embedded data equals viewer/quiz_v0.2.json, is well formed, and the page
 scores, explains, locks answers and restarts correctly in a real browser when Playwright is available."""
 from collections import Counter
 import json
@@ -75,7 +75,7 @@ def test_teacher_key_matches_quiz():
 def test_quiz_text_is_always_escaped():
     """Every quiz field the lesson prints goes through esc(), so text with < or & cannot become markup."""
     src = HTML.read_text(encoding="utf-8")
-    lesson = src[src.index('["9. Quiz"'):src.index("function renderLesson")]
+    lesson = src[src.index('["10. Quiz"'):src.index("function renderLesson")]
     assert "const esc = (s) =>" in src
     for field in ("q.group", "q.q", "q.why", "q.miscon", "q.section"):
         uses = re.findall(r"(\w*)\(?\$\{([^}]*\b" + re.escape(field) + r"\b[^}]*)\}", lesson)

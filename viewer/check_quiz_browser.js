@@ -1,4 +1,4 @@
-/* Exercise all four choices on all 30 items in lesson 9. The first pass alternates
+/* Exercise all four choices on all 30 items in the quiz. The first pass alternates
  * wrong and right answers. Each later pass rotates the choice one place. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -24,7 +24,7 @@ const score = (right, done) => `Score ${right} of ${done} answered (${Q.length} 
 async function check(page) {
   page.on('pageerror', e => errs.push(String(e)));
   await page.goto(pathToFileURL(path.join(__dirname, 'explorer.html')).href);
-  await page.click('#tabs button[data-l="8"]');
+  await page.click('#tabs button[data-l="9"]');
   assert.deepEqual(await page.evaluate(() => QUIZ), quiz, 'embedded quiz differs from quiz_v0.2.json');
   assert.equal(Q.length, 30);
   const jump = page.locator('#qjump');

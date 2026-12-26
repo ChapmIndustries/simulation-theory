@@ -2,11 +2,14 @@
 
 AA · 2026-12-26 · Local exact-integer experiment · 32 by 32 periodic box
 
-**PASS.** All three nonzero modes showed restoring oscillations. The longest
-wavelength took slightly longer than the uniform mode. The next two
-took successively less time. All eight disconnected controls kept
-their initial electric field. The field and current patterns passed
-the spatial checks at every tested wave number.
+**PASS.** What changes when the electric field starts stronger in some
+places than in others? The peaks and troughs of a standing wave stayed
+in place while the field rose and fell. One cycle took about 37.5
+simulation steps for a uniform field, 37.8 for the longest wave, then
+35.9 and 29.0 for the two shorter waves. All four times passed the
+0.4% timing test. The field and the flow of charge followed the predicted
+patterns across the grid. In all eight controls, breaking either link
+between moving charge and the field left the field fixed.
 
 [Contract](../docs/contracts/CONTRACT_RationalPhaseWalk_v0.2.md) ·
 [Registration](2026-12-26_walk_plasma4_REGISTRATION.md) ·

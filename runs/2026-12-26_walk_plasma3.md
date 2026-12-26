@@ -2,13 +2,15 @@
 
 ZA · 2026-12-26 · RationalPhaseWalk v0.1 · 4 by 4 periodic box
 
-**PASS.** At all three densities the field oscillated at the predicted
-rate only when the walk could change the field and the field could
-change the walk. All nine connected histories met the period and
-whole-trace gates. All eighteen disconnected histories kept a constant
-field. Each disconnection changed the measured walk velocity relative
-to its connected twin. The finite test passed at the original settings,
-at twice the link resolution and at half the starting field.
+**PASS.** A small electric field set charge moving in the same direction
+across the grid. As the charge kept moving, the field weakened, crossed
+zero and built up in the opposite direction. More charge per cell made
+each swing faster. At the original settings a full cycle took about
+113, 57 and 37.5 simulation steps as the density rose. All nine runs
+with feedback passed the 1% timing test, though each estimate fell just
+outside the much narrower predicted range. Breaking either link between
+the field and the moving charge left the field constant in all 18
+controls.
 
 [Prospective registration](2026-12-26_walk_plasma3_REGISTRATION.md) ·
 [Contract](../docs/contracts/CONTRACT_RationalPhaseWalk_v0.1.md) ·

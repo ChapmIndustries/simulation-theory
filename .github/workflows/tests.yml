@@ -62,6 +62,11 @@ jobs:
           python3 tests/fixtures/generate_walk_plasma_lab.py --check
           node --test tests/walk_plasma_lab.test.js
           python3 experiments/walk_plasma_lab_mutants.py
+      - name: Lesson 12, XB-4 integer parity and behavioral mutation checks
+        run: |
+          python3 tests/fixtures/generate_walk_waves_lab.py --check
+          node --test tests/walk_waves_lab.test.js tests/walk_waves_witness.test.js
+          python3 experiments/walk_waves_lab_mutants.py
       - name: JavaScript ledger rebuilds all four published forced chains (four processes, about 6 minutes)
         run: node viewer/check_forced_chains.js runs/2026-12-12_forced_channel_chain.json
   explorer-browser:
@@ -94,7 +99,9 @@ jobs:
         run: node viewer/check_lesson10_browser.js
       - name: Lesson 11, three walk densities and both controls offline
         run: node viewer/check_lesson11_browser.js
-      - name: Tab 12, all 36 quiz questions in Chromium
+      - name: Lesson 12, standing waves and independent replay offline
+        run: node viewer/check_lesson12_browser.js
+      - name: Tab 13, all 39 quiz questions in Chromium
         run: node viewer/check_quiz_browser.js
   go-implementation:
     # Fourth implementation, written by Grok from the specification alone (Go, own BLAKE2b).

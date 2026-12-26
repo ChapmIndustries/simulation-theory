@@ -230,3 +230,24 @@ def test_false_orbit():
     rows, pin = _seal(headers, openings)
     with pytest.raises(R.ReplayMismatch):
         A.audit(g, headers, rows, pin, BEACON, T, 1, openings.__getitem__)
+
+
+def test_cells_match_published_rows():
+    """Grok SW P1: pin the absolute cell record layout against the frozen AC packet.
+
+    rows.hex is SHA-pinned in test_rphase_publication and was cross-checked there against an
+    independent two-channel oracle, so a change to the cell index byte, height field or
+    payload order in production now fails here.
+    """
+    from pathlib import Path
+
+    rows = bytes.fromhex(
+        (Path(__file__).resolve().parents[1] / "runs/2026-12-26_rphase_ledger/rows.hex").read_text(encoding="ascii")
+    )
+    chain = R.Chain.start(Walk.start(1))
+    for h in range(1, 4):
+        chain.advance()
+        assert A.row(chain.blocks[-1], A.expand(chain.world)) == rows[32 * (h - 1): 32 * h], h
+    one = A.cell(7, 5, ((1, 2), (3, 4), (5, 6), (7, 8)))
+    payload = b"".join(A.encode(v) for v in range(1, 9))
+    assert one == L.H(b"st-rp-cell", pack("<QB", 7, 5) + payload)

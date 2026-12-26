@@ -5,12 +5,13 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MODULES = ("stledger", "lattice_em", "light_lab", "walk_lab", "recoil_lab", "walk_plasma_lab", "walk_waves_lab")
+MODULES = ("stledger", "lattice_em", "light_lab", "walk_lab", "recoil_lab", "walk_plasma_lab", "walk_waves_lab", "walk_light_lab")
 QUIZZES = {
     "quizdata": "quiz_v0.2.json",
     "recoilquiz": "quiz_recoil.json",
     "plasmaquiz": "quiz_walk_plasma.json",
     "wavesquiz": "quiz_walk_waves.json",
+    "lightquiz": "quiz_walk_light.json",
 }
 PLASMA = HERE.parent / "tests" / "fixtures" / "walk_plasma_lab.json"
 
@@ -58,7 +59,37 @@ def render(html: str) -> str:
             if any(type(x) is not int or abs(x) > 3 << 47 for row in trace for x in row):
                 raise ValueError("XB-4 sample outside chart bounds")
     src = json.dumps(curves, separators=(",", ":"))
-    return replace(html, '<script type="application/json" id="xb4waves">', src)
+    html = replace(html, '<script type="application/json" id="xb4waves">', src)
+
+    # Only the raw samples travel as curves. JS generates the isolated beat
+    # and envelope from XB-5 quadratures. Sources let a worker replay the law.
+    light = json.loads(PLASMA.with_name("walk_light_lab.json").read_text(encoding="utf-8"))
+    jobs = [(s, upper) for s in (2, 3) for upper in (False, True)]
+    if (light["width"], light["ticks"], len(light["cases"])) != (24, 128, 4):
+        raise ValueError("Unexpected XB-5 geometry")
+    keep = ("s", "upper", "source", "raw", "channels", "trig", "wp", "omega", "measured", "predicted", "ratio")
+    runs = []
+    for c, (s, upper) in zip(light["cases"], jobs, strict=True):
+        if type(c["s"]) is not int or c["s"] != s or c["upper"] is not upper:
+            raise ValueError("Unexpected XB-5 case")
+        for key, height, width in (("raw", 129, 24), ("source", 128, 24), ("channels", 2, 24), ("trig", 129, 2)):
+            rows = c[key]
+            if len(rows) != height or any(len(row) != width for row in rows):
+                raise ValueError(f"Incomplete XB-5 {key}")
+            for row in rows:
+                for v in row:
+                    if key in ("raw", "source"):
+                        if type(v) is not int or abs(v) > (1 << 44 if key == "source" else (1 << 53) - 1):
+                            raise ValueError(f"Unsafe XB-5 {key}")
+                    elif not isinstance(v, str) or str(int(v)) != v:
+                        raise ValueError(f"Invalid XB-5 fixed-point {key}")
+        for key in keep[-5:]:
+            a, point, b = c[key].partition(".")
+            if not (a.isdigit() and point and b.isdigit() and len(b) == 9):
+                raise ValueError(f"Invalid XB-5 {key}")
+        runs.append({key: c[key] for key in keep})
+    src = json.dumps(runs, separators=(",", ":"))
+    return replace(html, '<script type="application/json" id="xb5light">', src)
 
 
 def main() -> None:
@@ -71,7 +102,7 @@ def main() -> None:
     if args.check:
         if result != original:
             raise SystemExit("Stale offline page. Run python viewer/embed_explorer.py")
-        print("PASS explorer.html matches seven modules, four quiz sources, XB-3 periods and XB-4 traces")
+        print("PASS explorer.html matches eight modules, five quiz sources and XB-3, XB-4, XB-5 data")
     else:
         page.write_bytes(result)
 

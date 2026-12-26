@@ -197,12 +197,12 @@ async function check(browser, url) {
   await click("wwQuiz");
   assert.equal(await el("qjump").inputValue(), "36");
   await page.locator('[data-qa="3"]').click();
-  assert.equal(await text("qscore"), "Score 1 of 1 answered (39 questions)");
+  assert.equal(await text("qscore"), "Score 1 of 1 answered (42 questions)");
   await click("openWaves");
   await click("wwReset");
   await before(1);
-  await tab(12).click();
-  assert.equal(await text("qscore"), "Score 1 of 1 answered (39 questions)");
+  await tab(13).click();
+  assert.equal(await text("qscore"), "Score 1 of 1 answered (42 questions)");
   await tab(0).click();
   assert.ok(await el("gasView").isVisible());
   assert.equal(await text("block"), gas);

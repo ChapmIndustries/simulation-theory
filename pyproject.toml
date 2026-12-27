@@ -37,3 +37,5 @@ ignore = ["B905", "E741"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E402"]
+# Clean-room reference frozen by SHA-256 before comparison; style fixes would break the pin.
+"impl/walk_magnetic_ref.py" = ["UP035"]

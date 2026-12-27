@@ -430,3 +430,26 @@ def test_allocation_rejects_boolean_nan_and_missing_limit():
         client = NS(_instance="unit", cloud_usage=lambda usage=usage: usage)
         with pytest.raises(Reject):
             live.allocation(NS(_instance="unit", _api_client=client))
+
+
+def test_timed_out_read_then_done(fast):
+    """A first read that times out while RUNNING must not block a later DONE read of the same job."""
+    def slow():
+        raise TimeoutError("read timed out")
+    fast.job.result, fast.job.status = slow, lambda: "RUNNING"
+    with pytest.raises(TimeoutError):
+        live.launch(COMMIT, None)
+    assert [live.read(p)["state"] for p in live.JOURNAL.glob("read-*/status.json")] == ["RUNNING"]
+    fast.job.result, fast.job.status = (lambda: fast.out), (lambda: "DONE")
+    assert cli.main(["--collect", "--job", JOB, "--intent", fast.pin]) == 0
+    assert (live.JOURNAL / "job.json").exists() and (fast.sends, fast.reads) == (1, 2)
+
+
+def test_earlier_terminal_failure_still_blocks(fast):
+    fast.job.status = lambda: "ERROR"
+    with pytest.raises(Reject, match="provider status"):
+        live.launch(COMMIT, None)
+    fast.job.status = lambda: "DONE"
+    with pytest.raises(Reject, match="conflicting status"):
+        live.collect(JOB, fast.pin, None)
+    assert not (live.JOURNAL / "job.json").exists() and fast.sends == 1

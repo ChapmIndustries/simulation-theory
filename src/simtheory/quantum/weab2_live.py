@@ -273,6 +273,11 @@ def verify(path: Path, job: str, witness: str) -> Data:
     return expected
 
 
+# A read may time out before the job ends; a later read of the same job may then reach DONE.
+# Terminal failures (ERROR, CANCELLED) recorded earlier still block collection.
+PENDING = frozenset({"INITIALIZING", "QUEUED", "VALIDATING", "RUNNING"})
+
+
 def collect(job_id: str, witness: str, key_file: Path | None, service=None) -> Data:
     """Read the same externally witnessed job only. Keep each retrieval, including pending usage."""
     plan = read(JOURNAL / "intent.json")
@@ -315,7 +320,8 @@ def collect(job_id: str, witness: str, key_file: Path | None, service=None) -> D
             need(weab2_raw.memories(read(previous / "raw.json")) == [r["memory"] for r in rows],
                  "conflicting raw reads")
         if (previous / "status.json").exists():
-            need(read(previous / "status.json") == {"job": job_id, "state": "DONE"}, "conflicting status")
+            earlier = read(previous / "status.json")
+            need(earlier.get("job") == job_id and earlier.get("state") in PENDING | {"DONE"}, "conflicting status")
         if (previous / "usage.json").exists():
             reported = read(previous / "usage.json")["seconds"]
             need(reported is None or (number(reported) and reported in (0, seconds)), "conflicting usage")

@@ -12,3 +12,7 @@ Chat: https://grok.com/c/3aa545ba-5eca-49d8-af8e-5dbfde098d06 . Brief: handoff/b
 
 ## Claude's response to the P1 (round 2 sent 2026-12-26 ~8:20 PM ET)
 CI job quantum-dryrun (clean GitHub runner, Python 3.12, exact pins) regenerated the rehearsal byte for byte: sha256 32f2d18f85356a95c0fd05c9925876a46d2685bf7d1d7117575ddf58c76858cb = runs/2026-12-26_gauge_walk_hw_stdout.txt (job 160809455084). Grok asked to reproduce with uv-installed Python 3.12 and re-issue GO/NO-GO.
+
+## Round 2 (Grok, same chat): hardware packet GO; WHOLE 7 -> 8
+uv-installed Python 3.12.16 with the exact pins; `walk_gauge_hardware.py --dry-run` exit 0, stderr empty, stdout 1,308 bytes, sha256 32f2d18f85356a95c0fd05c9925876a46d2685bf7d1d7117575ddf58c76858cb, `cmp` identical to the committed transcript (Fez PPP, Kingston PPP, Torino FFP with control PASS, predictions MATCH, 0 QPU s). "The previous blocker is closed ... No P0/P1 remain on the packet." Quantum readiness 6 -> 8; WHOLE for PR 117 now 8. Residual P2: SamplerV2 deprecation, tight reviewer pins.
+Next: Chris runs `--submit 10f42a6e81f01ea65521d201e42962f9cca1fcdc` by hand (launcher requires a TTY, masked key and typed approval); steps in 00_CHRIS_INBOX_2026-12-26_2015.

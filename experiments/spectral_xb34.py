@@ -10,17 +10,13 @@ from hashlib import sha256
 from math import acos, cos, sqrt, tau
 from pathlib import Path
 
+from simtheory import walk_plasma_xb3 as xb3
+from simtheory import walk_plasma_xb4 as xb4
 from simtheory.contracts.rational_phase_walk import FEEDBACK_OFF, FULL, PHASE_OFF, RationalPhaseWalk
 from simtheory.contracts.walk_waves import Box, Edges
 from simtheory.spectral import Spectrum, estimate
 
 ROOT = Path(__file__).resolve().parents[1]
-if not __package__:
-    sys.path.insert(0, str(ROOT))
-
-from simtheory import walk_plasma_xb3 as xb3  # noqa: E402
-from experiments import walk_plasma4 as xb4  # noqa: E402
-
 PLAN = ROOT / "runs/2026-12-26_spectral_xb34_REGISTRATION.md"
 DIGEST = "8923fde90e932d7f666d9d547e998aeddd00de8a59e19c8b2ced10d244f58d25"
 ROOTS3 = "33fa3da40e69aa841abe1448cbbf2699ba3688d71762e9f28afc389831f0610d"

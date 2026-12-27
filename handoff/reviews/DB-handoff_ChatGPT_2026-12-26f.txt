@@ -1,0 +1,1565 @@
+PASS. Pairing east with north and west with south makes the rate of oscillation depend on direction. All 152 mirror comparisons passed, and all 360 pairs predicted to agree matched within 1e-9 rad/tick. The original XB-6 estimator reproduced +0.009424671 rad/tick. The new fit gave +0.009516727 against the predicted +0.009516729. Both diagonal mirrors survive. Physicists call this directional anisotropy. All 152 focused tests passed, all 30 mutants were detected, and XB-3 through XB-6 reproduced byte for byte.
+
+FILE: runs/2026-12-26_walk_light_chiral_REGISTRATION.md
+```
+# DB | Mirror splitting in a walk plasma
+
+26 December 2026. Base d8746ace1a3065a5291d0021350246760a7f8993.
+Freeze and hash these UTF-8 LF bytes locally before generating any
+DB history (including linear traces), fit, test, mutant or replay.
+The already published XB-6 case is an anchor, not a blind discovery.
+During design only I inspected analytic eigenvalues and transverse
+residues on candidate bins 1 <= a <= 8, 0 <= |b| <= a. Some modes
+grow, for example (4,0) at s=2. This is a prospective test on stable
+injected modes. No fit or measured history was used for selection.
+
+## Inputs and predictions
+
+Use a periodic 32 by 32 mesh. Write k=2 pi (a,b)/32, s=1,2,
+n=s^2/64, g=355/904, r=gn. For each row include BOTH orderings and
+ALL independent signs, discarding duplicate index tuples only. This
+gives 40 signed directions (20 unoriented) per density. In each row
+use w+ for ab>0, w- for ab<0 and the common entry on axes. The split
+is reflected minus original, w- minus w+, in radians per tick.
+Different rows can have different wavelengths. Compare mirrors only
+within one row and density.
+
+| s | a | b | w+ | w- | split |
+|---|---|---|---|---|---|
+| 1 | 8 | 0 | .721222185 | .721222185 | .000000000 |
+| 1 | 8 | 3 | .781252213 | .781036360 | -.000215853 |
+| 1 | 4 | 2 | .439666680 | .445391564 | +.005724884 |
+| 1 | 5 | 3 | .569027291 | .570438782 | +.001411491 |
+| 1 | 4 | 3 | .491142483 | .492557569 | +.001415086 |
+| 1 | 4 | 4 | .555961638 | .554218755 | -.001742883 |
+| 2 | 8 | 0 | .717128699 | .717128699 | .000000000 |
+| 2 | 8 | 3 | .770336478 | .772399101 | +.002062624 |
+| 2 | 4 | 2 | .461528003 | .471044731 | +.009516729 |
+| 2 | 5 | 3 | .596039395 | .592565641 | -.003473755 |
+| 2 | 4 | 3 | .509806170 | .511670211 | +.001864041 |
+| 2 | 4 | 4 | .582277126 | .570798766 | -.011478360 |
+
+Rounded display only. Use the following unrounded prescription. Take
+the smooth exp(i theta) limit before differentiation. Factor out the
+free carrier of each channel. Fourier transform the real and imaginary
+parts (a_sigma,b_sigma) of fractional perturbations separately, with
+synthesis exp(i k dot x). Each pair has two components, x and y.
+Write P for the 2 by 2 all-ones matrix divided by two, R=I-P.
+In positive link tail coordinates, h_j=exp(i k_j), D=(1-1/hy,1/hx-1),
+K=(1-hy,hx-1), the one-step map M on 13 complex Fourier coefficients is
+
+    p_sigma=P a_sigma - R b_sigma,  q_sigma=R a_sigma + P b_sigma
+    theta' = theta - g E,   H' = H - K E / 4
+    a+' = p+ / h,           b+' = (q+ + theta') / h
+    a-' = h p-,             b-' = h q- - theta'
+    J' = n (p+ - h p-) / 2, E' = E + D H' - J'.
+
+For the phase-off control set the kick gain to zero. Start from E=D
+with all remaining variables zero. Define L_t=Re(D* E_t / (D* D))
+where * denotes conjugate transpose. In the connected map identify
+the simple positive unit pole with largest absolute transverse residue
+in [.02,1.2] (break ties by lower frequency). The residue of z is
+(D* v_E)(l* initial)/(D* D) with l* v=1 for the left/right vectors.
+Require | |z|-1 | <= 1e-8 and frequency within 1e-8 of the stated
+entry. As a separate scalar check put
+
+    u=cos w, A=(kx+ky)/2, C=cos((kx-ky)/2), U=cos A
+    X_sigma=cos(w+sigma A), Q_sigma=4 X_sigma^2-4 C X_sigma+2 C^2-2
+    S=sum_sigma(3+C^2-4 C X_sigma) Q_{-sigma}
+    F=(2u-1-CU) Q+ Q- - r S/4 - r^2 (1+u)(1-C^2)/2.
+
+Require |F| <= 1e-10 and min |Q_sigma| > 1e-6 on the selected line.
+At zero response use w=2 asin(hypot(sin(kx/2),sin(ky/2))/2).
+The analytic finite-window prediction is the estimator below on L_0..64,
+including every mode. Save a numeric prediction stream before sampling.
+No window adjustment to the pole gate is allowed.
+
+## Measurement
+
+Identity frames, F_frame=1, q=0, p=44, v0.3, no drive, FULL and
+PHASE_OFF. Use P0(x,y)=round_even(2^32 cos(k dot (x,y))) on
+plaquettes and pulse=(P0-P0_down,P0_left-P0). Use exact integers
+throughout the update including the production ternary link. Measure
+both signs and both orderings independently. Permit the exact cyclic
+translation reduction j=(a x+b y)/d mod (32/d), d=gcd(a,b,32).
+Remove the spatial factor i^(x-y) on storage, restoring it on lift.
+East/north links gain -i,+i respectively in this representation.
+Check the lift against full production Light on the 32-square through
+at least three ticks on an oblique bin and against the anchor tiles.
+No initial longitudinal field or magnetic field. Require exact charge,
+continuity, Gauss, magnetic flux, unrounded circulation, streaming sums,
+and staggered energy plus walk work on every tick. Check nonzero
+magnetism for every history, current in each full history and none
+with phase off. No external work.
+
+Record t=0..64 inclusive. At k use the Fourier coefficient of the two
+electric components in tail coordinates. Use the real part of D* E_t
+divided as a complex number by D* E_0. Report the longitudinal over
+transverse RMS ratio at k from the orthogonal complement, including
+complex amplitudes and all slices. For the linear L/T prediction use
+the same projections on the full tangent. Do not gate leakage.
+
+Use the same blind matrix pencil for any normalized series y. Take
+H0_ij=y[i+j], H1_ij=y[i+j+1], 0<=i<32, 0<=j<=32. Truncate the SVD
+U S V* of H0 at singular values strictly above 0.0001 times the largest.
+Take eigenvalues of U* H1 V S^-1. Least-squares fit their powers z^t
+on all slices. Keep the largest absolute coefficient at positive angle
+in [.02,1.2], ties to lower angle. No prediction enters the estimator.
+For both linear and measured rows require finite fits with modulus
+within .01 of unity, amplitude >= .1, relative reconstruction norm
+<= .02. The smaller cutoff than XB-6 (.001) is to resolve weaker
+nearby lines. Also report the original .001 result on the (4,+/-2)
+s=2 anchor for comparison only.
+
+## Conjunctive decision
+
+* Require the complete 160 histories, 10,240 transitions, both checks
+  of each connected pole and all audits. Require each measured frequency
+  within 1e-4 rad/tick of its finite-window prediction and within 0.5%
+  of its pole. No re-selection, averaging or omission.
+* For EVERY horizontal or vertical reflection compare signed differences
+  in measured frequencies to the corresponding differences in poles AND
+  in fitted linear predictions. Use absolute error <= max(0.02 |prediction|,
+  1e-4) rad/tick. Thus the absolute allowance applies below .005.
+  Also require the correct sign for every nonzero tabulated split.
+* For each orbit require pairwise equality to 1e-9 rad/tick in each
+  of pole, linear fit and measurement within {k,-k,(ky,kx),(-ky,-kx)}.
+  Impose full square symmetry for phase off. Compare unrounded values.
+* Require focused pytest, >=12 independently killed behavioral mutations
+  and unchanged XB-3/4/5/6 stdout against the digests in the XB-6 note.
+  An exception, changed digest or syntax error does not count as a kill.
+  Report failures under the same plan.
+
+Use Python 3.11+, NumPy and one BLAS thread. Run from the root with
+PYTHONPATH=src. Use experiments/walk_light_chiral.py --predict first,
+then the same command without the flag, then walk_light_chiral_mutants.py
+in experiments. Record SHA-256 of the plan and stdout.
+```
+SHA-256 e7cdac7e7f7cfe4b76dede41e256a216a7a3acd308bb57ed0945e0c760205373
+
+FILE: src/simtheory/walk_light_cyclic.py
+```
+"""Exact v0.3 translation quotient for the DB undriven 32-square experiment."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from functools import cache
+from math import gcd, isqrt
+
+from simtheory.contracts.rational_phase_walk import FULL, PHASE_OFF, REST, Orbit, nearest_even, rotate
+from simtheory.contracts.walk_light import dot
+from simtheory.contracts.walk_waves import (
+    CAP,
+    D,
+    Edges,
+    Ints,
+    Mesh,
+    flux,
+    integers,
+    phase,
+    require,
+    shaped,
+    transport,
+    vectors,
+)
+
+SIDE = 32
+P = 44
+F = 2 * D**2  # Growth of the field denominator per arrival. Gauge frames are all 1.
+
+
+@cache
+def _cos_bounds(i: int) -> tuple[int, int]:
+    """Enclose 2^96 cos(2 pi i / 32) by folding and taking positive half-angle roots."""
+    scale = 1 << 96
+    if i > 16:
+        return _cos_bounds(32 - i)
+    if i > 8:
+        lo, hi = _cos_bounds(16 - i)
+        return -hi, -lo
+    if i in (0, 8):
+        value = scale if i == 0 else 0
+        return value, value
+    lo, hi = _cos_bounds(2 * i)
+    return isqrt((scale + lo) << 95), isqrt((scale + hi) << 95) + 1
+
+
+def _plaquette(i: int, size: int) -> int:
+    lo, hi = _cos_bounds(i * (SIDE // size))
+    value = nearest_even(lo, 1 << 64)
+    require(value == nearest_even(hi, 1 << 64), "ambiguous cosine rounding")
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class _Cycle(Mesh):
+    """The image of the torus under the bin homomorphism. Reuse all three Yee stencils."""
+
+    a: int = 0
+    b: int = 0
+    size: int = field(init=False)
+
+    def __post_init__(self) -> None:
+        integers(self.a, self.b)
+        require(self.w == self.h == SIDE and not self.diagonal, "DB mesh")
+        d = gcd(self.a, self.b, SIDE)
+        require(d < SIDE, "zero spatial bin")
+        size, dx, dy = SIDE // d, self.a // d, self.b // d
+        near = tuple(((i + dx) % size, (i + dy) % size, (i - dx) % size, (i - dy) % size) for i in range(size))
+        object.__setattr__(self, "size", size)
+        object.__setattr__(self, "near", near)
+
+    def index(self, x: int, y: int) -> int:
+        integers(x, y)
+        return (self.a * x + self.b * y) % SIDE // (SIDE // self.size)
+
+
+@cache
+def _scales(t: int) -> tuple[int, int]:
+    """Field denominator and squared pulse rescaling, independent of the history."""
+    factor = F**t
+    return factor << P, factor**2
+
+
+@dataclass(frozen=True, slots=True)
+class Slice:
+    """Store i^(-(x-y)) times each spinor. Energy and work count the complete torus."""
+
+    mesh: _Cycle
+    s: int
+    mode: int
+    pulse: Edges
+    t: int
+    B: int
+    psi: tuple[Orbit, ...]
+    e: Edges
+    b: Ints
+    v: Edges
+    work: int
+    j: Edges = field(init=False)
+    rho: Ints = field(init=False)
+    energy: int = field(init=False)
+
+    @property
+    def size(self) -> int:
+        return self.mesh.size
+
+    @property
+    def copies(self) -> int:
+        return SIDE**2 // self.size
+
+    def index(self, x: int, y: int) -> int:
+        return self.mesh.index(x, y)
+
+    def lift(self, x: int, y: int) -> Orbit:
+        e, n, w, s = self.psi[self.index(x, y)].psi
+        q = x - y
+        return Orbit((rotate(e, q), rotate(n, q), rotate(w, q), rotate(s, q)))
+
+    def __post_init__(self) -> None:
+        integers(self.t, self.s, self.mode, self.B, self.work)
+        require(0 <= self.t <= CAP and self.s in (1, 2, 3) and self.mode in (FULL, PHASE_OFF), "DB settings")
+        scale, square = _scales(self.t)
+        require(self.B == scale, "field scale")
+        m, size = self.mesh, self.size
+        shaped(self.psi, size)
+        require(all(type(o) is Orbit for o in self.psi), "spinors")
+        vectors(self.e, size)
+        vectors(self.v, size)
+        vectors(self.pulse, size)
+        shaped(self.b, size)
+        integers(*self.b)
+        unit = self.s**2 << (P - 8)
+        rho = tuple(unit * sum(o.weights) for o in self.psi)
+        j = flux(self.psi, m, unit)
+        object.__setattr__(self, "rho", rho)
+        object.__setattr__(self, "j", j)
+        mobile = self.s**2 * (self.B >> 6)
+        require(sum(rho) == size * mobile and sum(self.b) == 0, "charge or flux")
+        if self.t == 0:
+            require(self.e == self.pulse and all(o.psi == REST for o in self.psi), "initial state")
+            require(not any(self.b) and not self.work and not any(x or y for x, y in self.v), "genesis")
+        px = py = 0
+        for i, (x, y) in enumerate(j):
+            require(m.div(self.e, i) == rho[i] - mobile, "Gauss")
+            if self.mode == PHASE_OFF:
+                require(self.v[i] == (0, 0) and x == y == 0, "phase disabled")
+                require(self.psi[i] == self.psi[0], "uniform disconnected walk")
+            else:
+                require(m.curl(self.v, i) == 1420 * self.b[i], "link circulation")
+            e, n, w, s = self.psi[i].weights
+            px += x - unit * (e - w)
+            py += y - unit * (n - s)
+        require(px == py == 0, "streaming momentum")
+        energy = self._field_energy(square)
+        object.__setattr__(self, "energy", energy)
+        require(energy + self.work == self.copies * dot(self.pulse, self.pulse) * square, "signed energy")
+
+    def _field_energy(self, square: int) -> int:
+        e, b, factor = self.e, self.b, self.copies
+        if self.mode == PHASE_OFF:
+            # Vacuum introduces only a /4 per step. Cancel a proven common factor
+            # for this diagnostic only, then restore it to keep full-scale integers.
+            common = self.B >> (P + 2 * self.t)
+
+            def reduce_exact(x: int) -> int:
+                q, r = divmod(x, common)
+                require(r == 0, "vacuum denominator")
+                return q
+
+            e = tuple((reduce_exact(x), reduce_exact(y)) for x, y in e)
+            b = tuple(reduce_exact(z) for z in b)
+            factor *= square >> (4 * self.t)
+        magnetic = sum(z * (4 * z - self.mesh.curl(e, i)) for i, z in enumerate(b))
+        return factor * (dot(e, e) + magnetic)
+
+    def step(self) -> Slice:
+        require(self.t < CAP, "tick budget")
+        m = self.mesh
+        gain = 355 if self.mode == FULL else 0
+        links, v, b = [], [], []
+        for i, (x, y) in enumerate(self.e):
+            hx, hy = self.v[i][0] - gain * x, self.v[i][1] - gain * y
+            v.append((F * hx, F * hy))
+            # h/B = v'/B', so these calls also validate terminal angles.
+            zx, zy = phase(0, hx, self.B)[0], phase(0, hy, self.B)[0]
+            links.append((rotate(zx, -1), rotate(zy, 1)))
+            b.append(F * self.b[i] - (F // 4) * m.curl(self.e, i))
+        hops, mag = tuple(links), tuple(b)
+        if self.mode == PHASE_OFF:
+            # The carrier-stripped walk stays spatially constant by induction.
+            psi = (transport(self.psi, hops, m.near[0], 0),) * self.size
+        else:
+            psi = tuple(transport(self.psi, hops, adj, i) for i, adj in enumerate(m.near))
+        j = flux(psi, m, self.s**2 << (P - 8))
+        e = []
+        work = 0
+        for i, (jx, jy) in enumerate(j):
+            x, y = F * self.e[i][0], F * self.e[i][1]
+            dx, dy = m.dual(mag, i)
+            nx, ny = x + dx - jx, y + dy - jy
+            e.append((nx, ny))
+            work += (x + nx) * jx + (y + ny) * jy
+        out = Slice(
+            m,
+            self.s,
+            self.mode,
+            self.pulse,
+            self.t + 1,
+            F * self.B,
+            psi,
+            tuple(e),
+            mag,
+            tuple(v),
+            F**2 * self.work + self.copies * work,
+        )
+        for i, (_, _, left, down) in enumerate(m.near):
+            require(out.rho[i] + m.div(out.j, i) == F * self.rho[i], "continuity")
+            require(4 * (out.b[i] - F * self.b[i]) == -F * m.curl(self.e, i), "Faraday")
+            for axis, inc in enumerate((out.b[i] - out.b[down], out.b[left] - out.b[i])):
+                require(out.e[i][axis] - F * self.e[i][axis] == inc - out.j[i][axis], "Ampere")
+                require(out.v[i][axis] == F * (self.v[i][axis] - gain * self.e[i][axis]), "kick")
+        return out
+
+
+def start(a: int, b: int, s: int, mode: int) -> Slice:
+    mesh = _Cycle(SIDE, SIDE, a=a, b=b)
+    size = mesh.size
+    plaquettes = tuple(_plaquette(i, size) for i in range(size))
+    pulse = tuple(mesh.dual(plaquettes, i) for i in range(size))
+    return Slice(mesh, s, mode, pulse, 0, 1 << P, (Orbit(REST),) * size, pulse, (0,) * size, ((0, 0),) * size, 0)
+```
+SHA-256 2d4128e084906c29238a0031058ded371865b548c260ef034abbda87648054b1
+
+FILE: experiments/walk_light_chiral.py
+```
+"""DB. Compare two analytic predictions to independent integer plane-wave histories."""
+
+from __future__ import annotations
+
+import os
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
+from hashlib import sha256
+from itertools import combinations, product
+from math import asin, cos, hypot, isfinite, pi, sin
+from pathlib import Path
+
+import numpy as np
+
+from simtheory.contracts.rational_phase_walk import FULL, PHASE_OFF, encode
+from simtheory.contracts.walk_waves import require
+
+REG = Path(__file__).resolve().parents[1] / "runs/2026-12-26_walk_light_chiral_REGISTRATION.md"
+DIGEST = "e7cdac7e7f7cfe4b76dede41e256a216a7a3acd308bb57ed0945e0c760205373"
+BINS = ((8, 0), (8, 3), (4, 2), (5, 3), (4, 3), (4, 4))
+ROWS = tuple((s, a, b) for s in (1, 2) for a, b in BINS)
+G = 355 / 904
+T = 64
+
+
+def freeze(path: Path = REG) -> dict:
+    data = path.read_bytes()
+    require(sha256(data).hexdigest() == DIGEST, "DB registration mismatch")
+    poles = {}
+    for line in data.decode().splitlines():
+        if line.startswith(("| 1 |", "| 2 |")):
+            s, a, b, wp, wm, _ = line.strip("|").split("|")
+            poles[int(s), int(a), int(b)] = float(wp), float(wm)
+    require(tuple(poles) == ROWS, "registered rows")
+    return poles
+
+
+@dataclass(frozen=True)
+class Case:
+    s: int
+    a: int
+    b: int
+    mode: int = FULL
+
+    @property
+    def k(self) -> tuple[float, float]:
+        return pi * self.a / 16, pi * self.b / 16
+
+    @property
+    def row(self) -> tuple[int, int, int]:
+        return self.s, max(abs(self.a), abs(self.b)), min(abs(self.a), abs(self.b))
+
+    @property
+    def n(self) -> float:
+        return self.s**2 / 64
+
+
+def orbit(s: int, a: int, b: int, mode: int) -> tuple[Case, ...]:
+    return tuple(
+        dict.fromkeys(Case(s, i * x, j * y, mode) for x, y in ((a, b), (b, a)) for i, j in product((1, -1), repeat=2))
+    )
+
+
+CASES = tuple(c for row in ROWS for mode in (FULL, PHASE_OFF) for c in orbit(*row, mode))
+
+
+def polar(c: Case) -> np.ndarray:
+    """Two orthogonal directions at link tails. Equal length, T first."""
+    x, y = np.exp(1j * np.array(c.k))
+    return np.array([[1 - 1 / y, 1 / x - 1], [x - 1, y - 1]])
+
+
+def tangent(c: Case) -> np.ndarray:
+    """Rows of the tail-coordinate map on (E,theta,H,a+,b+,a-,b-)."""
+    h = np.exp(1j * np.array(c.k))[:, None]
+    basis = np.eye(13, dtype=complex)
+    e, theta, mag = basis[:2], basis[2:4], basis[4]
+    ap, bp, am, bm = basis[5:].reshape(4, 2, 13)
+    mean = np.full((2, 2), 0.5)
+    diff = np.eye(2) - mean
+    pp, qp = mean @ ap - diff @ bp, diff @ ap + mean @ bp
+    pm, qm = mean @ am - diff @ bm, diff @ am + mean @ bm
+    kick = theta - (G if c.mode == FULL else 0) * e
+    d = polar(c)[0]
+    new_h = mag - (d.conj() @ e) / 4
+    current = (c.n / 2) * (pp - h * pm)
+    new_e = e + d[:, None] * new_h - current
+    return np.vstack((new_e, kick, new_h, pp / h, (qp + kick) / h, h * pm, h * qm - kick))
+
+
+def secular(c: Case, w: float) -> tuple[float, float]:
+    """Deflated quintic F and distance from a bare-walk denominator zero."""
+    x, y = c.k
+    a, C = (x + y) / 2, cos((x - y) / 2)
+    u, U = cos(w), cos(a)
+    r = G * c.n if c.mode == FULL else 0.0
+    xp, xm = cos(w + a), cos(w - a)
+
+    def q(z):
+        return 4 * z**2 - 4 * C * z + 2 * C**2 - 2
+
+    qp, qm = q(xp), q(xm)
+    cross = (3 + C**2 - 4 * C * xp) * qm + (3 + C**2 - 4 * C * xm) * qp
+    value = (2 * u - 1 - C * U) * qp * qm - r * cross / 4 - r**2 * (1 + u) * (1 - C**2) / 2
+    return value, min(abs(qp), abs(qm))
+
+
+def pole(c: Case, m: np.ndarray, initial: np.ndarray) -> float:
+    """Use spectral projections, never a measured line or a nearest-target search."""
+    if c.mode == PHASE_OFF:
+        x, y = c.k
+        return 2 * asin(hypot(sin(x / 2), sin(y / 2)) / 2)
+    z, right = np.linalg.eig(m)
+    roots, left = np.linalg.eig(m.T)
+    options = []
+    for i, v in enumerate(z):
+        w = float(np.angle(v))
+        if not (0.02 <= w <= 1.2 and abs(abs(v) - 1) <= 1e-8):
+            continue
+        # Non-simple dark eigenvalues are not candidates for an isolated pole.
+        if np.count_nonzero(abs(z - v) < 1e-8) != 1:
+            continue
+        l = left[:, np.argmin(abs(roots - v))]
+        r = right[:, i]
+        weight = np.vdot(initial, r) * (l @ initial) / ((l @ r) * np.vdot(initial, initial))
+        options.append((float(abs(weight)), -w))
+    require(bool(options), "no bright pole")
+    w = -max(options)[1]
+    f, margin = secular(c, w)
+    require(abs(f) <= 1e-10 and margin > 1e-6, "quintic or singular denominator")
+    return w
+
+
+@dataclass(frozen=True)
+class Line:
+    w: float
+    radius: float
+    amplitude: float
+    residual: float
+
+    def sound(self) -> bool:
+        return (
+            all(map(isfinite, (self.w, self.radius, self.amplitude, self.residual)))
+            and abs(self.radius - 1) <= 0.01
+            and self.amplitude >= 0.1
+            and self.residual <= 0.02
+        )
+
+
+def fit(samples: np.ndarray, cutoff: float = 0.0001) -> Line:
+    """Blind matrix pencil on a single, real, untapered record."""
+    y = np.asarray(samples, dtype=float)
+    require(y.shape == (65,) and np.isfinite(y).all() and np.any(y), "bad series")
+    windows = np.lib.stride_tricks.sliding_window_view(y, 33)
+    u, s, vt = np.linalg.svd(windows[:-1], full_matrices=False)
+    rank = int(np.sum(s > cutoff * s[0]))
+    pencil = ((u[:, :rank].T @ windows[1:]) @ vt[:rank].T) / s[:rank]
+    z = np.linalg.eigvals(pencil).astype(complex)
+    design = z[None, :] ** np.arange(65)[:, None]
+    coeff = np.linalg.lstsq(design, y, rcond=None)[0]
+    residual = float(np.linalg.norm(y - design @ coeff) / np.linalg.norm(y))
+    lines = [
+        Line(float(np.angle(v)), float(abs(v)), float(abs(a)), residual)
+        for v, a in zip(z, coeff, strict=True)
+        if 0.02 <= np.angle(v) <= 1.2
+    ]
+    require(bool(lines), "no positive line")
+    return min(lines, key=lambda line: (-line.amplitude, line.w))
+
+
+@dataclass(frozen=True)
+class Signal:
+    line: Line
+    leak: float
+    legacy: float
+
+
+def readout(c: Case, electric: np.ndarray) -> Signal:
+    transverse, longitudinal = polar(c).conj() @ electric.T
+    require(abs(transverse[0]) > 0, "dark launch")
+    y = (transverse / transverse[0]).real
+    leak = float(np.linalg.norm(longitudinal) / np.linalg.norm(transverse))
+    legacy = fit(y, 0.001).w if c.row == (2, 4, 2) and c.mode == FULL else 0.0
+    return Signal(fit(y), leak, legacy)
+
+
+@dataclass(frozen=True)
+class Prediction:
+    w: float
+    ref: Signal
+
+
+def predict(c: Case, centers: dict) -> Prediction:
+    m = tangent(c)
+    state = np.r_[polar(c)[0], np.zeros(11)]
+    w = pole(c, m, state)
+    if c.mode == FULL:
+        require(abs(w - centers[c.row][int(c.a * c.b < 0)]) <= 1e-8, f"wrong pole {c}")
+    fields = []
+    for _ in range(T + 1):
+        fields.append(state[:2])
+        state = m @ state
+    return Prediction(w, readout(c, np.array(fields)))
+
+
+def predictions() -> dict[Case, Prediction]:
+    centers = freeze()
+    table = {c: predict(c, centers) for c in CASES}
+    print("DB registration_sha256=" + DIGEST)
+    print("s a b vacuum pole+ pole- split linear+ linear- split_L LT+ LT-")
+    for s, a, b in ROWS:
+        p, m = table[Case(s, a, b)], table[Case(s, a, -b)]
+        v = table[Case(s, a, b, PHASE_OFF)].w
+        x, y = p.ref.line.w, m.ref.line.w
+        print(
+            f"{s} {a} {b} {v:.9f} {p.w:.9f} {m.w:.9f} {m.w - p.w:+.9f} "
+            f"{x:.9f} {y:.9f} {y - x:+.9f} {p.ref.leak:.6f} {m.ref.leak:.6f}"
+        )
+    print("predictions=160", flush=True)
+    return table
+
+
+@dataclass(frozen=True)
+class Record:
+    case: Case
+    actual: Signal
+    ticks: int
+    digest: bytes
+
+
+def measure(c: Case) -> Record:
+    from simtheory.walk_light_cyclic import start
+
+    w = start(c.a, c.b, c.s, c.mode)
+    phases = np.exp((-2j * pi / w.size) * np.arange(w.size)) / w.size
+    fields = []
+    current = magnetic = False
+    digest = sha256()
+    for t in range(T + 1):
+        if t:
+            w = w.step()
+        require(w.t == t, "skipped tick")
+        magnetic |= any(w.b)
+        current |= any(x or y for x, y in w.j)
+        # Divide Python integers first. Neither cast the huge numerator to
+        # float nor feed any readout back to the recurrence.
+        fields.append(phases @ np.array([(x / w.B, y / w.B) for x, y in w.e]))
+        for x, y in w.e:
+            digest.update(encode(x))
+            digest.update(encode(y))
+    require(magnetic and current == (c.mode == FULL), "inactive field or bad control")
+    return Record(c, readout(c, np.array(fields)), w.t, digest.digest())
+
+
+def frequency_ok(p: Prediction, a: Signal) -> bool:
+    return (
+        p.ref.line.sound()
+        and a.line.sound()
+        and abs(a.line.w - p.ref.line.w) <= 1e-4
+        and abs(a.line.w - p.w) <= 0.005 * p.w
+    )
+
+
+def split_ok(measured: float, expected: float) -> bool:
+    return abs(measured - expected) <= max(1e-4, 0.02 * abs(expected))
+
+
+def degenerate(x: Case, y: Case) -> bool:
+    if x.row != y.row or x.mode != y.mode:
+        return False
+    return x.mode == PHASE_OFF or x.a * x.b == y.a * y.b
+
+
+def mirror(x: Case, y: Case) -> bool:
+    if x.s != y.s or x.mode != y.mode:
+        return False
+    return (x.a, x.b) in ((-y.a, y.b), (y.a, -y.b))
+
+
+def pair_check(x: Case, y: Case, delta: tuple[float, float, float]) -> bool:
+    pole_diff, linear_diff, measured = delta
+    if degenerate(x, y) and not all(abs(v) <= 1e-9 for v in delta):
+        return False
+    if mirror(x, y):
+        if x.mode == FULL and x.a * x.b and pole_diff * measured <= 0:
+            return False
+        return split_ok(measured, pole_diff) and split_ok(measured, linear_diff)
+    return True
+
+
+def score(pred: dict[Case, Prediction], records: list[Record]) -> bool:
+    require(
+        tuple(r.case for r in records) == CASES and tuple(pred) == CASES and len(set(CASES)) == 160, "incomplete design"
+    )
+    require(all(r.ticks == 64 and len(r.digest) == 32 for r in records), "incomplete record")
+    obs = {r.case: r.actual for r in records}
+    triples = {c: (pred[c].w, pred[c].ref.line.w, obs[c].line.w) for c in CASES}
+    eq: list[float] = []
+    splits: list[tuple[float, float]] = []
+    bad: list[str] = []
+    print("s a b actual+ actual- split err_pole err_linear LT+ LT- vacuum gate")
+    for s, a, b in ROWS:
+        before = len(bad)
+        for mode in (FULL, PHASE_OFF):
+            group = orbit(s, a, b, mode)
+            for c in group:
+                if not frequency_ok(pred[c], obs[c]):
+                    bad.append(f"line {c}")
+            for x, y in combinations(group, 2):
+                dx, dy = triples[x], triples[y]
+                d = (dy[0] - dx[0], dy[1] - dx[1], dy[2] - dx[2])
+                if degenerate(x, y):
+                    eq.append(max(map(abs, d)))
+                if mirror(x, y):
+                    splits.append((abs(d[2] - d[0]), abs(d[2] - d[1])))
+                if not pair_check(x, y, d):
+                    bad.append(f"pair {x} {y} {d}")
+        p, m = Case(s, a, b), Case(s, a, -b)
+        dp, dl, da = (v - u for u, v in zip(triples[p], triples[m], strict=True))
+        plus, minus, off = obs[p], obs[m], obs[Case(s, a, b, PHASE_OFF)]
+        print(
+            f"{s} {a} {b} {plus.line.w:.9f} {minus.line.w:.9f} {da:+.9f} "
+            f"{abs(da - dp):.2e} {abs(da - dl):.2e} {plus.leak:.6f} {minus.leak:.6f} "
+            f"{off.line.w:.9f}",
+            "PASS" if before == len(bad) else "FAIL",
+        )
+    ne, se = Case(2, 4, 2), Case(2, 4, -2)
+    print(
+        f"XB6_cutoff linear={pred[se].ref.legacy - pred[ne].ref.legacy:.9f} "
+        f"measured={obs[se].legacy - obs[ne].legacy:.9f}"
+    )
+    print(
+        f"reflections={len(splits)} max_abs_pole={max(v[0] for v in splits):.2e} "
+        f"max_abs_linear={max(v[1] for v in splits):.2e}"
+    )
+    print(f"degeneracies={len(eq)} all_within_1e-9={int(max(eq) <= 1e-9)}")
+    print(
+        f"histories={len(records)} ticks={sum(r.ticks for r in records)} "
+        f"electric_sha256={sha256(b''.join(r.digest for r in records)).hexdigest()}"
+    )
+    for failure in bad:
+        print("FAIL", failure)
+    print("DB_sweep=" + ("FAIL" if bad else "PASS"))
+    return not bad
+
+
+def main() -> int:
+    require(sys.argv[1:] in ([], ["--predict"]), "usage: walk_light_chiral.py [--predict]")
+    table = predictions()
+    if sys.argv[1:]:
+        return 0
+    with ProcessPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+        return 0 if score(table, list(pool.map(measure, CASES))) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+SHA-256 93de3b59cb35b75339ddf038a91ca3e9bfcebb0c2e96a68a69e438b4242d9791
+
+FILE: experiments/walk_light_chiral_mutants.py
+```
+"""Behavioral probes for single-site changes to DB. No writeback or digest kills."""
+
+from __future__ import annotations
+
+import sys
+from math import cos, sin
+from pathlib import Path
+from types import ModuleType
+
+import numpy as np
+
+SOURCE = Path(__file__).with_name("walk_light_chiral.py")
+# name, probe, unique old text, replacement
+EDITS = (
+    ("wrong density", "field", "self.s**2 / 64", "self.s / 64"),
+    ("reflected ky", "field", "pi * self.b / 16", "-pi * self.b / 16"),
+    ("omit quadrature", "field", "mean @ ap - diff @ bp", "mean @ ap"),
+    ("kick sign", "field", "kick = theta -", "kick = theta +"),
+    ("wrong reverse angle", "field", "h * qm - kick", "h * qm + kick"),
+    ("stale magnetism", "field", "d[:, None] * new_h", "d[:, None] * mag"),
+    ("reverse departure", "field", "(pp - h * pm)", "(pp - pm)"),
+    ("reverse hop", "field", ", h * pm, h * qm", ", pm / h, h * qm"),
+    ("wrong speed", "field", "(d.conj() @ e) / 4", "(d.conj() @ e) / 2"),
+    ("missing mixed term", "scalar", "- r**2 * (1 + u)", "- 0 * (1 + u)"),
+    ("bare denominator", "scalar", "4 * C * z", "2 * C * z"),
+    ("wrong diagonal", "scalar", "cos((x - y) / 2)", "cos((x + y) / 2)"),
+    ("single pair", "scalar", "cos(w - a)", "cos(w + a)"),
+    ("weak line", "fit", "(-line.amplitude, line.w)", "(line.amplitude, line.w)"),
+    ("poor resolution", "window", "cutoff: float = 0.0001", "cutoff: float = 0.001"),
+    (
+        "leak as power",
+        "window",
+        "longitudinal) / np.linalg.norm(transverse))",
+        "longitudinal) / np.linalg.norm(transverse)) ** 2",
+    ),
+    ("loose relative", "gate", "0.02 * abs(expected)", "0.03 * abs(expected)"),
+    ("loose absolute", "gate", "max(1e-4,", "max(2e-4,"),
+    ("miss tiny split", "gate", "max(1e-4,", "min(1e-4,"),
+    ("allow sign change", "gate", "pole_diff * measured <= 0", "False"),
+    ("drop linear gate", "gate", "and split_ok(measured, linear_diff)", ""),
+    ("loose equality", "gate", "abs(v) <= 1e-9", "abs(v) <= 1e-8"),
+    ("false square symmetry", "gate", "x.a * x.b == y.a * y.b", "True"),
+    ("skip x reflection", "gate", "(-y.a, y.b)", "(y.a, y.b)"),
+    ("skip y reflection", "gate", "(y.a, -y.b)", "(y.a, y.b)"),
+    ("loose window", "quality", "p.ref.line.w) <= 1e-4", "p.ref.line.w) <= 1e-3"),
+    ("loose pole", "quality", "0.005 * p.w", "0.01 * p.w"),
+    ("allow weak", "quality", "self.amplitude >= 0.1", "self.amplitude >= 0.05"),
+    ("ignore damping", "quality", "self.radius - 1) <= 0.01", "self.radius - 1) <= 0.1"),
+    ("allow noise", "quality", "self.residual <= 0.02", "self.residual <= 0.1"),
+)
+
+
+def observe(mod: ModuleType, probe: str) -> bool:
+    c = mod.Case(2, 4, 2)
+    if probe in ("field", "window"):
+        # Inputs do not move if the code under test silently reflects ky.
+        k = np.array([np.pi / 4, np.pi / 8])
+        x, y = np.exp(1j * k)
+        state = np.r_[1 - 1 / y, 1 / x - 1, np.zeros(11)]
+        m = mod.tangent(c)
+        fields = []
+        for _ in range(65):
+            fields.append(state[:2])
+            state = m @ state
+        data = mod.readout(c, np.array(fields))
+        return abs(data.line.w - 0.461528003) < 2e-8 and abs(data.leak - 0.072732) < 2e-6
+    if probe == "scalar":
+        # Check off the roots by an unexpanded 2x2 determinant.
+        x, y = c.k
+        w = 0.63
+        u = cos((x - y) / 2)
+        d = -4 * sin(w / 2) ** 2
+        t = np.array([-2 * sin(y / 2), 2 * sin(x / 2)])
+        matrix = d * np.eye(2) + np.outer(t, t) / 4
+        factor = 1 / d
+        for i in (1, -1):
+            h = cos(w + i * (x + y) / 2)
+            q = 4 * h * (h - u) + 2 * (u**2 - 1)
+            factor *= q
+            v = np.array([-2 * sin((w + i * y) / 2), 2 * sin((w + i * x) / 2)])
+            matrix -= 355 / (904 * 64 * q) * np.outer(v, v)
+        return abs(mod.secular(c, w)[0] - np.linalg.det(matrix) * factor) < 1e-12
+    if probe == "fit":
+        t = np.arange(65)
+        return abs(mod.fit(np.sin(0.61 * t) + 0.2 * np.cos(0.32 * t)).w - 0.61) < 1e-10
+    if probe == "gate":
+        a, b, s = mod.Case(2, -4, 2), mod.Case(2, 4, -2), mod.Case(2, 2, 4)
+        return (
+            mod.pair_check(c, a, (0.01, 0.01, 0.01))
+            and not mod.pair_check(c, a, (0.01, 0.01, 0.01025))
+            and not mod.pair_check(c, b, (0.001, 0.001, 0.00111))
+            and mod.pair_check(c, b, (0.001, 0.001, 0.00108))
+            and not mod.pair_check(c, b, (0.00001, 0.00001, -0.00001))
+            and not mod.pair_check(c, b, (0.01, 0.011, 0.01))
+            and not mod.pair_check(c, s, (0.0, 0.0, 2e-9))
+        )
+    if probe == "quality":
+
+        def sig(w, r=1.0, amp=0.5, err=0.0):
+            return mod.Signal(mod.Line(w, r, amp, err), 0.0, 0.0)
+
+        base = mod.Prediction(0.5, sig(0.5))
+        return (
+            mod.frequency_ok(base, sig(0.5))
+            and not mod.frequency_ok(mod.Prediction(0.503, sig(0.5)), sig(0.5))
+            and not any(
+                mod.frequency_ok(base, value)
+                for value in (sig(0.5002), sig(0.5, 1.02), sig(0.5, amp=0.07), sig(0.5, err=0.03))
+            )
+        )
+    raise ValueError("unknown probe")
+
+
+def check(text: str, probe: str) -> bool:
+    name = "_db_local_probe"
+    module = ModuleType(name)
+    module.__file__ = str(SOURCE)
+    sys.modules[name] = module
+    try:
+        exec(compile(text, str(SOURCE), "exec"), module.__dict__)
+        module.freeze()
+        return bool(observe(module, probe))
+    finally:
+        del sys.modules[name]
+
+
+def main() -> int:
+    text = SOURCE.read_text(encoding="utf-8")
+    probes = sorted({row[1] for row in EDITS})
+    if not all(check(text, p) for p in probes):
+        raise RuntimeError("unclean baseline")
+    seen = set()
+    kills = 0
+    for name, probe, old, new in EDITS:
+        if text.count(old) != 1:
+            raise ValueError(name)
+        changed = text.replace(old, new, 1)
+        if changed in seen or changed == text:
+            raise ValueError("duplicate")
+        seen.add(changed)
+        # Any exception propagates and fails the run, never counts as a kill.
+        killed = not check(changed, probe)
+        print("KILL" if killed else "SURVIVED", name, "|", probe)
+        kills += int(killed)
+    ok = kills == len(EDITS) and kills >= 12
+    print("PASS" if ok else "FAIL", f"{kills}/{len(EDITS)} behavioral kills, {len(probes)} clean probes")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+SHA-256 e79123d016d8e03d92a388bfe5fe992fc674a64b35af49593f5d88fa3dc5e7a4
+
+FILE: tests/test_walk_light_chiral.py
+```
+"""Independent checks on the DB algebra, quotient, estimator and decisions."""
+
+from dataclasses import replace
+from itertools import combinations, product
+from math import cos, pi, sin
+
+import numpy as np
+import pytest
+
+from experiments import walk_light_chiral as db
+from simtheory import walk_light_cyclic as cycle
+from simtheory.contracts.rational_phase_walk import FULL, PHASE_OFF
+from simtheory.contracts.walk_light import Light, Mesh, Setup
+
+
+def test_frozen_design(tmp_path):
+    assert len(db.freeze()) == 12
+    extra = tmp_path / "altered"
+    extra.write_bytes(db.REG.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="registration mismatch"):
+        db.freeze(extra)
+    assert len(set(db.CASES)) == len(db.CASES) == 160
+    for s, mode in product((1, 2), (FULL, PHASE_OFF)):
+        seen = {(c.a, c.b) for c in db.CASES if (c.s, c.mode) == (s, mode)}
+        assert len(seen) == 40
+        assert {(8, 0), (0, 8), (4, -4), (4, 4), (4, -2), (2, -4)} <= seen
+        for x, y in seen:
+            assert {(-x, y), (x, -y), (y, x)} <= seen
+    with pytest.raises(ValueError, match="incomplete"):
+        db.score({}, [])
+
+
+def pulse(a, b, w, h):
+    # Independent real-space input. All sites are far from rounding ties.
+    def p(x, y):
+        return round((1 << 32) * cos(pi * ((a * x + b * y) % 32) / 16))
+
+    return tuple((p(x, y) - p(x, y - 1), p(x - 1, y) - p(x, y)) for y in range(h) for x in range(w))
+
+
+@pytest.mark.parametrize("a,b", [(8, 0), (4, 4), (8, -3), (3, 5), (-4, 2), (-3, -4)])
+def test_period_and_yee(a, b):
+    state = cycle.start(a, b, 1, FULL)
+    mesh = Mesh(32, 32)
+    ref = pulse(a, b, 32, 32)
+    for i, near in enumerate(mesh.near):
+        j = state.index(i % 32, i // 32)
+        assert state.e[j] == ref[i]
+        assert mesh.div(ref, i) == 0
+        assert state.mesh.near[j] == tuple(state.index(k % 32, k // 32) for k in near)
+    for i in range(32):
+        lo, hi = cycle._cos_bounds(i)
+        assert hi - lo <= 12
+        assert cycle._plaquette(i, 32) == round(2**32 * cos(pi * i / 16))
+
+
+@pytest.mark.parametrize("mode", [FULL, PHASE_OFF])
+@pytest.mark.parametrize("a,b,w,h,ticks", [(5, -3, 32, 32, 4), (4, 2, 8, 16, 7), (4, -2, 8, 16, 7)])
+def test_exact_lift_every_site(a, b, w, h, ticks, mode):
+    cfg = Setup(Mesh(w, h), 44, 2, mode, ((1, 0),) * (w * h), 1, pulse(a, b, w, h))
+    direct, small = Light.start(cfg), cycle.start(a, b, 2, mode)
+    for t in range(ticks + 1):
+        if t:
+            direct, small = direct.step(), small.step()
+        assert direct.t == small.t == t and direct.B == small.B
+        assert small.energy == direct.energy * (1024 // (w * h))
+        assert small.work == direct.work * (1024 // (w * h)) and direct.external == 0
+        for i, particle in enumerate(direct.psi):
+            x, y = i % w, i // w
+            assert small.lift(x, y) == particle
+            for field in ("e", "b", "j", "rho", "v"):
+                assert getattr(small, field)[small.index(x, y)] == getattr(direct, field)[i]
+
+
+def test_invalid_state():
+    with pytest.raises(ValueError):
+        cycle.start(0, 0, 1, FULL)
+    with pytest.raises(TypeError):
+        cycle.start(True, 2, 1, FULL)
+    w = cycle.start(-3, 4, 2, FULL).step()
+    with pytest.raises(ValueError, match="signed energy"):
+        replace(w, work=w.work + 1)
+    with pytest.raises(ValueError, match="charge or flux"):
+        replace(w, b=(w.b[0] + 1, *w.b[1:]))
+    with pytest.raises(ValueError, match="field scale"):
+        replace(w, B=2 * w.B)
+
+
+def det_check(c, w):
+    # Independent centered 2x2 Schur complement, with no deflation.
+    x, y = c.k
+
+    def t(a, b):
+        return np.array([-2 * sin(b / 2), 2 * sin(a / 2)])
+
+    d = -4 * sin(w / 2) ** 2
+    m = d * np.eye(2) + np.outer(t(x, y), t(x, y)) / 4
+    C = cos((x - y) / 2)
+    prod = 1.0
+    for sign in (-1, 1):
+        u = cos(w + sign * (x + y) / 2)
+        q = 4 * u * (u - C) + 2 * (C**2 - 1)
+        prod *= q
+        v = t(w + sign * x, w + sign * y)
+        m -= (355 / 904) * (c.s**2 / 256) * np.outer(v, v) / q
+    return np.linalg.det(m) * prod / d
+
+
+@pytest.mark.parametrize("s,a,b", db.ROWS)
+def test_quintic_and_reflection(s, a, b):
+    p, m = db.Case(s, a, b), db.Case(s, a, -b)
+    x, y = p.k
+    U, C = cos((x + y) / 2), cos((x - y) / 2)
+    z, v, r = U**2 + C**2, C * U, (355 / 904) * (s**2 / 64)
+    for w in (0.172, 0.679, 1.07, 2.31):
+        fp, fm = db.secular(p, w)[0], db.secular(m, w)[0]
+        assert fp == pytest.approx(det_check(p, w), abs=2e-12)
+        assert fm == pytest.approx(det_check(m, w), abs=2e-12)
+        u = cos(w)
+        diff = 4 * (2 * u - 1 - v) * (3 * z - 2 - 4 * u * v)
+        diff -= r * (6 * u**2 - 2 - z - 2 * u * v) + r**2 * (1 + u) / 2
+        assert fm - fp == pytest.approx(sin(x) * sin(y) * diff, abs=2e-12)
+
+
+def test_frozen_predictions_and_linear_symmetry():
+    centers = db.freeze()
+    results = {c: db.predict(c, centers) for c in db.CASES}
+    for c, p in results.items():
+        assert db.frequency_ok(p, p.ref)
+        if c.mode == PHASE_OFF:
+            assert p.ref.leak < 1e-10
+            assert abs(p.w - p.ref.line.w) < 1e-10
+        else:
+            assert abs(det_check(c, p.w)) < 1e-10
+    for x, y in combinations(db.CASES, 2):
+        if db.degenerate(x, y):
+            assert abs(results[x].w - results[y].w) < 1e-9
+            assert abs(results[x].ref.line.w - results[y].ref.line.w) < 1e-9
+    ne, se = (results[db.Case(2, 4, b)] for b in (2, -2))
+    assert se.ref.legacy - ne.ref.legacy == pytest.approx(0.009424699, abs=1e-9)
+    assert ne.ref.leak == pytest.approx(0.07273, abs=1e-5)
+    assert se.ref.leak == pytest.approx(0.27281, abs=1e-5)
+
+
+def test_coin_counterfactual():
+    # Fractional channels. C* is identity on the rest vector, i on its complement.
+    p = np.ones((4, 4)) / 4
+    c = p + 1j * (np.eye(4) - p)
+    assert np.allclose(c.conj().T @ c, np.eye(4))
+    assert np.allclose(c @ np.ones(4), np.ones(4))
+    for perm in ((1, 2, 3, 0), (0, 3, 2, 1)):
+        assert np.array_equal(c, c[np.ix_(perm, perm)])
+    # Uniform E, theta, real and imaginary fractional differences, per axis.
+    g, n = 355 / 904, 4 / 64
+    matrix = [[1, 0, 0, n / 2], [-g, 1, 0, 0], [0, 0, 0, -1], [-2 * g, 2, 1, 0]]
+    for v in np.linalg.eigvals(np.asarray(matrix, dtype=float)):
+        u = v.real
+        assert abs(abs(v) - 1) < 1e-12
+        assert 4 * u * (1 - u) == pytest.approx(g * n, abs=1e-12)
+
+
+def test_blind_multitone_and_bad_records():
+    t = np.arange(65)
+    y = 0.3 * np.cos(0.32 * t) + np.sin(0.67 * t) + 0.02 * np.cos(1.9 * t)
+    line = db.fit(y)
+    assert line.sound() and abs(line.w - 0.67) < 1e-12
+    assert abs(line.amplitude - 0.5) < 1e-12
+    for bad in (np.zeros(65), y[:-1], y * np.nan, np.ones(65)):
+        with pytest.raises(ValueError):
+            db.fit(bad)
+
+
+def test_gate_boundaries():
+    x = db.Case(2, 4, 2)
+    y = db.Case(2, 2, 4)
+    z = db.Case(2, 4, -2)
+    assert db.pair_check(x, y, (0, 0, 1e-9))
+    assert not db.pair_check(x, y, (0, 0, 1.01e-9))
+    assert db.pair_check(x, z, (0.01, 0.01, 0.0101999))
+    assert not db.pair_check(x, z, (0.01, 0.01, 0.0102001))
+    assert not db.pair_check(x, z, (0.01, 0.011, 0.01))
+    assert not db.pair_check(x, z, (1e-5, 1e-5, -1e-5))
+    assert db.split_ok(1e-4, 0) and not db.split_ok(1.01e-4, 0)
+    assert not db.split_ok(float("nan"), 0)
+    assert not db.Line(0.12, 1.0, float("inf"), 0.0).sound()
+
+
+@pytest.mark.parametrize("a,b,shift", [(4, 2, 4), (5, -3, 16)])
+def test_exact_diagonal_swap_and_half_turn(a, b, shift):
+    """Compare integers, including link origins and the axial plaquette sign."""
+    base, swap, turn = (cycle.start(x, y, 2, FULL) for x, y in ((a, b), (b, a), (-a, -b)))
+    assert a * shift % 32 == 16
+    # One site per translation class covers the torus. Each transform moves
+    # the site, the plaquette and each directed edge to its own proper index.
+    reps = {base.index(x, y): (x, y) for x, y in product(range(32), repeat=2)}
+    assert len(reps) == base.size
+    for tick in range(9):
+        if tick:
+            base, swap, turn = base.step(), swap.step(), turn.step()
+        for i, (x, y) in reps.items():
+            j = swap.index(y, x + shift)
+            k = turn.index(1 - x, 1 - y)
+            assert base.rho[i] == swap.rho[j] == turn.rho[k]
+            assert base.b[i] == -swap.b[j] == turn.b[turn.index(-x, -y)]
+            east, north, west, south = base.psi[i].weights
+            assert swap.psi[j].weights == (north, east, south, west)
+            assert turn.psi[k].weights == (west, south, east, north)
+            for field in ("e", "v", "j"):
+                ex, ey = getattr(base, field)[i]
+                assert getattr(swap, field)[j] == (ey, ex)
+                reversed_links = getattr(turn, field)
+                assert reversed_links[turn.index(-x, 1 - y)][0] == -ex
+                assert reversed_links[turn.index(1 - x, -y)][1] == -ey
+```
+SHA-256 2dedeb766e68ff49c5c93db7c7f4fb3bb9b5d798bd1de3cd601f4f408eaa75b3
+
+FILE: runs/2026-12-26_walk_light_chiral.md
+```
+# DB | Why two mirror-image light waves oscillate at different rates
+
+PASS. The walk pairs east with north and west with south. Mirroring a wave across a horizontal axis changes how the wave meets those pairs, so the two waves can oscillate at different rates. At both densities, the calculation predicted which wave would oscillate faster and which pairs would tie. When we switched off the plasma response, the mirror differences vanished to numerical precision.
+
+[Plan](2026-12-26_walk_light_chiral_REGISTRATION.md) ·
+[Experiment](../experiments/walk_light_chiral.py) ·
+[Exact translation reduction](../src/simtheory/walk_light_cyclic.py) ·
+[Tests](../tests/test_walk_light_chiral.py) ·
+[Mutants](../experiments/walk_light_chiral_mutants.py)
+
+## Connecting this test to XB-6
+
+The (4,2) and (4,-2) bins on the 32-square reproduce the wavevectors
+of NE and SE in [XB-6](2026-12-26_walk_light6.md), namely (pi/4,±pi/8).
+With n=4/64, define the signed difference as SE minus NE. The analytic
+normal-mode frequencies are 0.461528003 and 0.471044731 rad/tick.
+Their difference, computed before rounding, is +0.009516729.
+With the phase kick disabled, both frequencies reduce to 0.432915316.
+
+A standing pulse excites several lines. A fit to just 65 samples can
+merge some weak lines with a stronger one. This matters most for NE.
+We applied both fits to the same field records. Only the singular-value
+cutoff used to count resolvable components changed. All entries below
+are in rad/tick.
+
+| Relative cutoff | Fit to all modes of the linear model | Fit to integer history | Absolute difference |
+|---|---:|---:|---:|
+| 0.001, original XB-6 | +0.009424699 | +0.009424671 | 2.82e-08 |
+| 0.0001, registered DB | +0.009516759 | +0.009516727 | 3.17e-08 |
+
+The first row recovers the published 2.04% difference. Its linear
+prediction accounts for nearly all the offset from the pole split.
+The second fit retains more weak components. The two estimates answer
+the same physical question with different resolution. Only the second
+enters DB's decision. The SE longitudinal electric amplitude is about
+27.3% of the transverse amplitude, versus 7.3% for NE. This difference
+is already present in the tangent, where no ternary rounding occurs.
+
+## What varied with angle and density
+
+For each row compare (a,b) with (a,-b) in units of 2 pi/32. Positive
+means the reflected wave oscillates faster. The three split columns
+and the absolute error are in rad/tick. The error uses the pole split.
+L/T is the longitudinal to transverse amplitude ratio. The wavelength
+is fixed within a mirror pair and can change between rows.
+
+| (a,b) | n | Pole split | Linear fit split | Measured split | Abs. error | L/T at +b | L/T at -b |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| (8,0) | 1/64 | 0.000000000 | 0.000000000 | 0.000000000 | 0.00e+00 | 0.0180 | 0.0180 |
+| (8,0) | 4/64 | 0.000000000 | 0.000000000 | 0.000000000 | 0.00e+00 | 0.0731 | 0.0731 |
+| (8,3) | 1/64 | -0.000215853 | -0.000215854 | -0.000215857 | 4.35e-09 | 0.0104 | 0.0140 |
+| (8,3) | 4/64 | +0.002062624 | +0.002062621 | +0.002062591 | 3.30e-08 | 0.0406 | 0.0531 |
+| (4,2) | 1/64 | +0.005724884 | +0.005724899 | +0.005724852 | 3.28e-08 | 0.0151 | 0.0693 |
+| (4,2) | 4/64 | +0.009516729 | +0.009516759 | +0.009516727 | 1.58e-09 | 0.0727 | 0.2728 |
+| (5,3) | 1/64 | +0.001411491 | +0.001411506 | +0.001411496 | 5.46e-09 | 0.0055 | 0.0321 |
+| (5,3) | 4/64 | -0.003473755 | -0.003473990 | -0.003474059 | 3.04e-07 | 0.0243 | 0.1250 |
+| (4,3) | 1/64 | +0.001415086 | +0.001414985 | +0.001414997 | 8.83e-08 | 0.0028 | 0.0328 |
+| (4,3) | 4/64 | +0.001864041 | +0.001864012 | +0.001864076 | 3.51e-08 | 0.0121 | 0.1228 |
+| (4,4) | 1/64 | -0.001742883 | -0.001742883 | -0.001742775 | 1.08e-07 | 0.0000 | 0.0000 |
+| (4,4) | 4/64 | -0.011478360 | -0.011478360 | -0.011478525 | 1.66e-07 | 0.0000 | 0.0000 |
+
+The faster direction switches between these two densities for (8,3)
+and (5,3). These are comparisons of the strongest transverse lines at
+two densities. They do not track an individual branch through the
+intervening densities or locate a crossing. The (4,4) and (4,-4)
+waves have essentially no longitudinal component but different rates.
+Consequently mixing with a longitudinal field is not required for a split.
+
+Each density used 40 signed directions, or 20 distinct standing-wave
+orientations because cosines repeat under k to -k. We simulated both
+signs and both orderings separately, in full and phase-off modes.
+For b=0 the displayed reflection is the input itself. In addition
+the scorer compares the opposite axis directions and both axes.
+All 160 histories and 10,240 exact transitions enter the result.
+
+* All 152 nontrivial horizontal or vertical index reflections passed
+  against both predictions, 76 per mode. The largest absolute errors
+  were 3.04e-07 against poles and 1.66e-07 against linear fits. For nonzero
+  connected splits the worst relative errors were 0.00876% and 0.006224%.
+  The gate was 2%, with 0.0001 rad/tick allowed for tiny differences.
+* All 360 required equalities passed at 1e-9 rad/tick. There were 112
+  in the connected mode and 248 across the full square group with
+  phase off. Maximum discrepancies for poles, linear fits and
+  measurements were 2.89e-15, 6.11e-16 and 1.11e-15 rad/tick. In phase-off data
+  alone the maximum was 3.33e-16. The reflection and equality sets
+  overlap. These are deterministic checks, not independent trials.
+* The largest single measured line error was 5.208e-05% against the
+  pole and 1.39e-07 rad/tick against the linear fit. Maximum absolute
+  error in the connected L/T predictions was 1.93e-06. The largest
+  absolute quintic residual was below 1e-15 and the smallest absolute
+  selected Q denominator exceeded 0.032.
+
+## Why those mirrors differ
+
+The [v0.3 walk](../docs/contracts/CONTRACT_RationalPhaseWalk_v0.3.md)
+couples a four-channel coin to electric fields on links and a magnetic
+field on plaquettes. The coin is a local mixing rule. East mixes with
+north, west with south. Reflect the vertical coordinate alone and those
+blocks would instead mix east with south and west with north. A quarter
+turn also exchanges the two choices of pairing. The vacuum grid has
+the eight operations of the square (D4 or C4v). With feedback, the
+physical response retains I, a half turn, and reflections across the
+two diagonals. This is the four-element group C2v (planar D2, or mm2).
+A physicist could call this reciprocal diagonal anisotropy with spatial
+dispersion and longitudinal–transverse mixing. Two mirror lines remain,
+so the word "chiral" in the filename can mislead. These are different
+directions of travel. This comparison does not test circular birefringence
+or a difference between forward and backward speeds.
+
+Here is why those four operations really survive. Strip the free
+carrier i^(x-y) lambda_sigma^t diag(1,-i) from the two pairs, where
+lambda_+=-(1+i)/sqrt(2) and lambda_-=-lambda_+. In these variables the
+initial spinors are all ones. Both coins become P+iR with P the
+two-by-two all-ones matrix divided by two and R=I-P. Exchanging x and y
+exchanges the entries and commutes with this matrix. The bare Hadamard
+matrix alone would not commute with the exchange. A half turn interchanges
+the pairs, swaps tail and head on a reversed link and negates its directed
+field and potential. Nearest-even rounding is odd and the balanced digits
+negate, conjugating the link exactly. Yee curls transform with H an axial
+component. These symmetries apply to weights and fields with the carrier
+phases included in transforming the wave function.
+
+For the standing preparations the plaquette generator is also axial.
+Under diagonal exchange it needs a minus sign. A translation with
+a dx+b dy=16 mod 32 gives exactly that sign, since gcd(a,b,32) divides
+16. A half turn about (1/2,1/2) takes lower-left plaquette indices to
+their negatives. Shifts of the launch supply a common Fourier phase,
+which cancels in the normalized projection. No assumption of odd response
+to an arbitrary same-edge sign change is needed. Opposite bins are the
+same real cosine preparation. Swaps of unequal components and especially
+reflection of just one component give the nontrivial comparisons.
+
+## From one local step to a scalar dispersion relation
+
+The [registration](2026-12-26_walk_light_chiral_REGISTRATION.md) gives
+the 13-component eigenproblem. This derivation builds on the
+[XB-6 tangent](2026-12-26_walk_light6.md) and reduces its determinant
+to a polynomial that exposes how the mirror acts. Take a smooth link
+exp(i theta) **before** differentiating. A finite ternary bin has a
+dead zone. Only the measured walks use the actual rounded integer links.
+
+For a fractional perturbation a+i b, the coin gives p=P a-R b and
+q=R a+P b. The kick adds the new angle to q on a forward hop and
+subtracts it on a reverse hop. To first order a weight changes by twice
+its real perturbation. Each channel carries n/4 at rest. Hence on the
+two positive links the new current is n(p+ - h p-)/2. Here h_j=exp(i k_j)
+multiplies componentwise and accounts for reverse departures at the heads.
+The kick first affects a crossing weight through a later coin. Dropping
+either the delay or the head shift changes the poles.
+
+For readers checking the elimination, take z=exp(i w), x=h_x, y=h_y,
+D0=diag(exp(i k_j/2)) and let theta now denote the centered link angle.
+For the forward pair put Z=z diag(x,y), B=Z-P, l=(zy-1,1-zx)^T and
+m=z(x+y)/2. The two equations are
+
+    B a + R b = 0,          B b - R a = z D0 theta.
+    det B = z²xy - m,       B^-1 (1,-1)^T = l / det B.
+
+Since R is rank one, substitution gives
+
+    p = Z a = -z Z l l^T D0 theta / (2 [(z²xy-m)²+(m-1)²]).
+
+Write A=(kx+ky)/2, B0=(kx-ky)/2, U=cos A, C=cos B0, u=cos w,
+X_sigma=cos(w+sigma A), Q_sigma=4X_sigma²-4C X_sigma+2C²-2.
+Set T(k)=(-2 sin(ky/2),2 sin(kx/2)) and V_sigma=T(w+sigma kx,w+sigma ky).
+The bracket is z²xy Q+ and D0 l=-i exp(i(w+kx+ky)/2) V+.
+Thus D0^-1 p=z V+ V+^T theta/(2 Q+). The reverse pair replaces k
+by -k and reverses the kick. Its sign cancels the subtraction in J.
+Using (z-1)theta=-g E, the two staggered curls, and (z-1)²/z=2(u-1)
+then gives a centered electric equation with matrix
+
+    W = N - (r/4) sum_sigma V_sigma V_sigma^T / Q_sigma
+    N = d I + T T^T/4,     d=2(u-1),    r=gn,    g=355/904.
+
+For two real columns define v cross w = v_x w_y - v_y w_x. The
+rank-one determinant expansion uses
+
+    det N = d (2u-1-CU)
+    V_sigma^T adj(N) V_sigma = d (3+C²-4 C X_sigma)
+    (V+ cross V-)² = 16 (1-C²)(1-u²).
+
+The second identity follows from |V|²=4(1-CX) and
+(T cross V)²=16(1-C²)sin²(w/2). Hence det(W) Q+ Q- = d F(C,U), with
+
+    L = Q+ Q-,   S = sum_sigma (3+C²-4C X_sigma) Q_{-sigma}
+    F(C,U) = (2u-1-CU)L - r S/4 - r²(1+u)(1-C²)/2.
+
+This is a quintic in u. Indeed X+ + X- = 2uU and X+ X- = u²+U²-1.
+Clearing denominators can introduce spurious candidates. Use the
+positive simple pole of the full map with the largest transverse
+residue in the registered band, check F and exclude Q zeros. Wavelength
+and angle enter by (kx,ky)=|k|(cos phi,sin phi). At fixed density the
+requested split is acos(u_reflected) minus acos(u_original) with those
+branch choices. At arbitrary k there need not be a unique stable light
+line. This is a prescription for the stated preparation and branch.
+
+### The term that distinguishes the mirrors
+
+A vertical-coordinate reversal exchanges C and U. Put Z0=C²+U², v=CU
+and f=2u-1-v. Expanding the two polynomials at the **same** u gives
+
+    F(U,C)-F(C,U) = sin(kx) sin(ky) [
+        4f (3Z0-2-4u v) - r (6u²-2-Z0-2u v) - r²(1+u)/2 ].
+
+This compares secular polynomials at a common frequency.
+The factor C²-U²=sin(kx) sin(ky) vanishes on axes. At r=0 the
+physical field factor f is common, even though the two uncoupled walk
+denominators can differ. At nonzero r the two directions probe different
+current responses. In the symmetric and antisymmetric diagonal basis
+the off-diagonal entry of V_sigma V_sigma^T is
+-2 sigma sin(B0) sin(w+sigma A). In general the combination in W need
+not preserve the initial transverse polarization. The two diagonal
+directions decouple into pure polarizations yet can still split.
+
+For a simple vacuum pole w_v away from Q zeros, implicit differentiation
+at u_v=(1+CU)/2 gives
+
+    w = w_v - r S(u_v)/(8 L(u_v) sin w_v) + O(r²).
+
+At the anchor the slopes in r are +1.08600 (NE) and +2.37416 (SE).
+This explains the initial sign. Extrapolating just that derivative
+to n=4/64 would give +0.03162, far too large. The registered prediction
+uses the full eigenproblem. The tests check the determinant reduction
+at the selected poles and both identities away from the poles.
+
+## Could another coin remove it?
+
+Yes, the pairing is a modeling choice. What counts as the "same
+continuum limit" matters. In the smooth uniform response, k=0 gives
+
+    W = -4 sin²(w/2) I + r P_minus/(2 cos w),
+    P_minus = (1,-1)(1,-1)^T/2.
+
+A common phase on the two channels is invisible to their relative
+interference. Only the (1,-1) polarization feels a restoring current,
+with 4 cos w (1-cos w)=r. The (1,1) polarization is dark. The broken
+square symmetry is already present in this rank-one response. No
+square-symmetric replacement can keep that whole tensor. The scalar
+vacuum speed and the responding uniform gap alone do not fix the tensor.
+
+For a concrete alternative in carrier-stripped four-channel variables
+use C_star=P4+i(I-P4), P4 the all-ones matrix divided by four. It is
+unitary, fixes the uniform rest vector and commutes with all direction
+permutations. This is a new hypothetical rule. With the original spatial
+carrier and channel phases, its physical coin can be written
+diag(i,-i,-i,i) S0 C_star S0^-1, S0=diag(1,-i,1,-i). The first diagonal
+cancels the spatial carrier ratio on transport. This restores D4 in
+physical observables. For either uniform axis let a,b be real and
+imaginary differences of the opposite fractional amplitudes. The step
+gives a'=-b, b'=a+2 theta', J'=n a'/2. It reproduces the same scalar
+gap for both polarizations while leaving the vacuum Yee speed 1/2
+alone. The test checks this uniform algebra. No replacement-coin walk
+was run. Equality of full continuum theories has not been established.
+
+## How the measurements were made
+
+The walk and both Yee curls use the same local grid. Each run is on
+the 32 by 32 torus, using an exact translation reduction. With
+d0=gcd(a,b,32), j=(a x+b y)/d0 modulo M=32/d0 labels the classes of
+sites. An east step advances by a/d0 and a north step by b/d0.
+These are images of adjacent cells, including at the seam. The pulse
+depends only on j. After dividing out i^(x-y), so does the spinor.
+The phase links of the reduced representation gain the tail-to-head
+carrier ratios -i and +i. The reverse hops take their conjugates.
+Coin, phase kick, hops, measured flux and curls therefore preserve
+the representation by induction. There is no truncation to a sinusoid.
+All harmonics on these classes remain in the dynamics.
+
+Each j has 1024/M preimages. That factor restores full work and energy.
+It cancels in normalized Fourier averages. The initial integer plaquette
+cosines use certified half-angle bounds from integer square roots.
+Both endpoints must round to the same integer. The helper reuses the
+production phase, transport, flux and Yee stencils. In phase-off the
+stripped spinor is uniform, so it has a further one-site reduction.
+The electric and magnetic fields still evolve on all M classes. The
+phase-off energy calculation divides out and restores a proven common
+integer factor. No readout steers a local update.
+
+The [tests](../tests/test_walk_light_chiral.py) lift the reduced walk
+to the unreduced production Light state in both modes at n=4/64.
+They compare every site, spinor, electric field, magnetic field, link
+potential, current and charge, as well as the scale and extensive
+work and energy. This covers slices 0–4 on the 32-square at (5,-3)
+and slices 0–7 on the 8 by 16 repeats of both XB-6 inputs. Separate
+integer tests through slice 8 check a diagonal swap and half turn on
+(4,2) and (5,-3), including the orientation of each edge. The complete
+64-step sweep uses the quotient. No claim of 160 unreduced runs is made.
+
+The exact audits include local continuity, Gauss, global mobile charge,
+zero net magnetic flux, circulation of the unrounded link coordinate
+when active, both curl updates, streaming sums and the staggered field
+energy plus signed work. The support can exchange momentum with the
+walk. No closed matter energy was assumed. Float64 and complex128
+enter only the analytic calculation and readout. Projection uses the
+two link-tail Fourier coefficients and the Hermitian transverse direction
+D from the registration. The longitudinal direction is (hx-1,hy-1),
+orthogonal and of equal length. L/T is their RMS amplitude ratio over
+65 samples at the injected k. It is descriptive, not a power fraction.
+
+The [mutation runner](../experiments/walk_light_chiral_mutants.py)
+checks six clean probes. It makes one unique in-memory source edit at
+a time. A changed field response, scalar determinant, fitted observable
+or gate decision counts. A missing edit, duplicate or exception aborts
+the run. The digest is never the reason for a kill.
+
+## Reproduction and provenance
+
+Base d8746ace1a3065a5291d0021350246760a7f8993. I verified the 39 input
+blobs used here against the pinned Git tree. All six paths in the handoff
+are additions. I edited no existing repository files. No frozen
+registration, contract, prior transcript or hardware job was changed.
+
+I used analytic eigenvalues and residues only for bin selection. The
+[registration](2026-12-26_walk_light_chiral_REGISTRATION.md) was hashed,
+made read-only and recorded in local commit
+c4d1d2c804c5891d09199973981aab78cc3208ee before new time records or
+fits. This establishes local ordering without an independent timestamp.
+I also saved the prediction stream before measuring. After an interruption
+I retained the completed XB-3 output, verified the original registration
+and predictions again and restarted the interrupted DB and XB-4 runs
+from the beginning. Partial runs do not count. I fixed type annotations
+and added direct symmetry tests without changing the case selection,
+estimator, contract, thresholds or predictions.
+
+From the repository root, with the fast extra and pytest installed,
+use UTF-8 LF. These commands regenerate the streams.
+
+    export PYTHONPATH=src OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+    export PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
+    python experiments/walk_light_chiral.py --predict > DB.pred
+    python experiments/walk_light_chiral.py > DB.stdout
+    python experiments/walk_light_chiral_mutants.py > DB_mutants.stdout
+    python experiments/walk_plasma3.py > XB3.stdout
+    python experiments/walk_plasma4.py > XB4.stdout
+    python experiments/walk_light5.py > XB5.stdout
+    python experiments/walk_light6.py > XB6.stdout
+    head -n 15 DB.stdout | cmp - DB.pred
+    sha256sum runs/2026-12-26_walk_light_chiral_REGISTRATION.md DB.pred DB.stdout DB_mutants.stdout XB[3456].stdout
+    python -m pytest -q tests/test_walk_light_chiral.py
+    python -m pytest -q tests/test_{experiments_import,rational_phase_oracle,rational_phase_walk,walk_light,walk_light6,walk_light_chiral,walk_light_oracle,walk_plasma3,walk_plasma4,walk_waves}.py
+
+The final test command uses Bash brace expansion. Import coverage here
+is limited to the experiment subset materialized for this job. The
+focused run includes 32 DB tests. The full repository suite was outside
+this task. The new Python files passed Ruff lint and the type check
+with the project's Python 3.11 target.
+
+The electric digest concatenates the per-history binary SHA-256 values
+in CASES order and takes SHA-256 again. Within a history hash encode(Ex)
+then encode(Ey) for increasing j, inside t=0..64, using the original
+signed integer encoding. These are the stored numerators. This is a
+replay checksum of the electric field, not a full state commitment.
+Within each registered row order FULL before PHASE_OFF, then (a,b)
+before (b,a), applying signs (++,+-,-+,--) to each ordering. Keep the
+first occurrence of each tuple. Every prior output was compared byte for
+byte with its own published stdout and against the hashes in XB-6.
+
+The reference DB sweep ran as a script under CPython 3.12.16 with
+NumPy 2.3.5. I also ran all cases under CPython 3.13.5 with NumPy
+2.2.4, collecting per-case records from measure and calling score in
+order. The two stdout streams matched byte for byte. I checked the
+individual records again outside the scorer for the unrounded error
+bounds above. The prediction and mutation streams also matched.
+The handoff uses Ruff formatting. I checked that formatting left
+both experiment syntax trees unchanged.
+
+| Stream | Bytes | SHA-256 |
+|---|---:|---|
+| Registration | 7164 | e7cdac7e7f7cfe4b76dede41e256a216a7a3acd308bb57ed0945e0c760205373 |
+| DB.pred | 1487 | 86922324a470c14a617eb05d3c5f625047a64b0e364db5e9f269e62d212886f8 |
+| DB.stdout | 2976 | 3d5e7f1334224e04f4a9fa2282356788deabe9d2fd33a0582b30290b7891aec7 |
+| DB_mutants.stdout | 889 | e9ede38c1fae70e7c85e6c4f4ae9b26a9f9404dc6084613c00a9d3093a325c47 |
+| XB3.stdout | 2590 | 946a29bb413b6976a5a9e25e7fe660e09e9c465029eba8f4ad7c13095c5ad8ce |
+| XB4.stdout | 1089 | e52ef87be3fc54cbffbb193e3bb9d16ee78ad57f8d220a2048bea73241f26057 |
+| XB5.stdout | 2575 | ff1348166d969a4462b93c28bd83da753e42fb5f04dbcb76dcb78fc2c287ef1c |
+| XB6.stdout | 5177 | 52c38502e9081a8d2f5609c2702e1105491433b892fc9cce7b79013e5629dd64 |
+
+## Complete DB stdout
+
+~~~text
+DB registration_sha256=e7cdac7e7f7cfe4b76dede41e256a216a7a3acd308bb57ed0945e0c760205373
+s a b vacuum pole+ pole- split linear+ linear- split_L LT+ LT-
+1 8 0 0.722734248 0.721222185 0.721222185 +0.000000000 0.721222167 0.721222167 +0.000000000 0.017970 0.017970
+1 8 3 0.784321902 0.781252213 0.781036360 -0.000215853 0.781252213 0.781036359 -0.000215854 0.010373 0.013993
+1 4 2 0.432915316 0.439666680 0.445391564 +0.005724884 0.439666680 0.445391579 +0.005724899 0.015126 0.069300
+1 5 3 0.560931467 0.569027291 0.570438782 +0.001411491 0.569027292 0.570438798 +0.001411506 0.005479 0.032081
+1 4 3 0.485066170 0.491142483 0.492557569 +0.001415086 0.491142581 0.492557566 +0.001414985 0.002752 0.032849
+1 4 4 0.548028408 0.555961638 0.554218755 -0.001742883 0.555961638 0.554218755 -0.001742883 0.000000 0.000000
+2 8 0 0.722734248 0.717128699 0.717128699 +0.000000000 0.717128699 0.717128699 +0.000000000 0.073110 0.073110
+2 8 3 0.784321902 0.770336478 0.772399101 +0.002062624 0.770336478 0.772399099 +0.002062621 0.040601 0.053133
+2 4 2 0.432915316 0.461528003 0.471044731 +0.009516729 0.461528003 0.471044762 +0.009516759 0.072732 0.272808
+2 5 3 0.560931467 0.596039395 0.592565641 -0.003473755 0.596039660 0.592565671 -0.003473990 0.024252 0.125042
+2 4 3 0.485066170 0.509806170 0.511670211 +0.001864041 0.509806184 0.511670195 +0.001864012 0.012070 0.122758
+2 4 4 0.548028408 0.582277126 0.570798766 -0.011478360 0.582277126 0.570798766 -0.011478360 0.000000 0.000000
+predictions=160
+s a b actual+ actual- split err_pole err_linear LT+ LT- vacuum gate
+1 8 0 0.721222150 0.721222150 +0.000000000 0.00e+00 0.00e+00 0.017970 0.017970 0.722734248 PASS
+1 8 3 0.781252225 0.781036367 -0.000215857 4.35e-09 3.28e-09 0.010373 0.013992 0.784321902 PASS
+1 4 2 0.439666716 0.445391567 +0.005724852 3.28e-08 4.74e-08 0.015126 0.069300 0.432915316 PASS
+1 5 3 0.569027293 0.570438789 +0.001411496 5.46e-09 9.53e-09 0.005479 0.032081 0.560931467 PASS
+1 4 3 0.491142562 0.492557559 +0.001414997 8.83e-08 1.21e-08 0.002752 0.032849 0.485066170 PASS
+1 4 4 0.555961569 0.554218794 -0.001742775 1.08e-07 1.08e-07 0.000000 0.000000 0.548028408 PASS
+2 8 0 0.717128741 0.717128741 +0.000000000 0.00e+00 0.00e+00 0.073109 0.073109 0.722734248 PASS
+2 8 3 0.770336454 0.772399045 +0.002062591 3.30e-08 3.01e-08 0.040601 0.053134 0.784321902 PASS
+2 4 2 0.461527967 0.471044695 +0.009516727 1.58e-09 3.17e-08 0.072731 0.272806 0.432915316 PASS
+2 5 3 0.596039706 0.592565647 -0.003474059 3.04e-07 6.91e-08 0.024253 0.125042 0.560931467 PASS
+2 4 3 0.509806122 0.511670199 +0.001864076 3.51e-08 6.44e-08 0.012070 0.122757 0.485066170 PASS
+2 4 4 0.582277153 0.570798627 -0.011478525 1.66e-07 1.66e-07 0.000000 0.000000 0.548028408 PASS
+XB6_cutoff linear=0.009424699 measured=0.009424671
+reflections=152 max_abs_pole=3.04e-07 max_abs_linear=1.66e-07
+degeneracies=360 all_within_1e-9=1
+histories=160 ticks=10240 electric_sha256=786e03f71bee51b50e536d977a7ae05654259b112a5a49cc00ecc75904483883
+DB_sweep=PASS
+~~~
+
+## Complete behavioral mutation stdout
+
+~~~text
+KILL wrong density | field
+KILL reflected ky | field
+KILL omit quadrature | field
+KILL kick sign | field
+KILL wrong reverse angle | field
+KILL stale magnetism | field
+KILL reverse departure | field
+KILL reverse hop | field
+KILL wrong speed | field
+KILL missing mixed term | scalar
+KILL bare denominator | scalar
+KILL wrong diagonal | scalar
+KILL single pair | scalar
+KILL weak line | fit
+KILL poor resolution | window
+KILL leak as power | window
+KILL loose relative | gate
+KILL loose absolute | gate
+KILL miss tiny split | gate
+KILL allow sign change | gate
+KILL drop linear gate | gate
+KILL loose equality | gate
+KILL false square symmetry | gate
+KILL skip x reflection | gate
+KILL skip y reflection | gate
+KILL loose window | quality
+KILL loose pole | quality
+KILL allow weak | quality
+KILL ignore damping | quality
+KILL allow noise | quality
+PASS 30/30 behavioral kills, 6 clean probes
+~~~
+```
+SHA-256 f88fc1b4aed96f8e579d50b5b7ede3122adfcf6dabb579116b1154c39cd781bb

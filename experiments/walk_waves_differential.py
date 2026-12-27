@@ -23,7 +23,9 @@ PINS = {
     "runs/2026-12-26_walk_plasma4_REGISTRATION.md": "236d07dd3773705d4c0ee3762cf007e9aa4d5c97d6a4032a42b6cf4f4166059c",
     LAW: "fbd2dcc403f0439632b7a2d155826f0445d0e1ac36bc85461b52d3bad133bf03",
     OLD: "d8386d4686f44763a20f98e5a9f84e680381c89acec5cef843283c9d9f830723",
-    "experiments/walk_plasma4.py": "d6e00bc5d967e4bcce9fd429e95611ba8c5df8ad45fa6d16a6b944cd8aab7ef0",
+    "experiments/walk_plasma4.py": "988a801eb77b627766eb785037fcedfd431a10110fcf3f6c08a2a06095fad53a",
+    "src/simtheory/walk_plasma_xb4.py": "bd32d3dd6d7f3f6e3a238208961f1bcd4bdd536b1c023911ebabaab01ae84121",
+    "runs/2026-12-26_bb_pin_addendum.md": "c84892d746e89ae3d6e6454623a6670c6f35aadaebe2d8d111e7cc0871b11c51",
     "runs/2026-12-26_walk_waves_cleanroom_REGISTRATION.md": "db3e320550fd115406f27fbfbb0d37792713135e286d608daba65f555b6d846f",
     REF: "b05cf9d606fd6f6ff1f25cb611bc58d992d5d24e085f89d2cb1c0e5e749d39c8",
 }

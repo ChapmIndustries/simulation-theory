@@ -1,6 +1,6 @@
 """FE differential against two production --dry-run directories and a fresh FE batch.
 
-From the repo root with PYTHONPATH=src:. and the draft thread settings:
+From the repo root with PYTHONPATH=src:. and the registered thread settings:
   python experiments/weab2_compare.py --sample work/fe
   python experiments/weab2_compare.py work/first work/second work/fe
 Only FE circuits built locally are simulated. Never execute packet QASM.
@@ -22,7 +22,7 @@ from pathlib import Path
 from impl import weab2_second_builder as fe
 
 ROOT = Path(__file__).resolve().parents[1]
-DRAFT = "17354db4f534429a0be5741e814aa64ce94fc4e2dd59c78ed44311a94033417d"
+REG = "6dddc033afe36ef296f118575572f13d5bc72f79ffc8467814426b08f131b988"
 PINS = {
     "runs/2026-12-27_FE_REGISTRATION.md":
         "4034a9aca945947473adcc529ed58877d746c53a15b4fcfe3d6ee6c6ab43590d",
@@ -30,7 +30,7 @@ PINS = {
         "7f3d7c6af693616aa75bc480a073974186b2a48120c279f0a541d28c6cab7cad",
     "impl/weab2_second_builder.py":
         "2e18ff93fe6bbeab542ae6bd120545fa01bea315b89eae5787fde4a4ec87a399",
-    "runs/2026-12-27_WE-AB-2_REGISTRATION_DRAFT.md": DRAFT,
+    "runs/2026-12-27_WE-AB-2_REGISTRATION.md": REG,
     "docs/contracts/CONTRACT_QuantumWalk_v0.2.md":
         "1e5de98f6f4c7489eced7b45f984c495df7111b0441b1dd6f9287c6a5d305ca6",
 }
@@ -320,7 +320,7 @@ def compare(device, first, second, samples):
     if raw != replay:
         issues.extend(differences("replay", body, other))
         issues.append("replay packet differs")
-    header = dict(schema="WE-AB-2/local/1", registration=DRAFT, backend=name,
+    header = dict(schema="WE-AB-2/local/1", registration=REG, backend=name,
                   software=dict(SOFTWARE, python=platform.python_version()),
                   layout=list(layout), snapshot_sha256=CAL[name], seed_simulator=2026,
                   seed_transpiler=11, optimization_level=0, routing="none", shots=fe.SHOTS)
@@ -338,8 +338,8 @@ def compare(device, first, second, samples):
         law = fe.ideal(key)
         d, nd, edges = fe.resources(plan, layout)
         dims = d, nd, len(edges)
-        issues.extend(differences(key + ".draft_dimensions", DIMS[j], dims))
-        issues.extend(differences(key + ".draft_ideal", IDEAL[j], fe.score(key, law)))
+        issues.extend(differences(key + ".registered_dimensions", DIMS[j], dims))
+        issues.extend(differences(key + ".registered_ideal", IDEAL[j], fe.score(key, law)))
         qc = fe.logical(plan)
         tc = fe.compile_on(plan, device, layout)
         compiled.append(tc)
@@ -351,6 +351,8 @@ def compare(device, first, second, samples):
         fe.require(len(row["qasm3"]) == 2 and all(type(s) is str for s in row["qasm3"]), "QASM")
         for k, kind in enumerate(("logical", "native")):
             trusted, actual = data[k], row["qasm3"][k]
+            if key in ("all0", "all1") and re.search(r"\bbarrier\b", actual):
+                issues.append(key + " " + kind + " production readout barrier")
             if actual != trusted:
                 print("  QASM DIFF", key, kind, "FE", sha(trusted.encode()),
                       "production", sha(actual.encode()))
@@ -393,7 +395,7 @@ def compare(device, first, second, samples):
     budget = timing(device, compiled, layout)
     issues.extend(differences("timing", budget, body["timing"]))
     fe.require(budget["estimate_us"] <= budget["limit_us"], "time cap")
-    issues.extend(differences("draft_forecast", MEANS[name], means))
+    issues.extend(differences("registered_forecast", MEANS[name], means))
     registered = score_record(scores, means)
     issues.extend(differences("score", registered, body["score"]))
     if registered["verdict"] != "PASS":

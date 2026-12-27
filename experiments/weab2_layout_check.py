@@ -8,7 +8,7 @@ for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "RAYON_NUM_THREADS",
     os.environ[key] = "1"
 os.environ["QISKIT_PARALLEL"] = "FALSE"
 
-from qiskit_ibm_runtime.fake_provider import FakeFez, FakeKingston, FakeTorino
+from qiskit_ibm_runtime.fake_provider import FakeFez, FakeKingston, FakeTorino  # noqa: E402
 
 WEIGHTS = (5, 2, 2, 2, 1)
 PLANS = (

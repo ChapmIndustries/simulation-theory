@@ -1,24 +1,25 @@
-# Roadmap v1.9.24 (2026-12-27)
+# Roadmap v1.9.25 (2026-12-27)
 
 ## Changes since last version
 
-**A wave travels out. Who supplies the energy?** In [XB-9](#xb-9-who-pays-for-the-wave), four probes measured energy moving away from a circling packet. We expected the packet to lose energy. Its signed energy measure rose at both settings. A separate account for the apparatus supplied the energy. **Damping FAIL, 0 of 2 cases passed.**
+**Two packets followed the same path and sent out the same wave.** Our signed measure of the walker’s energy rose in one case and fell by the same amount in the other. The locally registered [XB-9b test](#xb-9b-can-the-same-wave-accompany-opposite-changes-in-k) predicted this and **passed**. It shows why [XB-9’s damping prediction](#xb-9-who-pays-for-the-wave) was ill-posed. **XB-9 remains FAIL, 0/2.**
 
-- **[FB PASS](#xb-8-which-way-does-the-circle-drift).** A second program followed the walker in fixed crossed fields. The programs agreed on every integer at the start and after all 2,352 steps.
-- **[FE PASS in simulation](#we-ab-2-can-we-keep-track-of-position).** A second builder reproduced the six-qubit predictions. One extra instruction changed the saved circuit text. The [readout rule](../runs/2026-12-27_WE-AB-2_ADDENDUM_barrier.md) settles the wording. **Live WE-AB-2 remains NO-GO.**
-- **[Explorer lessons 14 and 15](#two-predictions-to-try-offline).** Compare two tilted waves, then reverse a field and predict where a circling packet will go. The quiz now has 48 questions.
-- **[Reviews](#project-scorecard).** Grok TH rated PR 120 at 8.5/10 overall. Gemini TI rated XB-8 at 8.5/10 and EA at 9/10. The project ratings stay unchanged.
+- **[XB-8b registered FAIL](#xb-8b-how-fast-does-the-drift-error-fall).** With the planned windows, the error fell as the fields weakened. The rate depended on box size and timing.
+- **[WE-AB-2 frozen](#we-ab-2-can-we-keep-track-of-position).** The six-qubit experiment awaits its single Fez run. The simulations passed.
+- **[GB PASS](#shared-code-for-xb-6-and-ea).** Moving the XB-6 helpers left the output byte-identical. NumPy rounding explains the earlier EA mismatch.
+- **[Reviews](#project-scorecard).** Grok TJ rated PR 121 at 8/10. Gemini TK rated XB-9 at 7/10 overall and flagged the damping criterion as P0. The project ratings stay unchanged.
 
-This update covers [`f86e8c2`](https://github.com/ChapmIndustries/simulation-theory/tree/f86e8c2043e01327e27598da114368f10250e0ab). See the [reproduction table](#reproducing-the-december-27-checks), [previous changes](#changes-since-v1922) and [white paper v1.0.38](WHITEPAPER.md).
+This edition and [white paper v1.0.39](WHITEPAPER.md) cover [`4ea780e`](https://github.com/ChapmIndustries/simulation-theory/tree/4ea780eb4521ae047cc98f67e29d63a30f29d300). See the [previous changes](#changes-since-v1923) and [reproduction records](#reproducing-the-december-27-checks).
 
 > **Current blocking items**
 >
-> - **Energy and drift.** Separate the field emitted by the walker from the work supplied by the apparatus in [XB-9](#xb-9-who-pays-for-the-wave). For [XB-8](#xb-8-which-way-does-the-circle-drift), vary grid size, packet width and measurement time separately.
+> - **Energy.** Define how a walker pays for the field it creates. In [XB-9](#xb-9-who-pays-for-the-wave) the support account could cover both gains. Measure flow around a closed boundary and test the effect of smaller phase steps.
+> - **Drift.** [XB-8](#xb-8-which-way-does-the-circle-drift) passed its nine cases. Can we predict how fast the error shrinks across different grid sizes and averaging times?
 > - **How far does growth go?** [EA](../runs/2026-12-27_walk_instability.md) stopped the growing runs at a limit on the turn angle. Test what happens beyond the fitted interval under a new plan. A wave could level off, change shape or keep growing. The current data cannot decide.
 > - **How far does the result extend?** The packet travelled along one diagonal. Its speed at other angles remains open. [SZ](../handoff/reviews/REVIEW_SZ_XB5_Gemini_2026-12-26.md) also asks for a drive test with an absorbing boundary so lingering oscillations can die away without a model fit.
 > - **Two computers.** The network trial (NET) needs matching replay logs (REPLAY), tested payments (SETTLE) and independent review before the rules are fixed. The [draft caught 34 of 36 planted faults](../handoff/briefs/BRIEF_SettlementCourt_Round7_Grok_2026-12-15.md).
 > - **Independent checks.** The overdue quiz review (QUIZ) holds up first visits (VISITS). The gas test CG-v1 needs a ruling on its interrupted launch. The Fez test (SCH2) lacks a documented independent scientific review of the frozen plan. Both reviewers have read the [third Schwinger draft](#two-different-hardware-decisions), and the team has revised its wording. It still needs a freeze and Chris’s separate typed approval for hardware.
-> - **Gauge walk.** [ED](../runs/2026-12-27_ED_WEAB1_comparison.md) leaves the hardware sign-off on hold. Obtain an independent provider record, the witness archive and evidence of the specific approval required by the [operator guide](RUNBOOK_GaugeWalkHardware.md). Separately, [WE-AB-2](#we-ab-2-can-we-keep-track-of-position) needs a reviewed live procedure and a witnessed plan that includes the readout rule. Its local pass grants no hardware clearance.
+> - **Gauge walk.** [ED](../runs/2026-12-27_ED_WEAB1_comparison.md) leaves the hardware sign-off on hold. Obtain an independent provider record, the witness archive and evidence of the specific approval required by the [operator guide](RUNBOOK_GaugeWalkHardware.md). Separately, [WE-AB-2](../runs/2026-12-27_WE-AB-2_REGISTRATION.md) is frozen. Its one attempt requires a reviewed release, a witness, current calibration and time checks, and Chris’s explicit approval.
 > - **Live quantum block.** Independent retrieval (READ), a hardware audit (REVIEW) and advance publication (PLAN) must pass in order. BLOCK also needs Chris’s separate approval. The Schwinger jobs give no clearance.
 >
 > [Owners, dates and evidence](#upcoming-checks) · [What to do if a check misses](#if-a-check-misses)
@@ -40,11 +41,11 @@ How far could a change travel? Open the [explorer](../viewer/explorer.html) offl
 - **2. Speed.** Local answers matched the full grid for the gas, the [field alone](../runs/2026-12-25_em_cone.md) and walks with [one-way](../runs/2026-12-25_coupled_cone.md) and [two-way coupling](../runs/2026-12-26_coupled_local_replay.md#work-at-the-crossover). Reading fewer cells sometimes took longer. The two-way test counted updates and reads only.
 - **3. Shared work.** Two [electromagnetic (EM) chains](../runs/2026-12-25_em_ledger.md) replayed for 1,000 blocks each. [Four field-and-walk chains](../runs/2026-12-26_coupled_ledger.md) also replayed. The [uniform walk chain](../runs/2026-12-26_rphase_ledger.md) passed 1,000 steps. Spot checks can miss errors. Copying still paid. Replacement payments and a [two-machine trial](#two-computers) remain open.
 - **4. Fields.** In the [fluid model](../runs/2026-12-25_light_in_plasma.md), making the plasma denser could stop a wave from crossing the ring. In the [walk model](#xb-5-will-light-travel-or-fade), a slower beat faded at both densities and a faster beat produced travelling peaks. [Two tilted waves](../runs/2026-12-26_walk_light6.md) of equal wavelength had different frequencies. [Three axis waves grew](#ea-which-waves-grow) when charge and field could affect each other. Gravity remains open.
-- **5. Quantum tests.** In software, we tested a walker first in a fixed field and then in a changing field. In [test 3](#wa-1-can-the-walker-change-its-own-odds), its own current changed the field and swapped the detector odds. In [a later test](#xa-1-what-travels-away-from-a-turn), reversing one packet sent a disturbance out across the grid. In [YA-1](../runs/2026-12-26_recoiling_walker.md) recoil changed what the next detector saw. [A new turning rule](#xb-7-can-the-walker-turn-back) produced circular motion in a fixed field. In [XB-9](#xb-9-who-pays-for-the-wave) the packet changed its own motion, but the predicted loss of energy failed. The [reported Fez job](#we-ab-1-can-one-qubit-show-the-switch) tested a different question, whether two paths would switch the favoured exit.
-  - On IBM hardware, Fez and Kingston passed the earlier walk along a line. Only Fez passed the interference test. [Both Schwinger runs failed](#what-failed-in-one-place) one check out of 17. The third plan remains **DRAFT**. The [six-qubit test](#we-ab-2-can-we-keep-track-of-position) passed locally and remains on hold for hardware. A verified hardware block is still open.
+- **5. Quantum tests.** In software, we tested a walker first in a fixed field and then in a changing field. In [test 3](#wa-1-can-the-walker-change-its-own-odds), its own current changed the field and swapped the detector odds. In [a later test](#xa-1-what-travels-away-from-a-turn), reversing one packet sent a disturbance out across the grid. In [YA-1](../runs/2026-12-26_recoiling_walker.md) recoil changed what the next detector saw. [A new turning rule](#xb-7-can-the-walker-turn-back) produced circular motion in a fixed field. In [XB-9](#xb-9-who-pays-for-the-wave) the packet changed its own motion, but the signed measure failed its loss test. [XB-9b](#xb-9b-can-the-same-wave-accompany-opposite-changes-in-k) shows why that measure cannot tell us whether the motion lost energy. The [reported Fez job](#we-ab-1-can-one-qubit-show-the-switch) tested a different question, whether two paths would switch the favoured exit.
+  - On IBM hardware, Fez and Kingston passed the earlier walk along a line. Only Fez passed the interference test. [Both Schwinger runs failed](#what-failed-in-one-place) one check out of 17. The third plan remains **DRAFT**. The [six-qubit test](#we-ab-2-can-we-keep-track-of-position) passed locally. Its plan is frozen and awaits one Fez run. A verified hardware block is still open.
 - **6. Learning.** Open the [offline explorer](../viewer/explorer.html). [Lesson 9](../runs/2026-12-26_explorer_lesson9.md) changes detector odds. [Lesson 10](../runs/2026-12-26_explorer_lesson10.md) shows recoil. In [lesson 11](../runs/2026-12-26_explorer_lesson11.md#see-it-in-a-minute), predict which way charge moves when the field first crosses zero. In [lesson 12](../runs/2026-12-26_explorer_lesson12.md) compare stripe spacings. In [lesson 13](../runs/2026-12-26_explorer_lesson13.md#try-it) compare the beat at two distances. In [lessons 14 and 15](#two-predictions-to-try-offline) compare mirrored waves and track a drifting orbit. Tab 16 has 48 questions. Independent review and timed first visits remain open.
 
-[Finished results](#finished-results) · [Upcoming checks](#upcoming-checks) · [If a check misses](#if-a-check-misses) · [Changes since v1.9.23](#changes-since-last-version)
+[Finished results](#finished-results) · [Upcoming checks](#upcoming-checks) · [If a check misses](#if-a-check-misses) · [Changes since v1.9.24](#changes-since-last-version)
 
 ### Project scorecard
 
@@ -76,8 +77,10 @@ These are the [project ratings from v1.9.14](https://github.com/ChapmIndustries/
 | [Grok TE](../handoff/reviews/REVIEW_TE_XB7_Grok_2026-12-26.md) | XB-7, 9/10 overall. | Keep the failed orbit and coefficient tests visible alongside the turning result. |
 | [Grok TF](../handoff/reviews/REVIEW_TF_PR119_Grok_2026-12-27.md) | Reviewed `9adeaa0`, 8.7/10 overall. Reproduced DB and the Fez counts. | Its raw instability count predates [EA’s correction](../runs/2026-12-27_walk_instability.md). |
 | [Gemini TG](../handoff/reviews/RESEARCH_TG_WEAB1_Placement_Gemini_2026-12-27.md) | The one-qubit phase switch is standard interferometry. | Document how the rule leads to the counts. No new physics claim. The review’s bibliography remains unchecked. |
-| [Grok TH](../handoff/reviews/REVIEW_PR120_WEAB2_Grok_TH_2026-12-27.md) | PR 120 and WE-AB-2. **WHOLE 8.5/10**. XB-8 output matched. The EA verdict agreed, but the 6,847 bytes had a different hash on Python 3.10.21. The cause remains uncertain. | **NO-GO for live use.** The packet was a draft with no live mode. The Python 3.12 requirement blocked the reviewer’s local rehearsal. These are procedural limits. |
+| [Grok TH](../handoff/reviews/REVIEW_PR120_WEAB2_Grok_TH_2026-12-27.md) | PR 120 and WE-AB-2. **WHOLE 8.5/10**. XB-8 output matched. The EA verdict agreed, but the 6,847 bytes had a different hash on Python 3.10.21. [GB](#shared-code-for-xb-6-and-ea) traced the difference to NumPy rounding. | **NO-GO for live use at review.** The packet was a draft with no live mode. The Python 3.12 requirement blocked the reviewer’s local rehearsal. These are procedural limits. |
 | [Gemini TI](../handoff/reviews/REVIEW_XB8_EA_Gemini_TI_2026-12-27.md) | Document review only. **XB-8 8.5/10, EA 9/10** overall. | Two sizes with several settings changing together cannot measure a convergence rate. EA stopped before it could show whether growth levels off. |
+| [Grok TJ](../handoff/reviews/REVIEW_TJ_PR121_Grok_2026-12-27.md) | PR 121. **WHOLE 8/10**. No P0. Reproduced FB’s nine cases in both gauges and the lesson checks. | P1 asks for a lower-memory runner. On about 2 GiB the parallel XB-9 run stopped. TJ reported no complete XB-9 or EA replay. |
+| [Gemini TK](../handoff/reviews/REVIEW_TK_XB9_Gemini_2026-12-27.md) | XB-9. **WHOLE 7/10**. Registration physics 4/10, run-note honesty 10/10, value of the FAIL 9/10. | P0. The damping prediction was ill-posed. A signed measure in an open system need not fall. Keep the original FAIL. Test the phase steps, timing and flow around a full boundary. |
 
 **What was tested?** [SQ](https://github.com/ChapmIndustries/simulation-theory/blob/3f079e7e5806d9d57c9b3c904bb3a618223df0fe/handoff/reviews/REVIEW_PR112_Grok_SQ_2026-12-26.md) reports that tests caught six changes to the closed rule and five to the viewer. Five changes to the separate reference program tripped only the check on the source file’s fingerprint. We cannot count those as tests of behaviour. SQ and SR reviewed PR 112. SS and ST reviewed PR 113. SU covers PR 114 and SV focuses on XB-3. SW reviews PR 115. SX covers XB-4. SY covers PR 116 and SZ examines XB-5. These scores apply to the work named in each review. [Grok’s second review](../handoff/reviews/REVIEW_TA_PR117_Grok_2026-12-26.md) cleared the packet after the pinned replay. The [Fez audit](../runs/2026-12-27_ED_WEAB1_comparison.md) still requires external evidence.
 
@@ -140,6 +143,8 @@ A **pilot** is a small trial. **PASS** requires all listed checks. **FAIL** mean
 [DB](../runs/2026-12-26_walk_light_chiral_REGISTRATION.md), [XB-7](../runs/2026-12-26_walk_landau7_REGISTRATION.md) and [XB-8](../runs/2026-12-27_walk_crossed8_REGISTRATION.md) also report local freezes. The [four EA targets](../runs/2026-12-27_xb6_linear_instability_map_REGISTRATION.md) were already in Git at `9adeaa0`. The [detailed EA plan](../runs/2026-12-27_walk_instability_REGISTRATION.md) records a local freeze. The [Fez plan](../runs/2026-12-26_gauge_walk_hw_REGISTRATION.md) precedes the reported job. Reviewing the plan and verifying who ran it require different records.
 
 [XB-9](../runs/2026-12-27_walk_radiate9_REGISTRATION.md), [FB](../runs/2026-12-27_FB_cleanroom_REGISTRATION.md), [FD](../runs/2026-12-27_explorer_fd_REGISTRATION.md) and [FE](../runs/2026-12-27_FE_REGISTRATION.md) report local ordering without an outside timestamp. FE planned the [paired shot check](../runs/2026-12-27_FE_BARRIER_CHECK.md) after seeing the code difference and before drawing the second builder’s samples.
+
+[XB-8b](../runs/2026-12-27_walk_crossed8b_REGISTRATION.md) and [XB-9b](../runs/2026-12-27_walk_radiate9b_REGISTRATION.md) also used local registrations. XB-9b predicted a new starting state and two controls. The [analysis of the old tracks](../runs/2026-12-27_XB9_DIAGNOSIS.md) came after the fact. [GB](../runs/2026-12-27_xb6_helper_move_REGISTRATION.md) tested software against known outputs. [WE-AB-2](../runs/2026-12-27_WE-AB-2_REGISTRATION.md) fixes the hardware test in advance.
 
 ### Finished results
 
@@ -233,9 +238,16 @@ A **pilot** is a small trial. **PASS** requires all listed checks. **FAIL** mean
 | Dec 27 | FB | ChatGPT | [Independent implementation](../impl/walk_crossed_ref.py) | [XB-8 comparison PASS](../runs/2026-12-27_FB_cleanroom_ERRATA.md). Zero differences in 2,352 transitions. |
 | Dec 27 | FC | ChatGPT | [Base revision](https://github.com/ChapmIndustries/simulation-theory/tree/f86e8c2043e01327e27598da114368f10250e0ab) | Roadmap v1.9.23 and [white paper v1.0.37](WHITEPAPER.md#changes-in-v1037), with the prior-art and instability notes in the paper. |
 | Dec 27 | FD | ChatGPT | [Local checks](../runs/2026-12-27_explorer_fd.md) | [Lessons 14 and 15 PASS](#two-predictions-to-try-offline) on reproduction. Learning remains unmeasured. |
-| Dec 27 | FE | ChatGPT | [Circuit comparison](../runs/2026-12-27_FE_second_builder.md) | **PASS locally.** The [barrier addendum](../runs/2026-12-27_WE-AB-2_ADDENDUM_barrier.md) belongs in a future hardware plan. |
-| Dec 27 | TH | Grok | PR 120 and WE-AB-2 | [Grok TH](../handoff/reviews/REVIEW_PR120_WEAB2_Grok_TH_2026-12-27.md) gave **8.5/10** overall and a procedural **NO-GO** for live use. |
+| Dec 27 | FE | ChatGPT | [Circuit comparison](../runs/2026-12-27_FE_second_builder.md) | **PASS locally.** The [barrier addendum](../runs/2026-12-27_WE-AB-2_ADDENDUM_barrier.md) is in the frozen hardware plan. |
+| Dec 27 | TH | Grok | PR 120 and WE-AB-2 | [Grok TH](../handoff/reviews/REVIEW_PR120_WEAB2_Grok_TH_2026-12-27.md) gave **8.5/10** overall and a procedural **NO-GO** for live use of the draft. |
 | Dec 27 | TI | Gemini | Crossed fields and wave growth | [Gemini TI](../handoff/reviews/REVIEW_XB8_EA_Gemini_TI_2026-12-27.md) gave **8.5/10** for XB-8 and **9/10** for EA from the written evidence. |
+| Dec 27 | GA | ChatGPT | [GA](https://github.com/ChapmIndustries/simulation-theory/commit/a48842d4884b28f959de0e5466ff699016798fa5) offline checks | [WE-AB-2](../runs/2026-12-27_WE-AB-2_REGISTRATION.md) frozen. Two local rehearsals agreed. One hardware run pending. |
+| Dec 27 | GB | ChatGPT | [Plan](../runs/2026-12-27_xb6_helper_move_REGISTRATION.md) | [XB-6 shared routines](#shared-code-for-xb-6-and-ea). Both programs and both mutation suites matched byte for byte. |
+| Dec 27 | GC | ChatGPT | [Plan](../runs/2026-12-27_walk_radiate9b_REGISTRATION.md) | [XB-9b PASS](../runs/2026-12-27_XB9_DIAGNOSIS.md) for energy attribution. XB-9 stays FAIL. |
+| Dec 27 | GD | ChatGPT | [Plan](../runs/2026-12-27_walk_crossed8b_REGISTRATION.md) | [XB-8b registered FAIL](../runs/2026-12-27_walk_crossed8b.md). Eight of eleven matched cases missed a bound. |
+| Dec 27 | GE | ChatGPT | [Earlier evidence](https://github.com/ChapmIndustries/simulation-theory/tree/f86e8c2043e01327e27598da114368f10250e0ab) | [Roadmap v1.9.24](#changes-since-v1923) and [white paper v1.0.38](WHITEPAPER.md#changes-in-v1038). |
+| Dec 27 | TJ | Grok | PR 121 | [Grok TJ](../handoff/reviews/REVIEW_TJ_PR121_Grok_2026-12-27.md) gave **8/10** overall. A low-memory option remains open. |
+| Dec 27 | TK | Gemini | XB-9 physics | [Gemini TK](../handoff/reviews/REVIEW_TK_XB9_Gemini_2026-12-27.md) gave **7/10** overall. The [P0](#xb-9-who-pays-for-the-wave) concerns the prediction. |
 | Dec 27 | MARK | ChatGPT | Grok | **Change marks. Correctness PASS, speed FAIL**, finished Dec 20. [All answers matched and both omissions were caught](../runs/2026-12-20_dirty_set.md). Sparse time rose about 0.7% using separate run medians. [Keep scanning](#changed-cells). |
 | Dec 28 | EM-CHECK | ChatGPT (TA) | Independent of EM1. Grok sign-off on TA pending | **Sample PASS**, finished Dec 25. From the [written rule](contracts/CONTRACT_LatticeEM_v0.1.md), a [separate implementation](../impl/lattice_em_ref2.py) matched [2,000/2,000 post-tick roots](../tests/test_lattice_em_differential.py) against each engine. The [review](../handoff/reviews/REVIEW_LatticeEM_IndependentImpl_ChatGPT_2026-12-25.md) found failures outside this sample. The [tick limit](#fields-and-the-quantum-walk) now agrees for full steps. |
 | Jan 3 | SCH2 | Grok (draft), Claude (code and run) | Grok (implementation), Gemini (wording) | **Schwinger second device. Registered FAIL**, finished Dec 24. After freeze `b4a3ba4` and [Chris’s typed approval](../runs/2026-12-24_schwinger_v2_ibm_fez.md), one job ran on IBM Fez, excluding Kingston. With the same margins, 16 of 17 checks passed and one failed, test C at tick 6. [Audit](../runs/quantum/2026-12-24_schwinger_v2_ibm.check_output.log) and [review limits](#two-different-hardware-decisions). Both device registrations are closed. |
@@ -245,7 +257,7 @@ A **pilot** is a small trial. **PASS** requires all listed checks. **FAIL** mean
 
 ### Upcoming checks
 
-**As of 27 December 2026.** Evidence stops at [`f86e8c2`](https://github.com/ChapmIndustries/simulation-theory/tree/f86e8c2043e01327e27598da114368f10250e0ab). The [Fez audit](#we-ab-1-can-one-qubit-show-the-switch) still needs independent provider evidence. The [position experiment](#we-ab-2-can-we-keep-track-of-position) has a procedural NO-GO. TA here refers to the PR 117 reviewer. The January AB target concerns magnetic flux.
+**As of 27 December 2026.** The new records extend [`f86e8c2`](https://github.com/ChapmIndustries/simulation-theory/tree/f86e8c2043e01327e27598da114368f10250e0ab) through [`4ea780e`](https://github.com/ChapmIndustries/simulation-theory/tree/4ea780eb4521ae047cc98f67e29d63a30f29d300). The [Fez audit](#we-ab-1-can-one-qubit-show-the-switch) still needs independent provider evidence. The [position experiment](#we-ab-2-can-we-keep-track-of-position) is frozen and awaits its single run. TA here refers to the PR 117 reviewer. The January AB target concerns magnetic flux.
 
 | Target | ID | Builder | Independent reviewer | Required evidence |
 | --- | --- | --- | --- | --- |
@@ -617,19 +629,45 @@ A separate prediction about the coefficients failed. The formula for the allowed
 
 **[XB-8 PASS](../runs/2026-12-27_walk_crossed8.md).** With the electric field pointing east and the magnetic field pointing out of the grid, the turning packet circled while its centre drifted south. Doubling the electric drive on the same grid changed the southward speed from **0.06115 to 0.12136 cells per tick**. Reversing either field sent it north. The magnetic reversal also used the opposite circular preparation.
 
-The [plan](../runs/2026-12-27_walk_crossed8_REGISTRATION.md) averages the motion to separate the drift from the circling. All five crossed cases and four controls passed. The largest full-window sideways error was **2.91%** against a 10% limit. The [measurement](WHITEPAPER.md#measuring-the-drift) depends on that averaging rule. How drift changes with preparation or with feedback under crossed fields remains open.
+The [plan](../runs/2026-12-27_walk_crossed8_REGISTRATION.md) averages the motion to separate the drift from the circling. All five crossed cases and four controls passed. The largest full-window sideways error was **2.91%** against a 10% limit. The [measurement](WHITEPAPER.md#measuring-the-drift) depends on that averaging rule. XB-8b varied the packet width. Feedback under crossed fields remains open.
 
 **[FB clean-room PASS](../runs/2026-12-27_FB_cleanroom_ERRATA.md).** A second program built from the written rules advanced the same nine cases using two ways to label the fields. Across 18 launches and 2,352 transitions, **zero** of 576,454,656 integer coefficients differed. All 24 deliberately altered rules caused visible differences. This checks the steps that produced the tracks. The drift estimate still uses the original averaging method.
 
-[Gemini TI](../handoff/reviews/REVIEW_XB8_EA_Gemini_TI_2026-12-27.md) points out that only two sizes share the ratio 1/8 and the packet and averaging window change too. A follow-up could vary them separately and try an asymmetric launch with the magnet off.
+[Gemini TI](../handoff/reviews/REVIEW_XB8_EA_Gemini_TI_2026-12-27.md) points out that only two sizes share the ratio 1/8 and the packet and averaging window change too. XB-8b tried both changes.
+
+##### XB-8b. How fast does the drift error fall?
+
+**[XB-8b registered FAIL](../runs/2026-12-27_walk_crossed8b.md).** The target was one cell south every eight ticks. Both fields halved between runs in each series. The [local plan](../runs/2026-12-27_walk_crossed8b_REGISTRATION.md) required the error to shrink at each doubling. Both fitted exponents had to lie in [1, 2], with 1.5 predicted. A larger exponent means faster decline.
+
+| Matched measurements | First error | Last error | Fitted exponent | Rate test |
+| --- | ---: | ---: | ---: | --- |
+| Box grows from 4 × 4 to 32 × 32 | 73.50% | 2.14% | 1.925902 | PASS |
+| Box stays at 32 × 32 | 112.16% | 2.14% | 2.078374 | FAIL, above 2 |
+
+In the fixed box the strongest field sent the centre north. Eight of eleven matched cases missed the bound on how well two effects cancel. Seven also missed the total error bound. At a common window of 28 ticks the error grew on the final step in both series. These measurements give no single rate we can rely on at finer scales.
+
+**Electric control PASS.** With the magnet off, the test used an asymmetric plane wave. The current showed a 256-tick period for either sign of the drive. The whole state need not repeat. [The white paper](WHITEPAPER.md#how-fast-did-the-drift-error-fall) separates box, launch and timing effects.
 
 ##### XB-9. Who pays for the wave?
 
 **[XB-9 FAIL, 0/2, local registration](../runs/2026-12-27_walk_radiate9.md).** Take the turning packet from XB-7. Its current creates a field on a 96 × 96 grid. In the control the packet feels just the imposed magnet. With feedback it also feels its own field. Four probes saw an outward signal in both versions. With feedback, the pattern of charge changed and altered the field again.
 
-The [plan](../runs/2026-12-27_walk_radiate9_REGISTRATION.md) required the packet’s signed energy measure to fall relative to the control after 124 steps. It **rose** by 0.05456182 at flux 1/16 and 0.00880876 at 1/32. Energy in the field grew too. The support account, which records exchanges with the fixed apparatus, fell by 4.52563804 and 4.25746435. The [three accounts balance exactly](WHITEPAPER.md#who-supplied-the-energy). The calculation leaves open how an isolated particle would pay for its own radiation.
+The [plan](../runs/2026-12-27_walk_radiate9_REGISTRATION.md) required the packet’s signed measure K to fall relative to the control after 124 steps. It **rose** by 0.05456182 at flux 1/16 and 0.00880876 at 1/32. Energy in the field grew too. The support account, which records exchanges with the fixed apparatus, fell by 4.52563804 and 4.25746435. The [three accounts balance exactly](WHITEPAPER.md#who-supplied-the-energy). The calculation leaves open how an isolated particle would pay for its own radiation.
 
 Both feedback runs also missed the orbit test. At 1/16 the east and west signals moved in opposition less strongly than predicted. Their correlation was −0.4848 and had to be below −0.5. At 1/32 both signals crossed the detection threshold early. Only the 1/16 control passed all the radiation checks. A useful next test would measure flow across a closed boundary and separate the effects of the stationary balancing charge from the outgoing wave.
+
+**Why the prediction failed.** [Gemini TK](../handoff/reviews/REVIEW_TK_XB9_Gemini_2026-12-27.md) identified a P0 in the physics of the registration. **The damping prediction was ill-posed.** The field does work on a current. A change in link phase can change K. The rule never requires those amounts to agree. The support account records the difference. Its balance can fall below zero. The fixed balancing charge shapes the field but carries no current and does no direct work.
+
+##### XB-9b. Can the same wave accompany opposite changes in K?
+
+**[XB-9b PASS for energy attribution](../runs/2026-12-27_XB9_DIAGNOSIS.md).** Reverse the sign of the starting amplitudes on alternate squares. Leave the starting links unchanged and let each packet drive its own field. At both fluxes, the two packets gave identical currents, fields and orbits at all 125 recorded times. The change in K reversed exactly. The [registered controls](../runs/2026-12-27_walk_radiate9b_REGISTRATION.md) passed and the checks caught 14 of 14 planted faults. The original XB-9 FAIL stands. Neither sign establishes mechanical damping.
+
+**Proposed test.** Define mechanical energy and account for every source of work before predicting a loss. Compare the flow around two closed boundaries. Check whether the result survives finer phase steps and a longer observation. These are open tests.
+
+**Related work suggested by TK**
+
+- [Hadi Z. Olyaei (2025), arXiv:2509.19010](https://arxiv.org/abs/2509.19010) proposes a classical recoil rule from one tick to the next. It gives no law for K in this walk.
+- [Xiaoguang Chen (2022), arXiv:2203.06346](https://arxiv.org/abs/2203.06346) computes the field emitted by a three-level walk. That calculation leaves recoil here untested.
 
 ##### Can another program replay walk light?
 
@@ -657,11 +695,15 @@ A [single qubit](../runs/2026-12-26_gauge_walk_hw_REGISTRATION.md#prediction-and
 
 #### WE-AB-2. Can we keep track of position?
 
-**[WE-AB-2 hardware DRAFT](../runs/2026-12-27_WE-AB-2_REGISTRATION_DRAFT.md) · [FE local PASS](../runs/2026-12-27_FE_second_builder.md).** Four qubits store position, one stores direction and one can mark the path. Two builders agreed on what each circuit should do. A half turn inside the loop switches the exit. Moving the turn outside restores the original exit. Marking the path removes the preference. The two halfway checks also passed. All 42 rounded forecasts agreed across three simulated devices.
+**[WE-AB-2 hardware registration frozen](../runs/2026-12-27_WE-AB-2_REGISTRATION.md) · [FE local PASS](../runs/2026-12-27_FE_second_builder.md).** Four qubits store position, one stores direction and one can mark the path. Two builders agreed on what each circuit should do. A half turn inside the loop switches the exit. Moving the turn outside restores the original exit. Marking the path removes the preference. The two halfway checks also passed. All 42 rounded forecasts agreed across three simulated devices.
 
 **Why circuit text matters.** A barrier tells the compiler where a group of operations ends. One builder added a barrier before reading the all-ones control. That changed six of 54 exported texts. The [paired simulation](../runs/2026-12-27_FE_second_builder.md#observations) gave the same 221,184 shots in order. A physical device may schedule gates differently. The [addendum](../runs/2026-12-27_WE-AB-2_ADDENDUM_barrier.md) requires no barrier on either readout control. Each of the seven walks keeps the full barrier after its last layer and goes straight to measurement.
 
-**[Grok TH · live NO-GO](../handoff/reviews/REVIEW_PR120_WEAB2_Grok_TH_2026-12-27.md).** The plan is a draft and the runner has no live mode. The reviewer used Python 3.10.21, so the 3.12 requirement stopped the rehearsal. FE cleared the local comparison on the specified software. Before any live attempt, review the live procedure, include the rule and circuit hashes in a witnessed freeze, check calibration and available time, and obtain explicit authorization for one capped attempt with no retry. The estimate was 27.8048 seconds under a 40-second ceiling. Hardware time used for WE-AB-2 was zero.
+**[Grok TH · live NO-GO at review](../handoff/reviews/REVIEW_PR120_WEAB2_Grok_TH_2026-12-27.md).** The [draft](../runs/2026-12-27_WE-AB-2_REGISTRATION_DRAFT.md) had no live runner. The reviewer used Python 3.10.21, so the 3.12 requirement stopped the rehearsal. FE cleared the local comparison on the specified software.
+
+**Frozen and awaiting its single run.** [GA](https://github.com/ChapmIndustries/simulation-theory/commit/a48842d4884b28f959de0e5466ff699016798fa5) added a live mode, an offline verifier and an [operator guide](../runs/2026-12-27_WE-AB-2_RUNBOOK.md). The freeze includes the barrier rule. Claude reported two byte-identical local rehearsals on three device models, zero paired shot differences in the FE comparison and 99 passing tests. Hardware time used in those checks was zero.
+
+The plan calls for one `ibm_fez` job with 9 circuits of 8,192 shots each. The starting estimate is 27.8048 seconds under a 40-second ceiling. The [decision](../runs/2026-12-27_WE-AB-2_REGISTRATION.md#one-decision-per-snapshot) counts every shot. A valid miss is FAIL. Incomplete or inconsistent evidence is INVALID. The freeze gives no authority to launch or retry. It requires a reviewed release, witnessed hashes, fresh calibration and budget checks, and separate approval for that one attempt.
 
 #### What still needs evidence?
 
@@ -671,7 +713,7 @@ A [single qubit](../runs/2026-12-26_gauge_walk_hw_REGISTRATION.md#prediction-and
 
 #### Reproducing the December 27 checks
 
-Use commit [`f86e8c2`](https://github.com/ChapmIndustries/simulation-theory/tree/f86e8c2043e01327e27598da114368f10250e0ab) (`f86e8c2043e01327e27598da114368f10250e0ab`) and the [white paper instructions](WHITEPAPER.md#replaying-the-new-walk-tests) for the software versions, command order and fresh local directories. Each hash covers the entire standard output, including the final line feed. Keep standard error separate. The XB-9 program can finish successfully and print **FAIL**.
+For the earlier checks below, use commit [`f86e8c2`](https://github.com/ChapmIndustries/simulation-theory/tree/f86e8c2043e01327e27598da114368f10250e0ab) (`f86e8c2043e01327e27598da114368f10250e0ab`) and the [white paper instructions](WHITEPAPER.md#replaying-the-new-walk-tests) for the software versions, command order and fresh local directories. Each hash covers the entire standard output, including the final line feed. Keep standard error separate. The XB-9 program can finish successfully and print **FAIL**.
 
 | Check | Command from the repository root | Bytes | SHA-256 of stdout |
 | --- | --- | ---: | --- |
@@ -686,6 +728,8 @@ Use commit [`f86e8c2`](https://github.com/ChapmIndustries/simulation-theory/tree
 
 The [XB-9 note](../runs/2026-12-27_walk_radiate9.md) prints the main and mutation outputs. For FB and FE the run notes point to the original console records in *FB-handoff_ChatGPT_2026-12-27b.txt* and *FE-handoff_ChatGPT_2026-12-27b.txt*. The FE note’s three packet hashes cover saved JSON files. The table uses the console records.
 
+For [XB-8b](../runs/2026-12-27_walk_crossed8b.md) and [XB-9b](../runs/2026-12-27_XB9_DIAGNOSIS.md#reproduction-and-integrity), use [`4ea780e`](https://github.com/ChapmIndustries/simulation-theory/tree/4ea780eb4521ae047cc98f67e29d63a30f29d300) and the [new replay table](WHITEPAPER.md#checking-the-december-27-follow-ups). XB-8b printed FAIL in 9,251 bytes. GC reproduced the original 4,888-byte XB-9 FAIL. Its separate 429,847-byte worksheet records the work at each tick.
+
 ### Recording changes and checking independent work
 
 #### Shared code for XB-4 and XB-5
@@ -693,6 +737,12 @@ The [XB-9 note](../runs/2026-12-27_walk_radiate9.md) prints the main and mutatio
 [DE](../runs/2026-12-26_xb4_helper_move_REGISTRATION.md) moved the wave launch, reference and timing routines into [walk_plasma_xb4.py](../src/simtheory/walk_plasma_xb4.py). XB-4 and the spectral check now call the same code. [EB](../runs/2026-12-27_xb5_helper_move_REGISTRATION.md) moved XB-5 preparation, schedules, arithmetic and fitting into [walk_light_xb5.py](../src/simtheory/walk_light_xb5.py). The comparison and lesson generator use that module too.
 
 Check the runner **and** the shared module using the [BB](../runs/2026-12-26_bb_pin_addendum.md) and [CB](../runs/2026-12-27_cb_pin_addendum.md) source addenda. BB’s printed source list changed. The comparison results agree. CB prints its historical list and checks both current files separately. Neither move changes the failed BC sign test or creates new physical evidence.
+
+#### Shared code for XB-6 and EA
+
+**[GB PASS](../runs/2026-12-27_xb6_helper_move_REGISTRATION.md).** XB-6 and EA now import [the same routines](../src/simtheory/walk_light_xb6.py). The [integration check](https://github.com/ChapmIndustries/simulation-theory/commit/1345dedb2ae11b5f4c531da20860ebdbfa7c5613) matched the original output byte for byte for XB-6, EA and both mutation suites. The checks still caught all 34 deliberate changes to XB-6 and all 21 to EA.
+
+**Why the EA hashes differed.** GB reproduced TH’s Python 3.10 result with NumPy 2.2.6 on Python 3.10 and 3.12. On Python 3.12, switching to NumPy 2.3.5 restored the archived hash. Rounding in a matrix product affected eight control lines, including a printed negative zero. [The field hashes and growth decisions](WHITEPAPER.md#why-did-the-ea-hash-change) agreed.
 
 #### What did the second program reproduce?
 
@@ -751,14 +801,26 @@ At least 80% of measurements must preserve **zero net charge** (positive and neg
 - **Walk charge.** [XB-1 failed its locally registered plasma test](#xb-1-why-did-the-plasma-test-fail). The initial field stayed constant in the displacement test. The four-tick current pattern survived both controls and had the same frequency at all three densities. [XB-2](../runs/2026-12-26_walk_plasma2.md#what-the-checks-found) missed a predicted count. Its later supplement passed. The [proof](../runs/2026-12-26_walk_plasma2.md#what-is-ruled-out) rules out the smooth limit in CoupledBlock v0.2 and v0.3. [XB-3 passed under a different rule](../runs/2026-12-26_walk_plasma3.md). Its three tested densities leave the limiting law open. The [standing-wave pass](../runs/2026-12-26_walk_plasma4.md) is specific to the tested patterns.
 - **[BC sign reversal FAIL](#which-part-of-the-wave-reverses).** Six nonuniform pairs missed the same-edge test. Three failed on field and velocity and three on velocity alone. The timing, projection and mirror comparisons passed. [CE-1](../runs/2026-12-26_sign_symmetry.md) shows why same-link reversal was too strong. The failure stands.
 - **[XB-7 FAIL](#xb-7-can-the-walker-turn-back).** The original pairing failed flatness and orbit closure. All seven ordinary-integer coefficient tests failed. The turning result and corrected coefficient test answer separate questions.
-- **[XB-9 FAIL](#xb-9-who-pays-for-the-wave).** Outward flow and local feedback were visible. Both orbits missed their limits, both radiation checks with feedback failed and both energy changes had the wrong sign for damping.
+- **[XB-8b registered FAIL](#xb-8b-how-fast-does-the-drift-error-fall).** The fixed-box exponent was too high. Eight matched rows failed a bound.
+- **[XB-9 FAIL](#xb-9-who-pays-for-the-wave).** Outward flow and local feedback were visible. Both orbits missed their limits, both radiation checks with feedback failed and both energy changes had the wrong sign for damping. The signed measure cannot decide mechanical damping. [XB-9b](#xb-9b-can-the-same-wave-accompany-opposite-changes-in-k) passed a different prediction.
 - **[Instability estimate](#ea-which-waves-grow).** Counting tiny numerical departures from a neutral wave overstated growth. The corrected count still includes waves that grow. Their predicted growth rate tends to zero at long wavelengths.
 - **[Fez evidence](#we-ab-1-can-one-qubit-show-the-switch).** The saved counts pass. They cannot establish the job’s origin, prove the absence of another attempt or certify the approvals.
-- **[WE-AB-2 live NO-GO](#we-ab-2-can-we-keep-track-of-position).** The simulated results agree. The original draft allowed two versions of one readout control. The addendum clarifies the next freeze. Hardware remains untested.
+- **[WE-AB-2 draft NO-GO](#we-ab-2-can-we-keep-track-of-position).** The draft allowed two versions of one readout control. The frozen registration specifies one. The live test awaits its single run.
 - **Lesson 11.** The graph and the long-run buttons correctly give different rounded periods at 1/64. At 9/64 the chosen speed sample missed the threshold. [AE-1 remains FAIL](../runs/2026-12-26_explorer_lesson11.md#two-misses-retained) even though both programs agree.
 - **Choosing outcomes.** In simulation, a dishonest supplier could steer the next state by forcing outcomes, retrying until it liked a result, backdating a promise or picking a favourable randomness schedule. Fixed schedules blocked the tested steering methods in simulation. Choosing a schedule after seeing the draw can still steer the outcome, and the hardware trial must independently establish when the schedule became public. An early automated search underestimated the possible bias by a factor of ten. A supplier could still hide bad runs and publish only good ones.
 - **Schwinger model on hardware.** On [IBM Kingston](../runs/2026-12-23_schwinger_v1_ibm_kingston.md) (2026-12-23), 16 of 17 checks passed. The density error at tick 4 was 0.0401 against 0.0371 allowed. Every field and distance check passed. On [IBM Fez](../runs/2026-12-24_schwinger_v2_ibm_fez.md) (2026-12-24), 16 of 17 checks passed. The tick-6 distance was 0.0963 against 0.0797 allowed. Both verdicts are FAIL and both registrations are closed.
 - **Checking hardware evidence.** Two reviews found faults that blocked approval. Checks now reject edited counts. Even if two operators download identical records, they cannot tell whether someone replaced the entire record or hid other jobs. Hardware clearance remains open.
+
+## Changes since v1.9.23
+
+**A wave travels out. Who supplies the energy?** In [XB-9](#xb-9-who-pays-for-the-wave), four probes measured energy moving away from a circling packet. We expected the packet to lose energy. Its signed energy measure rose at both settings. A separate account for the apparatus supplied the energy. **Damping FAIL, 0 of 2 cases passed.**
+
+- **[FB PASS](#xb-8-which-way-does-the-circle-drift).** A second program followed the walker in fixed crossed fields. The programs agreed on every integer at the start and after all 2,352 steps.
+- **[FE PASS in simulation](#we-ab-2-can-we-keep-track-of-position).** A second builder reproduced the six-qubit predictions. One extra instruction changed the saved circuit text. The [readout rule](../runs/2026-12-27_WE-AB-2_ADDENDUM_barrier.md) settles the wording. **Live WE-AB-2 was NO-GO at that review.**
+- **[Explorer lessons 14 and 15](#two-predictions-to-try-offline).** Compare two tilted waves, then reverse a field and predict where a circling packet will go. The quiz now has 48 questions.
+- **[Reviews](#project-scorecard).** Grok TH rated PR 120 at 8.5/10 overall. Gemini TI rated XB-8 at 8.5/10 and EA at 9/10. The project ratings stay unchanged.
+
+Roadmap v1.9.24 covered [`f86e8c2`](https://github.com/ChapmIndustries/simulation-theory/tree/f86e8c2043e01327e27598da114368f10250e0ab). See the [reproduction table](#reproducing-the-december-27-checks), [previous changes](#changes-since-v1922) and [white paper v1.0.38](WHITEPAPER.md#changes-in-v1038).
 
 ## Changes since v1.9.22
 
@@ -1234,9 +1296,16 @@ Log the ID, observed evidence, responsible person and next action. For completed
 | Dec 27 | FB | Record the first unequal integer by case, gauge, tick, location, direction and power. Keep deliberate changes separate. |
 | Dec 27 | FC | Retain the previous edition and trace any disputed number to its run record. |
 | Dec 27 | FD | Preserve the first wrong sample, reading or choice. Distinguish exploratory settings from the seven original cases. |
-| Dec 27 | FE | Keep differences in circuit text separate from changes in probabilities and shots. Require the readout rule in the hardware freeze. |
+| Dec 27 | FE | Keep differences in circuit text separate from changes in probabilities and shots. Check the readout rule against the frozen text. |
 | Dec 27 | TH | Retain the procedural hold and the differing EA output. Recheck on the exact software versions. |
 | Dec 27 | TI | Keep convergence and saturation open until dedicated tests address them. |
+| Dec 27 | GA | Stop on a missing prerequisite. Preserve the one attempt and its evidence. Never retry. |
+| Dec 27 | GB | Compare the raw bytes on the pinned stack. Keep alternate builds separate. |
+| Dec 27 | GC | Report the first unequal state or account. Keep the XB-9 decision separate. |
+| Dec 27 | GD | Keep every failed term and both rate tests. Do not select another window. |
+| Dec 27 | GE | Trace disputed figures to the cited run notes. Keep old editions in Git. |
+| Dec 27 | TJ | Record partial replays as partial. Recheck full output on a suitable machine. |
+| Dec 27 | TK | Retain the failed prediction. Require an energy exchange law before testing damping again. |
 | Dec 27 | MARK | Publish the first state, mask or root error or the complete timing loss. Keep scanning. Retain a correctness pass if only speed failed. |
 | Dec 28 | CG-RULE | Identify any missing log or reviewer. Leave compliance open without a supported determination. No additional launch. |
 | Dec 28 | EM-CHECK | Trace mismatches to their first tick, state and rule. Retain the sample result and test both sides of the terminal tick on each implementation. |
@@ -1315,9 +1384,11 @@ The **Schwinger model** describes charges interacting through an electric field 
 | 4–5 Wave growth | **EA PASS.** Three growing waves and a bounded control during the test. | [EA](../runs/2026-12-27_walk_instability.md) |
 | 4–5 Magnetic motion | **Original XB-7 FAIL.** Turning orbit PASS. Separate short feedback pilot PASS. | [XB-7](../runs/2026-12-26_walk_landau7.md) |
 | 4–5 Crossed fields | **XB-8 PASS.** Nine cases passed. [FB](../runs/2026-12-27_FB_cleanroom_ERRATA.md) matched all 2,352 transitions. | [XB-8](../runs/2026-12-27_walk_crossed8.md) |
+| 4–5 Drift error | **XB-8b registered FAIL.** The current period passed. The rate and component tests did not. | [GD](../runs/2026-12-27_walk_crossed8b.md) |
 | 4–5 Outward energy | **XB-9 FAIL, 0/2.** Both energy changes opposed the damping forecast. | [FA](../runs/2026-12-27_walk_radiate9.md) |
+| 4–5 Energy attribution | **XB-9b PASS.** The same orbit and wave allow opposite changes in K. Mechanical damping remains open. | [GC](../runs/2026-12-27_XB9_DIAGNOSIS.md) |
 | 5 Gauge walk | **Rehearsal PASS.** Fake Torino missed both flux targets. **Fez science PASS** on one archived job. ED agrees. Provider origin unverified. | [WE-AB-1](../runs/2026-12-27_WE-AB-1_ibm_fez.md), [ED](../runs/2026-12-27_ED_WEAB1_comparison.md) |
-| 5 Position register | **[FE local PASS](../runs/2026-12-27_FE_second_builder.md). Live NO-GO.** The readout rule awaits a witnessed hardware freeze. | [WE-AB-2](../runs/2026-12-27_WE-AB-2_REGISTRATION_DRAFT.md) |
+| 5 Position register | **[FE local PASS](../runs/2026-12-27_FE_second_builder.md). Hardware registration frozen.** Awaiting one Fez run. | [WE-AB-2](../runs/2026-12-27_WE-AB-2_REGISTRATION.md), [earlier draft](../runs/2026-12-27_WE-AB-2_REGISTRATION_DRAFT.md) |
 | 5.1 and 5.3 Walks and replay | Basic walk and independent record checks passed. Interference split | [Evidence §5](ROADMAP_EVIDENCE.md#phase-5), [Kingston](../runs/2026-12-13_walk_momentum_ibm_kingston.md) and [Fez](../runs/2026-12-14_walk_momentum_v2_ibm_fez.md) |
 | 5.2 Schwinger model of charges on a line | Noise rehearsal passed 17 of 17 with little room on the limiting checks. **Both hardware runs were registered FAIL.** On each, 16 of 17 checks passed and one failed. Kingston (2026-12-23) missed tick-4 density, 0.040 against 0.037, with every field and closeness check passing. Fez (2026-12-24) missed tick-6 distance, 0.096 against 0.080. Both IDs are closed. [Both v3 reviews](#two-different-hardware-decisions) are in. The [revised plan](../runs/2026-12-25_schwinger_v3_REGISTRATION_DRAFT.md) remains DRAFT after a [freeze recommendation](../runs/2026-12-26_schwinger_v3_FREEZE.md). | [Kingston](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), [Fez](../runs/2026-12-24_schwinger_v2_ibm_fez.md) and [classical control](../runs/2026-12-24_schwinger_noise_v1_RESULT.md) |
 | 5 Supplier influence and registration | No changed outcomes in paired tests. Six simulated blocks replayed with real, already published pulses. Advance publication remains unproved | [Paired tests](../runs/2026-12-17_qblock_steer_v7.md) and [registration](../runs/2026-12-17_qblock_registration6_beacon_attack.md) |

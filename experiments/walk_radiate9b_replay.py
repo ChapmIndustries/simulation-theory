@@ -64,7 +64,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["report"]:
         from unittest.mock import patch
 
-        with patch.object(old, "ProcessPoolExecutor", Completed):
+        with patch.object(old, "worker_pool", Completed):
             old.run()
     else:
         n, mode = sys.argv[1:]

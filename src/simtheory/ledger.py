@@ -8,13 +8,16 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field, replace
-from typing import overload
+from typing import TYPE_CHECKING, overload
 
 from simtheory.contracts import lattice_gas as lg
 from simtheory.contracts.backreaction import BackreactingBlock
 from simtheory.contracts.closed_system import ClosedBlock
 from simtheory.contracts.lattice_em import EMState
 from simtheory.contracts.rational_phase_walk import RationalPhaseWalk
+
+if TYPE_CHECKING:
+    from simtheory.radiate_ledger import State as RadiatingWalk
 
 RULESET_FHP1_V1 = 1
 MAX_SIDE = 1 << 16  # spec v0.3 section 2: W, Hgt <= 65536, so W * Hgt <= 2^32 and totals fit in 64 bits
@@ -277,12 +280,20 @@ def validate(parent_world: ClosedBlock, parent: Block, block: Block, seed: None 
 def validate(parent_world: RationalPhaseWalk, parent: Block, block: Block, seed: None = None) -> RationalPhaseWalk: ...
 
 
-def validate(parent_world: World | EMState | BackreactingBlock | ClosedBlock | RationalPhaseWalk, parent: Block, block: Block,
-             seed: bytes | None = None) -> World | EMState | BackreactingBlock | ClosedBlock | RationalPhaseWalk:
+@overload
+def validate(parent_world: RadiatingWalk, parent: Block, block: Block, seed: None = None) -> RadiatingWalk: ...
+
+
+def validate(
+    parent_world: World | EMState | BackreactingBlock | ClosedBlock | RationalPhaseWalk | RadiatingWalk,
+    parent: Block,
+    block: Block,
+    seed: bytes | None = None,
+) -> World | EMState | BackreactingBlock | ClosedBlock | RationalPhaseWalk | RadiatingWalk:
     """Verify a successor of an accepted header, selecting by the caller's state type.
 
     FHP replay supplies the trusted parent world and seed (spec section 7).
-    EM, coupled and rational-phase replay bind the entire predecessor to its accepted header.
+    Field and walk rulesets bind the entire predecessor to its accepted header.
     """
     if isinstance(parent_world, RationalPhaseWalk):
         from simtheory import rphase_ledger
@@ -302,6 +313,13 @@ def validate(parent_world: World | EMState | BackreactingBlock | ClosedBlock | R
         if seed is not None:
             raise InvalidBlock("EM uses no gas seed")
         return em_ledger.validate(parent_world, parent, block)
+    if not isinstance(parent_world, World):
+        # This walk uses optional NumPy. Keep all other validators dependency-free.
+        from simtheory import radiate_ledger
+
+        if not isinstance(parent_world, radiate_ledger.State) or seed is not None:
+            raise InvalidBlock("expected a radiating walk without a gas seed")
+        return radiate_ledger.validate(parent_world, parent, block)
     if parent.ruleset != RULESET_FHP1_V1 or seed is None:
         raise InvalidBlock("expected a seeded FHP-I predecessor")
     check_block(block)

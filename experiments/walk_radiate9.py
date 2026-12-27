@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +11,9 @@ import numpy as np
 from simtheory.contracts.lattice_em import DIRS
 from simtheory.contracts.walk_radiate import RULE, Radiator, curl, embedding, rot
 from simtheory.contracts.walk_waves import require
+from simtheory.experiment_workers import worker_pool
 from simtheory.radiate_metrics import XB7, measure
+from simtheory.walk_landau7 import angles, packet
 
 PLAN = Path(__file__).resolve().parents[1] / "runs/2026-12-27_walk_radiate9_REGISTRATION.md"
 PIN = "71bc666030de62f0afbf45a6c866a1917f9bd0aa47a9e4f65d7cdac8b17a381d"
@@ -25,8 +26,6 @@ def freeze(path=PLAN):
 
 def launch(q):
     # Reuse only the pinned preparation. No trajectory, current or fitted period.
-    from experiments.walk_landau7 import angles, packet
-
     raw = packet(q, angles(1, q))
     pad = (SIZE - q) // 2
     out = np.zeros((4, SIZE, SIZE, q // 2), dtype=object)
@@ -185,7 +184,7 @@ def run():
         flush=True,
     )
     cases = [(q, on) for q in (32, 16) for on in (False, True)]
-    with ProcessPoolExecutor(max_workers=4) as pool:
+    with worker_pool(4) as pool:
         data = dict(zip(cases, pool.map(paired, cases), strict=True))
     rows = [report(q, data[q, False], data[q, True]) for q in (16, 32)]
     print(f"XB-9 conjunction={status(all(rows))} cases={sum(map(bool, rows))}/2 transitions={STOP * 8}")

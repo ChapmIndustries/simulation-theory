@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
-from experiments import walk_light6 as xb
+from simtheory import walk_light_xb6 as xb
 from simtheory.contracts.rational_phase_walk import rotate
 from simtheory.contracts.walk_light import Light
 from simtheory.contracts.walk_waves import require

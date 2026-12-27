@@ -14,6 +14,7 @@ from experiments.walk_radiate9 import freeze
 from simtheory import radiate_metrics
 from simtheory.contracts import walk_radiate
 from simtheory.contracts.walk_waves import require
+from simtheory.experiment_workers import worker_pool
 
 # Wrong arithmetic, transport, field dynamics, energy and analysis on fixed probes.
 EDITS = (
@@ -139,14 +140,20 @@ def trial(key, old, new):
         del sys.modules[name]
 
 
+def evaluate(edit):
+    label, key, old, new = edit
+    reason = trial(key, old, new)
+    tag = sha256((key + "\n" + old + "\n" + new + "\n").encode()).hexdigest()[:16]
+    return label, reason, tag
+
+
 def main():
     freeze()
     killed = 0
-    for label, key, old, new in EDITS:
-        reason = trial(key, old, new)
-        killed += bool(reason)
-        tag = sha256((key + "\n" + old + "\n" + new + "\n").encode()).hexdigest()[:16]
-        print("KILL" if reason else "SURVIVE", label, reason, tag)
+    with worker_pool(1, limit=len(EDITS)) as pool:
+        for label, reason, tag in pool.map(evaluate, EDITS):
+            killed += bool(reason)
+            print("KILL" if reason else "SURVIVE", label, reason, tag)
     print(f"XB-9 mutants killed={killed}/{len(EDITS)}")
     return 0 if killed == len(EDITS) and killed >= 16 else 1
 

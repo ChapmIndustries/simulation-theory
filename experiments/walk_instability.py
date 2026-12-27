@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import os
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from hashlib import sha256
 from math import gcd, lcm, log, pi
@@ -17,6 +16,7 @@ from simtheory import walk_light_xb6 as xb
 from simtheory.contracts import rational_phase_walk as rp
 from simtheory.contracts.walk_light import FEEDBACK_OFF, FULL, PHASE_OFF, Light, Mesh, Setup, audit, dot
 from simtheory.contracts.walk_waves import CAP, D, Edges, Ints, flux, phase, require, transport
+from simtheory.experiment_workers import worker_pool
 
 ROOT = Path(__file__).resolve().parents[1]
 REG = ROOT / "runs/2026-12-27_walk_instability_REGISTRATION.md"
@@ -474,7 +474,7 @@ def main() -> int:
     print("EA registration_sha256=" + PIN)
     print("map registration_sha256=" + ORIGINAL, flush=True)
     passed = True
-    with ProcessPoolExecutor(max_workers=min(9, os.cpu_count() or 1)) as pool:
+    with worker_pool(min(9, os.cpu_count() or 1), limit=9) as pool:
         if args.part != "map":
             jobs = [(c, m) for c in reversed(CASES) for m in MODES]
             rows = dict(zip(jobs, pool.map(measure, jobs), strict=True))

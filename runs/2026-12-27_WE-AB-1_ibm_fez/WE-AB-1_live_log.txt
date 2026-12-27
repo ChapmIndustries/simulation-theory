@@ -1,0 +1,24 @@
+
+=== start Sat Dec 26 23:18:24 2026 commit 90a0dfe61d47e8d31225123b31b226ca23bab987
+Reviewed commit 90a0dfe61d47e8d31225123b31b226ca23bab987 registration 7a9226aa12cbef7fc8bbe69fc0a2e35621c6d1cf91e5d731d709147a8237dc41 manifest 67b40681ee452afdaf9eddd587fdca05330f450551b1252cd9afc0e6bc32982c
+After independent review, published freeze and 20 s available, type REVIEWED WE-AB-1: 
+[driver typed REVIEWED WE-AB-1]
+REVIEWED WE-AB-1
+qiskit_runtime_service._discover_account:WARNING:2026-12-26 23:18:27,052: Loading account with the given token. A saved account will not be used.
+qiskit_runtime_service.__init__:WARNING:2026-12-26 23:18:36,202: Instance was not set at service instantiation. Free and trial plan instances will be prioritized. Based on the following filters: (tags: None, region: us-east, eu-de), and available plans: (open), the available account instances are: open-instance. If you need a specific instance set it explicitly either by using a saved account with a saved default instance or passing it in directly to QiskitRuntimeService(). Alternatively, pass instance='auto' or save it to your account for auto-selection without warning.
+qiskit_runtime_service.backends:WARNING:2026-12-26 23:18:36,202: Loading instance: open-instance, plan: open
+C:\Users\<user>\Downloads\simulation-theory\experiments\walk_gauge_hardware.py:212: DeprecationWarning: The SamplerV2 class is deprecated as of qiskit-ibm-runtime 0.50.0 and will be removed no sooner than 3 months after the release date. `qiskit_ibm_runtime.executor_sampler.Sampler` provides a new Sampler implementation that runs all the pre- and post-processing in the client side. The top-level `qiskit_ibm_runtime.Sampler` import will be updated to point to the client-side sampler in an upcoming release, with the legacy Sampler being available until the deprecation is completed.
+  sender = SamplerV2(mode=device, options=opts)
+Witness and archive intent.json before authorizing fd7ab73a229fbd1ec3dce74d73bf35ad9aa61634e8386e036bacbfad2b0314ad
+Billing instance SHA-256 c574952fdca9d3bf89fb04c75f980ae85bc994e1abf5af9fcedbca98c38b971a
+Selected ibm_fez queues {'ibm_fez': [2, 0], 'ibm_kingston': [2, 1]} estimate us 16336000
+One live job. The timer can lag. Stop if an absolute ceiling is required.
+Chris, after external witness confirms this intent, type APPROVE WE-AB-1 20s fd7ab73a229fbd1ec3dce74d73bf35ad9aa61634e8386e036bacbfad2b0314ad
+
+[driver typed APPROVE WE-AB-1 20s fd7ab73a229fbd1ec3dce74d73bf35ad9aa61634e8386e036bacbfad2b0314ad]
+APPROVE WE-AB-1 20s fd7ab73a229fbd1ec3dce74d73bf35ad9aa61634e8386e036bacbfad2b0314ad
+Archive this job ID with the witness now dco937ss3rfc73bhjf80
+INVALID usage pending
+HOLD. Preserve the journal and reconcile provider history. Never resubmit.
+
+=== end Sat Dec 26 23:19:00 2026 exit 2

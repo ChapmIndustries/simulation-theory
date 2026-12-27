@@ -1,12 +1,12 @@
 # Can a wrong move keep the right totals?
 
-**Explorer teacher guide v0.1 · Grades 9–12 · 45 minutes · Quiz v0.2 plus recoil, walk plasma, walk waves and light cutoff questions**
+**Explorer teacher guide v0.1 · Grades 9–12 · 45 minutes · Quiz v0.2 plus recoil, walk plasma, walk waves, light cutoff, turning light and crossed fields questions**
 
 Draw two arrows pointing in opposite directions. Slide one arrow an extra square without turning it. Ask the class, “If I only tell you how many arrows I have and which way they point, could you tell I moved one?” Save the vote. Students will try the move on a simulated gas and decide what evidence would settle the question.
 
 ## Before class
 
-- Put one browser and a sheet of paper between each pair. Open [the explorer](../viewer/explorer.html) locally in a recent browser that supports BigInt. All thirteen lessons and the quiz run from this single HTML file. No account, server or internet connection is needed.
+- Put one browser and a sheet of paper between each pair. Open [the explorer](../viewer/explorer.html) locally in a recent browser that supports BigInt. All fifteen lessons and the quiz run from this single HTML file. No account, server or internet connection is needed.
 - Select **Gas, 40 x 40, density 1/4**. Use the seed `hello universe`, press **New genesis** and leave the simulation paused. The button should read **Play**. Check that **Latest block** shows height 0 and total mass 2400.
 - One partner operates the controls. The other writes a prediction before each trial and records the evidence afterward. Swap jobs between activities. With one projector, collect individual predictions before a volunteer clicks.
 - Label three columns on the board **Prediction**, **What we saw** and **What that tells us**. Students can describe arrow directions and read the numbers aloud. Color is never the only clue.
@@ -21,7 +21,7 @@ By the end, students can sketch a collision that preserves mass and momentum, ex
 | 4–12 | 1. Turn a pair of particles | Two sketches and the valid state root |
 | 12–21 | 2. Predict a single cell | Two comparisons of local and full calculations |
 | 21–30 | 3. Test three forged blocks | A reason for each rejection |
-| 30–39 | Six quiz questions and pair discussion, or one of lessons 8, 11, 12 and 13 below | A calculation and a verdict |
+| 30–39 | Six quiz questions and pair discussion, or one of lessons 8, 11, 12, 13, 14 and 15 below | A calculation and a verdict |
 | 39–45 | Return to the vote and collect exit tickets | Two short individual answers |
 
 ## 0–4 minutes · Opening vote
@@ -70,14 +70,14 @@ Use the arrow demonstration above. A **cell** is one place. A **tick** is one st
 
 ## 30–39 minutes · Quiz and discussion
 
-Open **14. Quiz**. Use the **Question** menu to visit **2, 9, 27, 7, 30, 25** in that order. Allow a minute per question and three minutes to discuss the audit and the hardware result. Pause before question 25 for the rule below. Each student writes a letter before the pair clicks. Ask each pair to explain one choice using an observation. Only answered questions count. Answers lock on the first click. **Start again** clears the quiz.
+Open **16. Quiz**. Use the **Question** menu to visit **2, 9, 27, 7, 30, 25** in that order. Allow a minute per question and three minutes to discuss the audit and the hardware result. Pause before question 25 for the rule below. Each student writes a letter before the pair clicks. Ask each pair to explain one choice using an observation. Only answered questions count. Answers lock on the first click. **Start again** clears the quiz.
 
 - **Q27.** Imagine a separate job with one wrong cell among 40,000. Why would checking 64 different cells at random usually miss it? Each cell has the same chance of selection. The chance is 64 ÷ 40,000 = 0.0016 = **0.16%**. In activity 3 the browser replayed the full block. Moving a particle changed two cells, its origin and destination.
 - **Q30 and Q25.** Before opening question 25, give the class the rule for a real test of charges on a line. All 17 checks must pass. Now open the question. IBM Kingston passed 16. At tick 4 the particle density error was 0.0401 against 0.0371 allowed. Ask, “What should the headline say? What do we still want to know?” Keep both the **FAIL** and the 16 successes. The result alone cannot identify the cause.
 
 If time is short, prioritize 7, 27 and 25. For later work, ask students to explain why a simulated failure cannot settle what happened on a device (26), when a checker chooses the work to inspect (28) and what made a new prediction blind (29).
 
-**Recoil follow-up.** In **10. Recoil**, ask each pair to predict where the body will go before revealing the first turn. Compare that tick with **Freeze the body**. Which account receives the kick in each case? Return to **14. Quiz** for questions 31–33.
+**Recoil follow-up.** In **10. Recoil**, ask each pair to predict where the body will go before revealing the first turn. Compare that tick with **Freeze the body**. Which account receives the kick in each case? Return to **16. Quiz** for questions 31–33.
 
 ## Lesson 8 · Light and plasma · 9-minute option
 
@@ -180,7 +180,53 @@ The slow beat fades more in the denser plasma. Both measurements leave a field a
 
 **6–9 minutes · Follow a crest.** Switch to 18 ticks per cycle. At each density, step through a few ticks and watch the fitted beat between stripes 10 and 18. Ask which stripe sees a particular crest first. The crest moves toward higher stripe numbers. The fast drive uses two sources timed a quarter cycle apart to favor that direction. The slow drive uses one, so the trials also differ in how the wave starts.
 
-Revisit the vote. Which observation settles the direction of travel? Listen for a sequence of crests across stripes. To measure the arrival of a new signal, launch and time a distinct pulse. Use **14. Quiz**, questions 40–42, for follow-up. See the [XB-5 measurements](../runs/2026-12-26_walk_light5.md) and [RationalPhaseWalk v0.3](contracts/CONTRACT_RationalPhaseWalk_v0.3.md).
+Revisit the vote. Which observation settles the direction of travel? Listen for a sequence of crests across stripes. To measure the arrival of a new signal, launch and time a distinct pulse. Use **16. Quiz**, questions 40–42, for follow-up. See the [XB-5 measurements](../runs/2026-12-26_walk_light5.md) and [RationalPhaseWalk v0.3](contracts/CONTRACT_RationalPhaseWalk_v0.3.md).
+
+## Lesson 14 · Turning light · 9-minute option
+
+Use the 30–39 minute slot. Draw two arrows from the same spot. Go two squares right and one up for NE, then two right and one down for SE. Ask, “If we mirror a wave without changing the spacing between its crests, will it keep the same beat?” Save a vote for each setting.
+
+**0–3 minutes · Turn the wave.** Open **14. Turning light**. Switch between **NE** and **SE**. The arrows show how two standing patterns face on the same 8 × 16 grid. The spacing stays fixed. In **Vacuum · feedback off**, choose **NE faster**, **Same rhythm** or **SE faster** before pressing **Show results**. Press **Play** and watch the two hands. A full turn means one cycle. Pause and switch directions at the same tick.
+
+**3–6 minutes · Test the connections.** Swap roles. Predict and reveal **Vacuum · phase off**, then **Walk plasma**. At tick 64 ask which clock has gained on the other. Record both rates. Radians per tick measure how far a hand turns in one step. A larger number means a faster beat.
+
+| Setting | NE, radians per tick | SE, radians per tick | What happens to the current? |
+|---|---:|---:|---|
+| Vacuum · feedback off | 0.432915316 | 0.432915316 | The walk can carry current, but it cannot change the field. |
+| Vacuum · phase off | 0.432915316 | 0.432915316 | The walk produces no current here. |
+| Walk plasma | 0.461620023 | 0.471044695 | The field changes the walk and the current changes the field in return. |
+
+Ask, “Can the field readings tell us which connection was cut?” Both controls give a tie. With the connections restored at density 4/64, SE gains on NE. The walk pairs east with north and west with south. Mirroring the pattern changes how it lines up with those pairs.
+
+**6–9 minutes · Check the size of the lead.** Give the class the reported gap of 0.009424671 radians per tick. Divide it by the NE rate in plasma and multiply by 100. The SE beat is about **2.04% faster**. A calculator using the printed rates gives a gap ending in 672. The experiment subtracted the fits before rounding, which explains that last digit.
+
+Compare the clocks with the field traces. The hands show a single rhythm fitted over ticks 0–64. The field can contain several rhythms, so its height at one tick cannot decide which beat is faster. Ask how to test a claim about pulse speed. Listen for a proposal to follow matched pulses over time in both directions. These standing waves test two angles, and the separate packet trial followed one other direction. Use **Try question 43** for questions 43–45 in **16. Quiz**. See the [XB-6 measurements and controls](../runs/2026-12-26_walk_light6.md).
+
+## Optional nine-minute activity · Crossed fields
+
+Open **15. Crossed fields**. One tick is one step of this model. The dot
+tracks average movement across a wrapping grid. It can draw a loop while
+the centre of that loop moves. Have one student watch the dot and the
+other track the gold squares.
+
+1. **Two minutes.** Start at E = +1, B = +16. Ask each student to predict
+   north, almost no drift or south. Reveal the track and press Play.
+   Which way does the dot move over just a few ticks? Which way do the
+   squares move over the whole run?
+2. **Three minutes.** Press **Flip E** and compare the drift and the sense
+   of rotation. Restore E, then press **Flip B**. Both changes reverse
+   the drift from south to north. Only the second comparison reverses
+   the rotation. The negative B run also uses the opposite starting swirl.
+   Set B to zero. The point start is a different experiment.
+3. **Two minutes.** Return to B = +16 and set E to +2. Compare a forecast
+   of 0.125 cells south per tick with about 0.121 measured. The final
+   dot alone would suggest about 0.138. Use the chart to explain why.
+   A loop can finish above or below its centre.
+4. **Two minutes.** Open **Try question 46** and discuss 46–48. Ask which
+   settings were in the original [XB-8 study](../runs/2026-12-27_walk_crossed8.md).
+   An exploration uses the same rule for another pair of settings.
+   **Rebuild this track** reruns the rule locally. Agreement checks the
+   calculation. It cannot tell us how every starting shape will move.
 
 ## 39–45 minutes · Exit ticket
 
@@ -201,7 +247,7 @@ Repeat the opening vote. Give each student the last four minutes to answer indep
 | “Checking 64 cells will catch nearly anything.” | “What fraction of the 40,000 possible locations did we actually check?” |
 | “Registered means it passed.” | “When was the rule written, and what happened at tick 4?” |
 
-## Teacher answer key · All 42 questions
+## Teacher answer key · All 48 questions
 
 | Q | Key | Reason to accept |
 |---|---|---|
@@ -247,5 +293,11 @@ Repeat the opening vote. Give each student the last four minutes to answer indep
 | 40 | C | The 18-tick source finishes several cycles in 56.5 ticks. The 80-tick source completes less than one. |
 | 41 | A | About 54% remains in the denser plasma, compared with 82% in the less dense plasma. |
 | 42 | D | Following a crest shows which way the pattern moves along the tested diagonal. |
+| 43 | B | The SE clock turns through a larger angle per tick, so it gains on NE. |
+| 44 | D | Both disconnected controls give a tie on the same grid. Only the connected pair shows a split. |
+| 45 | C | Comparing pulse speeds calls for tracking matched pulses along both directions. |
+| 46 | A | Reversing E reverses the drift while the loops keep turning the same way. |
+| 47 | C | Averaging nearby positions reduces the effect of ending partway through a loop. |
+| 48 | B | The zero B result is specific to a symmetric point start. |
 
 **For preparation** · [White paper v1.0.23](WHITEPAPER.md), especially §§3–7 and 9, and [Roadmap v1.9.9](ROADMAP.md). The [Kingston report](../runs/2026-12-23_schwinger_v1_ibm_kingston.md), [draft noise control](../runs/2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md) and [blind density test](../runs/2026-12-23_three_eighths_RESULT.md) give the experimental details. Lessons 1–7 use the gas model. Lesson 8 uses the integer light model. Lessons 9 and 10 couple walkers to a field. See [CoupledBlock v0.4](contracts/CONTRACT_CoupledBlock_v0.4.md) for the recoil rules. The quiz also asks about experiments conducted separately.

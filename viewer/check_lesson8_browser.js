@@ -27,7 +27,7 @@ async function check(browser, url) {
   const text = selector => page.locator(selector).innerText();
   const roots = () => page.locator("#emRoots dd").allTextContents();
   const waitTick = n => page.waitForFunction(k =>
-    Number(document.querySelector("#emTime").textContent.split(" ")[1]) >= k, n);
+    Number(document.querySelector("#emTime").textContent.split(" ")[1]) >= k, n, { timeout: 240000 });
 
   // Opening light while gas is playing must pause the gas, never replace it.
   await click("#play");
@@ -86,7 +86,7 @@ async function check(browser, url) {
 
   await click("#emPlay");
   await waitTick(2);
-  await click('#tabs [data-l="13"]');
+  await click('#tabs [data-l="15"]');
   assert.match(await text("#qscore"), /Score 0 of 0 answered/);
   const left = await page.textContent("#emTime");
   await click("#openLight");

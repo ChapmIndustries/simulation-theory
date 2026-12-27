@@ -182,12 +182,12 @@ async function check(browser, url) {
   await click("ctQuiz");
   assert.equal(await el("qjump").inputValue(),"39");
   await page.locator('[data-qa="2"]').click();
-  assert.equal(await text("qscore"),"Score 1 of 1 answered (42 questions)");
+  assert.equal(await text("qscore"),"Score 1 of 1 answered (48 questions)");
   await click("openCut");
   await click("ctReset");
   await before(cases[3]);
-  await tab(13).click();
-  assert.equal(await text("qscore"),"Score 1 of 1 answered (42 questions)");
+  await tab(15).click();
+  assert.equal(await text("qscore"),"Score 1 of 1 answered (48 questions)");
   await tab(0).click();
   assert.equal(await text("block"),block);
   assert.equal(await text("play"),"Play");

@@ -109,7 +109,28 @@ jobs:
         run: node viewer/check_lesson12_browser.js
       - name: Lesson 13, raw field and fitted beat offline
         run: node viewer/check_lesson13_browser.js
-      - name: Tab 14, all 42 quiz questions in Chromium
+      - name: Lesson 14, XB-6 fits, integer replay and behavioral mutation checks
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: |
+          python tests/fixtures/generate_walk_light_turn.py --check
+          python viewer/embed_explorer.py --check
+          node --test tests/walk_light_turn.test.js
+          python experiments/walk_light_turn_mutants.py
+          node viewer/check_lesson14_browser.js
+      - name: Lesson 15, crossed fields and both sign reversals
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+        run: |
+          python tests/fixtures/generate_walk_crossed_lab.py --check
+          node --test tests/walk_crossed_lab.test.js
+          node experiments/walk_crossed_lab_mutants.js
+          python -m pytest -q tests/test_explorer_fd.py
+          node viewer/check_lesson15_browser.js
+      - name: Tab 16, all 48 quiz questions in Chromium
         run: node viewer/check_quiz_browser.js
   go-implementation:
     # Fourth implementation, written by Grok from the specification alone (Go, own BLAKE2b).

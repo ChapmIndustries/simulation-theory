@@ -2,14 +2,15 @@
 
 AA · 2026-12-26 · Local exact-integer experiment · 32 by 32 periodic box
 
-**PASS.** What changes when the electric field starts stronger in some
-places than in others? The peaks and troughs of a standing wave stayed
-in place while the field rose and fell. One cycle took about 37.5
-simulation steps for a uniform field, 37.8 for the longest wave, then
-35.9 and 29.0 for the two shorter waves. All four times passed the
-0.4% timing test. The field and the flow of charge followed the predicted
-patterns across the grid. In all eight controls, breaking either link
-between moving charge and the field left the field fixed.
+**PASS.** Does an electric field swing faster when its stripes get
+closer together? First picture a flat field. Every cell starts with
+the same push. One complete cycle takes about 37.5 steps. Fit one
+wave across the grid and the swing takes a little longer, about 37.8
+steps. Fit two waves or three and it takes only 35.9 or 29.0 steps.
+The stripes pulse in place. All four times passed the 0.4% test. The
+field and the flow of charge also matched the predicted patterns. In
+eight more trials we broke one connection at a time. The field
+stayed fixed in all eight.
 
 [Contract](../docs/contracts/CONTRACT_RationalPhaseWalk_v0.2.md) ·
 [Registration](2026-12-26_walk_plasma4_REGISTRATION.md) ·
@@ -33,12 +34,18 @@ for display. Decisions used exact ratios against **both** endpoints.
 | 2 | 35.932–35.933 | 35.931893283 | −0.00148% | 0.17486115 | 0.17486374 | 3 | PASS |
 | 3 | 28.960–28.961 | 28.960940977 | +0.00043% | 0.21695469 | 0.21695377 | 4 | PASS |
 
-Only m=3 landed inside its narrow mathematical bracket. The other
-three fell slightly below theirs. All four passed the separate 0.4%
-tolerance and the strict P1>P0>P2>P3 prediction. The interpolation
-window provides only two or three complete intervals. These are
-deterministic discrepancies. The printed digits imply no statistical
-precision. For a post-run diagnostic, I applied the identical estimator to the
+The table asks two different questions. Did the measured time fall
+inside the narrow range calculated for an ideal wave? Only the
+pattern with three repeats (m=3) did. The other three times came in
+just below their ranges. Did each time come within 0.4% of both ends
+of its range, as the plan required? All four did. Write P1 for the
+time with one repeat, P2 for two and P3 for three. P0 is the time
+for the flat field. The periods ranked exactly as predicted, P1 > P0
+> P2 > P3. Each estimate uses only two or three complete intervals
+between peaks. The differences are deterministic. Extra digits let a
+reader compare runs and give no estimate of statistical precision.
+
+For a post-run diagnostic, I applied the identical estimator to the
 registered analytic space-time series. It returned 37.500066820,
 37.800000892, 35.931956961 and 28.960910025 ticks in m order. Each
 measured value differs from this readout by less than 0.00009 tick.
@@ -79,13 +86,17 @@ predicted frequency. The raw space-time check still includes both.
 
 ## Controls and exact identities
 
-The field was exactly constant on all 137 slices of each control.
-With feedback disabled the walk moved in all four trials and an
-opposite current and compensating charge kept sourced Gauss exact.
-With phase transport disabled the measured current vanished at every
-site and tick. Every full current trace differed from both controls.
-All controls had zero timing crossings and failed restoration as
-required.
+The field can steer the walk, and the moving charge can change the
+field in return. We broke that loop in two ways. First we let the
+field steer the walk but cancelled the current’s effect on the
+field. Charge still flowed in all four patterns. An equal and
+opposite current and a compensating charge kept Gauss’s law exact.
+Then we switched off the field’s effect on the walk’s phase. In
+those four trials the measured current was zero at every site and
+tick. The field stayed exactly fixed in all 137 snapshots of each
+control. Neither control reproduced the current history of its fully
+connected run. The timing filter found no crossings. All eight
+controls passed by showing no restoring oscillation.
 
 The main histories are longitudinal. A separate 4 by 4 pulse
 produced opposite magnetic values of magnitude 2^-16, a nontrivial

@@ -1,0 +1,53 @@
+{
+  "group": "Light cutoff",
+  "questions": [
+    {
+      "n": 40,
+      "group": "Light cutoff",
+      "q": "At density 4/64 the plasma takes about 56.5 ticks to complete its own cycle. One source repeats every 80 ticks and another every 18. Which beat is above the cutoff frequency?",
+      "opts": [
+        "The 80-tick beat, because each cycle lasts longer.",
+        "Both beats, because both make the field move near the source.",
+        "The 18-tick beat, because it completes more cycles in the same time.",
+        "Neither beat, because neither takes exactly 56.5 ticks."
+      ],
+      "limit": false,
+      "correct": 2,
+      "why": "In 56.5 ticks the fast source completes just over three cycles. The slow source has yet to complete one. The fast beat is above the cutoff and the slow beat is below it.",
+      "section": "Lesson 13, Light cutoff · XB-5, Driving the medium from rest",
+      "miscon": "Reading more ticks per cycle as a higher frequency."
+    },
+    {
+      "n": 41,
+      "group": "Light cutoff",
+      "q": "For the slow beat, divide the amplitude at stripe 12 by the amplitude at stripe 6. The result is about 0.82 at density 4/64 and 0.54 at density 9/64. What changed?",
+      "opts": [
+        "The denser plasma shows a larger fractional drop over those six stripes.",
+        "The denser plasma completely stops the field at stripe 12.",
+        "The wave carries 54% of its original energy through the denser plasma.",
+        "The less dense plasma shows the larger drop, because 0.82 is larger."
+      ],
+      "limit": false,
+      "correct": 0,
+      "why": "At density 4/64 about 82% of the amplitude remains, a drop of about 18%. At 9/64 about 54% remains, a drop of about 46%. Both readings leave a measurable field at stripe 12.",
+      "section": "Lesson 13, Light cutoff · XB-5, Driving the medium from rest",
+      "miscon": "Mixing up the fraction of the field amplitude remaining with the fraction lost or the energy transmitted."
+    },
+    {
+      "n": 42,
+      "group": "Light cutoff",
+      "q": "Watch the 18-tick beat after separating it from the other oscillations. Its crests reach successive stripes a little later. What does that show?",
+      "opts": [
+        "A single pulse crosses the whole ring in 18 ticks.",
+        "Exactly the same amount of energy passes each stripe.",
+        "Waves travel equally well in every direction on the square grid.",
+        "The repeating pattern moves toward higher stripe numbers along the tested diagonal."
+      ],
+      "limit": true,
+      "correct": 3,
+      "why": "A crest marks one stage of a repeating cycle. Tracking that stage shows which way the pattern moves. To measure how fast a new signal arrives, send a distinct pulse and time it at two detectors.",
+      "section": "Lesson 13, Light cutoff · XB-5, What the fit can establish",
+      "miscon": "Treating a moving crest as a measurement of signal speed or energy flow."
+    }
+  ]
+}

@@ -86,7 +86,7 @@ async function check(browser, url) {
 
   await click("#emPlay");
   await waitTick(2);
-  await click('#tabs [data-l="12"]');
+  await click('#tabs [data-l="13"]');
   assert.match(await text("#qscore"), /Score 0 of 0 answered/);
   const left = await page.textContent("#emTime");
   await click("#openLight");

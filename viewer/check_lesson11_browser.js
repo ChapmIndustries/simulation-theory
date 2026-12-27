@@ -190,7 +190,7 @@ async function check(browser, url) {
   await click("wpQuiz");
   assert.equal(await el("qjump").inputValue(), "33");
   await page.locator('[data-qa="2"]').click();
-  assert.equal(await text("qscore"), "Score 1 of 1 answered (39 questions)");
+  assert.equal(await text("qscore"), "Score 1 of 1 answered (42 questions)");
   await click("openPlasma");
   assert.equal(await text("wpTime"), paused);
   await page.locator("#wpPeriods button").last().click();
@@ -202,8 +202,8 @@ async function check(browser, url) {
   assert.match(await text("wpVerdict"), /chose “West”.*east/);
   await reading(ref(1, "full"), 28);
   assert.equal(await el("wpDensity").inputValue(), "1");
-  await tab(12);
-  assert.equal(await text("qscore"), "Score 1 of 1 answered (39 questions)");
+  await tab(13);
+  assert.equal(await text("qscore"), "Score 1 of 1 answered (42 questions)");
   await tab(0);
   assert.equal(await text("block"), gas);
   assert.ok(await el("gasView").isVisible());

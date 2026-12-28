@@ -10,7 +10,7 @@ from types import ModuleType
 
 import numpy as np
 
-from experiments.walk_radiate9 import freeze
+from simtheory.walk_radiate9 import freeze
 from simtheory import radiate_metrics
 from simtheory.contracts import walk_radiate
 from simtheory.contracts.walk_waves import require

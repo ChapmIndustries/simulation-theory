@@ -9,36 +9,21 @@ from time import perf_counter_ns
 
 import numpy as np
 
-from experiments import walk_radiate9 as xb
+from simtheory import walk_radiate9 as xb
 from simtheory import ledger as L
 from simtheory import radiate_ledger as R
 from simtheory.contracts.walk_radiate import Radiator
 from simtheory.contracts.walk_waves import require
 from simtheory.verify_tool import format_block
+from simtheory.radiate_ledger_fixtures import ACCOUNTS as ACCOUNTS, PIN as PIN, PLAN as PLAN, seam as seam
 
-PLAN = Path(__file__).resolve().parents[1] / "runs/2026-12-27_radiate_ledger_REGISTRATION.md"
-PIN = "6cdfa53f92df043b10ded1c50fb901e2bfa41095fcc29d34ad8cf310245b0daf"
 # Printed ON checks in runs/2026-12-27_walk_radiate9.md. These are
 # observations only. No floating value is passed to the ledger.
 CHECKS = {
     16: (1099510193681, 11, "-0.56908685466 0.21918924718 +2.72549481684 -2.70961501328"),
     32: (1099511862742, 16, "-0.40634945960 0.09535566497 +1.98033852870 -1.98312828694"),
 }
-# Supplemental comparison derived from the archived GC integer worksheet.
-# See CONTRACT_RadiatingWalkLedger_v0.1 for the reconstruction.
-ACCOUNTS = {
-    16: "215e0a96473e221be16ae2d1569c93bc5253bf33effddc05cb02120b511a7d65",
-    32: "7f575d7b1863eb5e235266d5b66e78b47efd6c4a4474154518ff693de8d2527f",
-}
 TICKS = 32
-
-
-def seam() -> R.State:
-    launch = np.zeros((4, 16, 16, 8), dtype=object)
-    launch[:, 15, 15, 0] = (-5, 5, 5, 5)
-    launch[2, 15, 1, 4] = 2
-    launch[0, 0, 14, 0] = -1
-    return R.State.start(16, 16, 1, True, launch)
 
 
 def emit(path: Path) -> None:

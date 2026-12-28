@@ -27,6 +27,11 @@ The canonical snapshot concatenates the following records.
 
 1. Settings, u64 tick, Z divisor D, then k, re, field, support and total
    in that order. Each vector has q/4 Z entries in ascending basis order.
+   The wire field `total` is the conserved XB-9 balance
+   `total = field + D*k + support` (units of 4D^2), so it obeys
+   `total' = 16*total` exactly at every block. (Erratum 2026-12-27,
+   from the IC clean-room replay: earlier text left `total` undefined.
+   Historical roots are unchanged; the repository always used this sum.)
 2. One cell per site in y,x order. Start with u32 x and u32 y, then
    psi (four ports of q/2 Z values), rho, beta, e, b, a, j, then two
    compact link indices as u8 in [0,q). Each real component has q/4 Z
@@ -71,5 +76,7 @@ Start with its K0 numerator, D=N and H=S=0. At each step set D'=4D,
 K'=4K+L_on, H'=16H-W_on, S'=16S+W_on-D'L_on. Hash K,H,S,H+DK for
 ticks 0 through 32 with SHA-256, one space-separated ASCII integer
 vector per line ending in LF. This checks all four accounts independently
-of the Merkle implementation. Benchmark times include parent binding
+of the Merkle implementation. Note: the worksheet's fourth vector H+DK
+omits support and is NOT the wire `total` (which is H+DK+S); the
+published digest above is kept for continuity. Benchmark times include parent binding
 on the first tick and exclude initial chain setup.

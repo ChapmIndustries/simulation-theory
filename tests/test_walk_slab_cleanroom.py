@@ -138,7 +138,7 @@ def test_detect_canceling_account_errors_and_wrong_digest(monkeypatch):
         return k, f, p+1, st-1
 
     monkeypatch.setattr(law, "accounts", altered)
-    monkeypatch.setattr(kd.xb, "digest", lambda g, s: "changed")
+    monkeypatch.setattr(kd, "digest", lambda g, s: "changed")
     result = kd.run_case(job)
     assert result.states == 3
     assert [d.split()[2] for d in result.diffs] == ["kinetic", "stagger"]*3+["fingerprint"]

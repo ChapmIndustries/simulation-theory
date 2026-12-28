@@ -410,7 +410,7 @@ def formula(symbols: list[str]) -> str:
         c = symbols.count(el)
         if c:
             out += el + (str(c) if c > 1 else "")
-    return out
+    return {"HO": "OH"}.get(out, out)       # the radical is conventionally written OH
 
 
 def census(state: ChemState, f: Forces | None = None) -> dict[str, int]:

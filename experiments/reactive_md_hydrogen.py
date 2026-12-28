@@ -1,6 +1,7 @@
 """Hydrogen recombination and dissociation under ReactiveMD v0.1 (registered RM-1).
 
-Registration: runs/2026-12-28_reactive_md_hydrogen_REGISTRATION.md.
+Registration: runs/2026-12-28_reactive_md_hydrogen_REGISTRATION.md (RM-1 and the RM-1b
+density sweep).
 
 Two starts with the same total energy: all atoms (cold gas of H that recombines and
 heats up) and all molecules (hot H2 that partly dissociates and cools).  Both must
@@ -67,8 +68,8 @@ def initial_state(start: str, seed: int, n_atoms: int = N_ATOMS, box_a: float = 
     return rm.ChemState(box, species, X, P)
 
 
-def run(start: str, seed: int, steps: int, every: int = 100) -> dict:
-    s = initial_state(start, seed)
+def run(start: str, seed: int, steps: int, every: int = 100, box_a: float = BOX_A) -> dict:
+    s = initial_state(start, seed, box_a=box_a)
     n = len(s.species)
     counts0, mom0 = s.counts(), s.total_momentum()
     root0 = s.state_root().hex()
@@ -125,13 +126,14 @@ def main() -> None:
     ap.add_argument("--start", choices=["atoms", "molecules"])
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--steps", type=int, default=400_000)
+    ap.add_argument("--box", type=float, default=BOX_A, help="box edge in A (RM-1b density sweep)")
     ap.add_argument("--out")
     ap.add_argument("--summarize", nargs="*")
     a = ap.parse_args()
     if a.summarize:
         print(json.dumps(summarize(a.summarize), indent=1))
         return
-    res = run(a.start, a.seed, a.steps)
+    res = run(a.start, a.seed, a.steps, box_a=a.box)
     with open(a.out, "w") as fh:
         json.dump(res, fh)
     print(json.dumps({k: v for k, v in res.items() if k != "rows"}))

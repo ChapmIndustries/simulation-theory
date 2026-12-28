@@ -63,3 +63,28 @@ census briefly sees "H3". Replaced by:
   `atoms_in_larger`; a 4-atom cluster shows up as a sample with
   `atoms_in_larger` >= 4 not explained by a single H3 (checked by
   re-running that tick if it occurs).
+
+## RM-1b (registered after RM-1's result, before any RM-1b run)
+
+RM-1 found 28.7 molecules from both starts (agreeing to 0.1) where the
+dilute-gas law predicts 32.7: 12% short, outside G4's 10%, with the
+temperature within 1.4%. The gas in RM-1 sits near 7,000 atmospheres
+(n kT = 0.0047 atoms/A^3 x 0.96 eV). Real gases at that pressure do not
+follow the ideal law of mass action. If the shortfall is that dense-gas
+effect, it must shrink when the same gas is spread out; if it is a flaw
+in the contract or in the prediction, it will not.
+
+Same 128 atoms, same E = 40 eV, `molecules` start (it relaxes fastest in
+RM-1), seeds 1 and 2, 800,000 ticks, measured over the second half, at
+box 38 A (density x 0.49) and 48 A (x 0.24). Predictions from
+`chem_equilibrium.predict` at E = 40: box 38 T = 10,252 K, N_H2 = 29.31;
+box 48 T = 9,452 K, N_H2 = 26.23.
+
+Let dev = (mean of two seeds) / prediction - 1, with RM-1's box 30
+value dev30 = -0.123.
+
+- H1 shrinks: |dev38| < |dev30| and |dev48| < |dev38| (each by more
+  than its combined 2 SE).
+- H2 dilute limit: |dev48| <= 0.05.
+- H3 temperature: each run's mean T within 3% of its prediction.
+- G1 exact identities in every run, as in RM-1.

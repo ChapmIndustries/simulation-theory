@@ -128,8 +128,10 @@ def _rho(px, py, D, mode):
 
 
 def _charges(s, psi, m, j, e):
-    old = _rho(*heads(s.psi), s.D, s.mode)
-    new = _rho(*heads(psi), m*s.D, s.mode)
+    opx, opy = heads(s.psi)
+    npx, npy = heads(psi)
+    old = _rho(opx, opy, s.D, s.mode)
+    new = _rho(npx, npy, m*s.D, s.mode)
     x, y = j
     _check(tuple(a-m*b for a, b in zip(new, old, strict=True)) == (-x-y, x, y), "continuity")
     rho = _div(e)

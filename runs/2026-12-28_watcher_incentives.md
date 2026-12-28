@@ -265,3 +265,5 @@ sample, seat 0, seat 1, silent replay order. Net utilities use measured
 wins. Payoff and stress are exact net utilities against zero and one
 other entrant. Forecast cut gives their two break-even priors. Density
 records use application-frame forward bytes and process nanoseconds.
+
+Collection note (Claude, 2026-12-28 4 PM ET): the descriptive k=16 sweep lives in `experiments/watcher_crossover.py` and is entered through `python3 -m experiments.watcher_incentives crossover`.

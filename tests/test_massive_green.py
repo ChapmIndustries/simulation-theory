@@ -153,7 +153,7 @@ def test_every_fraction_on_prefix(n):
     from fractions import Fraction
 
     small = list(replay(n, 22))
-    for t, h, k, den, w, *_, x, y, d in small:
+    for t, _h, k, den, w, *_, x, y, d in small:
         state = step(state)
         assert state.t == t and k*4*state.D**2 == state.k*den
         assert w*4*state.D**2 == state.work*den

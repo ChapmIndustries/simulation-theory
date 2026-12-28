@@ -25,8 +25,8 @@ from time import process_time_ns as cpu
 from types import ModuleType
 from typing import Any, BinaryIO
 
-from experiments import replica_runner as rr
-from experiments.replica_runner import frame, receive, require
+from simtheory import replica_core as rr
+from simtheory.replica_core import frame, receive, require
 from simtheory import em_spot as kc
 
 PLAN = rr.ROOT / "runs/2026-12-28_spot_crossover_REGISTRATION.md"

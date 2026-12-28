@@ -10,6 +10,7 @@ from itertools import combinations
 import pytest
 
 from experiments import replica_runner as rr
+from simtheory import replica_core as core
 from simtheory import em_spot as spot
 from simtheory import spot_trials as trials
 
@@ -131,6 +132,6 @@ def test_plan_pin_and_mode_guards(tmp_path, monkeypatch):
         assert exc.value.code == 2
     plan = tmp_path / "plan"
     plan.write_bytes(rr.SPOT_PLAN.read_bytes() + b" ")
-    monkeypatch.setattr(rr, "SPOT_PLAN", plan)
+    monkeypatch.setattr(core, "SPOT_PLAN", plan)
     with pytest.raises(ValueError, match="registration"):
         rr.run_spot(trials.Session(16, 1, 1))

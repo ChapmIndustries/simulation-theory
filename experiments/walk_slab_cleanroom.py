@@ -8,9 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
-from experiments import walk_slab as xb
 from impl import walk_slab_ref as ref
 from simtheory.contracts import walk_slab as law
+from simtheory.walk_slab_digest import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAN = ROOT / "runs/2026-12-28_walk_slab_cleanroom_REGISTRATION.md"
@@ -34,7 +34,6 @@ def freeze(plan=PLAN):
             raise ValueError(f"pin mismatch {path}")
     if law.RULE != ref.LAW or law.HEIGHT != 32 or law.MASS != ref.M:
         raise ValueError("law constants")
-    xb.freeze()
 
 
 class Case(NamedTuple):
@@ -164,7 +163,7 @@ def run_case(job):
             acc.update(line(tick, *accounts))
         stage = "fingerprint"
         r.terminal = hashlib.sha256(a.records(c)).hexdigest()
-        r.compare(tick, "fingerprint", r.terminal, xb.digest(g, s))
+        r.compare(tick, "fingerprint", r.terminal, digest(g, s))
         r.accounts = acc.hexdigest()
     except Exception as exc:
         r.diffs.append(f"{job.name} {tick} {stage} {exc!r} unavailable={r.states}..{job.ticks}")

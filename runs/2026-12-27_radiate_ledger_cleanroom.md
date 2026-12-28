@@ -146,6 +146,8 @@ checkout. Run from its root with Python 3.12.16 and NumPy 2.3.5.
 
     export PYTHONPATH=src:. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
     python3 -u -m experiments.radiate_ledger_differential --workers 7
+
+(Retired 2026-12-28 after the erratum: run this from a worktree of `619e31e92b0d99883e39e80b979e3bb9572bd4d0`; the driver [`archived: experiments/radiate_ledger_differential.py`](https://github.com/ChapmIndustries/simulation-theory/blob/619e31e92b0d99883e39e80b979e3bb9572bd4d0/experiments/radiate_ledger_differential.py) and reference [`archived: impl/radiate_ledger_ref.py`](https://github.com/ChapmIndustries/simulation-theory/blob/619e31e92b0d99883e39e80b979e3bb9572bd4d0/impl/radiate_ledger_ref.py) are listed in docs/ARCHIVE.md.)
     python3 -m pytest -q tests/test_radiate_ledger.py tests/test_radiate_ledger_oracle.py tests/test_walk_radiate9.py tests/test_walk_radiate9_oracle.py
 
 The driver exits 1 on a primary failure even if the secondary comparison

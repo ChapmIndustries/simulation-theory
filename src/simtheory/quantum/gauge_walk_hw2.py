@@ -18,8 +18,8 @@ from simtheory.contracts.quantum_walk import ZERO, norm2
 from simtheory.contracts.quantum_walk_gauge import GaugeWalk, Layer, Links, Site
 from simtheory.quantum.ibm_readonly import digest, need
 
-REG_FILE = Path(__file__).resolve().parents[3] / "runs/2026-12-27_WE-AB-2_REGISTRATION_DRAFT.md"
-REG = "17354db4f534429a0be5741e814aa64ce94fc4e2dd59c78ed44311a94033417d"
+REG_FILE = Path(__file__).resolve().parents[3] / "runs/2026-12-27_WE-AB-2_REGISTRATION.md"
+REG = "6dddc033afe36ef296f118575572f13d5bc72f79ffc8467814426b08f131b988"
 SHOTS = 8192
 SEED = 2026
 LIMIT_US = 40_000_000

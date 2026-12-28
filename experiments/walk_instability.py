@@ -13,14 +13,10 @@ from unittest.mock import patch
 
 import numpy as np
 
+from simtheory import walk_light_xb6 as xb
 from simtheory.contracts import rational_phase_walk as rp
 from simtheory.contracts.walk_light import FEEDBACK_OFF, FULL, PHASE_OFF, Light, Mesh, Setup, audit, dot
 from simtheory.contracts.walk_waves import CAP, D, Edges, Ints, flux, phase, require, transport
-
-if __package__:
-    from . import walk_light6 as xb
-else:
-    import walk_light6 as xb
 
 ROOT = Path(__file__).resolve().parents[1]
 REG = ROOT / "runs/2026-12-27_walk_instability_REGISTRATION.md"

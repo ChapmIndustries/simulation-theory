@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
-SOURCE = Path(__file__).with_name("walk_light6.py")
+SOURCE = Path(__file__).resolve().parents[1] / "src/simtheory/walk_light_xb6.py"
 
 # Label, single-site source replacement, independent observation.
 EDITS = (

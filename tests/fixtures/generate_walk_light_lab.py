@@ -12,9 +12,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
+sys.path.insert(0, str(ROOT / "src"))
 
-from experiments import walk_light5 as xb
+from simtheory import walk_light_xb5 as xb
 from simtheory.contracts.walk_light import FULL, Light
 from simtheory.contracts.walk_waves import require
 
@@ -26,7 +26,7 @@ SITES = (0, 1, 4, 12, 23)
 W, T = 24, 128
 JOBS = ((2, False), (2, True), (3, False), (3, True))
 # Driven rows from runs/2026-12-26_walk_light5.md. Each digest binds
-# genesis through tick 128 in order, exactly as in xb.driven(). The
+# genesis through tick 128 in order, exactly as in the XB-5 runner. The
 # first CE build matched these with separate experiment and fixture
 # launches. Pinning them saves a second full simulation on every check.
 REFERENCE = {
@@ -67,7 +67,8 @@ def history(job: tuple[int, bool]) -> dict:
     expected, published = REFERENCE[job]
     grid = xb.launch(s, W, 0, FULL)
     roots = hashlib.sha256()
-    rows, sources, snapshots, digests = [], [], [], []
+    rows, sources, digests = [], [], []
+    snapshots: list[list[int | str]] = []
     for t in range(T + 1):
         if t:
             drive = xb.sheets(t, upper)
@@ -126,18 +127,19 @@ def history(job: tuple[int, bool]) -> dict:
     }
     if upper:
         a, b = channels
-        case["forward"] = sum(a[r] * b[r + 1] - b[r] * a[r + 1] for r in range(10, 18)) > 0
-        require(case["forward"] and 4 * ratio < xb.Q, "direction and amplitude ratio")
+        forward = sum(a[r] * b[r + 1] - b[r] * a[r + 1] for r in range(10, 18)) > 0
+        case["forward"] = forward
+        require(forward and 4 * ratio < xb.Q, "direction and amplitude ratio")
     else:
         require(amplitude[6] > amplitude[12] > 0, "attenuation")
     ref = pred if upper else rate
     error = xb.div(abs(rate - pred) * xb.Q, ref)
     name = "k" if upper else "length"
-    row = (
+    readout = (
         f"{s} {name} {case['wp']} {case['omega']} {case['predicted']} {case['measured']} "
         f"{xb.fmt(error)} {xb.fmt(isqrt(loss * xb.Q))} {case['ratio']} {int(shape)} PASS"
     )
-    require(row == published, f"XB-5 readout {job}")
+    require(readout == published, f"XB-5 readout {job}")
     return case
 
 

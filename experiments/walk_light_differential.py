@@ -16,22 +16,40 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parents[1]
 REG = "runs/2026-12-26_walk_light_cleanroom_REGISTRATION.md"
 REGISTERED = "b37f6d7c49248f78c5ba3866dbd44108376e3b433c2949ce46ce44135bdee2e2"
+ADDENDUM = "runs/2026-12-27_cb_pin_addendum.md"
+ADDENDUM_SHA = "9e1e3899525e9cd3676782f5cf9be9f43cb47a8e446f16229dca47336a36dd0f"
+RUNNER = "experiments/walk_light5.py"
+HELPER = "src/simtheory/walk_light_xb5.py"
+PIN = re.compile(r"^    ([0-9a-f]{64})  (\S+)$", re.M)
 TARGET = "2ab98e4442bc542e0d2cf2a918cf630da8bca0d2786e5d40e3dc4c85b9ddac55"
 SEED = 0xCB260000
 WAVES: tuple[tuple[int, int, int], ...] = tuple((s, w, m) for s in (2, 3) for w, m in ((24, 1), (16, 1), (24, 2)))
 DRIVES = tuple((s, up) for s in (2, 3) for up in (False, True))
 
 
-def verify_files(root=BASE):
-    data = (root / REG).read_bytes()
-    if sha256(data).hexdigest() != REGISTERED:
-        raise ValueError("CB registration mismatch")
-    pins = re.findall(r"^    ([0-9a-f]{64})  (\S+)$", data.decode(), re.M)
-    if len(pins) != 7:
-        raise ValueError("missing pins")
+def check_inputs(root, pins):
     for digest, name in pins:
         if sha256((root / name).read_bytes()).hexdigest() != digest:
             raise ValueError("pin mismatch " + name)
+
+
+def verify_files(root=BASE):
+    """Check live sources, then return the original CB manifest for the transcript."""
+    data = (root / REG).read_bytes()
+    if sha256(data).hexdigest() != REGISTERED:
+        raise ValueError("CB registration mismatch")
+    pins = PIN.findall(data.decode())
+    if len(pins) != 7 or pins[-1][1] != RUNNER:
+        raise ValueError("missing pins")
+    check_inputs(root, pins[:-1])
+    # Only the final declaration is superseded. Both files are mandatory.
+    amendment = (root / ADDENDUM).read_bytes()
+    if sha256(amendment).hexdigest() != ADDENDUM_SHA:
+        raise ValueError("CB addendum mismatch")
+    replacements = PIN.findall(amendment.decode())
+    if [path for _, path in replacements] != [RUNNER, HELPER]:
+        raise ValueError("invalid XB-5 pins")
+    check_inputs(root, replacements)
     return [(REGISTERED, REG), *pins]
 
 
@@ -39,15 +57,16 @@ if __name__ == "__main__":
     verify_files()
     sys.path.insert(0, str(BASE))
 
-from experiments import walk_light5 as xb  # noqa: E402
 from impl import walk_light_ref as ref  # noqa: E402
+from simtheory import walk_light_xb5 as xb  # noqa: E402
 from simtheory.contracts import rational_phase_walk, walk_light, walk_waves  # noqa: E402
 
 
 def verify():
     pins = verify_files()
     modules = (ref, walk_light, walk_waves, rational_phase_walk, xb)
-    for module, (_, path) in zip(modules, pins[3:], strict=True):
+    paths = [path for _, path in pins[3:-1]] + [HELPER]
+    for module, path in zip(modules, paths, strict=True):
         if not module.__file__ or Path(module.__file__).resolve() != (BASE / path).resolve():
             raise ValueError("wrong module " + path)
     xb.freeze()

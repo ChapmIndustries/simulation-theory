@@ -95,7 +95,7 @@ def read_lines(grid, r, active):
                       for axis, pair in ((0, (hi-1, hi)), (1, (hi-1, hi)),
                                          (0, (lo, lo-1)), (1, (lo, lo-1)))
                       for i in pair])
-    raw = memoryview(lines).cast("B")
+    raw = memoryview(lines.tobytes()).cast("B")
     size = active*8
     return np.fromiter((int.from_bytes(raw[i:i+size], "little", signed=True)
                         for i in range(0, len(raw), size)), dtype=object).reshape(4, 2, 2*r)

@@ -11,8 +11,8 @@ from simtheory import em_spot as spot
 from simtheory import sampled_challenge as lc
 from simtheory import spot_trials
 
-from . import replica_runner as rr
-from .sampled_challenge import emit, unframe
+from simtheory import replica_core as rr
+from simtheory.challenge_wire import emit, unframe
 
 W, K, COUNT = 3, 16, 512
 ARMS = ((0, False), (1, False), (2, False), (1, True))

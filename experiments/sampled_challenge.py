@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import io
-import json
 import platform
 from fractions import Fraction
 from hashlib import sha256
@@ -14,7 +12,8 @@ from time import process_time_ns as cpu
 from simtheory import em_spot as spot
 from simtheory import sampled_challenge as lc
 
-from . import replica_runner as rr
+from simtheory import replica_core as rr
+from simtheory.challenge_wire import emit, unframe
 
 PLAN = Path(__file__).resolve().parents[1] / "runs/2026-12-28_sampled_challenge_REGISTRATION.md"
 PIN = "3a568769e05bb616eefbf07e0526f0147d81e4556bfbe7404442502116f44db4"
@@ -28,17 +27,6 @@ FORECAST = {
 
 def check_plan() -> None:
     rr.require(sha256(PLAN.read_bytes()).hexdigest() == PIN, "LC registration changed")
-
-
-def emit(**fields) -> None:
-    print(json.dumps(fields, sort_keys=True, separators=(",", ":")), flush=True)
-
-
-def unframe(raw: bytes) -> bytes:
-    stream = io.BytesIO(raw)
-    data = rr.receive(stream)
-    rr.require(not stream.read(1), "extra frame")
-    return data
 
 
 def decision(checkpoint, before, after, child, k):

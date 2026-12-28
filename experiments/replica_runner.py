@@ -406,6 +406,8 @@ def main() -> None:
     mode.add_argument("--sample", type=int, help="JC01 live EM checks, k=1..64 (1..16 at side 16)")
     mode.add_argument("--spot-trials", action="store_true", help="EM forks, default 500 heights")
     mode.add_argument("--spot-timing", action="store_true", help="registered full and sampled sweep")
+    mode.add_argument("--sampled-challenge", choices=("detection", "cost"),
+                      help="LC fixed EM challenge-window trials or process-CPU sweep")
     parser.add_argument("--trial-key", help="repeat disclosed trial stream, never for live mode")
     parser.add_argument("--replica", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--law", choices=LAWS)
@@ -413,6 +415,14 @@ def main() -> None:
     parser.add_argument("--blocks", type=int)
     parser.add_argument("--fault", choices=FAULTS, default="none")
     args = parser.parse_args()
+    if args.sampled_challenge is not None:
+        if (args.trial_key is not None or args.replica is not None or args.law is not None
+                or args.size != 16 or args.blocks is not None or args.fault != "none"):
+            parser.error("--sampled-challenge has a fixed EM plan")
+        from experiments.sampled_challenge import run
+
+        run(args.sampled_challenge)
+        return
     check_plan()
     if args.trial_key is not None and not args.spot_trials:
         parser.error("--trial-key is only for reproducing --spot-trials")

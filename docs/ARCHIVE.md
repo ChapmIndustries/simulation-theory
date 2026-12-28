@@ -85,3 +85,21 @@ git worktree add --detach ../schwinger-bootstrap 0315e2546d1b20243378f26db353bfb
 cd ../schwinger-bootstrap
 python -m pytest -q tests/test_schwinger_record.py
 ```
+
+## Pre-erratum radiate-ledger reference (PR 125)
+
+**Snapshot commit:** `619e31e92b0d99883e39e80b979e3bb9572bd4d0` holds both files byte for byte.
+IC's clean-room reference was written before the contract defined the wire `total`; it encodes H+DK without
+the support account, so its [primary comparison failed](../runs/2026-12-27_radiate_ledger_cleanroom.md) on every
+successor. That FAIL stays attributed to this code. JB's `impl/radiate_ledger_ref2.py` follows the corrected
+contract and matches every root ([run note](../runs/2026-12-27_radiate_ledger_cleanroom2.md)).
+
+| Design | Retired files (snapshot paths) | Replaced by | Run note |
+|---|---|---|---|
+| IC pre-erratum reference | `impl/radiate_ledger_ref.py`, `experiments/radiate_ledger_differential.py` | `impl/radiate_ledger_ref2.py` | `runs/2026-12-27_radiate_ledger_cleanroom.md` |
+
+```sh
+git worktree add --detach ../radiate-ic 619e31e92b0d99883e39e80b979e3bb9572bd4d0
+cd ../radiate-ic
+PYTHONPATH=src:. python -u -m experiments.radiate_ledger_differential --workers 7   # exit 1 expected
+```

@@ -34,9 +34,9 @@ The canonical snapshot concatenates the following records.
    `total' = 16*total` exactly at every block. (Erratum 2026-12-27,
    from the IC clean-room replay: earlier text left `total` undefined.
    Historical roots are unchanged; the repository always used this sum.)
-   The first clean-room reference, impl/radiate_ledger_ref.py (IC), was
+   The first clean-room reference (IC, [`archived: impl/radiate_ledger_ref.py`](https://github.com/ChapmIndustries/simulation-theory/blob/619e31e92b0d99883e39e80b979e3bb9572bd4d0/impl/radiate_ledger_ref.py)) was
    written before this erratum and encodes H+DK without support; it is
-   kept as historical evidence. impl/radiate_ledger_ref2.py (JB) follows
+   retired (see docs/ARCHIVE.md) and its FAIL stays attributed to it. impl/radiate_ledger_ref2.py (JB) follows
    this text and matches every root.
 2. One cell per site in y,x order. Start with u32 x and u32 y, then
    psi (four ports of q/2 Z values, ports E,N,W,S as in the genesis), rho, beta, e, b, a, j, then two

@@ -12,11 +12,12 @@ from simtheory.contracts import lattice_gas as lg
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = sorted((ROOT / "docs").rglob("*.md")) + sorted((ROOT / "runs").glob("*.md")) + [ROOT / "README.md"]
-PATH_RE = re.compile(r"`((?:src|experiments|tests|docs|runs)/[\w./-]+\.(?:py|md|json|jsonl))`")
+PATH_RE = re.compile(r"`((?:src|experiments|tests|docs|runs|impl)/[\w./-]+\.(?:py|md|json|jsonl))`")
 ARCHIVE = ROOT / "docs/ARCHIVE.md"
 SNAPSHOTS = {
     "4df834e3325c83b444f16a06d3c370119848b2b9": 39,
     "0315e2546d1b20243378f26db353bfbd2b9b391d": 4,
+    "619e31e92b0d99883e39e80b979e3bb9572bd4d0": 2,
 }
 SNAPSHOT_RE = re.compile(r"^\*\*Snapshot commit:\*\* `([0-9a-f]{40})`")
 ARCHIVED_RE = re.compile(r"\[`archived: ([\w./-]+)`\]\(https://github\.com/ChapmIndustries/simulation-theory/blob/([0-9a-f]{40})/([\w./-]+)\)")

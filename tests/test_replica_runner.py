@@ -10,6 +10,7 @@ from hashlib import sha256
 import pytest
 
 from experiments import replica_runner as rr
+from simtheory import replica_core as core
 from simtheory import em_ledger, ledger
 
 
@@ -173,6 +174,6 @@ def test_bad_job_and_registration(tmp_path, monkeypatch):
             rr.Job(*args)
     other = tmp_path / "unregistered"
     other.write_bytes(b"changed")
-    monkeypatch.setattr(rr, "PLAN", other)
+    monkeypatch.setattr(core, "PLAN", other)
     with pytest.raises(ValueError, match="registration"):
         rr.run(rr.Job("em", 16, 1))

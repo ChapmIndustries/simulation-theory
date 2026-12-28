@@ -5,13 +5,15 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MODULES = ("stledger", "lattice_em", "light_lab", "walk_lab", "recoil_lab", "walk_plasma_lab", "walk_waves_lab", "walk_light_lab")
+MODULES = ("stledger", "lattice_em", "light_lab", "walk_lab", "recoil_lab", "walk_plasma_lab", "walk_waves_lab", "walk_light_lab", "walk_light_turn", "walk_crossed_lab")
 QUIZZES = {
     "quizdata": "quiz_v0.2.json",
     "recoilquiz": "quiz_recoil.json",
     "plasmaquiz": "quiz_walk_plasma.json",
     "wavesquiz": "quiz_walk_waves.json",
     "lightquiz": "quiz_walk_light.json",
+    "crossquiz": "quiz_walk_crossed.json",
+    "turnquiz": "quiz_walk_light_turn.json",
 }
 PLASMA = HERE.parent / "tests" / "fixtures" / "walk_plasma_lab.json"
 
@@ -89,7 +91,56 @@ def render(html: str) -> str:
                 raise ValueError(f"Invalid XB-5 {key}")
         runs.append({key: c[key] for key in keep})
     src = json.dumps(runs, separators=(",", ":"))
-    return replace(html, '<script type="application/json" id="xb5light">', src)
+    html = replace(html, '<script type="application/json" id="xb5light">', src)
+
+    # XB-6. The browser checks both traces from the two launch parameters.
+    # Keep the unrounded-fit difference as published, separate from the rates.
+    turn = json.loads(PLASMA.with_name("walk_light_turn.json").read_text(encoding="utf-8"))
+    keys = ("ticks", "measured", "predicted")
+    if tuple(turn[k] for k in keys) != (64, "0.009424671", "0.009516729"):
+        raise ValueError("Unexpected XB-6 window or split")
+    modes = ("full", "feedback-off", "phase-off")
+    jobs = [(tag, mode) for tag in ("NE", "SE") for mode in modes]
+    compact = []
+    for c, (tag, mode) in zip(turn["cases"], jobs, strict=True):
+        rate = {"NE": "0.461620023", "SE": "0.471044695"}[tag] if mode == "full" else "0.432915316"
+        if (c["tag"], c["mode"], c["rate"]) != (tag, mode, rate):
+            raise ValueError("Unexpected XB-6 direction, connection or fit")
+        values = c["trace"]
+        if len(values) != 65 or values[0] != 1 << 24 or any(type(x) is not int or abs(x) >= 1 << 53 for x in values):
+            raise ValueError("Invalid XB-6 projection")
+        compact.append({k: c[k] for k in ("tag", "mode", "rate", "trace")})
+    if any(compact[i]["trace"] != compact[i + 1]["trace"] for i in (1, 4)):
+        raise ValueError("XB-6 control fields differ")
+    payload = {k: turn[k] for k in keys}
+    src = json.dumps(dict(payload, cases=compact), separators=(",", ":"))
+    html = replace(html, '<script type="application/json" id="xb6turn">', src)
+
+    # XB-8. Keep seeking instantaneous. Only the 121 precise displacement
+    # pairs are needed. JS computes the centres and speeds and can rebuild
+    # the whole path from e,b without reading these numbers.
+    crossed = json.loads(PLASMA.with_name("walk_crossed_lab.json").read_text(encoding="utf-8"))
+    if (crossed["width"], crossed["ticks"], crossed["scaleBits"]) != (16, 120, 100):
+        raise ValueError("Unexpected XB-8 scale or duration")
+    settings = [(e, b) for b in (-16, 0, 16) for e in range(-2, 3)]
+    published = {(1, 16), (2, 16), (-1, 16), (1, -16), (0, 16), (1, 0), (0, 0)}
+    runs = []
+    for c, (e, b) in zip(crossed["cases"], settings, strict=True):
+        if type(c["e"]) is not int or type(c["b"]) is not int or (c["e"], c["b"]) != (e, b):
+            raise ValueError("Unexpected XB-8 field pair")
+        if c["published"] is not ((e, b) in published):
+            raise ValueError("Wrong XB-8 attribution")
+        path = c["path"]
+        if type(path) is not list or len(path) != 121 or path[0] != ["0", "0"]:
+            raise ValueError("Incomplete XB-8 path")
+        for t, pair in enumerate(path):
+            if type(pair) is not list or len(pair) != 2 or any(
+                type(v) is not str or str(int(v)) != v or abs(int(v)) > t << 100 for v in pair
+            ):
+                raise ValueError("Invalid XB-8 displacement")
+        runs.append(dict(e=e, b=b, published=c["published"], path=path))
+    src = json.dumps(runs, separators=(",", ":"))
+    return replace(html, '<script type="application/json" id="xb8paths">', src)
 
 
 def main() -> None:
@@ -99,10 +150,12 @@ def main() -> None:
     page = HERE / "explorer.html"
     original = page.read_bytes()
     result = render(original.decode("utf-8")).encode("utf-8")
+    if len(result) >= 1_300_000:
+        raise SystemExit("Offline page must stay below 1,300,000 bytes")
     if args.check:
         if result != original:
             raise SystemExit("Stale offline page. Run python viewer/embed_explorer.py")
-        print("PASS explorer.html matches eight modules, five quiz sources and XB-3, XB-4, XB-5 data")
+        print("PASS explorer.html matches ten modules, seven quiz sources and XB-3 through XB-6 plus XB-8 data")
     else:
         page.write_bytes(result)
 

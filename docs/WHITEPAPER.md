@@ -4,17 +4,17 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.35** · 2026-12-26 · [Roadmap v1.9.21](ROADMAP.md) · [Changes since v1.0.34](#changes-since-last-version) · [Experiment index](#experiment-index)
+**White paper v1.0.37** · 2026-12-27 · [Roadmap v1.9.23](ROADMAP.md) · [Changes since v1.0.36](#changes-since-last-version) · [Experiment index](#experiment-index)
 
 ## Changes since last version
 
-**What would you see a few cells away from a light source?** Drive it slowly and the electric field grows weaker with distance. Increase the frequency and you can follow a peak across the grid. In [XB-5](#how-far-does-light-reach), light and the moving charge that responds to it occupy the same cells.
+**Can a repeating signal fool us?** Two frequencies in a local measurement gave a beat of about 32 ticks. Would the centre return after one beat? In a separate motion test the centre was **22.63 cells away** after 32 ticks, just as the original rule predicted. The [original orbit test failed](#why-did-the-walker-miss-the-turn). The rule allowed the walker to choose between east and north but never to turn back. A different rule let a carefully prepared packet circle.
 
-- **[XB-5 PASS](../runs/2026-12-26_walk_light5.md#driving-the-medium-from-rest).** At the higher density the low-frequency field had a decay length of **3.4602 cells**. The calculation predicted **3.4599**. The higher-frequency signal propagated at both densities.
-- **[BC FAIL](#does-the-whole-wave-tell-us-what-happens-at-one-link).** A new fit separated both rhythms in all 13 oscillating records. Reversing the pulse failed to reverse every local reading in 6 of 39 pairs. The projection onto the starting pattern and the mirror comparison each passed 39/39.
-- **[BB PASS](../runs/2026-12-26_walk_waves_cleanroom.md).** A second implementation found zero differences across 297 histories of the spatial walk.
-- **[Lesson 12 PASS](#try-one-ripple-in-lesson-12).** Follow charge from one part of a standing wave to another and compare four periods. The offline quiz now has 39 questions.
-- **[Grok SW](../handoff/reviews/REVIEW_SW_PR115_Grok_2026-12-26.md) gave PR 115 9.1/10 overall.** One deliberate error escaped the old tests. A new check catches it. **[Gemini SX](../handoff/reviews/REVIEW_SX_XB4_Gemini_2026-12-26.md) gave XB-4 9/10**, explained why one ripple takes longer than a uniform swing and independently estimated a light penetration scale near 3.46 cells for a slightly different drive.
+- **[XB-8 passed](#what-makes-the-circle-drift).** An electric field made that circle drift sideways. Reverse the electric field and the drift reverses. Both fields were supplied by the experiment.
+- **[The mirror puzzle](#which-mirror-changes-the-wave).** DB explains why two waves of equal spacing can beat at different rates. Changing the density can swap which one is faster.
+- **[The growth test](#can-a-small-wave-grow).** EA found three growing waves and a quiet control. The corrected shares of unstable patterns in the smooth calculation are **9.40%, 17.73% and 25.64%** on three grids of 65,536 points each.
+- **[The Fez detector switch](#what-did-the-fez-record-show).** The first detector’s share fell from **98.79% to 4.49%**. The saved counts and a second reading pass. The job’s origin remains unverified. One qubit represented two paths. [WE-AB-2](#could-the-chip-also-represent-position) would represent position too. It has no hardware result.
+- The [replay guide](#replaying-the-new-walk-tests) tracks the XB-4 and XB-5 code moves. [Appendix D](#changes-in-v1036) records the earlier handoff incorporated in this edition.
 
 > **The idea in one minute**
 >
@@ -34,7 +34,7 @@ Start with Section 1 for the one-page overview and status labels. Look for the d
 
 - **Continuous integration (CI)** runs automated software checks on pull requests and updates to the main branch.
 - **Registered** or **preregistered**, without the qualifier *local*, means we committed the prediction and the decision rule to the repository before collecting data. We report the result and its uncertainty whether the test passes or fails. The number after ± tells you how far the uncertainty range extends on either side of an estimate. Ranges are not all of one kind (some are 95% intervals, some one standard error), so each experiment’s public **run note** says which kind it is and how to interpret it.
-- **Local pre-run predictions** have a weaker timing record. The authors wrote down their predictions and hashed them before the reported runs. A hash identifies the text. It cannot establish when someone wrote it. The field, walk and [lesson 8](../runs/2026-12-25_explorer_lesson8.md#what-was-fixed-in-advance) studies identify these as local registrations without external timestamps. The reversal, walk-charge, viewer and independent two-way checks have the same timing limitation. So do the [recoil](../runs/2026-12-26_recoiling_walker.md#provenance), [dilute-limit](../runs/2026-12-26_walk_plasma2.md#reproduction-and-provenance), [coupled chain](../runs/2026-12-26_coupled_ledger.md#predictions-and-measurements) and [lesson 9](../runs/2026-12-26_explorer_lesson9.md#reproduction-and-provenance) reports. The [PR 114](#reproducing-the-pr-114-results), [PR 115](#reproducing-the-pr-115-results) and [PR 116](#reproducing-the-pr-116-results) records also use local registrations. The [sparse timing plan](../runs/2026-12-25_coupled_cone.md#order-and-provenance) came after the dense result and before the sparse runs.
+- **Local pre-run predictions** have a weaker timing record. The authors wrote down their predictions and hashed them before the reported runs. A hash identifies the text. It cannot establish when someone wrote it. The field, walk and [lesson 8](../runs/2026-12-25_explorer_lesson8.md#what-was-fixed-in-advance) studies identify these as local registrations without external timestamps. The reversal, walk-charge, viewer and independent two-way checks have the same timing limitation. So do the [recoil](../runs/2026-12-26_recoiling_walker.md#provenance), [dilute-limit](../runs/2026-12-26_walk_plasma2.md#reproduction-and-provenance), [coupled chain](../runs/2026-12-26_coupled_ledger.md#predictions-and-measurements) and [lesson 9](../runs/2026-12-26_explorer_lesson9.md#reproduction-and-provenance) reports. The [PR 114](#reproducing-the-pr-114-results), [PR 115](#reproducing-the-pr-115-results), [PR 116](#reproducing-the-pr-116-results) and [PR 117](#reproducing-the-pr-117-results) records also use local registrations. The [sparse timing plan](../runs/2026-12-25_coupled_cone.md#order-and-provenance) came after the dense result and before the sparse runs.
 - **Exploratory** measurements show what happened under the stated conditions. They can suggest a new test. They cannot count as a successful prediction made in advance.
 
 Sections 2 to 8 explain the design. Section 4 opens with a quick glossary. Section 9 discusses novelty, limitations and what we can infer about our universe. Section 9.5 answers four scientific questions. Sections 10 and 11 list the open questions. A longer glossary follows. Appendices A and B trace the two longest experimental programs. Appendix D lists changes by version.
@@ -161,11 +161,13 @@ In the [plasma model](#how-fast-do-the-electrons-swing-back), cutting the densit
 
 In the [first combined test](#can-a-walker-detect-flux-inside-a-loop), a walker took two routes around a fixed patch of magnetic flux. Changing the flux changed the odds at the exits. In the [second test](../runs/2026-12-25_coupled_block.md) the field changed while the walker moved. Reading a link one tick late sent all the weight to an exit that should have received half. In both tests the walker could feel the field but left it unchanged. A [separately written program](../runs/2026-12-25_coupled_differential.md) reproduced the second test at every tick.
 
-In [combined test 3](#combined-test-3-can-the-walker-change-its-own-odds), the walker changed the electric field as it crossed a link. On the return trip that change reversed which exit was more likely. The chance of reaching the east detector fell from **9/50 to 1/50**. The north detector gained exactly what the east detector lost. Try the switch in [lesson 9](../runs/2026-12-26_explorer_lesson9.md#what-changed-the-odds). These are probabilities calculated in software. A [one-qubit rehearsal](#can-one-qubit-reproduce-the-detector-switch) used simulated measurements to test the detector switch from the first walk.
+In [combined test 3](#combined-test-3-can-the-walker-change-its-own-odds), the walker changed the electric field as it crossed a link. On the return trip that change reversed which exit was more likely. The chance of reaching the east detector fell from **9/50 to 1/50**. The north detector gained exactly what the east detector lost. Try the switch in [lesson 9](../runs/2026-12-26_explorer_lesson9.md#what-changed-the-odds). These are probabilities calculated in software. A [one-qubit rehearsal](#can-one-qubit-reproduce-the-detector-switch) tested the first walk’s detector switch on three simulated devices. Two passed all three cases. One missed both flux targets. The [subsequent Fez record](#what-did-the-fez-record-show) passed all three. Its files let us check the scores independently. They leave the provider history open.
 
 When one of two opposite charges [turned around](../runs/2026-12-25_closed_system.md), energy crossed a line that neither charge reached. Then we let the object that turned it [move under the push](../runs/2026-12-26_recoiling_walker.md). A light object caught the other charge and changed the field again. A heavy one stayed within its cell. A [second program](../runs/2026-12-26_recoiling_walker_cleanroom.md) followed both cases and found the same motion. Try [the shorter example in lesson 10](../runs/2026-12-26_explorer_lesson10.md#try-it-offline).
 
-Can the charge in a walk create the field that pulls it back? [The first two attempts](#how-a-walk-makes-its-own-electric-field-oscillate) showed why a repeating signal could fool us. With finer steps for charge and phase, [XB-3](#what-changed-with-finer-phase-steps) made the field swing faster at higher density. [XB-4](#how-does-stripe-spacing-change-the-period) predicted which striped patterns would swing faster. Try the uniform case in [lesson 11](#try-the-zero-crossing-in-lesson-11) and the stripes in [lesson 12](#try-one-ripple-in-lesson-12). [XB-5](#how-far-does-light-reach) turned the field sideways to see how far light could reach.
+Can the charge in a walk create the field that pulls it back? [The first two attempts](#how-a-walk-makes-its-own-electric-field-oscillate) showed why a repeating signal could fool us. With finer steps for charge and phase, [XB-3](#what-changed-with-finer-phase-steps) made the field swing faster at higher density. [XB-4](#how-does-stripe-spacing-change-the-period) predicted which striped patterns would swing faster. Try the uniform case in [lesson 11](#try-the-zero-crossing-in-lesson-11) and the stripes in [lesson 12](#try-one-ripple-in-lesson-12). [XB-5](#how-far-does-light-reach) turned the field sideways to see how far light could reach. Try the two driving rates in [lesson 13](#try-the-light-cutoff-in-lesson-13). [XB-6](#what-happens-when-we-turn-the-wave) found a difference between waves aimed at mirror-image angles. [DB](#which-mirror-changes-the-wave) traces that difference to the pairings. [EA](#can-a-small-wave-grow) finds a separate effect when the feedback amplifies a small wave.
+
+A separate [magnetic walk](#why-did-the-walker-miss-the-turn) tests how a packet turns in fields set by the experimenter. The original pairing precludes a closed two-dimensional orbit. With a change to the mixing and arrival rules, the centre circled. [Adding an electric field](#what-makes-the-circle-drift) moved the centre of the circle.
 
 In two-dimensional gas tests, computing only the cells needed for the requested region gave the same answer as evolving the entire grid, bit for bit (every binary digit matched). How much work this saves depends on how far ahead the observation is and how large the region is (Section 3.5). For one EM cell at tick 4, [local replay](../runs/2026-12-25_em_cone.md) needed 140 updates on a 128 × 128 grid. For a [one-way walker on a changing field](../runs/2026-12-25_coupled_cone.md), we asked for a 4 × 4 patch four ticks ahead. On a 12 × 12 grid that still required every starting field cell. On a 13 × 13 grid we could skip five. We also [verified two complete EM chains](../runs/2026-12-25_em_ledger.md) of 1,000 steps each. [Four chains with walkers](../runs/2026-12-26_coupled_ledger.md) passed full replay too. [A new check](../runs/2026-12-26_coupled_local_replay.md) matched the full calculation for selected cells. It still had to read complete snapshots to check their fingerprints. A [separate uniform walk chain](#can-a-sample-certify-the-walk) replayed for 1,000 steps. Its sample would miss a single false published cell 249 times in 250 on average.
 
@@ -181,7 +183,7 @@ The following remain open or pending:
 
 - An independent distributed deployment.
 - A complete 3D fluid simulation.
-- Testing [light in other directions](../handoff/briefs/BRIEF_CA_ObliqueLight_XB6_ChatGPT_2026-12-26e.md), measuring packet speed and explaining [which symmetry survives pulse reversal](../handoff/briefs/BRIEF_CE_SignReversal_Lesson13_ChatGPT_2026-12-26e.md). Realistic three-dimensional electromagnetism and gravity also remain open.
+- Measuring packet speeds away from the tested diagonal, finding what limits [wave growth](#can-a-small-wave-grow), testing whether the turning packet can respond to its own field, and developing realistic three-dimensional electromagnetism and gravity.
 - Large GPU-based fluid demonstrations.
 - Implemented observer accounts.
 - A passing hardware test of the Schwinger model, in which charged particles interact with an electric field along a line (Martinez et al. 2016). Each run failed one required check. Both registrations are closed. The first ran on [IBM Kingston](../runs/2026-12-23_schwinger_v1_ibm_kingston.md) on 2026-12-23 (16 of 17 checks). The second ran on [IBM Fez](../runs/2026-12-24_schwinger_v2_ibm_fez.md) on 2026-12-24 (16 of 17 checks). The [revised third plan](../runs/2026-12-25_schwinger_v3_REGISTRATION_DRAFT.md) remains a draft for local simulation only.
@@ -804,7 +806,7 @@ At tick 8 the paths meet in different direction channels. Looking only at the po
 
 **12/12 exact.** The three inputs K, X and Y each faced four flux settings. Both integer weights and their denominator matched in every case. No probability leaked to another position at readout. Total probability stayed one at every tick. Changing the local phase conventions consistently left all channel and position probabilities unchanged. This is **gauge invariance**. With both patches outside the loop the primary input gave its zero-flux result. With just one arm the two exits split evenly for every setting.
 
-The predicted weights and the SHA-256 of the prediction file were posted in the task conversation before the first walk. The [timing record](../runs/2026-12-25_walk_aharonov_bohm.md#what-was-fixed-and-when) has no independent timestamp or pre-run Git commit. These are exact calculations in software. The [original circuit proposal](../runs/2026-12-25_walk_aharonov_bohm_IBM_PLAN.md) now has a [local rehearsal using input X](#can-one-qubit-reproduce-the-detector-switch). Hardware remains unapproved.
+The predicted weights and the SHA-256 of the prediction file were posted in the task conversation before the first walk. The [timing record](../runs/2026-12-25_walk_aharonov_bohm.md#what-was-fixed-and-when) has no independent timestamp or pre-run Git commit. These are exact calculations in software. The [original circuit proposal](../runs/2026-12-25_walk_aharonov_bohm_IBM_PLAN.md) led to a [three-device simulation using input X](#can-one-qubit-reproduce-the-detector-switch). The [later Fez record](#what-did-the-fez-record-show) passed the count checks. Its provider origin remains unverified.
 
 **The coupling in this first test goes one way.** The EM clock stayed at zero throughout the nine walk ticks. The four EM roots identify the four field snapshots. The next test advances both clocks.
 
@@ -1011,11 +1013,15 @@ Why did every measurement miss the narrow bracket? A small, fast ripple from the
 
 **P2 FAIL.** Pick one link and add the readings from the two opposite starts. Exact reversal would give zero at every tick. For one, two and three repeats the sum first differed from zero at tick 3 on x link 0. When both connections were on, the field and velocity each missed in all three patterns. Turning feedback off kept the field fixed but left the velocity mismatch. Turning the phase kick off gave exact reversal for both readings. That makes [six failed pairs out of 39](../runs/2026-12-26_spectral_xb34.md#what-reversed-when-the-pulse-changed-sign).
 
-Now compare the strength of the original pattern across the entire grid. Local differences can cancel in that sum. Or compare each link with its mirror partner. Both comparisons gave **39 exact reversals out of 39**. Neither was the failed test. [The three-step calculation](../runs/2026-12-26_spectral_xb34.md#why-the-edge-and-wave-answers-differ) exhibits the discrepancy directly. A full account of the symmetry is pending [CE](../handoff/briefs/BRIEF_CE_SignReversal_Lesson13_ChatGPT_2026-12-26e.md) and [SZ](../handoff/briefs/BRIEF_SZ_XB5Physics_Gemini_2026-12-26e.md). The strict BC result remains **FAIL**.
+Think of a crest centred on a site. One link arrives from the left and a second leaves to the right. Reflect the picture about the crest. The links exchange places. That tells us where to look for a reading of the opposite sign. Comparing reflected partners gave **39/39** exact reversals. Measuring the strength of the original pattern over the whole grid also gave **39/39**.
+
+**[CE-1 PASS](../runs/2026-12-26_sign_symmetry.md).** For these ripples, a shift of half a wavelength puts each crest where a trough was. Any odd number of half wavelengths does the same. It gives the same starting pattern as reversing the pulse. The walk follows the shifted pattern exactly. Reflection gives another way to pair the links because these starts are symmetric about the crest. A uniform push hides the difference between a link and its partner. A striped push exposes it on the third hop. The [derivation](#checking-the-mirror-links) predicts the size and sign of that difference. BC required the same link throughout, so **BC strict remains FAIL**.
 
 ##### How far does light reach?
 
 In XB-4 the field and the charge flow pointed along the direction in which the pattern varied. Now turn the push sideways. A wave can advance along one diagonal while the field shakes charge along the other. That makes it **transverse**. The [earlier plasma experiment](../runs/2026-12-25_light_in_plasma.md) used an electron fluid. In [RationalPhaseWalk v0.3](contracts/CONTRACT_RationalPhaseWalk_v0.3.md) a walk carries the charge on the same grid as the electric and magnetic fields. Each affects the other.
+
+**How far apart are two stripes?** Join the cells with the same sum of coordinates, x + y. Step one cell east. You reach the next stripe, but only part of your step carried you across the stripes. The perpendicular distance is 1/√2 cell. Two such gaps span one square’s diagonal. This is the distance scale for the decay lengths below.
 
 **[XB-5 PASS](../runs/2026-12-26_walk_light5.md).** Start with the fields at rest. Drive the grid once below and once above the predicted cutoff frequency at each density. Below cutoff, the field still oscillates near the source. Its amplitude fades with distance. This is an **evanescent** wave. Its decay length is the distance over which a single decaying contribution falls to about 37% of its initial amplitude. The grid wraps around, so the fit includes the contribution arriving from the other side.
 
@@ -1024,11 +1030,93 @@ In XB-4 the field and the charge flow pointed along the direction in which the p
 | 4/64 (s = 2) | 6.4213 cells | 6.4214 cells | Peaks advanced |
 | 9/64 (s = 3) | 3.4599 cells | 3.4602 cells | Peaks advanced |
 
-At the same low drive the field penetrated farther in the thinner plasma. At the higher drive, peaks advanced in the preferred direction at both densities. In each case the backward wave had less than one quarter of the amplitude of the forward wave. [These checks](../runs/2026-12-26_walk_light5.md#driving-the-medium-from-rest) distinguish moving peaks from a pattern pulsing in place. They leave the speed of a travelling packet and its energy flow unmeasured.
+At the same low drive the field penetrated farther in the thinner plasma. At the higher drive, peaks advanced in the preferred direction at both densities. In each case the backward wave had less than one quarter of the amplitude of the forward wave. [These checks](../runs/2026-12-26_walk_light5.md#driving-the-medium-from-rest) distinguish moving peaks from a pattern pulsing in place. A [separate experiment](#what-happens-when-we-turn-the-wave) tracked a packet. Energy flow remains unmeasured.
 
 A separate [standing-wave check](../runs/2026-12-26_walk_light5.md#standing-waves) tested three spacings at each density. All six frequencies agreed with the grid prediction to within 0.0047%, well inside the 0.5% limit. Breaking either connection recovered the vacuum fields. Charge still moved when its feedback was disabled. With the field’s steering effect disabled, the measured walk current vanished.
 
 [The calculation](#checking-transverse-light) covers one direction and one branch of the waves on a finite grid. To isolate the drive, the analysis used the model’s own predictions of how the grid rings after switch-on. The two drives tested opposite sides of the predicted cutoff. Locating the threshold by scanning many frequencies remains a separate question.
+
+**Why do we need a model to hear the beat?** Switching on the source also sets the ring vibrating at its own frequencies. In this calculation the ringing persists. For each spatial pattern we fit the source rhythm and three predicted free rhythms to 128 readings. Only the fitted source part goes into the distance test. The spatial fit then has to find the decay length or travelling wavelength and direction for itself.
+
+##### What happens when we turn the wave?
+
+**[XB-6 PASS](../runs/2026-12-26_walk_light6.md).** Draw two arrows from the same point. Both go two cells east. One goes a cell north, the other a cell south. Now use the arrows to set the directions of two wave patterns with equal spacing. How often does the electric field swing back and forth at a fixed place?
+
+| Direction at 4/64 charge per cell | Predicted angular frequency | Measured angular frequency | Along-wave field as a fraction of sideways field |
+| --- | ---: | ---: | ---: |
+| Northeast | 0.461528 | 0.461620 | 7.3% |
+| Southeast | 0.471045 | 0.471045 | 27.3% |
+
+Frequencies are in radians per tick. The last column compares root mean square field amplitudes at the starting wavelength. Both electric fields started perpendicular to the direction of travel. As the walk moved charge, part of the field came to point along the wave. The size of that part depended on the direction.
+
+The walk mixes east with north and west with south. Reflecting the wave changes its orientation relative to those fixed pairs. When we cut either connection between the field and the walk, the mirror patterns kept time together. With both connections active, the measured difference was **0.009424671 radians per tick**, within 1% of the predicted difference. The [calculation](#checking-the-turned-waves) also predicts what the short recording does to the estimate. The result concerns this grid, mixing rule and starting state.
+
+**How fast does a group of waves travel?** Combine nearby wavelengths to make a short packet. A crest can move through that packet, so following a single crest can give the wrong speed. We tracked the centre of the squared electric field after the source stopped. On the diagonal, the change of frequency with wave number predicted a **group velocity of 0.4689 cells per tick**. The centre moved at **0.4682** with both connections on and **0.4960** with either connection off. The test leaves open how quickly a first disturbance reaches a new site.
+
+**What if we push twice as hard?** In a linear response, dividing by the starting pulse height would make the two traces coincide. We compared a smooth nonlinear turn with its linear approximation after that division. At both 4/64 and 9/64 charge per cell, the difference grew by a factor of **four**. The actual walk also rounds each turn. Its total difference from the linear prediction shrank in these two trials. The [three-way comparison](../runs/2026-12-26_walk_light6.md#separating-the-amplitude-effects) separates the effects.
+
+##### Which mirror changes the wave?
+
+**[DB PASS](../runs/2026-12-26_walk_light_chiral.md).** Draw a square and join the arrows pointing east and north. Join west and south as well. A diagonal mirror preserves those pairs. A horizontal mirror would join east to south. The square grid alone treats all these reflections alike. The rule that mixes directions, often called the **coin**, distinguishes them.
+
+A wave pushes on charge. Which arrivals mix determines where the charge goes next. That current changes the field in return. Reflecting the pattern can change the strength and timing of this response. A half turn still preserves the pairs, so reversing both coordinates gives a tie. Both diagonal mirrors also survive. This is a dependence on orientation, called **anisotropy**. It gives no evidence for an intrinsic handedness or for different speeds going forwards and backwards.
+
+The [test](../runs/2026-12-26_walk_light_chiral_REGISTRATION.md) used 40 signed directions at two densities, with the effect of the field on the phase switched on and off. The calculation predicted which patterns would tie and which would split. At two orientations the faster member of the pair switched as the density rose. With the phase response off, the differences vanished to numerical precision. The [derivation](#the-mirror-calculation) also explains why two fits to the same 65 samples give slightly different numbers.
+
+##### Can a small wave grow?
+
+**[EA PASS](../runs/2026-12-27_walk_instability.md).** Start with a weak striped pattern. If the moving charge reinforces it on each swing, the pattern can grow. To tell growth from an ordinary swing through zero we fit several oscillations together. The rate below is the natural logarithm of the amplitude multiplier per tick. For example, a rate of 0.05391 means multiplying that part of the wave by about 1.055 each tick.
+
+| Pattern | Charge per cell | [Target](../runs/2026-12-27_xb6_linear_instability_map_REGISTRATION.md) | Integer simulation | Ticks in fit |
+| --- | ---: | ---: | ---: | ---: |
+| U1, 12 cells per cycle along x | 4/64 | 0.05391 | 0.05391448 | 0–82 |
+| U2, 16 cells along x | 4/64 | 0.04619 | 0.04619220 | 0–94 |
+| U3, 8 cells along x | 9/64 | 0.07133 | 0.07133223 | 0–63 |
+| C1, northeast control | 4/64 | Below 0.005 | 0.00000216 | 0–400 |
+
+What kind of growth is this? The resting walk carries two equal, opposite streams along the diagonals, and growth is strongest across them. [Gemini's review](../handoff/reviews/REVIEW_XB8_EA_Gemini_TI_2026-12-27.md) names the closest continuum analogue as the oblique or current-filamentation instability of counterstreaming cold beams (classified by [Bret, Gremillet and Dieckmann, 2010](https://doi.org/10.1063/1.3514586)), not the Buneman instability, since there is only one moving species. In a cold beam, growth at ever longer wavelengths with a rate falling toward zero is expected, because nothing thermal cuts it off. This label is a reviewer's reading, not a test we ran, and the saturation of the growth has not been simulated.
+
+The three growth rates had to fall within 10% of the targets. Each did. Cutting either connection made the fitted growth zero to eight decimal places. In one control the charge could move without changing the field. In the other the field could no longer turn the walk. The two controls gave identical electric and magnetic histories.
+
+**How common is growth?** The [smooth calculation](#checking-growth-on-the-grid) first appeared to show growth in most patterns. A numerical error inflated that count. At densities 1/64, 4/64 and 9/64, the corrected shares on the finer grid were **9.40%, 17.73% and 25.64%**. These percentages describe sampled wavelengths and directions. The integer simulation tested just the four rows above.
+
+The three growing runs stopped before the next link angle would reach 0.0035 radian. They leave the eventual size of the waves unknown. The small fitted rate for C1 clears the limit during observation. It cannot guarantee that the control remains bounded forever. **One hypothesis** is that the interaction between two oppositely moving groups drives the growth of U1–U3. Establishing the mechanism would require another test.
+
+##### Why did the walker miss the turn?
+
+**[XB-7 original FAIL](../runs/2026-12-26_walk_landau7.md).** This experiment supplied a uniform magnetic field and allowed exact phase changes finer than the v0.3 wave setup permits. In the original rule H, a walker starting in the east–north pair adds one to x + y on every hop. Going through a periodic boundary still counts as a step forward. West–south always subtracts one. If the pairs have equal weight the centre must stay on a line of constant x + y. If the weights differ it drifts. Neither case can trace a closed circle.
+
+At 1/16 of a flux quantum through each square, two frequencies measured after a single eastward launch gave a beat of 32.08 ticks. In a [separate test](../runs/2026-12-26_walk_landau7_REGISTRATION.md#packet-tests) with both east and north present, the plan predicted that the centre would keep moving away. At tick 32 it was 22.627417 cells from the start, far outside the 0.1-cell allowance. A detector can see a repeating pattern while the packet keeps moving away. H also failed the test for nearly flat frequency bands.
+
+**Turning orbit PASS.** Rule G uses a four-way Grover mixing step and labels an arrival by the direction it came from. We prepared a combination of two levels whose difference in frequency predicts a period. A fit to the centre’s motion received the positions alone.
+
+| Flux per square in units of one quantum | Period predicted in ticks | Period measured in ticks | Fitted radius in cells |
+| ---: | ---: | ---: | ---: |
+| 1/16 | 19.7378021 | 19.7378021 | 1.226071 |
+| 1/32 | 27.6335994 | 27.6335999 | 1.726918 |
+
+The result applies to these prepared states in finite boxes. The launch selected two levels deliberately. Whether a generic packet circles remains open. A [separate six-tick test](../runs/2026-12-26_walk_landau7_feedback_REGISTRATION.md) let the **original** paired walker affect the field. The first hop changed the field. Compared with the control that switched off the induced phase, both density and electric field first differed on tick three. That pilot leaves the question of a turning orbit in a field generated by the walker open.
+
+**Why the overall FAIL stands.** A separate requirement said the frequency polynomial would have ordinary integer coefficients. At flux 1/8 one coefficient is 72 − 8√2. Keeping exact integer weights for terms involving roots of unity handles such numbers. The [corrected test XB-7C](../runs/2026-12-26_walk_landau7_coefficients_REGISTRATION.md) was frozen separately before computing the spectra. All seven fluxes failed the original requirement and passed the correction. [DF](../runs/2026-12-26_walk_magnetic_ref_ERRATA.md) independently reproduced 3,864 transport steps. It checked how states advance, leaving the interpretation of the orbit to the motion test.
+
+##### What makes the circle drift?
+
+**[XB-8 PASS](../runs/2026-12-27_walk_crossed8.md).** Keep the turning rule and point the magnetic field out of the grid. Turn on an electric field pointing east. The packet still circles, but the centre of the circle moves south. It is like tracking a point on a rolling wheel. The point rises and falls as the wheel travels. Following one short piece of that path can give a poor estimate of the motion of the whole wheel. The drift itself is not new: [Arnault and Debbasch (2016)](https://arxiv.org/abs/1508.00038) recovered E × B drift and Bloch oscillations for a two-dimensional walk in crossed fields in the weak-field limit. What XB-8 adds is an exact-integer, two-gauge ledger version with a registered numerical target, checked by a [clean-room second implementation](../runs/2026-12-27_FB_cleanroom_ERRATA.md) with zero differences ([Gemini review](../handoff/reviews/REVIEW_XB8_EA_Gemini_TI_2026-12-27.md)).
+
+| Applied change on the 16 × 16 grid | Predicted northward velocity | Measured northward velocity |
+| --- | ---: | ---: |
+| Eastward drive, outward magnetic field | −0.062500 | −0.06115253 |
+| Double the electric drive | −0.125000 | −0.12136230 |
+| Reverse only the electric drive | +0.062500 | +0.06142970 |
+| Reverse the magnetic field and circular preparation | +0.062500 | +0.06115308 |
+
+Speeds are in cells per tick. Negative means south. A fifth crossed-field case on a 32 × 32 grid gave −0.12230895 against −0.125. All five and four controls passed. The worst error in full-window sideways speed was **2.91%**. [How we average](#measuring-the-drift) matters. The tests use imposed fields and do not establish an exact drift law, a continuum limit or the behaviour of a real particle.
+
+##### Can a second program reproduce the light?
+
+**[CB PASS](../runs/2026-12-26_walk_light_cleanroom.md).** The author wrote [a second implementation](../impl/walk_light_ref.py) from the published rule and the XB-5 plan, then froze it before reading the production code. Both programs agreed on the fields, moving charge, work accounts and fingerprints in all 278 histories. Counting the initial states as well as the 3,488 steps gives **3,766 pairs of snapshots**. This checks the calculation behind XB-5. It does not independently measure the frequencies.
+
+Why keep the inputs as well as a final fingerprint? With feedback switched off, the walk should do zero work on the field. An [import test](contracts/ERRATA_RationalPhaseWalk_v0.3.md#3-saved-states-and-trust) added one unit to that account and took one from the generator. The total still balanced and the local checks accepted the snapshot. Replaying the first step from the recorded start showed that the split was impossible. The proposed clarifications leave the original contract intact.
 
 ##### Try the zero crossing in lesson 11
 
@@ -1051,7 +1139,20 @@ Open [12. Walk waves](../viewer/explorer.html). Choose one ripple. Before reveal
 
 Choose **Compare all four periods**. The flat field finishes first against one ripple, 37.50 ticks against 37.80. Two and three ripples finish sooner, in 35.93 and 28.96 ticks. These are XB-4’s original peak measurements. The later two-frequency fit answers a separate question.
 
-**[BE-1 PASS](../runs/2026-12-26_explorer_lesson12.md#where-the-integers-came-from).** Python and JavaScript agreed exactly on 17,536 field samples, 17,536 density samples, 17,408 current samples and four period fractions. [Offline browser checks](../runs/2026-12-26_explorer_lesson12.md#local-checks) covered 35,072 plotted points and all 156 choices in the quiz. [Questions 37–39](../viewer/quiz_walk_waves.json) are on tab 13. These checks establish that the lesson shows the recorded waves. How much a first-time reader learns remains open.
+**[BE-1 PASS](../runs/2026-12-26_explorer_lesson12.md#where-the-integers-came-from).** Python and JavaScript agreed exactly on 17,536 field samples, 17,536 density samples, 17,408 current samples and four period fractions. [Offline browser checks](../runs/2026-12-26_explorer_lesson12.md#local-checks) covered 35,072 plotted points and the 156 choices available at that time. [Questions 37–39](../viewer/quiz_walk_waves.json) now appear on tab 14. These checks establish that the lesson shows the recorded waves. How much a first-time reader learns remains open.
+
+##### Try the light cutoff in lesson 13
+
+Open [Explorer](../viewer/explorer.html) offline and choose **13. Light cutoff**. Pick a beat that repeats every 80 ticks. Guess what happens halfway round the ring. Move the slider from stripe 6 to stripe 12. A strong wave can pass through zero just as a weak one can. Use the dashed line to compare how far the field swings.
+
+| Charge per cell | Size of the slow beat at stripe 12 relative to stripe 6 | What to try next |
+| --- | ---: | --- |
+| 4/64 | 81.55% | Compare the grey field with the turquoise beat. |
+| 9/64 | 54.05% | Hide the grey field and follow the crest at the faster setting. |
+
+At a period of 18 ticks two sources drive the wave a quarter-cycle apart to favour one direction. A crest advances at both densities. The raw field also includes oscillations set off when the sources started. The turquoise curve isolates the beat supplied by the sources.
+
+**[CE-2 PASS](../runs/2026-12-26_explorer_lesson13.md#verification).** The four XB-5 histories cover 128 steps each, plus their starting states. JavaScript independently reproduced all 12,384 raw field readings. It used coefficients fitted in Python to reconstruct the beat. The fitted curve at tick zero is an extrapolation. Use the raw reading for the actual start. Tests caught all 32 deliberate changes. Try [questions 40–42](../viewer/quiz_walk_light.json) on **14. Quiz**. Whether this helps a first-time reader predict the outcome remains open.
 
 #### What remains open in three dimensions
 
@@ -1186,7 +1287,7 @@ Neither experiment demonstrates quantum computational advantage.
 
 #### Can one qubit reproduce the detector switch?
 
-In the [fixed-field walk](#can-a-walker-detect-flux-inside-a-loop), the two routes meet after eight hops. At tick 9 their relative phase determines which exit lights up. The [WE-AB-1 draft](../runs/2026-12-25_walk_gauge_hardware_REGISTRATION_DRAFT.md) represents those two paths with one quantum bit, a **qubit**. It uses the equal-arm input X for the first two rows, different from input K in Section 4.2. Open just one arm and the two exits should be equally likely.
+In the [fixed-field walk](#can-a-walker-detect-flux-inside-a-loop), the two routes meet after eight hops. At tick 9 their relative phase determines which exit lights up. The [25 December WE-AB-1 draft](../runs/2026-12-25_walk_gauge_hardware_REGISTRATION_DRAFT.md) represents those two paths with one quantum bit, a **qubit**. It uses the equal-arm input X for the first two rows, different from input K in Section 4.2. Open just one arm and the two exits should be equally likely.
 
 | Input and phase | Ideal chance at D+ | D+ out of 8,192 | D− out of 8,192 | Error with margin |
 | --- | ---: | ---: | ---: | ---: |
@@ -1194,17 +1295,49 @@ In the [fixed-field walk](#can-a-walker-detect-flux-inside-a-loop), the two rout
 | Both arms, half-turn (π) | 0 | 114 | 8,078 | 0.037334 |
 | One arm, zero | 1/2 | 4,055 | 4,137 | 0.037822 |
 
-**Local rehearsal PASS, 3/3.** The [Aer simulation](../runs/2026-12-25_walk_gauge_hardware_REHEARSAL.md) used a saved Fez calibration (`fake_fez`). Each row had to stay strictly below 0.10 including the margin. Two shared readout checks brought the total to 40,960 simulated trials. The [raw counts](../runs/quantum/2026-12-25_walk_gauge_fake_fez.jsonl) received no correction.
+**25 December, local rehearsal PASS, 3/3.** The [Aer simulation](../runs/2026-12-25_walk_gauge_hardware_REHEARSAL.md) used a saved Fez calibration (`fake_fez`). Each row had to stay strictly below 0.10 including the margin. Two shared readout checks brought the total to 40,960 simulated trials. The [raw counts](../runs/quantum/2026-12-25_walk_gauge_fake_fez.jsonl) received no correction.
 
 The circuit applies a chosen phase directly. It cannot show a field propagating across space, the walker changing that field, or how a live device performs today. Zero and π alone cannot distinguish opposite signs of phase.
 
 [Gemini SP](../handoff/reviews/REVIEW_HardwareDraft_Backreaction_Gemini_SP_2026-12-25.md) rated the draft **8/10** and the work reviewed **9/10 overall**. The reviewer judged the draft **unready to freeze**. The [revised procedure](../runs/2026-12-25_walk_gauge_hardware_REGISTRATION_DRAFT.md#proposed-hardware-procedure-disabled-in-this-draft) incorporates all three requested changes.
 
-1. Record a nonempty `software.repo_commit` from a clean Git checkout. The rehearsal ran from an archive and left this entry empty.
+1. Record a nonempty `software.repo_commit` from a clean Git checkout. The original rehearsal ran from an archive and left this entry empty.
 2. Publish the fingerprint of the ordered circuit list, the **manifest hash**, outside the writer’s control before a submission. Use a public commit and, where available, an independent timestamp. Archive the provider’s job ID there immediately after submission. This would let another checker establish which plan came first and which job to retrieve.
 3. Explain the device operation. On Heron, the half-turn Rz(π) changes the phase reference without adding a pulse. The zero and π circuits use the same physical gate sequence. A detector switch would test logical phase tracking. It cannot measure the error of an extra physical pulse.
 
-**Hardware remains DRAFT. No IBM job was submitted. The rehearsal used 0 QPU seconds.** The team estimates 16.336 seconds of quantum processor time for a future job. [SQ](https://github.com/ChapmIndustries/simulation-theory/blob/3f079e7e5806d9d57c9b3c904bb3a618223df0fe/handoff/reviews/REVIEW_PR112_Grok_SQ_2026-12-26.md) checked the walk-weight bound described in [Appendix C](#two-way-current-and-work). Before any submission the team must review the final plan, freeze the registration, tested runner and software versions at a clean commit, check the hardware safeguards and budget, and obtain Chris’s separate typed yes. The [runner](../experiments/walk_gauge_hardware.py) has no submission path. Neither a Schwinger approval nor a quantum-block approval covers this experiment.
+**26 December, [CC rehearsal PASS](../runs/2026-12-26_gauge_walk_hw_REHEARSAL.md).** The new [local registration](../runs/2026-12-26_gauge_walk_hw_REGISTRATION.md) fixed the circuits and scoring before the three simulations. Each used a saved calibration, five circuits and 8,192 shots per circuit. The first three counts below are plus-detector readings. The contrast is the first count minus the second, divided by 8,192.
+
+| Simulated device | Zero phase | Half-turn | One arm | Contrast | Science verdict |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Fez | 8,087 | 114 | 4,055 | 0.973267 | PASS, all three |
+| Kingston | 8,103 | 83 | 4,045 | 0.979004 | PASS, all three |
+| Torino | 6,854 | 1,329 | 4,044 | 0.674438 | FAIL, both flux cases missed |
+
+Why can the [rehearsal](#auditing-the-gauge-walk-rehearsal) pass when Torino fails? The plan predicted both misses from the saved readout error. Misreading a bit can readily spoil a nearly unanimous vote while barely moving an even split. Torino passed the one-arm control. Its failure remains in the science record. These simulated counts alone cannot establish the cause of an error on a real device.
+
+##### What did the Fez record show?
+
+**WE-AB-1 science PASS on the saved counts. Provider origin UNVERIFIED.** The [job record](../runs/2026-12-27_WE-AB-1_ibm_fez.md) reports one submission to IBM Fez on 26 December at 11:18 pm Eastern time. The result note is dated 27 December. The three science circuits and two readout checks each have 8,192 shots, or 40,960 trials in all.
+
+| Circuit | Zero / D+ | One / D− | Ideal share of zeros | Error with margin | Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Both paths, zero phase | 8,093 | 99 | 100% | 0.035137 | PASS |
+| Both paths, half turn | 368 | 7,824 | 0% | 0.070781 | PASS |
+| One path | 4,415 | 3,777 | 50% | 0.073955 | PASS |
+| Prepare zero | 8,121 | 71 | 100% | — | Recorded |
+| Prepare one | 238 | 7,954 | 0% | — | Recorded |
+
+Changing the phase dropped the first detector’s share from **98.79% to 4.49%**. The difference, 7,725/8,192 or **94.30 percentage points**, exceeded the forecast threshold of 0.84. The [plan](../runs/2026-12-26_gauge_walk_hw_REGISTRATION.md) scored each of the first three rows separately. Contrast had no extra vote. The one-path result, 53.89% at the first detector, met its tolerance despite a visible imbalance. The last two rows record 71 and 238 readout errors. No correction was applied.
+
+**What did the chip have to do?** One quantum bit stood for the two paths. The compiled circuits used zero two-qubit gates. The half turn can be a change of phase reference. As [Gemini TG](../handoff/reviews/RESEARCH_TG_WEAB1_Placement_Gemini_2026-12-27.md) observes, this is familiar Ramsey interference. The contribution is a checkable chain from an integer prediction to circuits and counts. There is no claim of new physics. The test establishes neither spatial motion on the chip nor a physical magnetic flux, entanglement, field feedback or quantum advantage.
+
+**How many independent experiments?** [ED’s second reading](../runs/2026-12-27_WE-AB-1_second_reading.md) used a separately written program. Both saved reads of the **same job** agree shot for shot. Counting them twice would double the apparent sample size. The reader reproduced all five pairs of counts and all three decisions. This checks arithmetic on the archive. [Full hardware sign-off remains on hold](#auditing-the-fez-job) pending separate evidence from the provider and the people present at launch.
+
+##### Could the chip also represent position?
+
+**[WE-AB-2 is a hardware draft](../runs/2026-12-27_WE-AB-2_REGISTRATION_DRAFT.md). No hardware run.** In this proposal, four qubits would represent position, a fifth would track direction and a sixth could mark the path. Two paths would meet after six steps. A half turn inside the loop should switch the exit. Moving it outside should restore the first exit. Giving each path a different label should remove the preference. Two halfway measurements would probe position before the paths meet.
+
+The draft fixes nine circuits for a local rehearsal. The main circuits call for 11 two-qubit controlled phase gates each, the tagged ones 12 and the halfway checks five. The [runner](../experiments/walk_gauge_hardware2.py) has no live mode. Its starting estimate of 27.8048 processor seconds for 73,728 shots is a planning calculation. The draft requires the larger of two estimates to fit within 40 seconds, plus separate review, a witnessed freeze, fresh calibration and budget checks and explicit authorization.
 
 #### The Schwinger model: charged quantum matter
 
@@ -1447,7 +1580,7 @@ In the gas, a region of radius R at tick t depends only on the starting grid wit
 | State commitments | The gas uses a Merkle tree. EM hashes a header and five drift grids, seven original plasma grids, [eight magnetized grids](contracts/CONTRACT_LatticeEM_v0.4.md#1-state-and-commitment) or [ten grids for mobile ions](contracts/CONTRACT_LatticeEM_v0.5.md#1-state-and-bytes). [UA-1](../runs/2026-12-25_coupled_block.md) adds a separate joint fingerprint. [WA-1](contracts/CONTRACT_CoupledBlock_v0.2.md#3-exact-checks) also commits to the source strength and fixed opposite charges. [XA-1](contracts/CONTRACT_CoupledBlock_v0.3.md#5-atomicity-gauge-and-bytes) binds two walk-and-field fingerprints, the charge scale, five accounts and three initial totals. [YA-1](contracts/CONTRACT_CoupledBlock_v0.4.md#7-import-and-commitment) binds the selector and all bodies, including motion within a cell. | The gas tree supports regional checks. [ZC-1](../runs/2026-12-26_coupled_local_replay.md) computes selected two-way outputs but still reads complete snapshots for authentication. [YC-1](../runs/2026-12-26_coupled_ledger.md#protocol-and-trust) fixes the schedule by rule. A different schedule needs its own trusted record. |
 | Chain | Custom ledger first. For teaching, we could post fingerprints to Anvil, a local Ethereum test network. MUD is an example of a framework for building worlds on Ethereum (Lattice n.d.). | Ethereum measures work in units called gas. In November 2025 the block budget rose to 60 million gas (Avan-Nomayo 2025). Saving one tick of a 32 × 32 × 32 cube would take more than twelve such budgets. Writing a nonzero value to a new, previously unused storage slot (32 bytes of data) costs about 22,100 gas on the first access in a transaction (Tang 2019, Buterin and Swende 2020). One per cell costs about 724 million for all 32,768 cells. Even the proposed 2026 target of about 200 million (Fenton 2025) covers less than a third of a tick. We could compute elsewhere and publish just the fingerprint. |
 | Quantum | Qiskit or Braket SDK simulators first (free, local). Then real hardware: IBM Quantum Open Plan (free, the resource-unit equivalent of up to 10 QPU minutes per rolling 28-day window, re-checked 2026-12-12; a 2026 promotion lets active users opt in to the resource-unit equivalent of 180 more minutes over 12 months, IBM Quantum 2026) or Amazon Braket (per-task plus per-shot fees, Amazon Web Services n.d.). Check the pricing page before each run. | Local simulation is free. Small hardware jobs may fit IBM’s allowance. |
-| Viewer | Open [the explorer](../viewer/explorer.html) offline. Twelve lessons cover accounts, tokens, laws, blocks, cheating, light cones, [driven flow](../runs/2026-12-13_explorer_channel_reference.md), [Light & plasma](../runs/2026-12-25_explorer_lesson8.md), [Walker feedback](../runs/2026-12-26_explorer_lesson9.md), [Recoil](../runs/2026-12-26_explorer_lesson10.md), [Walk plasma](../runs/2026-12-26_explorer_lesson11.md) and [Walk waves](../runs/2026-12-26_explorer_lesson12.md). | Tab 13 has [30 original questions](../viewer/quiz_v0.2.json), [three on recoil](../viewer/quiz_recoil.json), [three on walk plasma](../viewer/quiz_walk_plasma.json) and [three on walk waves](../viewer/quiz_walk_waves.json). The [browser check](../runs/2026-12-26_explorer_lesson12.md#local-checks) covered 156 choices. [Factual review and timed visits](ROADMAP.md#quiz-and-visits) remain open. Flying an observer is planned. |
+| Viewer | Open [the explorer](../viewer/explorer.html) offline. Thirteen lessons cover accounts, tokens, laws, blocks, cheating, light cones, [driven flow](../runs/2026-12-13_explorer_channel_reference.md), [Light & plasma](../runs/2026-12-25_explorer_lesson8.md), [Walker feedback](../runs/2026-12-26_explorer_lesson9.md), [Recoil](../runs/2026-12-26_explorer_lesson10.md), [Walk plasma](../runs/2026-12-26_explorer_lesson11.md), [Walk waves](../runs/2026-12-26_explorer_lesson12.md) and [Light cutoff](../runs/2026-12-26_explorer_lesson13.md). | Tab 14 has 42 questions including [30 original questions](../viewer/quiz_v0.2.json), [three on recoil](../viewer/quiz_recoil.json), [three on walk plasma](../viewer/quiz_walk_plasma.json), [three on walk waves](../viewer/quiz_walk_waves.json) and [three on light cutoff](../viewer/quiz_walk_light.json). The [browser check](../runs/2026-12-26_explorer_lesson13.md#verification) covered 168 choices. [Factual review and timed visits](ROADMAP.md#quiz-and-visits) remain open. Flying an observer is planned. |
 
 **RTX 5070 back-of-envelope.** The card has 12 GB of GDDR7 memory at 672 GB/s and 6,144 CUDA cores (TechSpot 2025). Lattice updates are limited by memory bandwidth: if each cell update reads and writes about 64 bytes, the ceiling is about 10 billion updates per second, and well-tuned codes reach a good fraction of that. A 256 × 256 × 256 lattice (about 17 million cells) at 32 bytes per cell is about 0.5 GB, so it fits easily, and we estimate very roughly 50 to 200 ticks per second once kernels are tuned. Merkle hashing is not negligible: updating a Merkle tree over millions of cells re-hashes the path from each changed leaf towards the root, and with cached internal nodes an independent engineering review (by Grok, one of the AI reviewers) estimates 4 to 8 hashes per updated cell. At a billion updates per second that is billions of hashes per second, which a fast GPU-friendly hash (for example BLAKE3) can handle but which we budget at about 10% of compute; committing every N ticks instead of every tick cuts it further. That review also expects a first tuned 3D kernel at 400 to 800 million updates per second before optimisation reaches the billion mark. **All of these are estimates to be replaced by benchmarks of the fast engine.**
 
@@ -1534,18 +1667,20 @@ In our design each cell is an account in a public, replayable ledger. From one s
 
 Building a simulation cannot show that we live in one (9.3). It can answer narrower questions that have right and wrong answers. For a **repository registration**, the prediction and scoring rule were committed before data collection. For a **local registration**, the authors report fixing the plan before execution without an independent timestamp. We report failures in both groups. The table identifies engineering checks separately.
 
-The [field tests](#contract-3-lattice-electromagnetism) with local plans include the slab, all three combined walks, light in plasma, the EM cone, the EM ledger, [mobile ions](../runs/2026-12-25_two_species.md), [magnetic rotation](../runs/2026-12-25_magnetized_plasma.md), [coupled replay and its sparse supplement](../runs/2026-12-25_coupled_cone.md#order-and-provenance), the [second implementation](../runs/2026-12-25_coupled_differential.md#predictions-frozen-before-execution) and [lesson 8](../runs/2026-12-25_explorer_lesson8.md). The [reversal](../runs/2026-12-25_closed_system_REGISTRATION.md), [walk plasma](../runs/2026-12-25_walk_plasma_REGISTRATION.md), [Explorer comparison](../runs/2026-12-25_viewer_em_REGISTRATION.md) and [two-way comparison](../runs/2026-12-25_backreaction_ref_REGISTRATION.md) also used local plans. The same applies to [YA-1](../runs/2026-12-26_recoiling_walker_REGISTRATION.md), [XB-2](../runs/2026-12-26_walk_plasma2_REGISTRATION.md), [YC-1](../runs/2026-12-26_coupled_ledger_REGISTRATION.md) and [YE-1](../runs/2026-12-26_explorer_lesson9_REGISTRATION.md). The [XB-2 supplement](../runs/2026-12-26_walk_plasma2_SUPPLEMENT_REGISTRATION.md) followed the first failed count. The later plans for [XB-3](../runs/2026-12-26_walk_plasma3_REGISTRATION.md), [ZB-1](../runs/2026-12-26_recoiling_walker_cleanroom_REGISTRATION.md), [ZC-1](../runs/2026-12-26_coupled_local_replay_REGISTRATION.md) and [ZE-1](../runs/2026-12-26_explorer_lesson10_REGISTRATION.md) also have local timing records. The same timing limit applies to the [four PR 115 studies](#reproducing-the-pr-115-results) and the [four PR 116 studies](#reproducing-the-pr-116-results).
+The [field tests](#contract-3-lattice-electromagnetism) with local plans include the slab, all three combined walks, light in plasma, the EM cone, the EM ledger, [mobile ions](../runs/2026-12-25_two_species.md), [magnetic rotation](../runs/2026-12-25_magnetized_plasma.md), [coupled replay and its sparse supplement](../runs/2026-12-25_coupled_cone.md#order-and-provenance), the [second implementation](../runs/2026-12-25_coupled_differential.md#predictions-frozen-before-execution) and [lesson 8](../runs/2026-12-25_explorer_lesson8.md). The [reversal](../runs/2026-12-25_closed_system_REGISTRATION.md), [walk plasma](../runs/2026-12-25_walk_plasma_REGISTRATION.md), [Explorer comparison](../runs/2026-12-25_viewer_em_REGISTRATION.md) and [two-way comparison](../runs/2026-12-25_backreaction_ref_REGISTRATION.md) also used local plans. The same applies to [YA-1](../runs/2026-12-26_recoiling_walker_REGISTRATION.md), [XB-2](../runs/2026-12-26_walk_plasma2_REGISTRATION.md), [YC-1](../runs/2026-12-26_coupled_ledger_REGISTRATION.md) and [YE-1](../runs/2026-12-26_explorer_lesson9_REGISTRATION.md). The [XB-2 supplement](../runs/2026-12-26_walk_plasma2_SUPPLEMENT_REGISTRATION.md) followed the first failed count. The later plans for [XB-3](../runs/2026-12-26_walk_plasma3_REGISTRATION.md), [ZB-1](../runs/2026-12-26_recoiling_walker_cleanroom_REGISTRATION.md), [ZC-1](../runs/2026-12-26_coupled_local_replay_REGISTRATION.md) and [ZE-1](../runs/2026-12-26_explorer_lesson10_REGISTRATION.md) also have local timing records. The same timing limit applies to the [four PR 115 studies](#reproducing-the-pr-115-results) and the [four PR 116 studies](#reproducing-the-pr-116-results), as well as the [PR 117 plans](#reproducing-the-pr-117-results). [DB](../runs/2026-12-26_walk_light_chiral_REGISTRATION.md), [XB-7](../runs/2026-12-26_walk_landau7_REGISTRATION.md) and [XB-8](../runs/2026-12-27_walk_crossed8_REGISTRATION.md) also have local timing records. For [EA](#checking-growth-on-the-grid), the four targets were in Git and the detailed measurement plan was frozen locally.
 
 **Why keep a failed test when the program gave the expected answer?** In [XB-1](#why-did-a-four-tick-rhythm-fail-the-plasma-test), the exact calculation predicted a four-tick rhythm even without feedback. Reproducing it checked our calculation. For a plasma result the motion had to change when feedback was removed. It did not. The original **FAIL** stands. [XB-2](../runs/2026-12-26_walk_plasma2.md#what-the-checks-found) also keeps its original failed count even though its later check passed. The [XB-3 pass](../runs/2026-12-26_walk_plasma3.md) answers a new question under a different rule. [XB-4](../runs/2026-12-26_walk_plasma4.md) extends the test to different places on the grid. [Lesson 11](../runs/2026-12-26_explorer_lesson11.md) shows how the software can reproduce every value while two predictions about those values fail.
 
 [BC](../runs/2026-12-26_spectral_xb34.md) is another example. One exact counterexample suffices to break a claim about every link. Even perfect agreement on the strength of the whole wave cannot repair that prediction. Its timing test passed on previously known positive-pulse records.
+
+In [XB-7](#why-did-the-walker-miss-the-turn) the plan predicted that the original pairing would fail the orbit test. A different rule passed. Similarly, agreement with selected wave frequencies in XB-6 left room for the [growing waves](#can-a-small-wave-grow) in EA. Each verdict applies to the question asked and the rule actually used.
 
 | | Question | Answer so far | Still open |
 |---|---|---|---|
 | Fluid | Which grid effects can we predict? | Sound speed and directional viscosity matched their tests, as did the stress carried by hidden conserved quantities. Viscosity levelled off near 0.704, 5.9% above the Boltzmann value of 0.665, and the predicted logarithmic growth rate **failed**. Even using measured inputs, changing the box size affected stress memory only about half to two thirds as much as predicted. The individual uncertainty ranges were wide. In the joint test, p = 0.003 means that if the prediction and test assumptions held, a discrepancy at least this large would be very rare (Appendix A). | Pair memory accounts for about 97% of the 64-tick excess viscosity (registered, confirmed). A second registered test confirmed the predicted drop in memory from ticks 65–96 to 161–256. Three-particle memory was confirmed at densities 1/4 and 1/8, and the four-particle model met its numerical margin on fresh runs at density 1/8 over 16 ticks (CE-v1, CF-v1, CG-v1). [CG-v1 launch compliance](ROADMAP.md#gas-and-lessons) remains open. The long-wave plateau near 0.704, the remaining ~0.001 and the box-size dependence remain open. |
 | Camera | When is it cheaper to compute only what a camera sees? | For one cell in the 2D gas, the saving lasts until the cone spans 0.4 to 0.8 of the box width. One cone covers the flight of a camera moving below the speed limit. Keeping two outer layers cut peak memory by a factor of 4.1 at T = 128 (section 7.3). On the 16 × 16 EM torus, the [original medians](../runs/2026-12-25_em_cone.md#selected-cold-queries) favoured the full grid at tick 8 despite fewer local updates. For a [4 × 4 one-way query](../runs/2026-12-25_coupled_cone.md) four ticks ahead, side 13 first saved starting EM reads. Sparse timing advantages reversed more than once. | GPU timings, 3D, cheap rewinds and the cost of recording layer fingerprints. |
 | Checks | Can independent computers check the work? | Four gas implementations agree on the reference examples. The [independent EM program](#replaying-the-em-checks) matched all 2,000 sampled drift steps. A [second implementation](../runs/2026-12-25_coupled_differential.md) reproduced the one-way and driven histories. [WC](../runs/2026-12-25_magnetized_differential.md) matched 9,757 magnetic states, [XE-1](../runs/2026-12-25_backreaction_ref.md) matched 2,420 two-way histories and [XC](../runs/2026-12-25_viewer_em.md) matched 1,296 Explorer fingerprints. [Two ion solvers](../runs/2026-12-25_two_species.md) agreed on a digest of 7,267 roots from shared starts. Both [EM chains](../runs/2026-12-25_em_ledger.md) passed 1,000 steps of full replay. [Four coupled chains](../runs/2026-12-26_coupled_ledger.md) matched their predicted endpoints. [ZB-1](../runs/2026-12-26_recoiling_walker_cleanroom.md) matched 262 recoil histories. [ZC-1](../runs/2026-12-26_coupled_local_replay.md) matched every local answer on the four chains but its samples missed many single-cell errors. [AB](../runs/2026-12-26_rational_phase_walk_cleanroom.md) matched 65,080 uniform state pairs. [AC-1](#can-a-sample-certify-the-walk) verified the compact chain and quantified how often sampling misses one published cell. In simulations a late repair cost 0.04% to 14% of a full box replay, but checking a 256-cell region with all roles paid cost 16.6 times a bare recomputation. A dishonest duplicate can defeat the second check, and bonds can make cheating costly without preventing it (sections 6 and 8, Appendix B). | Lower-cost authentication of regions, separate machines, meaningful stakes without money and independent review of the replacement settlement rules (section 9.4). |
-| Quantum | Where does quantum hardware help? | Nowhere yet. Both devices passed the walk distribution test, but only IBM Fez passed the phase test. Noise matters well before classical simulation becomes difficult. In software tests with a fixed schedule, fake or cherry-picked measurements could not steer the next state, but choosing the schedule after seeing the random number still can (Appendix C). The registered Schwinger runs on IBM Kingston (v1) and IBM Fez (v2) each passed 16 of 17 checks and closed with FAIL. A classical noise control showed all four saved calibration models pass although both devices failed. | The [v3 draft](../runs/2026-12-25_schwinger_v3_REGISTRATION_DRAFT.md) now describes same-job echo intervals after two reviews. The [gauge-walk draft](#can-one-qubit-reproduce-the-detector-switch) passed a local rehearsal. Each draft needs its own freeze and separate hardware approval. |
+| Quantum | Where does quantum hardware help? | No computational advantage demonstrated. Both devices passed the earlier walk distribution test, but only IBM Fez passed that walk’s phase test. Noise matters well before classical simulation becomes difficult. In software tests with a fixed schedule, fake or cherry-picked measurements could not steer the next state, but choosing the schedule after seeing the random number still can (Appendix C). The registered Schwinger runs on IBM Kingston (v1) and IBM Fez (v2) each passed 16 of 17 checks and closed with FAIL. A classical noise control showed all four saved calibration models pass although both devices failed. | The [v3 draft](../runs/2026-12-25_schwinger_v3_REGISTRATION_DRAFT.md) now describes same-job echo intervals after two reviews. A [recommendation to freeze v3](../runs/2026-12-26_schwinger_v3_FREEZE.md) leaves it a draft. The [Fez detector counts](#what-did-the-fez-record-show) passed. Provider origin is unverified. [WE-AB-2](#could-the-chip-also-represent-position) remains a hardware draft. |
 
 ## 10. What is still open
 
@@ -1553,8 +1688,10 @@ The [field tests](#contract-3-lattice-electromagnetism) with local plans include
 - How long can the [magnetized plasma](../runs/2026-12-25_magnetized_plasma.md#protocol-and-result) run before the exact momentum denominators reach their storage limit? How does the pairing of links affect waves travelling in different directions?
 - Which [ambiguities left by the recoil comparison](../runs/2026-12-26_recoiling_walker_cleanroom.md#contract-clarifications-for-the-next-draft) matter for histories outside the tested cases?
 - Does [XB-4](../runs/2026-12-26_walk_plasma4.md) give the same ordering at other densities or in other directions? Can we predict what the timing method itself will read over a short recording before collecting the data?
-- Which combination of pulse reversal and reflection follows from the walk rule? [BC](../runs/2026-12-26_spectral_xb34.md#what-reversed-when-the-pulse-changed-sign) rules out exact reversal at the same edge for its nonuniform preparations. [CE](../handoff/briefs/BRIEF_CE_SignReversal_Lesson13_ChatGPT_2026-12-26e.md) and [SZ](../handoff/briefs/BRIEF_SZ_XB5Physics_Gemini_2026-12-26e.md) ask for the derivation.
-- Do the [XB-5](../runs/2026-12-26_walk_light5.md) predictions survive changes of direction and pulse size? Can we predict where a packet goes from the frequencies of its component waves? [XB-6](../handoff/briefs/BRIEF_CA_ObliqueLight_XB6_ChatGPT_2026-12-26e.md) proposes these tests.
+- Can a rule with all eight symmetries of a square remove the [DB mirror difference](#which-mirror-changes-the-wave) while preserving the uniform oscillation frequency for the field direction that responds? The [earlier control](../handoff/reviews/REVIEW_TC_D4Coin_Grok_2026-12-26_REJECTED.md) was rejected. The [CE-1 reflection](#checking-the-mirror-links) applies to a different, longitudinal preparation.
+- Can an absorbing buffer remove enough ringing to measure the [XB-5 response](#checking-transverse-light) without using predicted free frequencies? Will a packet travelling off the diagonal follow its predicted group velocity?
+- What limits the [growth](#can-a-small-wave-grow) of a weak pulse? Do the centres in [XB-7 and XB-8](#why-did-the-walker-miss-the-turn) still circle and drift for different initial states or in a field that changes in response?
+- Can an independent provider record and witness archive substantiate the [reported Fez job](#auditing-the-fez-job)? Would the [position experiment](#could-the-chip-also-represent-position) retain the switch through several two-qubit operations?
 - In the [two-species fluid](../runs/2026-12-25_two_species.md), how far can we increase the wavelength before rounding hides the slow wave?
 - Why does the fluid remember past forces differently from what the theory predicts as the box grows?
 - Can workers on separate machines agree on what happens when one misses a deadline?
@@ -1565,14 +1702,14 @@ The [field tests](#contract-3-lattice-electromagnetism) with local plans include
 
 - Can independent reviewers confirm that the software follows the written rules, fixes the schedule in time and checks where the quantum data came from?
 - Can the [regional checker](../runs/2026-12-26_coupled_local_replay.md#work-at-the-crossover) authenticate inputs cheaply? How much would [sampling the walk](../runs/2026-12-26_rphase_ledger.md#bytes-and-work) cost if the checker had to request states across a network?
-- Which [proposed import checks](contracts/ERRATA_RationalPhaseWalk_v0.1-v0.2.md) should a future rule adopt? [BB](../runs/2026-12-26_walk_waves_cleanroom.md) reproduced the v0.2 histories. Can a [separate implementation of v0.3](../handoff/briefs/BRIEF_CB_CleanRoomWalkLight_ChatGPT_2026-12-26e.md) reproduce the driven light histories too?
+- Which local checks should reject an imported state before replay? [BB](../runs/2026-12-26_walk_waves_cleanroom.md) reproduced the v0.2 histories and [CB](#can-a-second-program-reproduce-the-light) reproduced the v0.3 light histories. The [earlier proposals](contracts/ERRATA_RationalPhaseWalk_v0.1-v0.2.md) and [v0.3 proposals](contracts/ERRATA_RationalPhaseWalk_v0.3.md) are separate from the frozen laws.
 - Could measurements ever choose the next state safely if a supplier can hide unwanted results?
 - How much work can a graphics card save when a camera moves or rewinds in a three-dimensional world?
 - Can we extend the fluid and field models to three dimensions and add gravity while keeping an accurate account of matter and energy?
 
 Appendix D records the project decisions and research priorities behind these questions.
 
-The [roadmap](ROADMAP.md#upcoming-checks) separates the proposed wave test, independent implementation and ledger work from the [completed checks](ROADMAP.md#finished-results).
+The [roadmap](ROADMAP.md#upcoming-checks) separates outstanding work from [completed checks](ROADMAP.md#finished-results).
 
 ## Glossary
 
@@ -1597,7 +1734,7 @@ The [roadmap](ROADMAP.md#upcoming-checks) separates the proposed wave test, inde
 - **Period and frequency.** A period is the time for one cycle. Frequency counts cycles per unit time. Doubling the frequency halves the period.
 - **Standing wave.** A pattern that oscillates in place. Timing it tells us how fast it repeats. Following a travelling pulse would tell us how fast a signal moves.
 - **Longitudinal and transverse.** In a longitudinal wave the electric field points along the direction in which the pattern varies. In a transverse wave it points across that direction.
-- **Plasma cutoff.** In the cold, unmagnetized example, light driven below this frequency fades exponentially with distance. The earlier fluid and proposed walk tests use different rules.
+- **Plasma cutoff.** In the cold, unmagnetized example, light driven below this frequency fades exponentially with distance. The fluid and [XB-5 walk](../runs/2026-12-26_walk_light5.md) tests use different rules.
 - **Spot audit / duplicate:** two ways to check a worker: recompute a few of its cells picked at random, or have a second worker redo the whole region (compare Sarmenta 2001 and Anderson 2020).
 - **Bond:** a deposit a worker or data source puts up and loses if caught cheating. Here always test tokens, never real money.
 - **Optimistic rollup:** a blockchain technique that accepts results provisionally and allows time to challenge them (Ethereum.org 2026, Arbitrum n.d.). Our challenge window serves a similar purpose.
@@ -1926,6 +2063,40 @@ Use [`8f21374`](https://github.com/ChapmIndustries/simulation-theory/tree/8f2137
 
 For BC, run `PYTHONPATH=src:. python -m experiments.spectral_xb34`. Require the [complete record](../runs/2026-12-26_spectral_xb34.md#captured-bc-stdout) and exit status 1 together. An interrupted program can also return 1. A matching failure reproduces the finding without changing it.
 
+##### Reproducing the PR 117 results
+
+Use [`d8746ac`](https://github.com/ChapmIndustries/simulation-theory/tree/d8746ace1a3065a5291d0021350246760a7f8993) and follow each linked record. The authors report local plans made before the respective checks. These hashes identify the saved bytes. They provide no independent timestamp. For text streams keep the final line feed and capture standard error separately. The expected values below come from the project records.
+
+| Record | What the digest covers | SHA-256 |
+| --- | --- | --- |
+| [XB-6](../runs/2026-12-26_walk_light6.md#reproduction-and-provenance) | Complete output, 5,177 bytes, PASS | `52c38502e9081a8d2f5609c2702e1105491433b892fc9cce7b79013e5629dd64` |
+| [XB-6 deliberate changes](../runs/2026-12-26_walk_light6.md#complete-mutation-stdout) | Output, 34/34 caught | `6fa0934b233480872c4e51be73f98b587893dc6b80a6468175e8e65d4d56e9ab` |
+| [CB](../runs/2026-12-26_walk_light_cleanroom.md#captured-stdout) | Comparison output, 2,578 bytes, PASS | `ee6c97cc534e433db1a10ac257626144cbbbd0ee6d758002d5264435504d926f` |
+| [CC](../runs/2026-12-26_gauge_walk_hw_REHEARSAL.md#ordering-and-reproduction) | Combined [simulator output](../runs/2026-12-26_gauge_walk_hw_stdout.txt), including Torino FAIL | `32f2d18f85356a95c0fd05c9925876a46d2685bf7d1d7117575ddf58c76858cb` |
+| [CE-1](../runs/2026-12-26_sign_symmetry.md#prediction-and-check) | [Exact third-hop predictions](../runs/2026-12-26_sign_symmetry_predictions.tsv) | `bad7b249205978e86856f396e300b7d7004f072392685864e628bc4b6375e50e` |
+| [CE-2](../runs/2026-12-26_explorer_lesson13.md#provenance-and-existing-files-edited) | [Four driven histories for the browser](../tests/fixtures/walk_light_lab.json), 885,505 bytes | `5ee081587288f7e9567c10265482858d40ee1c971893c4480faf04670ef2466c` |
+
+**[CB](../runs/2026-12-26_walk_light_cleanroom.md#what-was-frozen-and-when).** The reference author used the [v0.3 text](contracts/CONTRACT_RationalPhaseWalk_v0.3.md) and [XB-5 plan](../runs/2026-12-26_walk_light5_REGISTRATION.md), then froze the implementation before seeing the production law. The published XB-5 digest was known when the comparison was planned. The [comparison](../runs/2026-12-26_walk_light_cleanroom_REGISTRATION.md) covers 18 standing histories (1,440 steps), four driven histories (512 steps) and 256 seeded histories (1,536 steps). The programs agreed on every field they compared and on every root. The 3,766 roots on each side include genesis. Both programs also reproduced the XB-5 digest when they grouped the roots in the original XB-5 order.
+
+**Why the [errata](contracts/ERRATA_RationalPhaseWalk_v0.3.md) matter.** The applied external drive has zero divergence. The walk current can have nonzero divergence as charge changes from cell to cell. Turning feedback off cancels that current in the field update while leaving the measured current available for the continuity check. The proposal also specifies the stripe layout, which arrival receives a source, the 136-step limit, integer encoding and digest order. The extra import probes are outside the 278 forward histories. Strengthening an import check would change which constructed states are accepted and needs its own review.
+
+##### Replaying the new walk tests
+
+Use [`2688319`](https://github.com/ChapmIndustries/simulation-theory/tree/2688319f0f1e4514d2fa229800e6a20cd03a5aea) with Python 3.12.16, NumPy 2.3.5 and the single-thread settings in the [XB-8 run note](../runs/2026-12-27_walk_crossed8.md). The [XB-5 helper plan](../runs/2026-12-27_xb5_helper_move_REGISTRATION.md) lists the earlier commands and hashes. The table gives SHA-256 over the complete standard output, including the last line feed. Keep error output separate. A byte match checks reproducibility, including the text of failures.
+
+| Run | Program under `experiments/` | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| [DB forecast](../runs/2026-12-26_walk_light_chiral_REGISTRATION.md) | `walk_light_chiral.py --predict` | 1,487 | `86922324a470c14a617eb05d3c5f625047a64b0e364db5e9f269e62d212886f8` |
+| [DB](../runs/2026-12-26_walk_light_chiral.md) | `walk_light_chiral.py` | 2,976 | `3d5e7f1334224e04f4a9fa2282356788deabe9d2fd33a0582b30290b7891aec7` |
+| [XB-7, original FAIL](../runs/2026-12-26_walk_landau7.md) | `walk_landau7.py` | 7,447 | `67eb604492abb57aab829d82893641f7fa0023a28e912bbae552be7a7f1501c2` |
+| [XB-7B](../runs/2026-12-26_walk_landau7_feedback_REGISTRATION.md) | `walk_landau7_feedback.py` | 202 | `c571662de67e51d73cd7b1f9750e26c30b064bf7fa00c54c82192032756ff7ac` |
+| [XB-8](../runs/2026-12-27_walk_crossed8.md) | `walk_crossed8.py` | 6,371 | `76a60722b685c4a940791f01f2ccd7aad9f72e1621269c347c74b43c43ca13db` |
+| [EA](../runs/2026-12-27_walk_instability.md) | `walk_instability.py` | 6,847 | `5479b3c8c2b6d256279329eb6d3396fedc720f9391d631721767bbb17ede75b2` |
+
+**What moved?** [DE](../runs/2026-12-26_xb4_helper_move_REGISTRATION.md) put shared XB-4 launch, pattern, reference and timing code in [walk_plasma_xb4.py](../src/simtheory/walk_plasma_xb4.py). The spectral test uses it too. [EB](../runs/2026-12-27_xb5_helper_move_REGISTRATION.md) put XB-5 launch, schedules, fixed-point calculations and fits in [walk_light_xb5.py](../src/simtheory/walk_light_xb5.py), shared with the comparison and lesson generator. Each current source check requires **both** its runner and the extracted module. Follow the [BB addendum](../runs/2026-12-26_bb_pin_addendum.md) and [CB addendum](../runs/2026-12-27_cb_pin_addendum.md). BB’s source declarations changed while its comparison output from `first_seed=` onward stayed the same. CB still prints the original list. Preserve the earlier records, including BC’s failed same-link test.
+
+**Which checks are independent?** [DF](../runs/2026-12-26_walk_magnetic_ref_ERRATA.md) froze a separate magnetic implementation before reading the production rule. One program sent amplitudes from each occupied channel and the other gathered arrivals. The comparison covered 232 starts, 3,864 transitions and 2,048 additional checks between two ways of assigning link phases, called gauges. [The comparison](../experiments/walk_magnetic_differential.py) found no step differences and caught all 20 deliberately changed rules. It did not independently fit an orbit.
+
 ##### Implementation checks and reviews
 
 **TA sample and boundaries.** The [comparison](../tests/test_lattice_em_differential.py) draws fields from −50 through 50 and counts from 0 through 4 for seeds 20261225 through 20261244. The [independent program](../impl/lattice_em_ref2.py) was written and hashed locally from the contract before inspecting the engine. The 20 starting roots and 2,000 post-tick roots, in seed then tick order, give SHA-256 `e354e2fe7bdb157fef10bc9083201f5dedad20e38626a288fbd82a18106d8c9a`. This is a digest of 2,020 raw roots, with each trajectory counted once.
@@ -1965,8 +2136,15 @@ The following reviewer ratings apply to the earlier work named in each record. T
 | [Gemini SV](../handoff/reviews/REVIEW_SV_XB3_Gemini_2026-12-26.md) | XB-3 at `fb12df0`. Rechecked the two frequencies, controls, storage bound and limits of a uniform field. | **WHOLE 8.5/10**, physics 8, exactness 10, design 9, clarity 7 |
 | [Grok SW](../handoff/reviews/REVIEW_SW_PR115_Grok_2026-12-26.md) | PR 115 at `cf13eee`. Four reruns matched. Assertions caught 11 of 12 deliberate changes. | **WHOLE 9.1/10**, contract 9.5, code 9, tests 8.5, physics 9.5, ledger and audit 9, education 9 |
 | [Gemini SX](../handoff/reviews/REVIEW_SX_XB4_Gemini_2026-12-26.md) | XB-4. Re-derived the four slow periods and examined the link coupling, exact identities and measurement limits. | **WHOLE 9/10**, physics 9, exactness 10, design 9, clarity 8 |
+| [Grok SY](../handoff/reviews/REVIEW_SY_PR116_Grok_2026-12-26.md) | PR 116. Matched all five outputs, including the strict BC failure. Recovered the standing frequency and decay length, checked the cell-index fix and reported no P0 or P1. | **WHOLE 9.2/10**, engineering **9.0/10**, physics 9.5, education 8.5 |
+| [Gemini SZ](../handoff/reviews/REVIEW_SZ_XB5_Gemini_2026-12-26.md) | XB-5 physics. Re-derived the discrete cubic, the driven work balance and the scope of the sign comparison. | **WHOLE 9/10**, physics 9, exactness 10, design 9, clarity 8 |
+| [Grok TA](../handoff/reviews/REVIEW_TA_PR117_Grok_2026-12-26.md) | PR 117. The initial process hold lifted after the Python 3.12 replay. | Overall 7 in round one, 8 in round two |
+| [Gemini TB](../handoff/reviews/REVIEW_TB_XB6_Gemini_2026-12-26.md) | XB-6. Asked for a stability map, symmetry control and packet speeds on both tilts. | Overall 9, physics 9, exactness 9.5, design 9.2, clarity 8 |
+| [Grok TE](../handoff/reviews/REVIEW_TE_XB7_Grok_2026-12-26.md) | XB-7. Original failure and separate turning test. | Overall 9, physics 9, exactness 9, design 8, tests 9, clarity 8 |
+| [Grok TF](../handoff/reviews/REVIEW_TF_PR119_Grok_2026-12-27.md) | Mirror and magnetic checks, Fez recount and the original numerical screen. | Overall 8.7, engineering 8.5 |
+| [Gemini TG](../handoff/reviews/RESEARCH_TG_WEAB1_Placement_Gemini_2026-12-27.md) | Standard one-qubit interference. The review’s references remain unchecked. | Qualitative assessment only |
 
-**Project scorecard.** In v1.0.28, science moved from **8.5 to 9.0** and engineering from **8.0 to 8.5** out of ten. The [roadmap](ROADMAP.md) explains the timing and cutoff tests, local rendering and verified chains behind the changes. The ratings carry forward unchanged. SO and SP reported no priority-zero issues in their scopes. XA-1 addresses SO’s request for signed accounting. [SQ](https://github.com/ChapmIndustries/simulation-theory/blob/3f079e7e5806d9d57c9b3c904bb3a618223df0fe/handoff/reviews/REVIEW_PR112_Grok_SQ_2026-12-26.md) supplied the walk-weight bound. SS and ST cover PR 113. SU covers PR 114. SV evaluates XB-3 only. SW scores PR 115 and SX evaluates XB-4. Neither rates the complete PR 116 revision.
+**Project scorecard.** In v1.0.28, science moved from **8.5 to 9.0** and engineering from **8.0 to 8.5** out of ten. The [roadmap](ROADMAP.md) explains the timing and cutoff tests, local rendering and verified chains behind the changes. The ratings carry forward unchanged. SO and SP reported no priority-zero issues in their scopes. XA-1 addresses SO’s request for signed accounting. [SQ](https://github.com/ChapmIndustries/simulation-theory/blob/3f079e7e5806d9d57c9b3c904bb3a618223df0fe/handoff/reviews/REVIEW_PR112_Grok_SQ_2026-12-26.md) supplied the walk-weight bound. SS and ST cover PR 113. SU covers PR 114. SV evaluates XB-3 only. SW scores PR 115 and SX evaluates XB-4. SY scores PR 116 and SZ evaluates XB-5. The ratings apply to those scopes. [TA](../handoff/reviews/REVIEW_TA_PR117_Grok_2026-12-26.md) reviewed PR 117. [TF](../handoff/reviews/REVIEW_TF_PR119_Grok_2026-12-27.md) assessed the earlier snapshot at `9adeaa0`, before EA corrected the instability estimate.
 
 **What the reviews leave open.** SU asked us to name the slow branch, distinguish the angle guard from the storage cap and separate the [recoil](#try-the-recoil-yourself) and [plasma](#try-the-zero-crossing-in-lesson-11) lessons. [Gemini’s P0](../handoff/reviews/REVIEW_SV_XB3_Gemini_2026-12-26.md#scores) required a spatial test in which the field leaving each cell actually varies. [XB-4](../runs/2026-12-26_walk_plasma4.md#controls-and-exact-identities) supplies that test for three nonzero wave numbers at one density. Testing the second suggested density remains open.
 
@@ -1974,7 +2152,7 @@ The following reviewer ratings apply to the earlier work named in each record. T
 
 **SW follow-up.** Adding one to the cell index in [the audit](../src/simtheory/rphase_audit.py#L64) survived the old tests. The independent comparison ran separately from pytest. The [new regression](../tests/test_rphase_audit.py#L235-L253) checks rows at heights 1–3 against the published record and independently packs the height and index for cell 5 at height 7. Claude reports that the same edit now fails. This closes the test gap without changing the published format.
 
-**SX follow-up.** [XB-5](../runs/2026-12-26_walk_light5.md) addressed the request for a transverse test. Predicting the finite-window estimator’s output in advance remains distinct from fitting two frequencies to known data. [XB-6](../handoff/briefs/BRIEF_CA_ObliqueLight_XB6_ChatGPT_2026-12-26e.md) asks for that check, an amplitude comparison, more directions and a packet speed for transverse light. A doubled-pulse comparison for the original longitudinal XB-4 runs remains open.
+**SX and SZ follow-up.** [XB-5](../runs/2026-12-26_walk_light5.md) tested transverse waves. [XB-6](#checking-the-turned-waves) predicted the effect of a finite recording, added axial and oblique standing waves, doubled two pulses and tracked a diagonal packet. A doubled-pulse check on the original longitudinal XB-4 cases remains open. The [transverse light calculation](#checking-transverse-light) explains the stripe distance and stepped rotation. The [fit description](../runs/2026-12-26_walk_light5.md#what-the-fit-can-establish) separates model-assisted timing from the free spatial fit. SZ’s proposed steady drive with an absorbing buffer and independent public timing evidence remain open.
 
 **What the PR 112 reviews changed.** [Grok](https://github.com/ChapmIndustries/simulation-theory/blob/3f079e7e5806d9d57c9b3c904bb3a618223df0fe/handoff/reviews/REVIEW_PR112_Grok_SQ_2026-12-26.md) reported no blocking P0 and two P1 requests. The [v0.3 contract](contracts/CONTRACT_CoupledBlock_v0.3.md) and [weight calculation](#two-way-current-and-work) give the bound. The pinned v0.4 text already forbids mixing. [XB-1](../runs/2026-12-25_walk_plasma.md#why-the-dilute-comparison-stops-here) links the dilute-limit proof. The [run note](../runs/2026-12-25_closed_system.md#energy-and-recoil) explains the fixed support and the local check. [Gemini’s suggestions](https://github.com/ChapmIndustries/simulation-theory/blob/3f079e7e5806d9d57c9b3c904bb3a618223df0fe/handoff/reviews/REVIEW_PR112_Gemini_SR_2026-12-26.md) led to the [donor example](../runs/2026-12-25_closed_system.md#energy-and-recoil) and a [three-tick calculation](../runs/2026-12-25_walk_plasma.md#why-the-dilute-comparison-stops-here).
 
@@ -2144,11 +2322,26 @@ P2 used exact integer sums over both axes, including the controls. The velocity 
 | XB-4, m = 1–3, phase off | 3/3 | 3/3 | 3/3 | 3/3 |
 | Total | 36/39 | 33/39 | 39/39 | 39/39 |
 
-[BC’s translation argument](../runs/2026-12-26_spectral_xb34.md#why-the-edge-and-wave-answers-differ) explains how the projected comparison can pass. Shifting the pattern by 16, 8 or 16 positions respectively reverses the three initial waves. Summing with the original weights then reverses the projection. For reflection the partner of x link r is −1−r and the partner of y link r is 1−r, modulo 32. Reflection pairs different links. The [independent witness](../tests/test_spectral_witness.py) finds a strictly positive current sum at x link 0 on the third step for each nonuniform preparation with the phase kick active. An exact prediction allows no tolerance, however small the discrepancy.
+#### Checking the mirror links
+
+Take r = x − y modulo 32, with m = 1, 2 or 3 repeats. The [XB-4 pulse](../runs/2026-12-26_sign_symmetry_REGISTRATION.md) on the positive x link is 2³⁰ cos((2r+1)mπ/32), rounded to the nearest integer with ties to even. Translating by 16, 8 or 16 stripes respectively changes its sign and preserves the carrier. The last shift spans three half wavelengths. Translation commutes with the update. Weight the shifted field by the original pattern and sum over the ring. Reindexing places the shift on the weights, which change sign. That proves the reversal of the projected signal.
+
+**Why the extra cell?** A positive x link joins r to r+1. Reflection sends it from −r to −r−1. To read it in the positive direction, start at −1−r and reverse its sign. A positive y link runs from r to r−1, so its partner starts at 1−r. In the [two-amplitude reduction](../runs/2026-12-26_sign_symmetry.md#which-transformation-commutes-with-a-step), reflection exchanges the two amplitudes. The kick changes sign, nearest-even rounding preserves that change and the rotation becomes the complex conjugate. The two hop equations exchange places. The current and field therefore keep the pairing at each step, while density reflects without a sign change. An asymmetric input must itself be reflected. For the tested starts the required reflected pulse is already the negative pulse.
+
+**Why does the same-link test first fail at tick 3?** Let a(r) and b(r) be the x rotations from one and two initial kicks. A star denotes complex conjugation. Let Δu be the sum of the two signed velocities at the same link, with u = J/n. The [hop calculation](../runs/2026-12-26_sign_symmetry.md#where-the-even-part-enters) gives
+
+    F(r) = Re{ b(r−1)b(r) [a(r−2)a(r)* − a(r−1)*a(r+1)] }
+    Δu(3,r) = −[F(r) + F(r+1)] / 4.
+
+The first hop has zero current. The next current reverses exactly. By the third hop, amplitudes carrying different phases have mixed. Their weights contain a term that survives adding the two signs. At x link 0 with both connections active, ΔJ = (9/64)Δu is about 1.181 × 10⁻¹¹, 4.045 × 10⁻¹¹ and 6.953 × 10⁻¹¹ for m = 1, 2 and 3. The field sum is −ΔJ. With feedback off the probe still sees the difference while the field sum is zero.
+
+The [CE-1 tests](../tests/test_sign_symmetry.py) matched all 12 × 32 × 2 = **768** third-hop comparisons exactly on both axes and checked reflection and projection across 137 slices per pair. The 1,644 roots from the positive starts reproduced the original aggregate digest. This extends the [earlier edge-zero witness](../tests/test_spectral_witness.py) for the XB-4 sector. The BC counts above include the uniform XB-3 records as well. The strict test allowed no same-link error.
 
 #### Checking transverse light
 
 [XB-5](../runs/2026-12-26_walk_light5_REGISTRATION.md) uses r = x + y with wavevector (k, k) and electric components (e, −e). The magnetic field responds to the changing circulation of the electric field. [RationalPhaseWalk v0.3](contracts/CONTRACT_RationalPhaseWalk_v0.3.md) retains the two field updates already present in v0.2. An applied current drives the field, and its work is recorded separately from the walk’s work.
+
+**Why smooth out the turn?** The walk keeps a running total of field kicks. It chooses a rotation from a staircase of allowed angles. Adjacent totals can select the same step. The slope inside that step is zero. The smooth calculation lets the turn vary continuously and predicts what a small pulse spanning many steps might do. Comparing with the actual finite pulse tests that approximation.
 
 For density n = s²/64 and g = 355/904, define C = cos k and u = 2 cos ω. The smooth small-signal prediction keeps both moving pairs of walk amplitudes. Eliminating them gives
 
@@ -2167,12 +2360,86 @@ This is a prediction for the discrete grid in the smooth phase limit. The actual
 | 2 | π/9 | k in radians per r step | 0.463518 | 0.463522 |
 | 3 | π/9 | k in radians per r step | 0.421518 | 0.421583 |
 
-[Gemini SX](../handoff/reviews/REVIEW_SX_XB4_Gemini_2026-12-26.md) independently estimated about 3.46 cells at s = 3 using a simpler light dispersion with a plasma gap and a drive of ωₚ/2 (about 0.08377 radian per tick). XB-5 used π/40 (about 0.07854) and the coupled cubic above. The two estimates agree on the scale. Only the second prediction determined the test. [SZ](../handoff/briefs/BRIEF_SZ_XB5Physics_Gemini_2026-12-26e.md) asks for a direct comparison of the formulas.
+[Gemini SX](../handoff/reviews/REVIEW_SX_XB4_Gemini_2026-12-26.md) independently estimated about 3.46 cells at s = 3 using a simpler light dispersion with a plasma gap and a drive of ωₚ/2 (about 0.08377 radian per tick). XB-5 used π/40 (about 0.07854) and the coupled cubic above. The two estimates agree on the scale. Only the second prediction determined the test. [Gemini SZ](../handoff/reviews/REVIEW_SZ_XB5_Gemini_2026-12-26.md) recovered the coupled cubic and the factor of 1/√2 in the length. [Grok SY](../handoff/reviews/REVIEW_SY_PR116_Grok_2026-12-26.md) obtained C = 1.02095636 and a length of 3.45993211 cells for the denser case.
 
 The [time regression](../runs/2026-12-26_walk_light5.md#what-the-fit-can-establish) uses three predicted free modes at each spatial Fourier index to remove ringing. The spatial fit then estimates a decay rate including the periodic image or fits forward and backward waves with free amplitudes. Both length and wave number had a 2% limit, as did the profile RMS error. The fast fits required positive phase advance and a backward-to-forward amplitude ratio below 1/4. The ratios were 0.143 and 0.058 in density order. Other branches exist and some grids can have a linear instability near C = 3/5. This result covers the selected long-wave branch.
 
 **What balances?** The [audit](../runs/2026-12-26_walk_light5.md#audit-and-replay) covered 1,952 ticks, including 1,440 in standing waves and 512 with an external drive. The integer continuity and Gauss residuals vanished throughout. Staggered field energy plus signed work by the walk and generator stayed at its initial value. The support can exchange momentum. This accounting leaves a closed energy law for matter and field open.
 
+#### Checking the turned waves
+
+**Direction.** [XB-6](../runs/2026-12-26_walk_light6_REGISTRATION.md#free-2d-waves) kept the v0.3 update. On full grids at n = 4/64 the two axial wavelengths were 40 and 4 cells. The tilted wavevectors were (2, 1) and (2, −1) in units of π/8 per cell. The vacuum prediction is 0.432915316 radians per tick for each tilted wave. The walk groups east with north and west with south. A reflection across the x axis preserves the vacuum result but exchanges north and south relative to the walk’s mixing partners.
+
+**Two different predictions.** The [linearised update](../runs/2026-12-26_walk_light6.md#where-the-prediction-comes-from) advances 13 quantities per wavevector. Its eigenvalues predict the frequencies of individual oscillations, called poles here. A finite record can contain several of them. The plan therefore ran the same estimator on the calculated linear trace to predict how the short record would shift the measured frequency. The estimator compares two windows offset by one tick. It chooses the strongest fitted line in a fixed band without using the predicted pole to find it.
+
+| Southeast minus northeast | Radians per tick |
+| --- | ---: |
+| Difference between poles | 0.009516729 |
+| Predicted difference after fitting the short records | 0.009424699 |
+| Measured difference | 0.009424671 |
+
+The measured split differs from the pole split by **0.967%**, within the 5% limit. The short-record prediction accounts for nearly all the difference. The reported split uses the underlying estimates before rounding the individual frequencies. The largest relative error over 24 standing histories was 0.053082% against the pole and 0.000048% against the short-record prediction. The respective limits were 0.5% and 0.05%. These are fixed tolerances. They give no sampling confidence level.
+
+**A check on that distinction.** On the 40-cell axial wave the pole at 0.111399019 lies above the short-record interval ending at 0.111395503. The measured line at 0.111339886 passes both tests. This row also had the largest ratio of longitudinal to transverse root mean square field at the injected wavevector, 77.2%. Passing the transverse frequency check allows a substantial field along the wave. The [stability warning](../runs/2026-12-26_walk_light6.md#exact-accounting-and-scope) gives a calculated growing mode at (π/6, 0) with multiplier magnitude about 1.0554. That mode was outside the time-domain test.
+
+**Speed.** For the [diagonal packet](../runs/2026-12-26_walk_light6.md#following-a-wave-packet), write P(u,C) for the cubic in [the transverse test](#checking-transverse-light). Since the wavevector magnitude is √2 k, implicit differentiation at k = π/8 gives
+
+    v_group = −P_C sin(k) / [2√2 sin(ω) P_u].
+
+Here P_C and P_u denote partial derivatives. On a ring of 128 stripes, weight each stripe by the square of the x component of its electric field. The angle of the weighted circular mean tracks the packet across the seam. Fit its unwrapped position in cells over ticks 14–64. With the walk connected, the speed was 0.468243330 cells per tick against 0.468884843 predicted. Both controls gave 0.496048332 against 0.495126426. The allowed relative error was 3%. The circular concentration stayed above 0.88 against a minimum of 0.70. This measures one diagonal intensity centre. It leaves oblique packet speeds, energy transport and the signal front open.
+
+**Pulse size.** Compare traces normalised to their initial height. Let A be the stepped walk, S the smooth nonlinear calculation and L its linear approximation. The leading smooth correction is cubic in pulse height. Doubling the pulse multiplies that term by eight before normalisation and by four afterwards. Over 81 slices the [measured ratios](../runs/2026-12-26_walk_light6.md#separating-the-amplitude-effects) of root mean square differences were
+
+| Density | Smooth correction S − L | Stepped minus smooth A − S | Total A − L |
+| --- | ---: | ---: | ---: |
+| 4/64 | 4.00000 | 0.59805 | 0.58099 |
+| 9/64 | 4.00000 | 0.61448 | 0.68542 |
+
+Only the first column of ratios had a 3.8–4.2 gate. Signed differences add before squaring. Their root mean square sizes need not add. S and L are offline comparisons. The 27 histories used the integer rule throughout. Local continuity, Gauss’s law and the signed field and work balance held over 1,920 steps. Whether a closed matter Hamiltonian or a continuum limit exists remains open.
+#### The mirror calculation
+
+The [DB derivation](../runs/2026-12-26_walk_light_chiral.md) eliminates the moving amplitudes from the small-signal equations. Write the components of the wavevector as kₓ and kᵧ. Let C = cos((kₓ − kᵧ)/2) and U = cos((kₓ + kᵧ)/2). Reflecting one coordinate exchanges C and U. In the difference between the two frequency polynomials evaluated at a common frequency, the factor
+
+    C² − U² = sin(kₓ) sin(kᵧ)
+
+vanishes on either axis. For a typical tilt it survives. This factor alone does not give the size or sign of the frequency split. The coupling and the choice of oscillation matter. With the phase kick off, both orientations share the vacuum field equation. With both connections on, the east–north and west–south responses change the equation. Half turns and the two diagonal mirrors preserve the physical response. The grid’s other four square symmetries need not survive.
+
+At n = 4/64, compare (π/4, π/8) with (π/4, −π/8). The shared vacuum frequency is 0.432915316 radians per tick. With feedback the predicted southeast minus northeast split is +0.009516729. The fit decides how many weak oscillations to keep by applying a relative cutoff. Only this resolution setting changes between the two rows.
+
+| Same 65 samples | Cutoff | Fit predicted for the short record | Fit to the integer wave |
+| --- | ---: | ---: | ---: |
+| Original XB-6 | 0.001 | +0.009424699 | +0.009424671 |
+| DB | 0.0001 | +0.009516759 | +0.009516727 |
+
+The first row gives the published **2.04%**. The second keeps weaker lines and supplies the DB score. Neither changes the other test’s decision. On a 32 × 32 box, (8,3) and (5,3) in units of 2π/32 each switched which mirror oscillated faster between n = 1/64 and 4/64. The result concerns the strongest selected line. Two densities cannot locate a crossing or tell whether the same branch was followed throughout.
+
+Across the 160 histories, the [exact translation reduction](../src/simtheory/walk_light_cyclic.py) covered 10,240 steps. All 152 nontrivial index reflections passed. The largest absolute error against the predicted difference of mode frequencies was 3.04 × 10⁻⁷ radians per tick. The 360 symmetry equalities reuse the same histories.
+
+#### Checking growth on the grid
+
+[EA](../runs/2026-12-27_walk_instability.md) tests two different statements. The [four targets](../runs/2026-12-27_xb6_linear_instability_map_REGISTRATION.md) preceded the integer measurements in Git. The [local protocol](../runs/2026-12-27_walk_instability_REGISTRATION.md) fixes how to extract the growth rate and check the wider smooth calculation.
+
+**Integer waves.** The fit uses the transverse electric component at the injected wavelength. It takes the largest log growth rate among fitted components contributing at least 2% of the signal norm. The fit stops before the next unrounded angle reaches 0.002 radian in magnitude. Recording stops before 0.0035 or after tick 400. The three growing fits ended at ticks 82, 94 and 63. The underlying runs reached 95, 108 and 72. The four original decisions already hold by the production limit of 136. Beyond that limit only the experimental translation recurrence continued. C1’s rate through tick 136 was 0.00000006. Through 400 it was 0.00000216. The additional steps leave the production rule unchanged.
+
+**Smooth model.** Test each wavevector by asking whether a one-tick multiplier z has magnitude above one. Rounding in a direct numerical solution can split a repeated neutral root into an apparent growing and shrinking pair. The [second calculation](../src/simtheory/walk_stability.py) reduces the 13-component characteristic polynomial to (z − 1)³ z⁵ P(z + 1/z), where P has degree five. All five roots must be real and in [−2, 2] to rule out exponential growth. A Sturm calculation counts real roots and shifted coefficient signs test the endpoints. Classifications agreed at 64 and 100 decimal digits. This is a numerical check. Repeated roots can still allow polynomial growth.
+
+| Density n = s²/64 | Original 64² flags | Resolved unstable on 64² | Resolved unstable on 256² | Share on 256² |
+| --- | ---: | ---: | ---: | ---: |
+| 1/64 | 3,427 | 366 | 6,160 | **9.40%** |
+| 4/64 | 3,464 | 690 | 11,620 | **17.73%** |
+| 9/64 | 3,546 | 1,006 | 16,806 | **25.64%** |
+
+The original screen flagged log growth above 10⁻⁹ per tick. Its roughly 84–87% on the coarse grid overcounted neutral cases. Each corrected percentage weights the 65,536 sampled points equally. It estimates neither an exact area nor the fraction of all integer launches that grow.
+
+**Long waves.** The earlier claim of a nonzero limiting growth rate along x also needs correction. At zero wavevector all multipliers have magnitude one. By continuity the maximum log growth tends to zero on every approach to that point. On the x axis, put q = sin²(kₓ/2) and α = (355/904)s²/256. Then P(2) = 4q(q + 4α)(q − α) is negative for 0 < q < α. Since P is monic, it has a root above 2. Growth can therefore be positive at arbitrarily long finite wavelengths while its rate tends to zero.
+
+#### Measuring the drift
+
+For [XB-8](../runs/2026-12-27_walk_crossed8.md), e and b count electric and magnetic phase changes in units of 1/256 of a turn. The sideways forecast for nonzero b is −e/b cells per tick, equivalent to `−Ex/(4 Bz)` in the raw field arrays. The factor of four comes from the field update. The control launches at b = 0 use reflection symmetry and no division.
+
+Integrating the current keeps track of crossings of the periodic boundary. The [plan](../runs/2026-12-27_walk_crossed8_REGISTRATION.md) uses three triangular moving averages of that displacement. The first and last give the full-window velocity. The middle one splits the window into two checks that share data. For the doubled drive the final displacement alone gives −16.6173/120 ≈ −0.13848, outside the 10% band around −0.125. Averaging out the circular motion gives −0.12136230, inside the band. The largest error in either component over a half-window was 5.002% against a 20% limit. The two gauges agreed exactly across 1,185 pairs of snapshots including the starts.
+
+The four controls used two magnetic fields without an electric drive, a symmetric point launch with only the electric drive and the same launch with neither field. A zero mean displacement for that symmetric launch says little about an arbitrary starting packet. Changing box size also changed the preparation and observation interval. Two sizes cannot establish convergence.
 
 #### Two frequencies with mobile ions
 
@@ -2189,7 +2456,7 @@ The [solver](../src/simtheory/contracts/lattice_em_two_species.py) uses separate
 
 #### Auditing the gauge-walk rehearsal
 
-Use the [versions and calibration](../runs/2026-12-25_walk_gauge_hardware_REHEARSAL.md#first-execution-and-provenance) in the rehearsal record with the `hardware-plan` packages. From the repository root the following command checks the archived local batch without drawing new shots.
+For the historical 25 December run, use the [versions and calibration](../runs/2026-12-25_walk_gauge_hardware_REHEARSAL.md#first-execution-and-provenance) in the rehearsal record with the `hardware-plan` packages. From the repository root the following command checks the archived local batch without drawing new shots.
 
 ```sh
 PYTHONPATH=src python -O experiments/walk_gauge_hardware.py --check runs/quantum/2026-12-25_walk_gauge_fake_fez.jsonl --calibration runs/quantum/2026-12-12_fake_fez.calibration.json.gz
@@ -2200,6 +2467,33 @@ For each row let T be the absolute error in the D+ fraction. From 1,000 resample
 The [rehearsal record](../runs/2026-12-25_walk_gauge_hardware_REHEARSAL.md) separates the pre-sampling text hash from the delivered draft hash. A later clarification to the prose and stricter checks in the runner left the machine plan, circuits, decision and first counts unchanged. A file audit checks internal consistency. A live attempt would need independent retrieval of the circuits and counts and reconciliation against job history. The draft authorizes no attempt or retry.
 
 The delivered draft at `656009b` had the text hash in that record. The [three edits after SP](https://github.com/ChapmIndustries/simulation-theory/blob/fb7433df238a03900088e7463fc55f767cf886a1/runs/2026-12-25_walk_gauge_hardware_REGISTRATION_DRAFT.md) brought the draft text SHA-256 to `4b943dfdf013a6d893178b5b366daac590b056e5f73211f7a74e41daae326872` at `fb7433d`. They changed the requirements for a future freeze and clarified the virtual rotation. The earlier sample, executable plan and rehearsal record are unchanged. This hash identifies the amended draft only.
+
+**26 December packet.** The [CC registration](../runs/2026-12-26_gauge_walk_hw_REGISTRATION.md) has SHA-256 `7a9226aa12cbef7fc8bbe69fc0a2e35621c6d1cf91e5d731d709147a8237dc41`. It freezes the rehearsal and prospective scoring while retaining the earlier targets. To check a saved simulation without a provider connection, run this command at the repository root.
+
+```sh
+PYTHONPATH=src python -S experiments/walk_gauge_hardware.py --verify runs/quantum/2026-12-26_gauge_walk_hw_fake_fez.json
+```
+
+Repeat with [Kingston](../runs/quantum/2026-12-26_gauge_walk_hw_fake_kingston.json) and [Torino](../runs/quantum/2026-12-26_gauge_walk_hw_fake_torino.json). Compare each result with the corresponding [transcript](../runs/2026-12-26_gauge_walk_hw_stdout.txt) section. Fez and Kingston return 0. Torino returns 1 for a valid scientific failure. A malformed record cannot establish that result. Both flux cases on fake Torino exceed the bound of 0.10. Its one-arm case passes. The [two diagnostic circuits](../runs/2026-12-26_gauge_walk_hw_REHEARSAL.md#results) do not alter the score.
+
+The [runner](../experiments/walk_gauge_hardware.py) now includes a guarded one-job path. The [registration](../runs/2026-12-26_gauge_walk_hw_REGISTRATION.md#one-job-limits-and-aborts) fixes the device selection rule, wire, shot count and circuit order in advance. The three simulator scores cannot choose the device. The estimate of 16.336 QPU seconds assumes one batch. The plan requires 20 seconds available and a 20-second execution setting. A delayed timer can overrun it. Stop if a hard ceiling is essential. An uncertain response requires reconciliation of the same attempt, with no replacement job. Independent retrieval and the witnessed record are necessary to establish origin.
+
+#### Auditing the Fez job
+
+The [published result](../runs/2026-12-27_WE-AB-1_ibm_fez.md) identifies `ibm_fez`, wire 0, job `dco937ss3rfc73bhjf80`, and the reviewed revision [`90a0dfe`](https://github.com/ChapmIndustries/simulation-theory/commit/90a0dfe61d47e8d31225123b31b226ca23bab987). The packet review [moved to GO](../handoff/reviews/REVIEW_TA_PR117_Grok_2026-12-26.md) after a replay in the pinned environment. That decision covered readiness. Run the [second reader](../impl/weab1_second_reader.py) offline with `python -BS impl/weab1_second_reader.py` from the repository root to check the [archived files](../runs/2026-12-27_WE-AB-1_ibm_fez/).
+
+**Scoring.** For each science row, T is the absolute difference between the observed fraction of zeros and the ideal fraction. U is the 995th smallest such error in 1,000 resamples of 8,192 trials using the fixed seeds. The rule requires max(T, U) + 0.02 strictly below 0.10 in every row. [ED](../runs/2026-12-27_ED_WEAB1_analysis.md) recovered the inclusive passing ranges of zero counts, 7,592–8,192 for zero phase, 0–597 for a half turn and 3,546–4,636 for one arm. All three passed (PPP). The largest score was 0.073955078125. The reader had seen the recorded verdict before analysing the data. Its independence lies in the implementation.
+
+**What remains unresolved?** The submission stopped with `INVALID usage pending`. The archive reports two later read-only collections with identical raw bytes, one usage entry of zero and another of 13 seconds. The final record reports 13 seconds against a 16.336-second estimate and 20-second setting. The usage files alone cannot date those reads. The reported balance of 277 seconds out of 600 also needs provider confirmation.
+
+The [comparison](../runs/2026-12-27_ED_WEAB1_comparison.md) preserves four cautions.
+
+1. The account describes Claude entering the confirmations at Chris’s request under standing permission. The archive lacks independently attributable evidence of the specific typed confirmation and contemporaneous witness copies required by the [runbook](RUNBOOK_GaugeWalkHardware.md). Document that difference or supply the original evidence.
+2. The forecast was **above 0.84**. It supplied a threshold, without a point prediction.
+3. The redacted log has a retrospective [checksum](../runs/2026-12-27_WE-AB-1_ibm_fez/SHA256SUMS). No independent advance fingerprint of the original log is shown.
+4. The stated offline check time and the Git timestamp for the note differ by 241 seconds if read literally. Original logs are needed to settle timing. Clock differences or rounding could matter.
+
+To verify attribution, independently match the provider’s ordered inputs, options, layout, raw shot order, device and final charges. Check account history for additional attempts. Obtain the witness records for the intent and returned job ID. A local replay cannot establish those facts, and the job does not clear the separate hardware-block test.
 
 #### Physical scope
 
@@ -2903,7 +3197,7 @@ No hardware access is required to replay these software attack experiments.
 
 ### Experiment index
 
-Use this index to find the code for a question. It covers all 123 top-level Python programs in [experiments](../experiments/) at [`8f21374`](https://github.com/ChapmIndustries/simulation-theory/tree/8f21374b8721f297a7c716db4b16cdb37585a63c). The [run notes](../runs/) give the inputs and limits of each study. A listed program may be a plan, a control or a check on existing data. Hardware submissions require separate approval.
+Use this index to find the code for a question. It covers all 138 top-level Python programs in [experiments](../experiments/) at [`2688319`](https://github.com/ChapmIndustries/simulation-theory/tree/2688319f0f1e4514d2fa229800e6a20cd03a5aea). The [run notes](../runs/) give the inputs and limits of each study. Some programs plan a test or check existing data. [WE-AB-1](#auditing-the-fez-job) has an archived record. [WE-AB-2](#could-the-chip-also-represent-position) has a local runner only.
 
 <details>
 <summary>Find a program by question</summary>
@@ -2913,14 +3207,23 @@ Use this index to find the code for a question. It covers all 123 top-level Pyth
 | How do the field and walk affect each other? | [walk_aharonov_bohm.py](../experiments/walk_aharonov_bohm.py), [coupled_block_run.py](../experiments/coupled_block_run.py), [walk_backreaction.py](../experiments/walk_backreaction.py), [closed_system.py](../experiments/closed_system.py), [walk_plasma.py](../experiments/walk_plasma.py) |
 | How do recoil and the dilute limit affect the walk? | [recoiling_walker.py](../experiments/recoiling_walker.py), [walk_plasma2.py](../experiments/walk_plasma2.py) |
 | Can the walk restore a uniform field? | [walk_plasma3.py](../experiments/walk_plasma3.py), [rational_phase_walk.py](../src/simtheory/contracts/rational_phase_walk.py), [independent grid check](../tests/test_rational_phase_oracle.py) |
-| How does the period change across stripes? [XB-4](../runs/2026-12-26_walk_plasma4.md) | [walk_plasma4.py](../experiments/walk_plasma4.py), [walk_waves.py](../src/simtheory/contracts/walk_waves.py), [independent grid check](../tests/test_wave_oracle.py), [walk_plasma4_mutants.py](../experiments/walk_plasma4_mutants.py) |
-| Does transverse light travel or fade? [XB-5](../runs/2026-12-26_walk_light5.md) | [walk_light5.py](../experiments/walk_light5.py), [walk_light.py](../src/simtheory/contracts/walk_light.py), [independent check](../tests/test_walk_light_oracle.py), [walk_light5_mutants.py](../experiments/walk_light5_mutants.py) |
+| How does the period change across stripes? [XB-4](../runs/2026-12-26_walk_plasma4.md) | [walk_plasma4.py](../experiments/walk_plasma4.py), [walk_waves.py](../src/simtheory/contracts/walk_waves.py), [independent grid check](../tests/test_wave_oracle.py), [walk_plasma4_mutants.py](../experiments/walk_plasma4_mutants.py), [shared XB-4 routines](../src/simtheory/walk_plasma_xb4.py) |
+| Does transverse light travel or fade? [XB-5](../runs/2026-12-26_walk_light5.md) | [walk_light5.py](../experiments/walk_light5.py), [walk_light.py](../src/simtheory/contracts/walk_light.py), [independent check](../tests/test_walk_light_oracle.py), [walk_light5_mutants.py](../experiments/walk_light5_mutants.py), [shared XB-5 routines](../src/simtheory/walk_light_xb5.py) |
+| How do orientation, packet speed and pulse size affect the result? [XB-6](../runs/2026-12-26_walk_light6.md) | [walk_light6.py](../experiments/walk_light6.py), [walk_light6_mutants.py](../experiments/walk_light6_mutants.py), [tests](../tests/test_walk_light6.py) |
+| Which reflections change the beat? [DB](../runs/2026-12-26_walk_light_chiral.md) | [walk_light_chiral.py](../experiments/walk_light_chiral.py), [walk_light_chiral_mutants.py](../experiments/walk_light_chiral_mutants.py), [translation reduction](../src/simtheory/walk_light_cyclic.py) |
+| Which waves grow? [EA](../runs/2026-12-27_walk_instability.md) | [walk_instability.py](../experiments/walk_instability.py), [walk_instability_mutants.py](../experiments/walk_instability_mutants.py), [map](../src/simtheory/walk_stability.py) |
+| Can a packet return? [XB-7](../runs/2026-12-26_walk_landau7.md) | [walk_landau7.py](../experiments/walk_landau7.py), [walk_landau7_feedback.py](../experiments/walk_landau7_feedback.py), [walk_landau7_mutants.py](../experiments/walk_landau7_mutants.py), [rule](../src/simtheory/contracts/walk_magnetic.py) |
+| Does a second program reproduce the magnetic steps? [DF](../runs/2026-12-26_walk_magnetic_ref_ERRATA.md) | [walk_magnetic_differential.py](../experiments/walk_magnetic_differential.py), [reference](../impl/walk_magnetic_ref.py) |
+| How fast does the orbit drift? [XB-8](../runs/2026-12-27_walk_crossed8.md) | [walk_crossed8.py](../experiments/walk_crossed8.py), [walk_crossed8_mutants.py](../experiments/walk_crossed8_mutants.py), [rule](../src/simtheory/contracts/walk_crossed.py) |
+| Can another program reproduce transverse light? [CB](../runs/2026-12-26_walk_light_cleanroom.md) | [walk_light_ref.py](../impl/walk_light_ref.py), [walk_light_differential.py](../experiments/walk_light_differential.py), [proposed errata](contracts/ERRATA_RationalPhaseWalk_v0.3.md) |
 | Does a second spatial walk agree at every tick? [BB](../runs/2026-12-26_walk_waves_cleanroom.md) | [walk_waves_ref.py](../impl/walk_waves_ref.py), [walk_waves_differential.py](../experiments/walk_waves_differential.py), [proposed errata](contracts/ERRATA_RationalPhaseWalk_v0.1-v0.2.md) |
 | Can two rhythms be separated and every sign reversed? [BC](../runs/2026-12-26_spectral_xb34.md) | [spectral_xb34.py](../experiments/spectral_xb34.py), [spectral.py](../src/simtheory/spectral.py), [third-step check](../tests/test_spectral_witness.py) |
+| Which links reverse exactly? [CE-1](../runs/2026-12-26_sign_symmetry.md) | [Prediction and replay](../tests/test_sign_symmetry.py), [exact fractions](../runs/2026-12-26_sign_symmetry_predictions.tsv) |
 | Can a second program reproduce the uniform walk? [AB](../runs/2026-12-26_rational_phase_walk_cleanroom.md) | [rational_phase_walk_ref.py](../impl/rational_phase_walk_ref.py), [rational_phase_walk_differential.py](../experiments/rational_phase_walk_differential.py) |
 | Can we replay the uniform chain and check a published grid? [AC-1](../runs/2026-12-26_rphase_ledger.md) | [rphase_ledger_chain.py](../experiments/rphase_ledger_chain.py), [rphase_ledger.py](../src/simtheory/rphase_ledger.py), [rphase_audit.py](../src/simtheory/rphase_audit.py), [verify_tool.py](../src/simtheory/verify_tool.py), [rphase_ledger_mutants.py](../experiments/rphase_ledger_mutants.py) |
 | Which predictions failed in lesson 11? [AE-1](../runs/2026-12-26_explorer_lesson11.md) | [walk_plasma_lab.js](../viewer/walk_plasma_lab.js), [reference generator](../tests/fixtures/generate_walk_plasma_lab.py), [browser check](../viewer/check_lesson11_browser.js), [walk_plasma_lab_mutants.py](../experiments/walk_plasma_lab_mutants.py) |
 | Do more ripples always beat faster? [BE-1](../runs/2026-12-26_explorer_lesson12.md) | [walk_waves_lab.js](../viewer/walk_waves_lab.js), [reference generator](../tests/fixtures/generate_walk_waves_lab.py), [browser check](../viewer/check_lesson12_browser.js), [walk_waves_lab_mutants.py](../experiments/walk_waves_lab_mutants.py) |
+| When does light fade? [CE-2](../runs/2026-12-26_explorer_lesson13.md) | [walk_light_lab.js](../viewer/walk_light_lab.js), [reference generator](../tests/fixtures/generate_walk_light_lab.py), [browser check](../viewer/check_lesson13_browser.js), [walk_light_lab_mutants.py](../experiments/walk_light_lab_mutants.py) |
 | Does the recoil rule reproduce every snapshot? | [recoiling_walker_ref.py](../impl/recoiling_walker_ref.py), [recoiling_walker_differential.py](../experiments/recoiling_walker_differential.py) |
 | Can a learner compare recoil and a fixed body? | [recoil_lab.js](../viewer/recoil_lab.js), [reference frames](../tests/fixtures/generate_recoil_lab.py), [browser check](../viewer/check_lesson10_browser.js) |
 | Which faults can the new checks detect? | [walk_plasma3_mutants.py](../experiments/walk_plasma3_mutants.py), [coupled_audit_mutants.py](../experiments/coupled_audit_mutants.py), [recoil_lab_mutants.py](../experiments/recoil_lab_mutants.py) |
@@ -2946,7 +3249,10 @@ Use this index to find the code for a question. It covers all 123 top-level Pyth
 | Can workers copy, predict or evade checks? | [pos_audit.py](../experiments/pos_audit.py), [pos_audit_region.py](../experiments/pos_audit_region.py), [pos_predict.py](../experiments/pos_predict.py), [pos_adaptive.py](../experiments/pos_adaptive.py) |
 | How do workers communicate? | [pos_net_pilot.py](../experiments/pos_net_pilot.py), [pos_procs.py](../experiments/pos_procs.py), [pos_tcp.py](../experiments/pos_tcp.py), [pos_serve.py](../experiments/pos_serve.py) |
 | What do verification, repair and settlement cost? | [pos_econ.py](../experiments/pos_econ.py), [pos_window.py](../experiments/pos_window.py), [pos_settle.py](../experiments/pos_settle.py), [rollback_cost.py](../experiments/rollback_cost.py) |
-| How do we test the walk on a circuit? | [walk_hardware_plan.py](../experiments/walk_hardware_plan.py), [walk_hardware_run.py](../experiments/walk_hardware_run.py), [walk_momentum_plan.py](../experiments/walk_momentum_plan.py), [walk_momentum_run.py](../experiments/walk_momentum_run.py), [walk_gauge_hardware.py](../experiments/walk_gauge_hardware.py) |
+| How do we test the walk on a circuit? | [walk_hardware_plan.py](../experiments/walk_hardware_plan.py), [walk_hardware_run.py](../experiments/walk_hardware_run.py), [walk_momentum_plan.py](../experiments/walk_momentum_plan.py), [walk_momentum_run.py](../experiments/walk_momentum_run.py) |
+| What did the simulators predict for a phase switch? [WE-AB-1](../runs/2026-12-26_gauge_walk_hw_REHEARSAL.md) | [walk_gauge_hardware.py](../experiments/walk_gauge_hardware.py), [gauge_packet.py](../src/simtheory/quantum/gauge_packet.py), [operator guide](RUNBOOK_GaugeWalkHardware.md) |
+| What did the Fez archive contain? [ED](../runs/2026-12-27_ED_WEAB1_comparison.md) | [Independent reader](../impl/weab1_second_reader.py), [saved counts](../runs/2026-12-27_WE-AB-1_ibm_fez.md) |
+| How would a position register work? [WE-AB-2 draft](../runs/2026-12-27_WE-AB-2_REGISTRATION_DRAFT.md) | [walk_gauge_hardware2.py](../experiments/walk_gauge_hardware2.py), [local design](../src/simtheory/quantum/gauge_walk_hw2.py) |
 | How do we test the four-site model? | [schwinger_plan.py](../experiments/schwinger_plan.py), [schwinger_run.py](../experiments/schwinger_run.py), [schwinger_wrong_models.py](../experiments/schwinger_wrong_models.py), [schwinger_noise_run.py](../experiments/schwinger_noise_run.py) |
 | How do we check quantum results and records? | [quantum_bootstrap_coverage.py](../experiments/quantum_bootstrap_coverage.py), [ibm_readonly_rehearsal.py](../experiments/ibm_readonly_rehearsal.py), [quantum_block_demo.py](../experiments/quantum_block_demo.py), [qblock_chain5_golden.py](../experiments/qblock_chain5_golden.py) |
 | Can a supplier steer a result? | [qblock_steering.py](../experiments/qblock_steering.py), [qblock_steer_v5.py](../experiments/qblock_steer_v5.py), [qblock_steer_v6.py](../experiments/qblock_steer_v6.py) |
@@ -2958,9 +3264,29 @@ Use this index to find the code for a question. It covers all 123 top-level Pyth
 
 ## Appendix D: change lists
 
+### Changes in v1.0.37
+
+This edition and [Roadmap v1.9.23](ROADMAP.md) incorporate the previous handoff and bring the record through [`2688319`](https://github.com/ChapmIndustries/simulation-theory/tree/2688319f0f1e4514d2fa229800e6a20cd03a5aea).
+
+| Where | Change and evidence |
+| --- | --- |
+| Sections 1 and 4.2 | Explained [mirror symmetry](#which-mirror-changes-the-wave), the [growth correction](#can-a-small-wave-grow), the [failed return and turning orbit](#why-did-the-walker-miss-the-turn) and [crossed-field drift](#what-makes-the-circle-drift). |
+| Sections 4.3, 9 and 10 | Distinguished [Fez science and provider evidence](#what-did-the-fez-record-show). Kept [WE-AB-2](#could-the-chip-also-represent-position) at draft status. |
+| Appendices C and E | Added [replays and helper changes](#replaying-the-new-walk-tests), calculations, [hardware audit](#auditing-the-fez-job), reviews, 11 programs and the new evidence entries. |
+
+### Changes in v1.0.36
+
+The 26 December handoff for v1.0.36 and Roadmap v1.9.22 remained outside Git. The following entries describe what that handoff added to v1.0.35. The later Fez job is covered [above](#what-did-the-fez-record-show).
+
+| Where | Change and evidence |
+| --- | --- |
+| Sections 1 and 4.2 | Added the [mirror comparison](#what-happens-when-we-turn-the-wave), [independent replay](#can-a-second-program-reproduce-the-light) and [lesson 13](#try-the-light-cutoff-in-lesson-13). Explained the [reversal](#checking-the-mirror-links) while preserving BC’s strict FAIL. |
+| Sections 4.3 and 8–11 | Distinguished a [successful rehearsal](#can-one-qubit-reproduce-the-detector-switch) from the simulated Torino failure before the reported hardware submission. Updated quiz counts and open questions. |
+| Appendices C and E | Added [reproduction records](#reproducing-the-pr-117-results), [direction and speed checks](#checking-the-turned-waves), [SY](../handoff/reviews/REVIEW_SY_PR116_Grok_2026-12-26.md) and [SZ](../handoff/reviews/REVIEW_SZ_XB5_Gemini_2026-12-26.md). Added four programs to the [index](#experiment-index). |
+
 ### Changes in v1.0.35
 
-The [opening summary](#changes-since-last-version) covers the changes since v1.0.34. [Roadmap v1.9.21](ROADMAP.md#upcoming-checks) identifies the next tests.
+The [previous paper](https://github.com/ChapmIndustries/simulation-theory/blob/d8746ace1a3065a5291d0021350246760a7f8993/docs/WHITEPAPER.md#changes-since-last-version) and [roadmap](https://github.com/ChapmIndustries/simulation-theory/blob/d8746ace1a3065a5291d0021350246760a7f8993/docs/ROADMAP.md) record the changes since v1.0.34.
 
 | Where | Change and evidence |
 | --- | --- |
@@ -3279,9 +3605,17 @@ The main text of sections 1 to 4 is written for a first-time reader. This append
 | **Proof and separate numerical checks** | [XB-2](../runs/2026-12-26_walk_plasma2.md) excludes the weak, smooth branch in CoupledBlock v0.2 and v0.3. Original subtotal **FAIL**, four-channel supplement **PASS**. The proof concerns the older rules. |
 | **Local pre-run prediction** | [XB-3 PASS](../runs/2026-12-26_walk_plasma3.md#measured-periods). The nine uniform-field periods lay outside the narrow brackets but within 0.0095% of both endpoints, inside the 1% test. All 18 controls held a constant field. |
 | **Local pre-run prediction** | [XB-4 PASS](../runs/2026-12-26_walk_plasma4.md). One of four periods fell in its narrow bracket. All four passed the 0.4% test and both spatial checks. All eight controls kept their field fixed. |
-| **Local pre-run prediction** | [XB-5 PASS](../runs/2026-12-26_walk_light5.md). Six standing-wave frequencies and four driven fits passed. One diagonal, two densities, no packet speed measurement. |
+| **Local pre-run prediction** | [XB-5 PASS](../runs/2026-12-26_walk_light5.md). Six standing-wave frequencies and four driven fits passed. One diagonal, two densities, phase progression only in this test. |
+| **Local pre-run prediction** | [XB-6 PASS](../runs/2026-12-26_walk_light6.md). A mirror pair split by 2.04%. The diagonal packet moved at 0.4682 cells per tick. The smooth correction relative to the starting pulse quadrupled when the pulse doubled. |
+| **Local pre-run prediction** | [DB PASS](../runs/2026-12-26_walk_light_chiral.md). All 152 nontrivial mirror comparisons and 360 overlapping symmetry checks passed. |
+| **Targets in Git and local measurement plan** | [EA PASS](../runs/2026-12-27_walk_instability.md). Three growing modes, one bounded control during observation. The corrected smooth fractions concern a separate calculation. |
+| **Local pre-run predictions** | [XB-7 original FAIL](../runs/2026-12-26_walk_landau7.md). Original pairing failed flatness and orbit closure. The turning orbit passed. The ordinary-integer coefficient claim failed. The separately frozen correction and the short feedback pilot passed. |
+| **Independent implementation** | [DF](../runs/2026-12-26_walk_magnetic_ref_ERRATA.md). No differences over 3,864 magnetic transitions. |
+| **Local pre-run prediction** | [XB-8 PASS](../runs/2026-12-27_walk_crossed8.md). Five drift cases and four controls with the preselected moving average. |
+| **Independent implementation** | [CB PASS](../runs/2026-12-26_walk_light_cleanroom.md). The two programs agreed on 3,488 transitions plus 278 initial states. The [errata](contracts/ERRATA_RationalPhaseWalk_v0.3.md) remain proposals. |
 | **Independent implementation** | [BB PASS](../runs/2026-12-26_walk_waves_cleanroom.md). Zero differences on 3,825 spatial walk states and fingerprints, including starts. |
 | **Diagnostic on known signals and new sign controls** | [BC FAIL](../runs/2026-12-26_spectral_xb34.md). P1 separated both rhythms in 13/13. P2 failed for six nonuniform pairs on the same link. Both other comparisons passed 39/39. |
+| **Derivation and replay** | [CE-1 PASS](../runs/2026-12-26_sign_symmetry.md). Exact mirror pairing and all 768 third-hop edge comparisons passed. The earlier same-link failure stands. |
 | **Independent implementation** | [AB PASS](../runs/2026-12-26_rational_phase_walk_cleanroom.md). The uniform walk agreed on 65,080 paired states and fingerprints. Two checks on unreachable inputs differed. |
 | **Local replay and sampling** | [AC-1 PASS](../runs/2026-12-26_rphase_ledger.md). Full replay checked 1,000 transitions. The timed sample would find one false published cell with probability 1/250. |
 | **Independent implementation** | [ZB-1 PASS](../runs/2026-12-26_recoiling_walker_cleanroom.md). The two programs agreed on all 1,111 snapshots and fingerprints from 262 histories. |
@@ -3290,8 +3624,11 @@ The main text of sections 1 to 4 is written for a first-time reader. This append
 | **Offline reproduction** | [YE-1 PASS](../runs/2026-12-26_explorer_lesson9.md). Lesson 9 matched 73 field fingerprints including starts. |
 | **Offline reproduction** | [ZE-1 PASS](../runs/2026-12-26_explorer_lesson10.md). The recoil lesson matched all 40 frames. The browser checked all 132 choices on that version of the quiz. Learning outcomes remain open. |
 | **Reproduction and prediction** | [Lesson 11](../runs/2026-12-26_explorer_lesson11.md) matched 9,225 frames. **AE-1 FAIL** on the short period and the first speed sample at high density. At that release the browser checked 144 choices. |
-| **Reproduction** | [BE-1 PASS](../runs/2026-12-26_explorer_lesson12.md). Four standing waves matched. The offline browser checked 35,072 plotted points and all 156 quiz choices. |
-| **Local rehearsal only** | The [gauge-walk circuit](../runs/2026-12-25_walk_gauge_hardware_REHEARSAL.md) passed three simulated cases. Hardware remains DRAFT. No IBM job or QPU time. |
+| **Reproduction** | [BE-1 PASS](../runs/2026-12-26_explorer_lesson12.md). Four standing waves matched. The offline browser checked 35,072 plotted points and all 156 quiz choices then available. |
+| **Reproduction** | [CE-2 PASS](../runs/2026-12-26_explorer_lesson13.md). Four driven histories, 12,384 raw field readings and 168 quiz choices checked. |
+| **Local rehearsals only** | The [first Fez simulation](../runs/2026-12-25_walk_gauge_hardware_REHEARSAL.md) passed. [CC](../runs/2026-12-26_gauge_walk_hw_REHEARSAL.md) matched all predictions including two flux failures on fake Torino. Both were simulations. |
+| **Archived hardware claim** | [WE-AB-1 Fez](../runs/2026-12-27_WE-AB-1_ibm_fez.md). All three science rows passed. [ED](../runs/2026-12-27_ED_WEAB1_comparison.md) agreed on the same job. Provider origin unverified. |
+| **Hardware draft** | [WE-AB-2](../runs/2026-12-27_WE-AB-2_REGISTRATION_DRAFT.md). Position, direction and path label. No hardware run. |
 | **Local calculation** | [Drift and undriven v0.2 plasma](../runs/2026-12-25_em_cone.md) matched the full grid for every query tested. On the small torus the original timings showed a crossover. |
 | **Local calculation** | The [one-way coupled cone](../runs/2026-12-25_coupled_cone.md) matched the full grid in 16,176 comparisons on random histories. Its first EM input saving at side 13 applies to a 4 × 4 query at delay four. |
 | **Independent software replay** | After [two interpretation changes](../runs/2026-12-25_coupled_differential.md), a second implementation matched the original walk and plasma histories and all 1,024 random cases. |
@@ -3411,8 +3748,10 @@ The sound test labels the three directions q, r and q+r in the axial coordinates
 * **Energy flows.** The v0.1 drift rule derives heat from the work of the current. The [v0.2 fluid](contracts/CONTRACT_LatticeEM_v0.2.md) carries kinetic energy on links. Neither of the two slab measurements establishes a general energy bound. In the [v0.3 driven example](../runs/2026-12-25_light_in_plasma.md#exact-checks-and-energy), account for work supplied by the source. In [combined test 2](../runs/2026-12-25_coupled_block.md) the plasma energy excludes the walker. In [v0.4](../runs/2026-12-25_magnetized_plasma.md) the magnetic terms cancel in the work at each pair of links.
 * **Further work checks.** [Mobile ions](../runs/2026-12-25_two_species.md) can exhaust their supply at a cell. The resulting work enters the balance with its sign. In [combined test 3](../runs/2026-12-25_walk_backreaction.md), the walk supplies work to a classical field. In [XA-1](#checking-the-reversal), two signed walk entries and a correction for actual electron transfers balance the field and carrier energy. In v0.3 the fixed support takes the remaining impulse. In [YA-1](../runs/2026-12-26_recoiling_walker.md#where-the-momentum-went) the tag and grains take it locally. The change in each body’s kinetic energy is paid from its internal energy and any local work credit.
 * **A separate uniform-field test.** [XB-3](../runs/2026-12-26_walk_plasma3.md#why-the-controls-matter) checks signed field work and an oscillation sustained by feedback. Its [rule](contracts/CONTRACT_RationalPhaseWalk_v0.1.md#4-checks-and-scope-of-conservation) leaves mechanical recoil open.
-* **Standing waves.** [XB-4](../runs/2026-12-26_walk_plasma4.md) predicts different periods for different stripe spacings. [BC](../runs/2026-12-26_spectral_xb34.md) separated two rhythms but failed its strict same-link comparison.
-* **Transverse waves.** [XB-5](../runs/2026-12-26_walk_light5.md) measures decay below cutoff and phase advance above it for one diagonal. Its balance includes signed work from the external source.
+* **Standing waves.** [XB-4](../runs/2026-12-26_walk_plasma4.md) predicts different periods for different stripe spacings. [BC](../runs/2026-12-26_spectral_xb34.md) separated two rhythms but failed its strict same-link comparison. [CE-1](#checking-the-mirror-links) shows why the reflected comparison holds.
+* **Transverse waves.** [XB-5](../runs/2026-12-26_walk_light5.md) measures decay below cutoff and phase advance above it for one diagonal. Its balance includes signed work from the external source. [XB-6](#checking-the-turned-waves) adds other directions for standing waves and a diagonal speed measurement. [CB](#can-a-second-program-reproduce-the-light) checks the v0.3 rule on the XB-5 histories and seeded inputs.
+* **Direction and growth.** [DB](#the-mirror-calculation) derives the mirror split. [EA](#checking-growth-on-the-grid) separates integer growth from errors in the smooth map.
+* **Turning and drift.** [XB-7](#why-did-the-walker-miss-the-turn) distinguishes a periodic signal from a returning centre. [XB-8](#measuring-the-drift) measures a moving centre under imposed fields.
 
 | Topic | The plan | What we know so far |
 | --- | --- | --- |

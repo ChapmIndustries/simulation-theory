@@ -171,14 +171,14 @@ async function check(browser, url) {
   await click("rcQuiz");
   assert.equal(await el("qjump").inputValue(), "30");
   await page.locator('button[data-qa="1"]').click();
-  assert.equal(await text("qscore"), "Score 1 of 1 answered (42 questions)");
+  assert.equal(await text("qscore"), "Score 1 of 1 answered (48 questions)");
   await click("openRecoil");
   assert.equal(await text("rcTime"), stopped);
   await click("rcReset");
   await gated();
   assert.ok(!await el("rcFreeze").isChecked() && !await el("rcPlasma").isChecked());
-  await tab(13);
-  assert.equal(await text("qscore"), "Score 1 of 1 answered (42 questions)");
+  await tab(15);
+  assert.equal(await text("qscore"), "Score 1 of 1 answered (48 questions)");
   await tab(0);
   assert.equal(await text("block"), gas);
   assert.equal(await text("play"), "Play");

@@ -1,0 +1,53 @@
+{
+  "group": "Crossed fields",
+  "questions": [
+    {
+      "n": 46,
+      "group": "Crossed fields",
+      "q": "With the electric field pointing east and the magnetic field coming out of the screen, the walker drifts south. Keep the magnetic field fixed and point the electric field west. What changes?",
+      "opts": [
+        "The centre drifts north and the loops still turn the same way.",
+        "The centre drifts west along the electric field.",
+        "The centre drifts south and the loops turn the other way.",
+        "Both the drift and the loops stop."
+      ],
+      "limit": false,
+      "correct": 0,
+      "why": "The track moves north when E changes from +1 to −1 at B = +16. In both runs the moving dot goes around the centre in the same direction.",
+      "section": "Lesson 15, Flip E, and XB-8, Forecast versus measurement",
+      "miscon": "The direction in which the dot circles and the direction in which its centre travels can change separately."
+    },
+    {
+      "n": 47,
+      "group": "Crossed fields",
+      "q": "Why compare the first and last gold squares instead of dividing the final dot’s height by 120 ticks?",
+      "opts": [
+        "Only the gold squares come from the walk.",
+        "The dot always returns to its starting height.",
+        "The squares average nearby positions, so the last part of a loop has less influence.",
+        "The squares guarantee an exact match to the forecast."
+      ],
+      "limit": false,
+      "correct": 2,
+      "why": "The dot can finish high or low in its loop. Each square smooths out much of that motion. The first and last squares are 80 ticks apart.",
+      "section": "Lesson 15, How the centre is measured, and XB-8, What moved",
+      "miscon": "A longer track can still end halfway through a loop."
+    },
+    {
+      "n": 48,
+      "group": "Crossed fields",
+      "q": "With B switched off, the lesson starts the walk at a single point. Its average position barely moves even with E on. What can you conclude?",
+      "opts": [
+        "An electric field can never change a walk.",
+        "This particular start gives almost no net movement. Other starts need their own tests.",
+        "The drift must be infinite because the forecast divides by B.",
+        "Every part of the walk stayed at the starting point."
+      ],
+      "limit": true,
+      "correct": 1,
+      "why": "The point start sends equal amounts in all four directions. Opposite motions can cancel in the average. The usual sideways forecast requires a nonzero magnetic field.",
+      "section": "Lesson 15, the point start, and XB-8, Forecast versus measurement",
+      "miscon": "A steady average can hide changes in where the walk spreads."
+    }
+  ]
+}

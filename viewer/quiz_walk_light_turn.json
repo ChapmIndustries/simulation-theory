@@ -1,0 +1,53 @@
+{
+  "group": "Turning light",
+  "questions": [
+    {
+      "n": 43,
+      "group": "Turning light",
+      "q": "Two mirror-image standing waves have the same wavelength. In the walk plasma the NE clock turns 0.461620023 radians per tick and the SE clock turns 0.471044695. Start the hands together. What happens by tick 64?",
+      "opts": [
+        "They stay together because the waves have equal wavelengths.",
+        "SE pulls ahead because it turns through a larger angle each tick.",
+        "NE pulls ahead because the smaller number means fewer ticks per cycle.",
+        "Whichever field reaches the greater height pulls ahead."
+      ],
+      "limit": false,
+      "correct": 1,
+      "why": "Each number is an angle per tick. The SE hand gains a little on every tick. The size of the field tells us how strongly it swings, while the hand shows the rhythm fitted to the record.",
+      "section": "Lesson 14, Turning light · XB-6, Frequencies of the connected waves",
+      "miscon": "Reading an angular frequency as the time per cycle or judging the rhythm from the height of a wave."
+    },
+    {
+      "n": 44,
+      "group": "Turning light",
+      "q": "With feedback off, both directions give 0.432915316 radians per tick. Switching off phase instead gives the same tie. The rates split when both connections are on. What do these controls tell us?",
+      "opts": [
+        "The two vacuum settings must give identical motion of the walkers.",
+        "The rectangular grid alone produces the split.",
+        "A vacuum wave has the same rhythm at every possible angle.",
+        "For this pair, the split appears only when the walk can respond and feed back into the field."
+      ],
+      "limit": false,
+      "correct": 3,
+      "why": "The same grid gives a tie in both controls. With feedback off, the field can still change the walk, but its current cannot change the field. With phase off, the walk produces no current in this test.",
+      "section": "Lesson 14, Turning light · XB-6, Exact accounting and scope",
+      "miscon": "Assuming that matching field readings mean the walkers behave alike, or that two matching directions cover every angle."
+    },
+    {
+      "n": 45,
+      "group": "Turning light",
+      "q": "In this walk plasma the fitted SE beat is about 2.04% faster than the NE beat. What else would you need to test whether a pulse travels faster along SE?",
+      "opts": [
+        "A longer recording of the same two standing waves at rest.",
+        "The highest field reading reached by each wave.",
+        "Matched pulses sent along NE and SE, tracking how far each pulse moves in the same time.",
+        "The two fitted rates printed with more decimal places."
+      ],
+      "limit": true,
+      "correct": 2,
+      "why": "The clocks count cycles of standing patterns. Pulse speed requires distance and time. XB-6 tracked a separate packet along one diagonal, leaving the NE and SE pulse speeds open.",
+      "section": "Lesson 14, Turning light · XB-6, Following a wave packet",
+      "miscon": "Taking a percentage difference in beat frequency as a measured difference in pulse speed."
+    }
+  ]
+}

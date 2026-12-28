@@ -8,7 +8,9 @@
 
     python -m simtheory.verify_tool --verify --rphase GENESIS_FILE TRUSTED_ROOT_HEX < chain
 
-EM, coupled and rational-phase chains use the same eight fields. Supply the tick-zero
+    python -m simtheory.verify_tool --verify --radiate GENESIS_FILE TRUSTED_ROOT_HEX < chain
+
+Field and walk chains use the same eight fields. Supply the tick-zero
 state root independently. Coupled rulesets prescribe identity streaming
 with T=0. Pin a length and tip as well if truncation must be detected.
 
@@ -128,16 +130,26 @@ def _field_verdict(mode: str, args: list[str], lines: list[bytes]) -> tuple[int,
     if len(args) != 2 or not _HEX64.match(args[1]):
         raise Unusable(f"{mode} needs GENESIS_FILE and a trusted lowercase 64-hex state root")
     try:
-        data, root = Path(args[0]).read_bytes(), bytes.fromhex(args[1])
-        state: EMState | CL.State | RationalPhaseWalk
-        if mode == "--rphase":
-            state = RP.read_genesis(data, root)
+        path, root = Path(args[0]), bytes.fromhex(args[1])
+        state: EMState | CL.State | RationalPhaseWalk | RL.State
+        if mode == "--radiate":
+            try:
+                from simtheory import radiate_ledger as RL
+            except ModuleNotFoundError as exc:
+                if exc.name != "numpy":
+                    raise
+                raise Unusable("--radiate requires NumPy") from exc
+            with path.open("rb") as token:
+                state = RL.read_genesis(token.read(RL.MAX_TOKEN + 1), root)
+            block = RL.genesis(state)
+        elif mode == "--rphase":
+            state = RP.read_genesis(path.read_bytes(), root)
             block = RP.genesis(state)
         elif mode == "--coupled":
-            state = CL.read_genesis(data, root)
+            state = CL.read_genesis(path.read_bytes(), root)
             block = CL.genesis(state)
         else:
-            state = EL.read_genesis(data, root)
+            state = EL.read_genesis(path.read_bytes(), root)
             block = EL.genesis(state)
     except (OSError, ValueError, L.InvalidBlock) as e:
         name = mode[2:] if mode != "--em" else "EM"
@@ -167,7 +179,7 @@ def verdict(argv: list[str], chain: bytes) -> tuple[int, str]:
     lines = chain.split(b"\n")
     if lines[-1] == b"":
         lines.pop()  # the newline that ends the last line; a missing final newline is allowed
-    if argv[:2] in (["--verify", "--em"], ["--verify", "--coupled"], ["--verify", "--rphase"]):
+    if len(argv) >= 2 and argv[0] == "--verify" and argv[1] in ("--em", "--coupled", "--rphase", "--radiate"):
         return _field_verdict(argv[1], argv[2:], lines)
     seed, w, h, a, d, obstacles, force = parse_args(argv)
     if not lines:

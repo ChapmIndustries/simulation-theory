@@ -1,11 +1,13 @@
 """FB sensitivity. Each trial changes one expression in the frozen reference only."""
 
 import sys
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from types import ModuleType
 
 from experiments import walk_crossed_differential as diff
+from simtheory.experiment_workers import worker_pool
 
 # label, 1-based table row, gauge, last included tick, from, to
 EDITS = (
@@ -74,28 +76,34 @@ def probe(module, row, gauge, end):
     return None
 
 
+def evaluate(source, edit):
+    name, row, gauge, end, old, new = edit
+    clean = probe(diff.ref, row, gauge, end)
+    if clean is not None:
+        raise RuntimeError(f"unclean baseline {name} {clean}")
+    module, digest = variant(source, name, old, new)
+    return digest, probe(module, row, gauge, end)
+
+
 def main():
     diff.verify()
     source = Path(diff.ref.__file__).read_bytes().decode("utf-8")
     hashes = set()
     killed = 0
-    for name, row, gauge, end, old, new in EDITS:
-        clean = probe(diff.ref, row, gauge, end)
-        if clean is not None:
-            raise RuntimeError(f"unclean baseline {name} {clean}")
-        module, digest = variant(source, name, old, new)
-        if digest in hashes:
-            raise ValueError("repeated mutant")
-        hashes.add(digest)
-        result = probe(module, row, gauge, end)
-        killed += int(result is not None)
-        print(
-            "KILL" if result else "SURVIVE",
-            name,
-            f"clean=0..{end} case={row}{gauge}",
-            result or "no difference",
-            f"sha256={digest}",
-        )
+    with worker_pool(1, limit=len(EDITS)) as pool:
+        results = pool.map(partial(evaluate, source), EDITS)
+        for (name, row, gauge, end, *_), (digest, result) in zip(EDITS, results, strict=True):
+            if digest in hashes:
+                raise ValueError("repeated mutant")
+            hashes.add(digest)
+            killed += int(result is not None)
+            print(
+                "KILL" if result else "SURVIVE",
+                name,
+                f"clean=0..{end} case={row}{gauge}",
+                result or "no difference",
+                f"sha256={digest}",
+            )
     passed = killed == len(EDITS) and killed >= 12
     print(
         f"FB reference mutants clean={len(EDITS)} killed={killed}/{len(EDITS)} "

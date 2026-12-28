@@ -1,6 +1,5 @@
 """FB. Run from the repository root with PYTHONPATH=src:. and -m experiments.walk_crossed_differential."""
 
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -10,6 +9,7 @@ import numpy as np
 from experiments import walk_crossed8 as original
 from impl import walk_crossed_ref as ref
 from simtheory.contracts import walk_crossed as law
+from simtheory.experiment_workers import worker_pool
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
@@ -181,9 +181,10 @@ def main():
     for path, digest in PINS.items():
         print(f"verified {digest}  {path}")
     # Start the largest grids first, emit results in registration order.
-    with ProcessPoolExecutor(max_workers=4) as pool:
-        jobs = {c: pool.submit(run_case, c) for c in sorted(ref.CASES, key=lambda c: -c.L)}
-        return report([jobs[c].result() for c in ref.CASES])
+    order = sorted(ref.CASES, key=lambda c: -c.L)
+    with worker_pool(4, limit=len(order)) as pool:
+        results = dict(zip(order, pool.map(run_case, order), strict=True))
+    return report([results[c] for c in ref.CASES])
 
 
 if __name__ == "__main__":

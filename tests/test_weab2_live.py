@@ -266,6 +266,8 @@ def test_live_refusals(fault, fast, monkeypatch, capsys):
                 "short": "insufficient", "drift": "pre-send drift", "split": "batch would split"}[fault] in err
     if fault in ("denied", "lost", "drift"):
         assert live.JOURNAL.exists() and cli.main(["--live", COMMIT]) == 2
+        # The early journal guard (not the later mkdir) must refuse the retry, before any credential read.
+        assert "prior intent" in capsys.readouterr().err
     assert (s.sends, s.reads) == (int(fault == "lost"), 0)
 
 

@@ -121,7 +121,7 @@ def triplet_prediction(L: int, lag: int, d: float) -> np.ndarray:
     x = np.zeros((blocks, 6, 6, 6))
     y = np.empty_like(x)
     r = np.indices((L, L)).reshape(2, n).T
-    neg = (-r % L) @ [L, 1]
+    neg = (-r % L) @ [L, 1]  # type: np.ndarray  # Integral index vector. NumPy 2.3 stubs infer float here.
     src = ((r[:, None, None] + E[:, None] - E) % L) @ [L, 1]
     channels = np.arange(6)
     c = [0.25]

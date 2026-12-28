@@ -7,12 +7,45 @@ from types import ModuleType
 
 import numpy as np
 
+from simtheory import walk_landau7 as prep
 from simtheory.contracts import walk_magnetic as mag
 
 ROOT = Path(__file__).resolve().parents[1]
+ORIGINAL_X = "b1c00b7ed465ffbb68a65f9dd6c23ab920099d601da892758f264c1bce811d6a"
+
+
+class LandauSource:
+    """Read the original XB-7 compilation unit from the two live files.
+
+    X fingerprints cover the entire mutated unit. Compile exactly the
+    bytes we hash, including the shared Harper seam, with no saved copy.
+    """
+
+    runner = ROOT / "experiments/walk_landau7.py"
+    shared = Path(prep.__file__)
+
+    def __str__(self):
+        return str(self.runner)
+
+    def read_text(self, encoding="utf-8"):
+        runner = self.runner.read_text(encoding=encoding)
+        helpers = self.shared.read_text(encoding=encoding)
+        # Reverse only the extraction. The extra import occupies one line.
+        prefix, suffix = runner.split("from simtheory.walk_landau7 import ")
+        unit = prefix + suffix.split("\n", 1)[1]
+        tau = helpers[helpers.index("TAU = "):helpers.index("def harper(")]
+        spectrum, packet = helpers[helpers.index("def harper("):].split("def project(")
+        unit = unit.replace("\n\ndef freeze(", tau + "def freeze(", 1)
+        unit = unit.replace("def h_angles(", spectrum + "def h_angles(", 1)
+        unit = unit.replace("def centre(", "def project(" + packet + "\n\ndef centre(", 1)
+        if sha256(unit.encode()).hexdigest() != ORIGINAL_X:
+            raise ValueError("XB-7 mutation source drift")
+        return unit
+
+
 FILES = {
     "M": Path(mag.__file__),
-    "X": ROOT / "experiments/walk_landau7.py",
+    "X": LandauSource(),
     "B": ROOT / "experiments/walk_landau7_feedback.py",
 }
 

@@ -8,7 +8,7 @@ from fractions import Fraction
 from math import comb
 
 from .contracts.lattice_em import EMState
-from .em_spot import MAX_K, SIDES
+from .em_spot import SIDES, sample_limit
 from .ledger import u64
 
 
@@ -24,7 +24,7 @@ class Session:
             raise ValueError("unsupported side")
         if type(self.blocks) is not int or not 1 <= self.blocks <= (500 if self.k is None else 32):
             raise ValueError("bad block count")
-        if self.k is not None and (type(self.k) is not int or not 1 <= self.k <= MAX_K):
+        if self.k is not None and (type(self.k) is not int or not 1 <= self.k <= sample_limit(self.side)):
             raise ValueError("bad sample size")
         if self.repeat_key is not None and (
             self.k is not None or type(self.repeat_key) is not bytes or len(self.repeat_key) != 32

@@ -456,7 +456,7 @@ def spot_exchange(
     for _ in range(job.blocks):
         mark = perf_counter_ns()
         flat = chain.advance()
-        clean = spot.Tree(chain.world)
+        clean = spot.Tree(chain.world, before)
         produce_ns += perf_counter_ns() - mark
         for row, (m, k) in enumerate(schedule):
             mark = perf_counter_ns()
@@ -464,7 +464,7 @@ def spot_exchange(
             after = clean
             if m:
                 fork, errors = trials.corrupt(chain.world, row, m)
-                after = spot.Tree(fork)
+                after = spot.Tree(fork, clean)
                 require(after.root != clean.root and len(errors) == m, "fault construction")
             child = spot.successor(tip, after)
             commit = frame(child.encode())
@@ -535,7 +535,7 @@ def spot_timing() -> None:
         print(json.dumps(full.summary()), flush=True)
         roots = set()
         times = []
-        for k in range(1, spot.MAX_K + 1):
+        for k in range(1, 17):  # JC's original sweep stays fixed.
             result = run_spot(trials.Session(side, 32, k))
             require(result["flat"] == full.root, "different full trajectory tip")
             roots.add(result["root"])
@@ -554,13 +554,13 @@ def main() -> None:
     mode.add_argument("--sweep", type=Path)
     mode.add_argument("--output", type=Path)
     mode.add_argument("--replay", nargs="+", type=Path)
-    mode.add_argument("--sample", type=int, help="JC01 live EM spot checks, k=1..16")
+    mode.add_argument("--sample", type=int, help="JC01 live EM checks, k=1..64 (1..16 at side 16)")
     mode.add_argument("--spot-trials", action="store_true", help="EM forks, default 500 heights")
     mode.add_argument("--spot-timing", action="store_true", help="registered full and sampled sweep")
     parser.add_argument("--trial-key", help="repeat disclosed trial stream, never for live mode")
     parser.add_argument("--replica", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--law", choices=LAWS)
-    parser.add_argument("--size", type=int, choices=tuple(ANCHORS), default=16)
+    parser.add_argument("--size", type=int, choices=spot.SIDES, default=16)
     parser.add_argument("--blocks", type=int)
     parser.add_argument("--fault", choices=FAULTS, default="none")
     args = parser.parse_args()
@@ -583,6 +583,8 @@ def main() -> None:
         else:
             print(json.dumps(run_spot(job)), flush=True)
         return
+    if args.size not in ANCHORS:
+        parser.error("large sides require sampled EM mode")
     args.law = args.law or "radiate"
     args.blocks = 32 if args.blocks is None else args.blocks
     if args.replica is not None:

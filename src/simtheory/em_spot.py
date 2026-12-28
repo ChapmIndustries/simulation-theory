@@ -1,4 +1,4 @@
-"""JC01. Sampled EM headers and exact one-tick proofs, separate from flat EM blocks.
+"""JC01 and wide-grid JC02. Sampled EM headers and exact one-tick proofs.
 
 Only the producer (and both parties at genesis) builds Tree. A verifier retains
 just its local Tip. It must choose the nonce AFTER receiving a fixed commitment.
@@ -17,8 +17,9 @@ from .contracts.lattice_em import EMState
 from .em_cone import Checkpoint, EMCone, Values
 from .ledger import H, ZERO32, u32, u64
 
-# The last permitted square uses the entire 16-bit sampler word.
+# Legacy sessions and their transcripts still stop at the 16-bit boundary.
 SIDES = (16, 32, 64, 128, 256)
+TREE_SIDES = SIDES + (512, 1024)
 MAX_K = 64
 HEADER = struct.Struct("<4sIIQ32s32s")
 OWNER = struct.Struct("<5q")
@@ -31,7 +32,7 @@ def sample_limit(side: int) -> int:
 
 
 def _check_indices(side: int, indices: Indices) -> None:
-    if (type(side) is not int or side not in SIDES or not 1 <= len(indices) <= sample_limit(side)
+    if (type(side) is not int or side not in TREE_SIDES or not 1 <= len(indices) <= sample_limit(side)
             or any(type(i) is not int or not 0 <= i < side * side for i in indices)
             or indices != tuple(sorted(set(indices)))):
         raise ValueError("noncanonical challenge")
@@ -45,11 +46,12 @@ class Tip:
     root: bytes
 
     def encode(self) -> bytes:
-        if (type(self.side) is not int or self.side not in SIDES
+        if (type(self.side) is not int or self.side not in TREE_SIDES
                 or type(self.height) is not int or not 0 <= self.height < 1 << 63
                 or any(type(d) is not bytes or len(d) != 32 for d in (self.parent, self.root))):
             raise ValueError("invalid sampled tip")
-        return HEADER.pack(b"JC01", RULE, self.side, self.height, self.parent, self.root)
+        magic = b"JC01" if self.side in SIDES else b"JC02"
+        return HEADER.pack(magic, RULE, self.side, self.height, self.parent, self.root)
 
     def hash(self) -> bytes:
         return H(b"jc-em-block", self.encode())
@@ -59,7 +61,8 @@ def decode(parent: Tip, data: bytes) -> Tip:
     if len(data) != HEADER.size:
         raise ValueError("bad header length")
     magic, law, side, tick, link, root = HEADER.unpack(data)
-    if (magic != b"JC01" or law != RULE or side != parent.side or tick != parent.height + 1
+    version = b"JC01" if parent.side in SIDES else b"JC02"
+    if (magic != version or law != RULE or side != parent.side or tick != parent.height + 1
             or tick >= 1 << 63 or link != parent.hash()):
         raise ValueError("bad sampled link or metadata")
     return Tip(side, tick, link, root)
@@ -74,8 +77,9 @@ def sample(tip: Tip, k: int, nonce: bytes) -> Indices:
     mask = tip.side * tip.side - 1
     chosen: set[int] = set()
     counter = 0
+    fmt, tag = ("<16H", b"jc-em-pick") if tip.side in SIDES else ("<8I", b"lc-em-pick32")
     while True:
-        for word in struct.unpack("<16H", H(b"jc-em-pick", seed + u64(counter))):
+        for word in struct.unpack(fmt, H(tag, seed + u64(counter))):
             chosen.add(word & mask)
             if len(chosen) == k:
                 return tuple(sorted(chosen))
@@ -122,7 +126,7 @@ class Tree:
 
     def __init__(self, state: EMState, previous: Tree | None = None):
         state.validate()
-        if state.ruleset != RULE or state.width != state.height or state.width not in SIDES:
+        if state.ruleset != RULE or state.width != state.height or state.width not in TREE_SIDES:
             raise ValueError("expected square EM drift fixture")
         self.side, self.height = state.width, state.tick
         if previous is not None and previous.side != self.side:
@@ -217,8 +221,10 @@ def _recover(tip: Tip, indices: Indices, stream: io.BytesIO) -> dict[int, Values
     return dict(zip(indices, OWNER.iter_unpack(raw), strict=True))
 
 
-def verify(parent: Tip, tip: Tip, indices: Indices, proof: bytes) -> bool:
-    """Raise on malformed evidence. Return False on an opened transition mismatch."""
+def replay_openings(parent: Tip, tip: Tip, indices: Indices, proof: bytes) -> tuple[
+    dict[tuple[int, int], Values], dict[tuple[int, int], Values]
+]:
+    """Authenticate both openings. Return locally replayed and committed outputs."""
     decode(parent, tip.encode())
     s = parent.side
     region = footprint(s, indices)
@@ -236,4 +242,10 @@ def verify(parent: Tip, tip: Tip, indices: Indices, proof: bytes) -> bool:
     if (stats.checkpoint_cells != len(region) or stats.cells_computed != len(indices)
             or stats.donor_cells > 5 * len(indices) or stats.bz_cells > 3 * len(indices)):
         raise ValueError("unexpected local work")
+    return local, outputs
+
+
+def verify(parent: Tip, tip: Tip, indices: Indices, proof: bytes) -> bool:
+    """Raise on malformed evidence. Return False on an opened transition mismatch."""
+    local, outputs = replay_openings(parent, tip, indices, proof)
     return local == outputs

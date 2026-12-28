@@ -4,18 +4,19 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.39** · 2026-12-27 · [Roadmap v1.9.25](ROADMAP.md) · [Changes since v1.0.38](#changes-since-last-version) · [Experiment index](#experiment-index)
+**White paper v1.0.40** · 2026-12-27 · [Roadmap v1.9.26](ROADMAP.md) · [Changes since v1.0.39](#changes-since-last-version) · [Experiment index](#experiment-index)
 
 ## Changes since last version
 
-**Can a wave tell us whether the walker lost energy?** In [XB-9b](#what-if-we-change-only-the-starting-signs), two packets traced the same orbit and produced the same field. Our measure of the walker’s energy rose in one case and fell in the other. This was a **PASS** for the locally registered test of energy attribution. **The XB-9 damping prediction was ill-posed.** Its [locally registered FAIL](#who-supplied-the-energy) stands.
+**Can we follow a wave all the way around a moving charge?** We drew two squares around its path. Energy flowed out through every side. The outer square recorded 1.39% more energy than the inner one. Yet **[XB-9c failed](#how-much-energy-crossed-the-squares)**. We had also put a limit on the work done between the squares. That prediction missed at every charge we tried.
 
-- **[XB-8b registered FAIL](#how-fast-did-the-drift-error-fall).** Under the local plan, the error fell from 73.50% to 2.14% on growing grids. The rate exceeded its upper limit in a fixed box. Eight of eleven cases missed a bound.
-- **[WE-AB-2 frozen](#could-the-chip-also-represent-position).** The six-qubit test passed its local checks and awaits its single hardware run.
-- **[GB PASS](#checking-the-december-27-follow-ups).** Moving the XB-6 routines left four outputs byte-identical. [NumPy rounding](#why-did-the-ea-hash-change) explains the earlier EA hash difference.
-- **[Reviews](#implementation-checks-and-reviews).** Grok TJ gave PR 121 an overall 8/10. Gemini TK gave XB-9 an overall 7/10 and flagged the damping prediction as P0.
+- **[Predicting drift](#could-we-predict-which-way-the-packet-would-go).** XB-8c predicted even a reversal of direction. [XB-8b](#how-fast-did-the-drift-error-fall) still fails its test of how quickly the error shrinks.
+- **[Checking the record](#how-do-we-check-a-radiating-walk).** A second run reproduced the walker and its field step by step. The earlier prediction that the walker would lose energy [still fails](#who-supplied-the-energy).
+- **[Using less memory](#running-on-a-smaller-computer).** With one worker, XB-9 used 63.9% less peak memory and printed the same result.
+- **[WE-AB-2](#could-the-chip-also-represent-position).** The offline tests now check that a recorded attempt blocks a second submission immediately. The experiment still awaits its single IBM Fez run.
+- **[Reviews](#implementation-checks-and-reviews).** Grok TL rated PR 122 at **8.5/10**. Gemini TM rated XB-8b and XB-9b together at **8.8/10** and asked us to specify where a proposed scaling law should hold before testing it.
 
-This edition covers [`4ea780e`](https://github.com/ChapmIndustries/simulation-theory/tree/4ea780eb4521ae047cc98f67e29d63a30f29d300). See the [change list](#changes-in-v1039) and [previous edition](#changes-in-v1038).
+This edition covers [`0d8b736`](https://github.com/ChapmIndustries/simulation-theory/tree/0d8b73636689591cdb4a0afcdff2a8f570508d6d). See the [change list](#changes-in-v1040) and [previous edition](#changes-in-v1039).
 
 > **The idea in one minute**
 >
@@ -170,7 +171,9 @@ Can the charge in a walk create the field that pulls it back? [The first two att
 
 A separate [magnetic walk](#why-did-the-walker-miss-the-turn) tests how a packet turns in fields set by the experimenter. The original pairing precludes a closed two-dimensional orbit. With a change to the mixing and arrival rules, the centre circled. [Adding an electric field](#what-makes-the-circle-drift) moved the centre of the circle. Try reversing either field in [lesson 15](#try-the-clocks-and-the-orbit). In a separate [feedback experiment](#who-supplied-the-energy), the field the walker created changed its path. We saw an outgoing wave and failed to find the predicted energy loss.
 
-[XB-8b](#how-fast-did-the-drift-error-fall) tested how quickly the drift error shrinks. The answer depended on what we held fixed. [XB-9b](#what-if-we-change-only-the-starting-signs) showed that a wave and a path together still cannot tell us the sign of the change in our energy measure.
+[XB-8b](#how-fast-did-the-drift-error-fall) failed to predict how fast the drift error shrinks. [XB-8c](#could-we-predict-which-way-the-packet-would-go) predicted the error for nine specific observations. A rule that works for one recording time can miss when we wait longer.
+
+[XB-9b](#what-if-we-change-only-the-starting-signs) showed that a wave and a path together still cannot tell us the sign of the change in our energy measure. [XB-9c](#how-much-energy-crossed-the-squares) measured how much energy crossed two complete boundaries for a fixed orbit. [Replay](#how-do-we-check-a-radiating-walk) lets us check the calculation when the field can also change the path.
 
 In two-dimensional gas tests, computing only the cells needed for the requested region gave the same answer as evolving the entire grid, bit for bit (every binary digit matched). How much work this saves depends on how far ahead the observation is and how large the region is (Section 3.5). For one EM cell at tick 4, [local replay](../runs/2026-12-25_em_cone.md) needed 140 updates on a 128 × 128 grid. For a [one-way walker on a changing field](../runs/2026-12-25_coupled_cone.md), we asked for a 4 × 4 patch four ticks ahead. On a 12 × 12 grid that still required every starting field cell. On a 13 × 13 grid we could skip five. We also [verified two complete EM chains](../runs/2026-12-25_em_ledger.md) of 1,000 steps each. [Four chains with walkers](../runs/2026-12-26_coupled_ledger.md) passed full replay too. [A new check](../runs/2026-12-26_coupled_local_replay.md) matched the full calculation for selected cells. It still had to read complete snapshots to check their fingerprints. A [separate uniform walk chain](#can-a-sample-certify-the-walk) replayed for 1,000 steps. Its sample would miss a single false published cell 249 times in 250 on average.
 
@@ -1139,6 +1142,21 @@ An error over 100% means the centre went north. The two rows share their last me
 
 **Control with the magnet off.** Start with an asymmetric plane wave that already carries current. Reversing the electric drive reversed the early change in that current. A search using only the measured currents found a period of 256 ticks for either drive. With no drive, the current stayed steady within tolerance. A period in the current alone does not imply that the whole state repeats.
 
+**[Why the rate failed](../runs/2026-12-27_XB8b_DIAGNOSIS.md).** Imagine timing a cyclist who circles on a moving platform. Stop the clock partway through a lap and some of the apparent drift comes from where the cyclist finished. At the weakest field, the timing of the last observation contributed 1.505 of the 2.145 percentage points of error. At stronger fields the main problem was a predicted cancellation that broke down. The [detailed calculation](#measuring-the-drift) separates the two effects. The **XB-8b FAIL** stands.
+
+##### Could we predict which way the packet would go?
+
+**[XB-8c PASS](../runs/2026-12-27_walk_crossed8c.md) for nine observation windows.** At the same field settings, the centre travelled south in a box four cells wide and north in one eight cells wide. Both directions were predicted. The simple target for both was one cell south every eight ticks.
+
+| Box width | Predicted vertical speed | Measured vertical speed | Direction |
+| ---: | ---: | ---: | --- |
+| 4 cells | −0.028734 | −0.028788 | South |
+| 8 cells | +0.022039 | +0.021993 | North |
+
+Speeds are in cells per tick. Both examples use magnetic setting 64 and a 10-tick window. The calculation kept the slow beats that survive averaging. It used the prepared packet, the size of the grid and the planned observation times. The authors fixed the [test](../runs/2026-12-27_walk_crossed8c_REGISTRATION.md) and [recorded their forecasts](../runs/2026-12-27_walk_crossed8c.md#freeze-and-execution-record) before measuring the full integer walk.
+
+For each window the test asked for the signed drift error and two contributions to it. All **27 of 27** forecasts met the tolerance of 0.005 times the target speed. All seven planned comparisons passed. Six launches supplied the nine windows, so several readings share the same history. This result gives no general rate for ever weaker fields.
+
 ##### Who supplied the energy?
 
 **[XB-9 FAIL, 0 of 2](../runs/2026-12-27_walk_radiate9.md).** We launched the two circling packets from XB-7 on a larger grid, 96 cells on a side. The magnet stayed on. We ran each packet twice for 124 steps. In both runs the moving charge made an electric and magnetic disturbance. In the **one-way control** the walker ignored that disturbance. With **feedback on**, the electric field could change which paths reinforced one another on the next steps.
@@ -1170,7 +1188,7 @@ Only the 1/16 one-way control passed every radiation condition. The 1/32 control
 
 At 1/16, stopping at tick 31 would have given the opposite sign. The plan set the endpoint at tick 124. The smaller orbit radius also cannot stand in for an energy measurement. The **support** records exchanges with the prescribed apparatus and has no motion of its own. Its balance can fall as both other accounts rise. The [accounts balance](#the-energy-test-in-xb-9) for either sign of the change in K. The positive sign fails the registered test. It cannot establish a gain in mechanical energy.
 
-This experiment tested a proposed grid rule. The ledger does not yet accept blocks under this rule. The two gauges agreed on 500 paired states, including the starts, across 992 transitions. They describe the same four histories in two conventions. A stronger test would vary the box and detector distances separately, measure the flow through a closed boundary, and let the support recoil. A claim about radiation from an isolated charge would also need a physical definition of its mechanical energy.
+In the original experiment the two gauges agreed on 500 paired states, including the starts, across 992 transitions. They describe the same four histories in two conventions. The [ledger now replays this rule](#how-do-we-check-a-radiating-walk). A [separate experiment](#how-much-energy-crossed-the-squares) measured flow around two complete boundaries with feedback off. A test of radiation loss from an isolated charge would also need a definition of mechanical energy and an account of the recoil of the apparatus.
 
 **Why the prediction was ill-posed.** [Gemini TK](../handoff/reviews/REVIEW_TK_XB9_Gemini_2026-12-27.md) raised a P0 about the prediction. K measures a phase relation between the packet and its next step. Two states with the same motion can have different phases. The [diagnosis](../runs/2026-12-27_XB9_DIAGNOSIS.md) also found that the support account can supply the field’s entire gain. Even when the walker ignored its own field, the field gained 5.87468023 and 4.55209325 at the two settings while K stayed fixed. The support balance is a record of work. The model sets no limit on how far it can fall.
 
@@ -1186,6 +1204,22 @@ This experiment tested a proposed grid rule. The ledger does not yet accept bloc
 | 1/32 | +0.00880876 | −0.00880876 | 4.24865559 | 125/125 |
 
 The prediction held at both fluxes from launch through tick 124. Both controls passed, and the tests caught all 14 planted faults. The earlier tracks were already known. The new test predicted the relation between the two preparations. It did not change the original rule or the original score. **XB-9 remains FAIL, 0/2.** Reversing the inequality would just select the other packet.
+
+##### How much energy crossed the squares?
+
+**[XB-9c registered FAIL](../runs/2026-12-27_walk_radiate9c.md).** Put a square fence around the orbit and a larger one beyond it. Count energy flowing out as positive and energy flowing in as negative. The difference between the two totals tells us how much energy stayed between the fences or went into work there. A small difference alone cannot tell us how large either contribution was.
+
+The source followed one prescribed orbit. We let it drive the field without letting that field steer it back. For each charge we measured the transverse part of the field, after removing the part associated with charge buildup and the spatial average. From step 102 through 180 every side of each square had positive net outward flow. The squares extended 22 and 30 cells from the centre along each axis.
+
+| Mobile charge | Energy out at radius 22 | Energy out at radius 30 | Projected work magnitude between squares | Maximum allowed |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 0.700498 | 0.710261 | 0.010203 | 0.008867 |
+| 3 | 1.576119 | 1.598087 | 0.022956 | 0.019951 |
+| 4 | 2.801990 | 2.841043 | 0.040811 | 0.035468 |
+
+The flow and work columns give totals over 79 steps in the model’s energy units. The [plan](../runs/2026-12-27_walk_radiate9c_REGISTRATION.md) allowed work equal in magnitude to one average step of the inner flow. In each row the magnitude of the work reached **1.15064 times that allowance**. The change in stored energy and the difference between the two flow totals both passed their own limits. All conditions had to pass.
+
+Doubling the charge quadrupled the measured flow. This checks the field calculation because the field responds linearly to the same path and the flow uses a product of two fields. The three rows share a source. They establish outward transport at these distances. They leave open how much escapes at great distance and whether a freely moving charge slows down. [Why the work limit failed](#why-did-the-work-limit-fail) explains how the analysis can assign work to a region where very little charge moved.
 
 ##### Can a second program reproduce the light?
 
@@ -1440,6 +1474,8 @@ Read qubit j into classical bit j in order from 0 through 5. [Grok TH](../handof
 
 **What changed after review?** [GA](https://github.com/ChapmIndustries/simulation-theory/commit/a48842d4884b28f959de0e5466ff699016798fa5) added the hardware procedure and pinned the [ordered circuit hashes](../src/simtheory/quantum/weab2_batch.py). Claude reported two byte-identical local rehearsals on each of three device models. All offline checks passed, including the independent comparison and 99 focused tests. These runs used zero quantum processor time.
 
+**Checking again and sending again are different actions.** If a read times out while the job is pending, a later read can collect the same job’s result. A recorded intent to submit must stop another send immediately. [Grok TL](reviews/REVIEW_PR122_Grok_TL_2026-12-27.md) found that a later safeguard still stopped a second send even when the early check was removed, so the tests missed the removal. The [updated test](../tests/test_weab2_live.py) requires the specific `prior intent` refusal before any credential read in three offline cases. Removing the check now fails all three. The change affects the test only. The release source remains at `f43f628` and **the single Fez run is still pending**.
+
 **What would count as a pass?** Keep every shot in the denominator. Compare the change in the first exit’s frequency with the changes in both controls. After allowing for sampling error, the switch must beat the larger absolute control effect by more than 0.55. For the midpoint check, add the rates for the expected position pair and even parity. Subtract one and the sampling allowance. The result must exceed 0.65. The [full rule](../runs/2026-12-27_WE-AB-2_REGISTRATION.md#one-decision-per-snapshot) also checks the individual exits and readouts. A valid miss is FAIL. Missing or inconsistent evidence is INVALID. The plan predicts a hardware PASS. The result is pending. The freeze gives no launch authority.
 
 #### The Schwinger model: charged quantum matter
@@ -1578,6 +1614,21 @@ A local calculation gave the same answers as full replay for every cell requeste
 Suppose the parent is correct and the worker commits to a wrong child before learning which cells will be checked. If the alteration passes global checks and d out of N output cells are wrong, a uniform sample of k distinct cells misses them all with probability C(N−d,k)/C(N,k). Here C counts the ways to choose a sample. For one wrong cell the catch probability is simply k/N.
 
 [All 13 detection rates](../runs/2026-12-26_coupled_local_replay.md#fixed-error-trials) met the exact binomial limits over **13,312 trials**. With one wrong magnetic value and 15 of 225 cells sampled, the predicted chance was 1/15. The checker caught **62 of 1,024** such claims (allowed 43–97) and missed **962**. A different edit to a single link broke a global check and was always caught. A sample can miss a real error even when the detection model passes. The calculation assumes fixed errors and independent draws. It gives no protection against a worker who knows the sample in advance. Full chain acceptance still calls for full replay.
+
+#### How do we check a radiating walk?
+
+Give the [checker](../src/simtheory/verify_tool.py) a trusted starting fingerprint and the starting packet. It rebuilds the first state, advances the walker and field together for one tick, then compares the result with the next block. It repeats this for every block. A shorter correct history can also pass. If the last step matters, confirm the expected length and final header independently.
+
+**[HD replay PASS](../runs/2026-12-27_radiate_ledger.md).** The ledger now supports a third rule in which the walker and field affect each other. [Rule `0x52500008`](contracts/CONTRACT_RadiatingWalkLedger_v0.1.md) keeps the original XB-9 motion. These checks used feedback. At each tick the [implementation](../src/simtheory/radiate_ledger.py) commits to the settings, clock, scale, five account vectors and every cell. The state stores exact integers. The earlier XB-9 energy digest covered only the account history. These new whole-state fingerprints are outputs of the replay study.
+
+| Phase steps per turn on the 96 × 96 grid | First tick when feedback changed a link from the imposed pattern | Fingerprints matching the direct calculation | Steps verified from the start |
+| ---: | ---: | ---: | ---: |
+| 16 | 11 | 33 of 33 | 32 |
+| 32 | 16 | 33 of 33 | 32 |
+
+The first fingerprint is the starting state. The link changes were predicted effects of feedback. The checker and the direct calculation agreed throughout. A separate comparison with the earlier XB-9b worksheet also matched the exact energy accounts. Both paths use the same physical rule. This checks replay for fixed settings and leaves [XB-9’s damping FAIL](#who-supplied-the-energy) intact.
+
+**Cost on a smaller grid.** In five paired measurements on a 16 × 16 case spanning the periodic edge, the median bare step took 23.8 ms. Producing a block added 57.9 ms (3.43 times the bare cost in total). Verifying one added 57.3 ms (3.40 times in total). These timings come from the original HD host. The larger replay runs above were separate checks.
 
 #### Can a sample certify the walk?
 
@@ -1781,6 +1832,8 @@ The [field tests](#contract-3-lattice-electromagnetism) with local plans include
 
 [XB-8b](../runs/2026-12-27_walk_crossed8b_REGISTRATION.md) and [XB-9b](../runs/2026-12-27_walk_radiate9b_REGISTRATION.md) report local registrations. The old XB-9 data were known. Only the second preparation and the two controls were new predictions in XB-9b. The analysis of phase changes and orbit distortion used the old data.
 
+The [XB-8c plan](../runs/2026-12-27_walk_crossed8c_REGISTRATION.md) and its numerical forecasts preceded the new observations according to local records. The [XB-8b diagnosis](../runs/2026-12-27_XB8b_DIAGNOSIS.md) explains previously measured data. The [XB-9c plan](../runs/2026-12-27_walk_radiate9c_REGISTRATION.md) fixed the work limit before measurement. The later analysis of where that work came from is exploratory. [HA](../runs/2026-12-27_lowmem_landau7_move_REGISTRATION.md) and [HD](../runs/2026-12-27_radiate_ledger_REGISTRATION.md) are engineering checks. All four plans have local timing records without an independent timestamp.
+
 **Why keep a failed test when the program gave the expected answer?** In [XB-1](#why-did-a-four-tick-rhythm-fail-the-plasma-test), the exact calculation predicted a four-tick rhythm even without feedback. Reproducing it checked our calculation. For a plasma result the motion had to change when feedback was removed. It did not. The original **FAIL** stands. [XB-2](../runs/2026-12-26_walk_plasma2.md#what-the-checks-found) also keeps its original failed count even though its later check passed. The [XB-3 pass](../runs/2026-12-26_walk_plasma3.md) answers a new question under a different rule. [XB-4](../runs/2026-12-26_walk_plasma4.md) extends the test to different places on the grid. [Lesson 11](../runs/2026-12-26_explorer_lesson11.md) shows how the software can reproduce every value while two predictions about those values fail.
 
 [BC](../runs/2026-12-26_spectral_xb34.md) is another example. One exact counterexample suffices to break a claim about every link. Even perfect agreement on the strength of the whole wave cannot repair that prediction. Its timing test passed on previously known positive-pulse records.
@@ -1790,9 +1843,10 @@ In [XB-7](#why-did-the-walker-miss-the-turn) the plan predicted that the origina
 | | Question | Answer so far | Still open |
 |---|---|---|---|
 | Fluid | Which grid effects can we predict? | Sound speed and directional viscosity matched their tests, as did the stress carried by hidden conserved quantities. Viscosity levelled off near 0.704, 5.9% above the Boltzmann value of 0.665, and the predicted logarithmic growth rate **failed**. Even using measured inputs, changing the box size affected stress memory only about half to two thirds as much as predicted. The individual uncertainty ranges were wide. In the joint test, p = 0.003 means that if the prediction and test assumptions held, a discrepancy at least this large would be very rare (Appendix A). | Pair memory accounts for about 97% of the 64-tick excess viscosity (registered, confirmed). A second registered test confirmed the predicted drop in memory from ticks 65–96 to 161–256. Three-particle memory was confirmed at densities 1/4 and 1/8, and the four-particle model met its numerical margin on fresh runs at density 1/8 over 16 ticks (CE-v1, CF-v1, CG-v1). [CG-v1 launch compliance](ROADMAP.md#gas-and-lessons) remains open. The long-wave plateau near 0.704, the remaining ~0.001 and the box-size dependence remain open. |
-| Turning walk | Does its outgoing wave drain energy from the packet? | [XB-9 FAIL](#who-supplied-the-energy). Four probes saw outward energy flow. The signed walker measure rose at both field settings. The support account supplied the energy. [XB-9b PASS](#what-if-we-change-only-the-starting-signs) showed that identical fields allow opposite changes in that measure. | How much energy crosses a full boundary? What changes if the support can move? |
+| Turning walk | Does its outgoing wave drain energy from the packet? | [XB-9 FAIL](#who-supplied-the-energy). The support supplied energy. [XB-9b PASS](#what-if-we-change-only-the-starting-signs) showed that identical fields allow opposite changes in the walker measure. [XB-9c FAIL](#how-much-energy-crossed-the-squares). Outward flow crossed both squares for a prescribed orbit, but the work between them exceeded its limit. | How does that work vary with distance and timing? What changes when the apparatus can recoil? |
+| Drift | Can we predict the difference from steady southward motion? | [XB-8b FAIL](#how-fast-did-the-drift-error-fall) for the rate. [XB-8c PASS](#could-we-predict-which-way-the-packet-would-go) for 27 signed forecasts on six launches. | Does a stable rate appear in a predefined weak-field range? |
 | Camera | When is it cheaper to compute only what a camera sees? | For one cell in the 2D gas, the saving lasts until the cone spans 0.4 to 0.8 of the box width. One cone covers the flight of a camera moving below the speed limit. Keeping two outer layers cut peak memory by a factor of 4.1 at T = 128 (section 7.3). On the 16 × 16 EM torus, the [original medians](../runs/2026-12-25_em_cone.md#selected-cold-queries) favoured the full grid at tick 8 despite fewer local updates. For a [4 × 4 one-way query](../runs/2026-12-25_coupled_cone.md) four ticks ahead, side 13 first saved starting EM reads. Sparse timing advantages reversed more than once. | GPU timings, 3D, cheap rewinds and the cost of recording layer fingerprints. |
-| Checks | Can independent computers check the work? | Four gas implementations agree on the reference examples. The [independent EM program](#replaying-the-em-checks) matched all 2,000 sampled drift steps. A [second implementation](../runs/2026-12-25_coupled_differential.md) reproduced the one-way and driven histories. [WC](../runs/2026-12-25_magnetized_differential.md) matched 9,757 magnetic states, [XE-1](../runs/2026-12-25_backreaction_ref.md) matched 2,420 two-way histories and [XC](../runs/2026-12-25_viewer_em.md) matched 1,296 Explorer fingerprints. [Two ion solvers](../runs/2026-12-25_two_species.md) agreed on a digest of 7,267 roots from shared starts. Both [EM chains](../runs/2026-12-25_em_ledger.md) passed 1,000 steps of full replay. [Four coupled chains](../runs/2026-12-26_coupled_ledger.md) matched their predicted endpoints. [ZB-1](../runs/2026-12-26_recoiling_walker_cleanroom.md) matched 262 recoil histories. [ZC-1](../runs/2026-12-26_coupled_local_replay.md) matched every local answer on the four chains but its samples missed many single-cell errors. [AB](../runs/2026-12-26_rational_phase_walk_cleanroom.md) matched 65,080 uniform state pairs. [AC-1](#can-a-sample-certify-the-walk) verified the compact chain and quantified how often sampling misses one published cell. [FB](#what-did-the-second-walker-check) found zero differences over 2,352 crossed-field steps. In simulations a late repair cost 0.04% to 14% of a full box replay, but checking a 256-cell region with all roles paid cost 16.6 times a bare recomputation. A dishonest duplicate can defeat the second check, and bonds can make cheating costly without preventing it (sections 6 and 8, Appendix B). | Lower-cost authentication of regions, separate machines, meaningful stakes without money and independent review of the replacement settlement rules (section 9.4). |
+| Checks | Can independent computers check the work? | Four gas implementations agree on the reference examples. The [independent EM program](#replaying-the-em-checks) matched all 2,000 sampled drift steps. A [second implementation](../runs/2026-12-25_coupled_differential.md) reproduced the one-way and driven histories. [WC](../runs/2026-12-25_magnetized_differential.md) matched 9,757 magnetic states, [XE-1](../runs/2026-12-25_backreaction_ref.md) matched 2,420 two-way histories and [XC](../runs/2026-12-25_viewer_em.md) matched 1,296 Explorer fingerprints. [Two ion solvers](../runs/2026-12-25_two_species.md) agreed on a digest of 7,267 roots from shared starts. Both [EM chains](../runs/2026-12-25_em_ledger.md) passed 1,000 steps of full replay. [Four coupled chains](../runs/2026-12-26_coupled_ledger.md) matched their predicted endpoints. [ZB-1](../runs/2026-12-26_recoiling_walker_cleanroom.md) matched 262 recoil histories. [ZC-1](../runs/2026-12-26_coupled_local_replay.md) matched every local answer on the four chains but its samples missed many single-cell errors. [AB](../runs/2026-12-26_rational_phase_walk_cleanroom.md) matched 65,080 uniform state pairs. [AC-1](#can-a-sample-certify-the-walk) verified the compact chain and quantified how often sampling misses one published cell. [FB](#what-did-the-second-walker-check) found zero differences over 2,352 crossed-field steps. [HD](#how-do-we-check-a-radiating-walk) reproduced all 33 fingerprints in each of two radiating histories. In simulations a late repair cost 0.04% to 14% of a full box replay, but checking a 256-cell region with all roles paid cost 16.6 times a bare recomputation. A dishonest duplicate can defeat the second check, and bonds can make cheating costly without preventing it (sections 6 and 8, Appendix B). | Lower-cost authentication of regions, separate machines, meaningful stakes without money and independent review of the replacement settlement rules (section 9.4). |
 | Quantum | Where does quantum hardware help? | No computational advantage demonstrated. Both devices passed the earlier walk distribution test, but only IBM Fez passed that walk’s phase test. Noise matters well before classical simulation becomes difficult. In software tests with a fixed schedule, fake or cherry-picked measurements could not steer the next state, but choosing the schedule after seeing the random number still can (Appendix C). The registered Schwinger runs on IBM Kingston (v1) and IBM Fez (v2) each passed 16 of 17 checks and closed with FAIL. A classical noise control showed all four saved calibration models pass although both devices failed. | The [v3 draft](../runs/2026-12-25_schwinger_v3_REGISTRATION_DRAFT.md) now describes same-job echo intervals after two reviews. A [recommendation to freeze v3](../runs/2026-12-26_schwinger_v3_FREEZE.md) leaves it a draft. The [Fez detector counts](#what-did-the-fez-record-show) passed. Provider origin is unverified. [WE-AB-2](#could-the-chip-also-represent-position) passed the local FE comparison. Its hardware registration is frozen. One run is pending. |
 
 ## 10. What is still open
@@ -1803,8 +1857,8 @@ In [XB-7](#why-did-the-walker-miss-the-turn) the plan predicted that the origina
 - Does [XB-4](../runs/2026-12-26_walk_plasma4.md) give the same ordering at other densities or in other directions? Can we predict what the timing method itself will read over a short recording before collecting the data?
 - Can a rule with all eight symmetries of a square remove the [DB mirror difference](#which-mirror-changes-the-wave) while preserving the uniform oscillation frequency for the field direction that responds? The [earlier control](../handoff/reviews/REVIEW_TC_D4Coin_Grok_2026-12-26_REJECTED.md) was rejected. The [CE-1 reflection](#checking-the-mirror-links) applies to a different, longitudinal preparation.
 - Can an absorbing buffer remove enough ringing to measure the [XB-5 response](#checking-transverse-light) without using predicted free frequencies? Will a packet travelling off the diagonal follow its predicted group velocity?
-- What limits the [growth](#can-a-small-wave-grow) of a weak pulse? Can a [drift prediction](#measuring-the-drift) account for the changes with preparation and timing seen in [XB-8b](#how-fast-did-the-drift-error-fall)?
-- In [XB-9](#who-supplied-the-energy), how much of the later orbit distortion came from charge separation? Does the effect survive smaller phase steps? Would the walker lose mechanical energy in a model that accounts for the recoil of the apparatus?
+- What limits the [growth](#can-a-small-wave-grow) of a weak pulse? Does the [XB-8c calculation](#could-we-predict-which-way-the-packet-would-go) work for other packet shapes and smoother time windows? Can we predict where a weak-field approximation breaks down?
+- In [XB-9](#who-supplied-the-energy), how much of the later orbit distortion came from charge separation? Does the effect survive smaller phase steps? Would the walker lose mechanical energy in a model that accounts for the recoil of the apparatus? Can we predict the [work between two squares](#why-did-the-work-limit-fail) before moving either boundary?
 - Can an independent provider record and witness archive substantiate the [reported Fez job](#auditing-the-fez-job)? Would the [position experiment](#could-the-chip-also-represent-position) retain the switch through several two-qubit operations?
 - In the [two-species fluid](../runs/2026-12-25_two_species.md), how far can we increase the wavelength before rounding hides the slow wave?
 - Why does the fluid remember past forces differently from what the theory predicts as the box grows?
@@ -2269,6 +2323,33 @@ Use [`4ea780e`](https://github.com/ChapmIndustries/simulation-theory/tree/4ea780
 
 **WE-AB-2.** The [frozen text](../runs/2026-12-27_WE-AB-2_REGISTRATION.md) has SHA-256 `6dddc033afe36ef296f118575572f13d5bc72f79ffc8467814426b08f131b988` with LF endings. The [operator guide](../runs/2026-12-27_WE-AB-2_RUNBOOK.md#2-rehearse-offline) separates simulation from the one hardware attempt. The hardware result remains pending.
 
+##### Checking the drift, radiation and ledger results
+
+Check out [`0d8b736`](https://github.com/ChapmIndustries/simulation-theory/tree/0d8b73636689591cdb4a0afcdff2a8f570508d6d) and run these commands from the repository root with `PYTHONPATH=src:.`. Compare the final decision as well as the program output. The [drift report](../runs/2026-12-27_walk_crossed8c.md#reproduce) gives the single-thread settings. The [radiation report](../runs/2026-12-27_walk_radiate9c.md#provenance-and-replay) explains why a successful exit can still print a failed prediction.
+
+| Decision | Command | SHA-256 of standard output, including the last line break |
+| --- | --- | --- |
+| XB-8c PASS | `python experiments/walk_crossed8c.py` | `356d6b2eb630de405507fa136a554cf412e1b784599c05ff82798095952f99da` |
+| XB-9c FAIL | `python -m experiments.walk_radiate9c --sequential` | `a9393518563f0a5fdb759fce1e55aa5c00c0cd8c74518d4888cc3df889d7b1f0` |
+| HD replay PASS, order 16 | `python -u -m experiments.radiate_ledger_check --xb9 16` | `db849af0d39fc484e2e59ed01cf3f53e56241f35b7eb3b99cecd466caa015e77` |
+| HD replay PASS, order 32 | `python -u -m experiments.radiate_ledger_check --xb9 32` | `5d229092943eca2a2b5c424e29d3ad66c701041a9da5b9626c3f3f34f5244e51` |
+
+The first 894 bytes of the 2,878-byte drift output are the forecasts. Run the same script with `--forecast-only` to check those first. The radiation output is 3,123 bytes. A [separate calculation](../tests/walk_radiate9c_crosscheck.py) recovers the six fluxes from a scalar wave equation. The [ledger instructions](contracts/CONTRACT_RadiatingWalkLedger_v0.1.md#acceptance-and-replay) also include a smaller example for the command-line verifier. These comparisons check the recorded answers on known inputs.
+
+##### Running on a smaller computer
+
+Run one command at a time. For example, in a Unix shell at the repository root, use `PYTHONPATH=src:. ST_WORKERS=1 python experiments/walk_radiate9.py`. The [worker guide](EXPERIMENT_WORKERS.md) gives the PowerShell equivalent and lists the five supported scripts. With one worker the [scheduler](../src/simtheory/experiment_workers.py) runs all cases in the calling process. The grid, number of steps, checks and printed order stay the same. The largest case still has to fit.
+
+| [HA measurement](../runs/2026-12-27_lowmem_landau7_move.md) | Default peak MiB | One worker, peak MiB | Reduction |
+| --- | ---: | ---: | ---: |
+| XB-9 radiation | 1,405.98 | 507.71 | 63.9% |
+| FB crossed-field comparison | 498.84 | 279.54 | 44.0% |
+| EA wave growth | 742.87 | 129.57 | 82.6% |
+
+The measurements sum resident memory across each program and its children at each sample. They can count shared pages twice or miss short peaks. The shared Linux host had about 9.8 GiB. These figures establish neither a 2 GiB guarantee nor a speedup. The other two supported scripts already tested deliberate changes one at a time by default.
+
+Five XB-7 preparation functions moved into [walk_landau7.py](../src/simtheory/walk_landau7.py). XB-9 now gets the packet and angles from that same module. [HA](../runs/2026-12-27_lowmem_landau7_move.md#code-review-and-controls) matched all 42 planned outputs byte for byte before and after the change. The five one-worker runs and two extra two-worker checks matched too. The twelve sets of deliberately changed programs caught all 314 changes. These checks preserve the scientific verdicts, including the failures.
+
 ##### Implementation checks and reviews
 
 **TA sample and boundaries.** The [comparison](../tests/test_lattice_em_differential.py) draws fields from −50 through 50 and counts from 0 through 4 for seeds 20261225 through 20261244. The [independent program](../impl/lattice_em_ref2.py) was written and hashed locally from the contract before inspecting the engine. The 20 starting roots and 2,000 post-tick roots, in seed then tick order, give SHA-256 `e354e2fe7bdb157fef10bc9083201f5dedad20e38626a288fbd82a18106d8c9a`. This is a digest of 2,020 raw roots, with each trajectory counted once.
@@ -2317,8 +2398,10 @@ The following reviewer ratings apply to the earlier work named in each record. T
 | [Gemini TG](../handoff/reviews/RESEARCH_TG_WEAB1_Placement_Gemini_2026-12-27.md) | Standard one-qubit interference. The review’s references remain unchecked. | Qualitative assessment only |
 | [Grok TH](../handoff/reviews/REVIEW_PR120_WEAB2_Grok_TH_2026-12-27.md) | PR 120 and WE-AB-2. Matched XB-8 and its 31 mutations. Procedural **NO-GO** on the draft. | **WHOLE 8.5/10**. Physics and exactness 9 each. Engineering, tests and clarity 8 each. Honesty of limits 9. |
 | [Gemini TI](../handoff/reviews/REVIEW_XB8_EA_Gemini_TI_2026-12-27.md) | Written review only, no code run. The crossed-field result has prior art. The proposed interpretation of growth leaves saturation untested. | **XB-8 8.5/10, EA 9/10** overall. Physics 9 and honesty 9.5 for each. Novelty 7 and 8 respectively. |
-| [Grok TJ](../handoff/reviews/REVIEW_TJ_PR121_Grok_2026-12-27.md) | PR 121. Reproduced FB and the Explorer checks. No P0. The P1 asks for a low-memory mode. | **WHOLE 8/10**. Physics 7, exactness 9, engineering 8, tests 8, clarity 8, honesty of limits 9. |
+| [Grok TJ](../handoff/reviews/REVIEW_TJ_PR121_Grok_2026-12-27.md) | PR 121. Reproduced FB and the Explorer checks. No P0. [HA](#running-on-a-smaller-computer) addresses the request for a low-memory mode. | **WHOLE 8/10**. Physics 7, exactness 9, engineering 8, tests 8, clarity 8, honesty of limits 9. |
 | [Gemini TK](../handoff/reviews/REVIEW_TK_XB9_Gemini_2026-12-27.md) | XB-9. The damping prediction was ill-posed. The P0 concerns its physical basis. The recorded FAIL stands. | **WHOLE 7/10**. Registration physics 4/10, run-note honesty 10/10, value of the FAIL 9/10. |
+| [Grok TL](reviews/REVIEW_PR122_Grok_TL_2026-12-27.md) | PR 122 at `4ea780e`. No P0. Reproduced the WE-AB-2 offline rehearsal and verification, XB-8b and XB-6. Identified the retry test gap and reported a disputed EA output. | **WHOLE 8.5/10**. Physics 9, exactness 8.5, engineering 8.5, tests 7.5, clarity 9, honesty of limits 9. |
+| [Gemini TM](reviews/REVIEW_XB8b_XB9b_Gemini_TM_2026-12-27.md) | XB-8b and XB-9b. Agreed with the failed drift verdict and the symmetry argument. P0 applies to future power-law tests. | **WHOLE 8.8/10**. XB-8b registration physics 7, honesty 10, value 8. XB-9b physics 9.5, value 9.5. |
 
 **Project scorecard.** In v1.0.28, science moved from **8.5 to 9.0** and engineering from **8.0 to 8.5** out of ten. The [roadmap](ROADMAP.md) explains the timing and cutoff tests, local rendering and verified chains behind the changes. The ratings carry forward unchanged. SO and SP reported no priority-zero issues in their scopes. XA-1 addresses SO’s request for signed accounting. [SQ](https://github.com/ChapmIndustries/simulation-theory/blob/3f079e7e5806d9d57c9b3c904bb3a618223df0fe/handoff/reviews/REVIEW_PR112_Grok_SQ_2026-12-26.md) supplied the walk-weight bound. SS and ST cover PR 113. SU covers PR 114. SV evaluates XB-3 only. SW scores PR 115 and SX evaluates XB-4. SY scores PR 116 and SZ evaluates XB-5. The ratings apply to those scopes. [TA](../handoff/reviews/REVIEW_TA_PR117_Grok_2026-12-26.md) reviewed PR 117. [TF](../handoff/reviews/REVIEW_TF_PR119_Grok_2026-12-27.md) assessed the earlier snapshot at `9adeaa0`, before EA corrected the instability estimate.
 
@@ -2337,6 +2420,10 @@ The GB handoff (`GB-handoff_ChatGPT_2026-12-27c.txt`) reports a controlled compa
 With Python fixed, rounding in one matrix multiplication changed 30 bytes on eight of 85 lines. All eight were controls. The residuals were near 10⁻¹⁴. In the last pair, a value printed as +0.00000000 on one build and −0.00000000 on the other. Substituting just that matrix product switched the displayed results. The field hashes, full runs, growth percentages and decisions agreed. Keep the [original comparison hashes](../runs/2026-12-27_xb6_helper_move_REGISTRATION.md) for the pinned software.
 
 **Limits of TJ’s rerun.** On a machine with about 2 GiB of memory, TJ lost the parallel XB-9 run after the header. Neither the complete XB-9 output nor EA was reproduced there. TJ did reproduce all nine FB cases in both gauges. TJ’s eight extra edits were checked only on a short slice. They add no confirmed detections to FB’s 24.
+
+**TL follow-up.** The [prior-intent check](#could-the-chip-also-represent-position) now has a regression test. The separate P1 about EA remains unconfirmed. TL reported 6,847 EA bytes with digest prefix `677bfcd9` on the pinned setup. Claude and [HA](../runs/2026-12-27_lowmem_landau7_move.md) obtained `5479b3c8`. We need the exact command and differing lines. The [earlier rounding explanation](#why-did-the-ea-hash-change) concerns TH on another setup. TL also flagged gaps in testing schema, seed and forecast changes. The Python 3.12 requirement was deliberate.
+
+**TM follow-up.** A power law predicts how much a quantity changes each time a field is halved. The **P0** is to score that prediction only inside a weak-field window fixed in advance, or register a model for how the behaviour crosses over between regimes. TM’s P1 suggests finer phase resolution or a smoother time window before quoting an exponent. TM’s P2 asks how radius weighting in a circle fit affects XB-7 frequencies. TM reviewed the earlier pair of studies. The later XB-8c and XB-9c verdicts come from their own plans.
 
 ##### What the reviews leave open
 
@@ -2641,6 +2728,12 @@ At fixed e/b = 1/8, the speeds for (L, e, b) = (16, 2, 16) and (32, 1, 8) differ
 
 The fitted exponent uses the magnitude of the raw error at b = 64, 32, 16 and 8. The b = 24 check has no weight in it. With the 28-tick window throughout, the two exponents were 2.277589 and 2.320247. These extra fits do not replace the [registered decision](#how-fast-did-the-drift-error-fall).
 
+**From a rate to a signed forecast.** In the [growing-box series](../runs/2026-12-27_XB8b_DIAGNOSIS.md) the three successive slopes were 0.692681, 3.962621 and 0.443499. The bound on the loss and gradient term A was β²/4, with β = 2πb/256. At b = 8, A was only 0.004108, while the finite-window endpoint term D was 0.015054 out of a net 0.021447. The term that matters most changes with the field.
+
+[XB-8c](../runs/2026-12-27_walk_crossed8c.md#what-was-predicted) uses a frame that shifts one cell every eight ticks. In gauge B that translation offsets the phase advance. Resolve the prepared state into modes of the eight-step operator, then keep only pairs whose beat frequencies satisfy `|ω| < 2π/w` for a window of width w. This gives a prediction without fitting the measured currents. For δ = 1 + 8Vᵧ, zero means the target speed and δ above one means northward motion.
+
+The maximum absolute discrepancies in δ, A and D were 0.0033017, 0.0005873 and 0.0028182. The first is 0.00041272 cell per tick. The sum of absolute δ misses fell from 4.046480 for the zero-error prediction to 0.006278. Excluded frequencies can still matter. For L = b = 16 and w = 24, the forecast of 0.010296 against 0.006994 met the absolute tolerance despite a large relative miss. All 24 [deliberate changes](../experiments/walk_crossed8c_mutants.py) changed a forecast or decision. The forecasts use complex floating-point arithmetic with residual checks and no rigorous error enclosure. The integer walk supplies the observations.
+
 #### The energy test in XB-9
 
 Use the normalized walk state ψ and its current step operator U. The [preselected measure](../runs/2026-12-27_walk_radiate9_REGISTRATION.md#energy-test-and-prediction) K = −Im ⟨ψ, Uψ⟩ assigns −sin θ to a mode with phase θ. This signed measure can be negative. It need not order all modes by mechanical energy. A second measure, 1 − Re ⟨ψ, Uψ⟩, also rose relative to the control by 0.135043 and 0.025141 at flux 1/16 and 1/32.
@@ -2663,11 +2756,28 @@ The constant magnetic background drops out. The support entry comes from local w
 | 1/16 | +0.0670270091 | −0.0124651894 | +0.0545618197 |
 | 1/32 | +0.0098706007 | −0.0010618404 | +0.0088087603 |
 
-The fixed negative charge has zero current and does zero direct work. It still affects the field near the packet. In a [separate calculation](../runs/2026-12-27_XB9_DIAGNOSIS.md#what-the-pinned-profile-can-do-indirectly), neither the part of the potential due to charge separation nor the remainder reached the first switch threshold alone. Their sum did. The field total includes energy near the packet. Four point samples cannot measure the total energy that escaped. TK suggested measuring flow around two closed boundaries. That test remains open.
+The fixed negative charge has zero current and does zero direct work. It still affects the field near the packet. In a [separate calculation](../runs/2026-12-27_XB9_DIAGNOSIS.md#what-the-pinned-profile-can-do-indirectly), neither the part of the potential due to charge separation nor the remainder reached the first switch threshold alone. Their sum did. The field total includes energy near the packet. Four point samples cannot measure the total energy that escaped. [XB-9c](#why-did-the-work-limit-fail) measured two closed boundaries for a prescribed source. The corresponding feedback measurement remains open.
 
 **Registered XB-9b symmetry.** Write P = (−1)^(x+y) on each site. The local mixing step leaves this pattern alone. Every hop exchanges the two colours, including across the edges of this even grid. Thus UP = −PU. At tick t the partner state is (−1)^t Pψ. The squared amplitudes agree. They produce the same currents and hence the same next links. The overlap changes sign, so K and L reverse while W stays fixed.
 
 The [controls](../runs/2026-12-27_walk_radiate9b_REGISTRATION.md) separate the work terms. A current around one square left the charge unchanged and gave field gain 2 with L = 0. A packet on one colour at a time kept K and L at zero for eight hops despite a link switch on tick 2. A longer neutral strip was a later diagnostic. Neither the strip nor the breakdown above entered the registered score.
+
+#### Why did the work limit fail?
+
+[XB-9c](../runs/2026-12-27_walk_radiate9c.md#the-condition-that-failed) measured the transverse field on a 384 × 384 grid. The phase order stayed at 16. In this experiment q denotes the **mobile charge**, which took values 2, 3 and 4. Only the native charge-4 path advanced the integer walker. Each response calculation started from zero and used the same crossings scaled by q/4, with the compensating charge scaled too. The readout used floating point outside the ledger. The global field separation is an analysis step. It does not enter the local update.
+
+Let I₂₂ and I₃₀ be the signed outward totals. Between the squares, D is the change in stored transverse energy from tick 101 to 180, and W is the work received by the projected current. The balance is **I₂₂ − I₃₀ = D + W**. The three absolute residuals were below 9 × 10⁻¹⁶ in the scored calculation.
+
+| [Registered check](../runs/2026-12-27_walk_radiate9c_REGISTRATION.md#decision-fixed-before-measurement) | Result across the three charges | Decision |
+| --- | --- | --- |
+| Flow divided by q² at each radius | Constant within the relative tolerance of 10⁻¹⁰ | PASS |
+| Difference between the radii | 1.39374% of I₂₂ against 3/79, about 3.79747%, plus 10⁻⁹ in energy units | PASS |
+| Stored energy change in units of I₂₂/79 | 0.04958 against a maximum of 2 | PASS |
+| Work magnitude in the same units | 1.15064 against a maximum of 1 | **FAIL** |
+
+At q = 4 the balance reads 2.801990186 − 2.841042740 ≈ 0.001758437 − 0.040810991. The negative work supplies the extra outward flow and the slight increase in storage. The [later diagnostic](../runs/2026-12-27_walk_radiate9c.md#why-appreciable-work-survived-a-tiny-local-current) found that subtracting the longitudinal current accounted for 98.78% of the signed work. The physical current alone contributed about −0.00000032. Removing a component across the entire grid can leave a substantial remainder in one region. Cancellation across the grid need not hold inside the band between two squares.
+
+The charge check used three nonzero loads and the ratio I/q². It did not fit a free exponent or separately score a zero-charge orbit. The common source makes the three misses correlated. The [control tests](../experiments/walk_radiate9c_mutants.py) caught all 25 deliberate faults on small cases. The work limit was a prediction about that region and that time window. The balance equation alone cannot guarantee it.
 
 #### Two frequencies with mobile ions
 
@@ -3425,7 +3535,7 @@ No hardware access is required to replay these software attack experiments.
 
 ### Experiment index
 
-Use this index to find the code for a question. It covers all 154 top-level Python programs at [`4ea780e`](https://github.com/ChapmIndustries/simulation-theory/tree/4ea780eb4521ae047cc98f67e29d63a30f29d300). This includes all 145 top-level Python programs in [experiments](../experiments/) at [`f86e8c2`](https://github.com/ChapmIndustries/simulation-theory/tree/f86e8c2043e01327e27598da114368f10250e0ab). The [run notes](../runs/) give the inputs and limits of each study. Some programs plan a test or check existing data. [WE-AB-1](#auditing-the-fez-job) has an archived record. [WE-AB-2](#could-the-chip-also-represent-position) has a frozen plan and a live mode. Its one run is pending.
+Use this index to find the code for a question. It covers all **160 top-level Python programs** in [experiments](../experiments/) at [`0d8b736`](https://github.com/ChapmIndustries/simulation-theory/tree/0d8b73636689591cdb4a0afcdff2a8f570508d6d). The [run notes](../runs/) give the inputs and limits of each study. Some programs plan a test or check existing data. [WE-AB-1](#auditing-the-fez-job) has an archived record. [WE-AB-2](#could-the-chip-also-represent-position) has a frozen plan and a live mode. Its one run is pending.
 
 <details>
 <summary>Find a program by question</summary>
@@ -3445,8 +3555,11 @@ Use this index to find the code for a question. It covers all 154 top-level Pyth
 | How fast does the orbit drift? [XB-8](../runs/2026-12-27_walk_crossed8.md) | [walk_crossed8.py](../experiments/walk_crossed8.py), [walk_crossed8_mutants.py](../experiments/walk_crossed8_mutants.py), [rule](../src/simtheory/contracts/walk_crossed.py) |
 | Do both crossed-field walks agree? [FB](../runs/2026-12-27_FB_cleanroom_ERRATA.md) | [walk_crossed_ref.py](../impl/walk_crossed_ref.py), [walk_crossed_differential.py](../experiments/walk_crossed_differential.py), [walk_crossed_ref_mutants.py](../experiments/walk_crossed_ref_mutants.py) |
 | How fast does the error fall? [XB-8b](../runs/2026-12-27_walk_crossed8b.md) | [walk_crossed8b.py](../experiments/walk_crossed8b.py), [walk_crossed8b_mutants.py](../experiments/walk_crossed8b_mutants.py), [walk_crossed8b_replay.py](../experiments/walk_crossed8b_replay.py), [optional C++ replay](../experiments/walk_crossed8b_replay.cpp) |
+| Can we predict a change of direction? [XB-8b diagnosis](../runs/2026-12-27_XB8b_DIAGNOSIS.md) and [XB-8c](../runs/2026-12-27_walk_crossed8c.md) | [walk_crossed8c_diagnosis.py](../experiments/walk_crossed8c_diagnosis.py), [walk_crossed8c.py](../experiments/walk_crossed8c.py), [walk_crossed8c_mutants.py](../experiments/walk_crossed8c_mutants.py) |
 | Who supplies the outgoing wave? [XB-9](../runs/2026-12-27_walk_radiate9.md) | [walk_radiate9.py](../experiments/walk_radiate9.py), [walk_radiate9_mutants.py](../experiments/walk_radiate9_mutants.py), [rule](../src/simtheory/contracts/walk_radiate.py), [measurements](../src/simtheory/radiate_metrics.py) |
 | Does the wave fix the sign of the energy change? [XB-9b](../runs/2026-12-27_XB9_DIAGNOSIS.md) | [walk_radiate9b.py](../experiments/walk_radiate9b.py), [walk_radiate9b_capture.py](../experiments/walk_radiate9b_capture.py), [walk_radiate9b_metrics.py](../experiments/walk_radiate9b_metrics.py), [walk_radiate9b_replay.py](../experiments/walk_radiate9b_replay.py), [walk_radiate9b_controls.py](../experiments/walk_radiate9b_controls.py), [walk_radiate9_neutral.py](../experiments/walk_radiate9_neutral.py) |
+| How much energy crosses each square? [XB-9c](../runs/2026-12-27_walk_radiate9c.md) | [walk_radiate9c.py](../experiments/walk_radiate9c.py), [walk_radiate9c_mutants.py](../experiments/walk_radiate9c_mutants.py), [separate flux check](../tests/walk_radiate9c_crosscheck.py) |
+| Can we replay the radiating packet? [HD](../runs/2026-12-27_radiate_ledger.md) | [radiate_ledger_check.py](../experiments/radiate_ledger_check.py), [ledger rule](../src/simtheory/radiate_ledger.py) |
 | Can another program reproduce transverse light? [CB](../runs/2026-12-26_walk_light_cleanroom.md) | [walk_light_ref.py](../impl/walk_light_ref.py), [walk_light_differential.py](../experiments/walk_light_differential.py), [proposed errata](contracts/ERRATA_RationalPhaseWalk_v0.3.md) |
 | Does a second spatial walk agree at every tick? [BB](../runs/2026-12-26_walk_waves_cleanroom.md) | [walk_waves_ref.py](../impl/walk_waves_ref.py), [walk_waves_differential.py](../experiments/walk_waves_differential.py), [proposed errata](contracts/ERRATA_RationalPhaseWalk_v0.1-v0.2.md) |
 | Can two rhythms be separated and every sign reversed? [BC](../runs/2026-12-26_spectral_xb34.md) | [spectral_xb34.py](../experiments/spectral_xb34.py), [spectral.py](../src/simtheory/spectral.py), [third-step check](../tests/test_spectral_witness.py) |
@@ -3498,6 +3611,16 @@ Use this index to find the code for a question. It covers all 154 top-level Pyth
 ---
 
 ## Appendix D: change lists
+
+### Changes in v1.0.40
+
+This edition and [Roadmap v1.9.26](ROADMAP.md) cover [`0d8b736`](https://github.com/ChapmIndustries/simulation-theory/tree/0d8b73636689591cdb4a0afcdff2a8f570508d6d). The [previous edition](#changes-in-v1039) records the earlier results and reviews.
+
+| Where | What changed |
+| --- | --- |
+| Sections 1 and 4 | Explained [XB-8b’s failed rate](#how-fast-did-the-drift-error-fall), [XB-8c’s signed forecasts](#could-we-predict-which-way-the-packet-would-go) and [XB-9c’s missed work limit](#how-much-energy-crossed-the-squares). Added the [offline refusal check](#could-the-chip-also-represent-position). One Fez run is pending. |
+| Sections 6, 9 and 10 | Added [full replay of the radiating walker](#how-do-we-check-a-radiating-walk). Separated the measured outward flow from the open question of damping with recoil. |
+| Appendices | Added the [replay checksums](#checking-the-drift-radiation-and-ledger-results), [one-worker measurements](#running-on-a-smaller-computer), [TL and TM](#implementation-checks-and-reviews), the [work calculation](#why-did-the-work-limit-fail) and six [programs in the index](#experiment-index). |
 
 ### Changes in v1.0.39
 
@@ -3871,8 +3994,10 @@ The main text of sections 1 to 4 is written for a first-time reader. This append
 | **Local pre-run prediction** | [XB-8 PASS](../runs/2026-12-27_walk_crossed8.md). Five drift cases and four controls with the preselected moving average. |
 | **Independent implementation** | [FB PASS](../runs/2026-12-27_FB_cleanroom_ERRATA.md). No differences in 2,352 transitions. The drift analysis and continuum extrapolation are outside this comparison. |
 | **Local pre-run prediction** | [XB-8b registered FAIL](../runs/2026-12-27_walk_crossed8b.md). The fixed-box exponent exceeded 2. Eight of eleven rows missed a bound. The electric control passed. |
+| **Local pre-run prediction** | [XB-8c PASS](../runs/2026-12-27_walk_crossed8c.md). All 27 signed forecasts met the tolerance. The [XB-8b diagnosis](../runs/2026-12-27_XB8b_DIAGNOSIS.md) is retrospective. |
 | **Local pre-run prediction** | [XB-9 FAIL, 0/2](../runs/2026-12-27_walk_radiate9.md). The walker responded to its field and energy travelled outward. The walker measure rose at both fluxes. The support account supplied the energy. |
 | **Local pre-run prediction** | [XB-9b PASS](../runs/2026-12-27_XB9_DIAGNOSIS.md) for energy attribution. Identical currents and orbits accompanied opposite changes in K. Mechanical damping remains open. |
+| **Local pre-run prediction** | [XB-9c registered FAIL](../runs/2026-12-27_walk_radiate9c.md). Energy flowed outward through both squares. Projected work exceeded its limit by 15.06% at each of three charges on one orbit. |
 | **Software regression** | [GB PASS](../runs/2026-12-27_xb6_helper_move_REGISTRATION.md). XB-6 and EA shared routines without changing the four output streams. |
 | **Independent implementation** | [CB PASS](../runs/2026-12-26_walk_light_cleanroom.md). The two programs agreed on 3,488 transitions plus 278 initial states. The [errata](contracts/ERRATA_RationalPhaseWalk_v0.3.md) remain proposals. |
 | **Independent implementation** | [BB PASS](../runs/2026-12-26_walk_waves_cleanroom.md). Zero differences on 3,825 spatial walk states and fingerprints, including starts. |
@@ -3891,12 +4016,14 @@ The main text of sections 1 to 4 is written for a first-time reader. This append
 | **Offline reproduction** | [FD PASS](../runs/2026-12-27_explorer_fd.md). Lessons 14 and 15 showed mirrored waves and crossed fields. The browser exercised all 192 choices on tab 16. Learning remains open. |
 | **Local rehearsals only** | The [first Fez simulation](../runs/2026-12-25_walk_gauge_hardware_REHEARSAL.md) passed. [CC](../runs/2026-12-26_gauge_walk_hw_REHEARSAL.md) matched all predictions including two flux failures on fake Torino. Both were simulations. |
 | **Archived hardware claim** | [WE-AB-1 Fez](../runs/2026-12-27_WE-AB-1_ibm_fez.md). All three science rows passed. [ED](../runs/2026-12-27_ED_WEAB1_comparison.md) agreed on the same job. Provider origin unverified. |
-| **Frozen hardware registration** | [WE-AB-2](../runs/2026-12-27_WE-AB-2_REGISTRATION.md) awaits its single Fez run. [FE local PASS](../runs/2026-12-27_FE_second_builder.md). The freeze incorporates the [readout rule](../runs/2026-12-27_WE-AB-2_ADDENDUM_barrier.md) that clarified the [draft](../runs/2026-12-27_WE-AB-2_REGISTRATION_DRAFT.md). |
+| **Frozen hardware registration** | [WE-AB-2](../runs/2026-12-27_WE-AB-2_REGISTRATION.md) awaits its single Fez run. The [prior-intent refusal](../tests/test_weab2_live.py) is tested offline. [FE local PASS](../runs/2026-12-27_FE_second_builder.md). The freeze incorporates the [readout rule](../runs/2026-12-27_WE-AB-2_ADDENDUM_barrier.md) that clarified the [draft](../runs/2026-12-27_WE-AB-2_REGISTRATION_DRAFT.md). |
 | **Local calculation** | [Drift and undriven v0.2 plasma](../runs/2026-12-25_em_cone.md) matched the full grid for every query tested. On the small torus the original timings showed a crossover. |
 | **Local calculation** | The [one-way coupled cone](../runs/2026-12-25_coupled_cone.md) matched the full grid in 16,176 comparisons on random histories. Its first EM input saving at side 13 applies to a 4 × 4 query at delay four. |
 | **Independent software replay** | After [two interpretation changes](../runs/2026-12-25_coupled_differential.md), a second implementation matched the original walk and plasma histories and all 1,024 random cases. |
 | **EM ledger** | Both [undriven chains](../runs/2026-12-25_em_ledger.md) passed full replay. A spot check can miss an altered tile. Only drift and undriven v0.2 plasma entered these chains. |
 | **Coupled ledger** | [YC-1 local PASS](../runs/2026-12-26_coupled_ledger.md). Final roots matched for 1,000 control steps, 6 charged packet steps, 1,000 sheet steps and 200 closed plasma steps. One sampled transition still requires the whole parent. |
+| **Radiating walk ledger** | [HD replay PASS](../runs/2026-12-27_radiate_ledger.md). Each of two 32-step histories matched a direct calculation from the trusted start. |
+| **Engineering check** | [HA](../runs/2026-12-27_lowmem_landau7_move.md) retained all 42 output streams. The [one-worker setting](EXPERIMENT_WORKERS.md) reduced peak memory on the three pooled runs. |
 | **Local replay and sampling** | [ZC-1 PASS](../runs/2026-12-26_coupled_local_replay.md). Selected values agreed and all 13 detection rates met their limits. One fixed error escaped 962 of 1,024 checks. |
 | **Demonstrated on quantum hardware** | A quantum walk passed its registered position-distribution tests on IBM Fez and IBM Kingston. A phase-sensitive test passed on Fez but failed on Kingston. |
 | **Registered failure** | Predictions concerning the growth of viscosity with wavelength and the dependence of long-lived stress correlations on box size were not confirmed by their registered tests. These failures are part of the scientific record. |
@@ -4014,8 +4141,8 @@ The sound test labels the three directions q, r and q+r in the axial coordinates
 * **Standing waves.** [XB-4](../runs/2026-12-26_walk_plasma4.md) predicts different periods for different stripe spacings. [BC](../runs/2026-12-26_spectral_xb34.md) separated two rhythms but failed its strict same-link comparison. [CE-1](#checking-the-mirror-links) shows why the reflected comparison holds.
 * **Transverse waves.** [XB-5](../runs/2026-12-26_walk_light5.md) measures decay below cutoff and phase advance above it for one diagonal. Its balance includes signed work from the external source. [XB-6](#checking-the-turned-waves) adds other directions for standing waves and a diagonal speed measurement. [CB](#can-a-second-program-reproduce-the-light) checks the v0.3 rule on the XB-5 histories and seeded inputs.
 * **Direction and growth.** [DB](#the-mirror-calculation) derives the mirror split. [EA](#checking-growth-on-the-grid) separates integer growth from errors in the smooth map.
-* **Turning and drift.** [XB-7](#why-did-the-walker-miss-the-turn) distinguishes a periodic signal from a returning centre. [XB-8](#measuring-the-drift) measures a moving centre under imposed fields. [FB](#what-did-the-second-walker-check) reproduced the integer steps. [XB-8b](#how-fast-did-the-drift-error-fall) failed the proposed convergence test.
-* **Radiation and feedback.** In [XB-9](#who-supplied-the-energy) the field changed the motion, but the predicted energy loss failed at both settings. The support account supplied energy. [XB-9b](#what-if-we-change-only-the-starting-signs) rules out inferring the sign of the change in K from the wave alone.
+* **Turning and drift.** [XB-7](#why-did-the-walker-miss-the-turn) distinguishes a periodic signal from a returning centre. [XB-8](#measuring-the-drift) measures a moving centre under imposed fields. [FB](#what-did-the-second-walker-check) reproduced the integer steps. [XB-8b](#how-fast-did-the-drift-error-fall) failed the proposed convergence test. [XB-8c](#could-we-predict-which-way-the-packet-would-go) predicted the signed errors for nine particular windows.
+* **Radiation and feedback.** In [XB-9](#who-supplied-the-energy) the field changed the motion, but the predicted energy loss failed at both settings. The support account supplied energy. [XB-9b](#what-if-we-change-only-the-starting-signs) rules out inferring the sign of the change in K from the wave alone. [XB-9c](#how-much-energy-crossed-the-squares) measured flow around two complete boundaries with the path held fixed. Its work limit failed. [HD](#how-do-we-check-a-radiating-walk) checked full replay with feedback.
 
 | Topic | The plan | What we know so far |
 | --- | --- | --- |

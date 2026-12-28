@@ -273,3 +273,25 @@ def test_replay_two_processes_and_cli(tmp_path):
     assert V.verdict(args, b"") == (4, "reject 0")
     result = run("simtheory.verify_tool", [*args[:-1], "0" * 64], "41", a.stdout)
     assert result.returncode == 2 and result.stdout == b"" and b"untrusted genesis" in result.stderr
+
+
+def test_reserved_fields_and_component_bound():
+    # Grok TN (PR 123) mutants: the reserved-field check and the 4096-byte
+    # coefficient bound were only covered indirectly. Pin both directly.
+    first = R.Chain.start(seam()).advance()
+    R.check_header(first)
+    for edit in (dict(mass=1), dict(momentum=(1, 0)), dict(obstacle_impulse=(0, 1)), dict(producer=b"p" * 32)):
+        with pytest.raises(L.InvalidBlock, match="reserved"):
+            R.check_header(replace(first, **edit))
+    initial = seam()
+    root = initial.state_root()
+    raw = R.genesis_bytes(initial)
+    assert raw[14:19] == bytes(5)
+
+    def sized(size: int) -> bytes:
+        return raw[:14] + b"\0" + size.to_bytes(4, "little") + b"\1" * size + raw[19:]
+
+    with pytest.raises(L.InvalidBlock, match="invalid coefficient size"):
+        R.read_genesis(sized(4097), root)
+    with pytest.raises(L.InvalidBlock, match="untrusted genesis"):
+        R.read_genesis(sized(4096), root)

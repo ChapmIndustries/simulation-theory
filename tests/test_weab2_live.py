@@ -455,3 +455,33 @@ def test_earlier_terminal_failure_still_blocks(fast):
     with pytest.raises(Reject, match="conflicting status"):
         live.collect(JOB, fast.pin, None)
     assert not (live.JOURNAL / "job.json").exists() and fast.sends == 1
+
+
+def test_registered_hardware_schema(fast):
+    # Check the actual intent. A writer and verifier sharing the same wrong
+    # schema can still agree on a round trip.
+    plan, _ = live.submission(fast.backend, COMMIT)
+    assert plan["schema"] == "WE-AB-2/hardware/1"
+
+
+def test_registered_simulator_seed(sdk):
+    from unittest.mock import patch
+
+    from qiskit_aer import AerSimulator
+
+    # Check what the local simulator received as well as the evidence it produced.
+    with patch.object(AerSimulator, "from_backend", wraps=AerSimulator.from_backend) as factory:
+        body = cli.rehearse("fake_fez")["body"]
+    factory.assert_called_once()
+    assert factory.call_args.kwargs["seed_simulator"] == 2026
+    assert body["seed_simulator"] == 2026
+
+
+def test_registered_fez_forecast():
+    # WE-AB-2 registration, "Pre-run forecasts", in circuit and exit order.
+    # A one-count shift changes the diagnostic without affecting the verdict.
+    rows = [g.histogram("000000" * g.SHOTS) for _ in g.CASES]
+    score = g.decision("fake_fez", rows)
+    assert score["forecast"] == [
+        7728, 9, 9, 7728, 7728, 9, 3856, 3856, 3856, 3856, 7913, 7960, 7941, 7941,
+    ]

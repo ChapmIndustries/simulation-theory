@@ -9,7 +9,7 @@ from time import perf_counter_ns
 
 import numpy as np
 
-from experiments import walk_radiate9 as xb
+from simtheory import walk_radiate9 as xb
 from simtheory import ledger as L
 from simtheory import radiate_ledger as R
 from simtheory.contracts.walk_radiate import Radiator

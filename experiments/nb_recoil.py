@@ -8,11 +8,11 @@ from unittest.mock import patch
 import numpy as np
 
 from impl import dipole_recoil_ref as ref
-from experiments.walk_reaction import boundary, freeze
 from simtheory.contracts import walk_reaction as wr
 from simtheory.contracts import walk_radiate as rad
 from simtheory.contracts.dipole_recoil import Dipole
 from simtheory.walk_radiate9 import launch
+from simtheory.reaction_boundary import boundary, freeze
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {

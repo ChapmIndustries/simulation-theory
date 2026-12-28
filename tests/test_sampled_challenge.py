@@ -415,3 +415,22 @@ def test_runner_only_by_flag(monkeypatch):
         with pytest.raises(SystemExit):
             rr.main()
     assert invoked == ["detection"]
+
+
+def test_size_bound_checked_before_any_replay(monkeypatch):
+    """One byte over MAX_FRAUD is refused without opening anything (TV survivor 11)."""
+    session, gate, _, _, _, _, child, wire = waiting()
+    seen = []
+    real = spot.replay_openings
+
+    def spy(*args):
+        seen.append(len(args[-1]))
+        return real(*args)
+
+    monkeypatch.setattr(spot, "replay_openings", spy)
+    exact = wire + bytes(lc.MAX_FRAUD - len(wire))
+    lc.check_fraud(gate.tip, child, exact)
+    assert seen == [len(exact) - lc.FRAUD.size]
+    seen.clear()
+    assert not lc.check_fraud(gate.tip, child, exact + b"\0")
+    assert seen == []

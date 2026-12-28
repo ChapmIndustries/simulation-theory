@@ -181,3 +181,23 @@ def test_direct_filtered(library):
         expected = np.array(lr.probes(b, 16), dtype=object)/(d*4**t)
         observed = np.array(vals[:t][::-1], float) @ raw[16][:t, 1, :, 16]
         assert np.allclose(observed, expected.astype(float), rtol=1e-12, atol=1e-17)
+
+
+def test_rel_metric_values():
+    """Exact values of the relative error used by every 9g gate (TV survivors 7, 8)."""
+    assert sp.rel(np.array([2.0, 0.0]), np.array([1.0, 0.0])) == 1.0
+    assert sp.rel(np.array([3.0, 4.0]), np.array([0.0, 10.0])) == pytest.approx(np.hypot(3, 6) / 10, abs=0)
+    assert sp.rel(np.array([1.5, -2.0]), np.array([1.5, -2.0])) == 0.0
+
+
+@pytest.mark.parametrize("m", [4, 8, 29])
+def test_phasor_drift_small_for_settled_tone_large_for_noise(m):
+    """Plateau drift is at rounding level for these inputs (kills TV survivor 9: drift + 0.1)."""
+    n = 400
+    filt = np.array([float(sp.tone(m, lag)) for lag in range(n + 1)])
+    rows = np.stack([2 * filt[1:], -filt[1:]], 1)
+    assert sp.phasor(rows, m)[2] < 1e-12
+    # Note (Claude 2026-12-28): drift is also ~1e-14 for random rows of this
+    # length, so it checks the projection arithmetic, not settling.
+    noise = np.random.default_rng(m).standard_normal((n, 2))
+    assert sp.phasor(noise, m)[2] < 1e-12

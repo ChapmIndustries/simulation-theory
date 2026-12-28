@@ -80,6 +80,7 @@ def run(seed: int, steps: int, every: int = 500, snaps: tuple[int, ...] = (),
             ke_before = s.kinetic_ev(s.P, s.P)
             cool(s, cool_to, tau_ticks, cool_every, ke_before)
             surroundings_ev += ke_before - s.kinetic_ev(s.P, s.P)
+            p_old = s.P.copy()            # KE at the next sample brackets only the force kick
         f = s.step()
         if s.total_momentum() != mom0 or s.counts() != counts0:
             exact_ok = False

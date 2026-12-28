@@ -391,6 +391,30 @@ class ChemState:
         return float(tot / (1 << KE_SHIFT))
 
 
+class EnergyBandError(ValueError):
+    """A block whose KE + PE leaves the audited band; the state is left unchanged."""
+
+
+def apply_block(state: ChemState, ticks: int, e_ref_ev: float, band_ev: float) -> ChemState:
+    """Block audit: run `ticks` steps on a copy and accept only if every tick stays in band.
+
+    Checks at every tick: element counts and total momentum identical (exact), and
+    |KE + PE - e_ref| <= band (KE between the half-step momenta around each X).  Returns
+    the new state; on any failure raises and the caller's state is not modified.
+    """
+    s = state.copy()
+    counts, mom = s.counts(), s.total_momentum()
+    for _ in range(ticks):
+        p_old = s.P.copy()
+        f = s.step()
+        if s.counts() != counts or s.total_momentum() != mom:
+            raise ValueError("exact identity broken; block rejected")
+        e = s.kinetic_ev(p_old, s.P) + potential_ev(f)
+        if abs(e - e_ref_ev) > band_ev:
+            raise EnergyBandError(f"KE + PE = {e:.6f} eV left the band {e_ref_ev} +- {band_ev}")
+    return s
+
+
 def potential_ev(f: Forces) -> float:
     return f.potential / ONE
 

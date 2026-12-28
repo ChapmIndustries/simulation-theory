@@ -28,6 +28,11 @@ from simtheory.contracts import reactive_md as rm
 KB_EV = 8.617333262e-5
 
 
+def _trapezoid(y: np.ndarray, x: np.ndarray) -> float:
+    """Trapezoid rule (np.trapezoid needs NumPy 2; the package allows 1.26)."""
+    return float(((y[1:] + y[:-1]) * np.diff(x)).sum() / 2)
+
+
 def _bound_grid(ptype: int = 0):
     t = rm.pair_tables(ptype)
     s = np.arange(len(t["VR"]), dtype=np.float64) / (1 << rm.TSHIFT)
@@ -41,8 +46,8 @@ def bound_integral(T: float) -> tuple[float, float]:
     """I(T) in A^3 and the Boltzmann mean bond energy <V> (eV) inside r_b."""
     r, v = _bound_grid()
     w = 4 * np.pi * r * r * np.exp(-v / (KB_EV * T))
-    integ = float(np.trapezoid(w, r))
-    return integ, float(np.trapezoid(w * v, r)) / integ
+    integ = _trapezoid(w, r)
+    return integ, _trapezoid(w * v, r) / integ
 
 
 def composition(T: float, n_atoms: int, volume: float) -> tuple[float, float, float]:

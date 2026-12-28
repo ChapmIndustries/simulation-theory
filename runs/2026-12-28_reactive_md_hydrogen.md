@@ -95,7 +95,8 @@ at 1,500 K, 600,000 ticks (48 ps), seeds 1 and 2.
   of H, O, OH, H2, O2 and a few H2O, as real hydrogen-oxygen does that hot.
 - Losing heat to 3,000 K (weak-coupling rescale in integers, with the
   removed energy booked to a surroundings account; KE + PE + surroundings
-  stayed within 0.2 eV): water becomes the main product, 19 to 20 H2O out
+  spanned 0.26 eV over 48 ps, re-run after a review fix to the sampled
+  kinetic energy; dynamics and census identical): water becomes the main product, 19 to 20 H2O out
   of a possible 32, with 11 to 13 H2 and 5 to 6 O2 left over and 1 to 3 OH.
   The leftover H2 and O2 do not react further in 48 ps, which is also
   true of real H2/O2 below ignition chemistry time scales.

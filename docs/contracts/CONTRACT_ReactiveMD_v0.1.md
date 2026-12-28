@@ -115,8 +115,9 @@ total momentum (each pair impulse is applied once with both signs), and
 reversibility. The state root is a pure function of the previous root's
 state. Energy is not an exact integer identity: a finite tick conserves a
 nearby "shadow" energy, so KE + PE oscillates with no drift. Audits accept
-a block when KE + PE stays inside a stated band (RM-1: 0.5 eV per run of
-128 atoms; seen 0.04 eV). Angular momentum is not checked (periodic box).
+a block when KE + PE stays inside a stated band at every tick (`apply_block`
+runs the ticks on a copy and rejects atomically; RM-1: 0.5 eV per run of
+128 atoms; seen 0.19 to 0.53 eV over 63 ps). Angular momentum is not checked (periodic box).
 
 ## Locality
 

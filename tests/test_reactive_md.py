@@ -146,3 +146,17 @@ def test_validation_and_guard():
         rm.ChemState(rm.x_int(3.0) // 2 * 2, np.array([0]), np.zeros((1, 3)), np.zeros((1, 3)))
     with pytest.raises(OverflowError):
         rm._guard(np.array([1 << 62]))
+
+
+def test_block_audit_accepts_in_band_and_rejects_out_of_band_atomically():
+    s = gas()
+    p0 = s.P.copy()
+    t = s.copy()
+    f = t.step()
+    e0 = t.kinetic_ev(p0, t.P) + rm.potential_ev(f)
+    out = rm.apply_block(s, 50, e0, 0.05)
+    assert out.tick == 50 and s.tick == 0
+    root = s.state_root()
+    with pytest.raises(rm.EnergyBandError):
+        rm.apply_block(s, 50, e0 + 1.0, 0.05)
+    assert s.state_root() == root

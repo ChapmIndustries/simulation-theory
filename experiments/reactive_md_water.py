@@ -5,6 +5,10 @@ molecule census over time plus exact-invariant checks, and saves snapshots of po
 for the figure.
 
     python experiments/reactive_md_water.py --steps 300000 --out water.json
+    python experiments/reactive_md_water.py --steps 600000 --cool-to 3000 --out flame.json
+
+With --cool-to the gas also loses heat to its surroundings, as a real flame does; the
+energy removed is reported (surroundings_eV) so KE + PE + surroundings stays constant.
 """
 
 from __future__ import annotations
@@ -43,27 +47,52 @@ def initial_state(seed: int, n_o: int = N_O, box_a: float = BOX_A, t0: float = T
     return rm.ChemState(box, species, X, P)
 
 
-def run(seed: int, steps: int, every: int = 500, snaps: tuple[int, ...] = ()) -> dict:
+def cool(s: rm.ChemState, target_k: float, tau_ticks: float, every: int, ke_ev: float) -> None:
+    """Heat loss to the surroundings (experiment harness, not the contract).
+
+    Weak-coupling (Berendsen) rescale of all momenta toward target_k, in integers:
+    P = round(P * num / 2^20).  Rounding leftovers go to atom 0 so total momentum stays
+    exactly zero.  The caller books the kinetic energy removed to a surroundings account.
+    """
+    n = len(s.species)
+    t_now = ke_ev / (1.5 * (n - 1)) / ce.KB_EV
+    lam = np.sqrt(max(0.0, 1 + (every / tau_ticks) * (target_k / t_now - 1)))
+    num = int(round(min(lam, 1.0) * (1 << 20)))
+    total = s.P.sum(axis=0)
+    s.P = (s.P * num + (1 << 19)) >> 20
+    s.P[0] += total - s.P.sum(axis=0)
+
+
+def run(seed: int, steps: int, every: int = 500, snaps: tuple[int, ...] = (),
+        cool_to: float | None = None, tau_ps: float = 2.0) -> dict:
     s = initial_state(seed)
     n = len(s.species)
     mom0, counts0 = s.total_momentum(), s.counts()
     p_old = s.P.copy()
     rows, snapshots = [], {}
     exact_ok = True
+    surroundings_ev = 0.0
+    cool_every = 200
+    tau_ticks = tau_ps * 1000 / rm.DT_FS
     t0 = time.time()
     for k in range(steps):
+        if cool_to is not None and k and k % cool_every == 0:
+            ke_before = s.kinetic_ev(s.P, s.P)
+            cool(s, cool_to, tau_ticks, cool_every, ke_before)
+            surroundings_ev += ke_before - s.kinetic_ev(s.P, s.P)
         f = s.step()
         if s.total_momentum() != mom0 or s.counts() != counts0:
             exact_ok = False
         if k % every == 0:
             ke = s.kinetic_ev(p_old, s.P)
             rows.append({"step": k, "ps": k * rm.DT_FS / 1000, "T_K": ke / (1.5 * (n - 1)) / ce.KB_EV,
-                         "E_eV": ke + rm.potential_ev(f), "census": rm.census(s, f)})
+                         "E_eV": ke + rm.potential_ev(f), "surroundings_eV": surroundings_ev,
+                         "census": rm.census(s, f)})
         if k in snaps:
             snapshots[k] = {"X_A": (s.X / (1 << rm.POS_BITS)).round(4).tolist(),
                             "bonds": rm.bonds(s, f)}
         p_old = s.P.copy()
-    return {"seed": seed, "steps": steps, "dt_fs": rm.DT_FS, "box_A": s.box / (1 << rm.POS_BITS),
+    return {"seed": seed, "steps": steps, "cool_to_K": cool_to, "tau_ps": tau_ps, "dt_fs": rm.DT_FS, "box_A": s.box / (1 << rm.POS_BITS),
             "species": s.species.tolist(), "exact_ok": exact_ok, "seconds": time.time() - t0,
             "root_end": s.state_root().hex(), "rows": rows, "snapshots": snapshots}
 
@@ -72,10 +101,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--steps", type=int, default=300_000)
+    ap.add_argument("--cool-to", type=float, default=None, help="heat-loss target temperature (K)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     snaps = (0, a.steps // 10, a.steps - 1)
-    res = run(a.seed, a.steps, snaps=snaps)
+    res = run(a.seed, a.steps, snaps=snaps, cool_to=a.cool_to)
     with open(a.out, "w") as fh:
         json.dump(res, fh)
     last = res["rows"][-1]

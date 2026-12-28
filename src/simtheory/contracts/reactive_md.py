@@ -48,7 +48,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass, field
 from decimal import Decimal, getcontext, ROUND_HALF_EVEN
-from functools import lru_cache
+from functools import cache
 
 import numpy as np
 
@@ -139,7 +139,7 @@ def _q(x: Decimal) -> int:
     return int((x * ONE).to_integral_value(ROUND_HALF_EVEN))
 
 
-@lru_cache(maxsize=None)
+@cache
 def pair_tables(ptype: int) -> dict[str, np.ndarray]:
     """Integer tables on s = r^2 with step 2^-TSHIFT A^2, from s = 0 to f_off^2 (+2 rows).
 
@@ -281,7 +281,7 @@ class ChemState:
         if n and not set(np.unique(self.species)).issubset(range(len(ELEMENTS))):
             raise ValueError("unknown element")
 
-    def copy(self) -> "ChemState":
+    def copy(self) -> ChemState:
         return ChemState(self.box, self.species.copy(), self.X.copy(), self.P.copy(),
                          self.tick, self.ruleset)
 
@@ -376,7 +376,8 @@ class ChemState:
 
     # --- observables (not part of the root) ---------------------------------------------
     def total_momentum(self) -> tuple[int, int, int]:
-        return tuple(int(v) for v in self.P.sum(axis=0))
+        px, py, pz = (int(v) for v in self.P.sum(axis=0))
+        return px, py, pz
 
     def counts(self) -> tuple[int, ...]:
         return tuple(int((self.species == e).sum()) for e in range(len(ELEMENTS)))

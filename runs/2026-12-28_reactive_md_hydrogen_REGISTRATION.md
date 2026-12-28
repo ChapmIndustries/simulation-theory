@@ -50,3 +50,16 @@ Prediction at E = 40.0 eV: T = 11,135 K, N_H2 = 32.72, N_H = 62.57.
 10% in G4 is the allowance for dense-gas corrections at this density
 (0.0047 atoms per A^3): a pilot at 3.4 times this density (box 20 A)
 came out 14% below the dilute-gas count with temperature within 0.2%.
+
+## Amendment 1 (committed minutes after launch, before any output was read)
+
+G5 as written would count the H + H2 -> H2 + H exchange itself as a
+failure: at its transition state (H-H-H in a line, 0.945 A apart) both
+bonds have bond order about 0.68 and are shorter than 1.10 A, so the
+census briefly sees "H3". Replaced by:
+
+- G5 chemistry: at most 1% of samples show any cluster larger than H2,
+  and no cluster ever has more than 3 atoms. The runner records
+  `atoms_in_larger`; a 4-atom cluster shows up as a sample with
+  `atoms_in_larger` >= 4 not explained by a single H3 (checked by
+  re-running that tick if it occurs).

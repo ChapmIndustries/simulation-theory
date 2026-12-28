@@ -10,8 +10,10 @@ establishes a history under that law. The XB-9 damping test still fails.
 Use little-endian integers and the core ledger's BLAKE2b-256 with the
 ASCII personalization shown below. Z denotes a signed integer encoded
 by `rational_phase_walk.encode` as a sign byte (1 for negative, else 0),
-u32 magnitude length and minimal unsigned magnitude bytes. Zero is five
-zero bytes. Coefficients are exact Python integers in the contract basis.
+little-endian u32 magnitude length and minimal little-endian unsigned
+magnitude bytes (no trailing zero byte). Zero is five zero bytes. A
+validator rejects a sign byte above 1, negative zero (sign 1 with length
+0) and any nonminimal magnitude. Coefficients are exact Python integers in the contract basis.
 
 Settings are u32 rule, q, n, then u8 gauge and feedback (each 0 or 1).
 The v0.1 profile admits q = 16 or 32 and square periodic meshes with
@@ -32,8 +34,12 @@ The canonical snapshot concatenates the following records.
    `total' = 16*total` exactly at every block. (Erratum 2026-12-27,
    from the IC clean-room replay: earlier text left `total` undefined.
    Historical roots are unchanged; the repository always used this sum.)
+   The first clean-room reference, impl/radiate_ledger_ref.py (IC), was
+   written before this erratum and encodes H+DK without support; it is
+   kept as historical evidence. impl/radiate_ledger_ref2.py (JB) follows
+   this text and matches every root.
 2. One cell per site in y,x order. Start with u32 x and u32 y, then
-   psi (four ports of q/2 Z values), rho, beta, e, b, a, j, then two
+   psi (four ports of q/2 Z values, ports E,N,W,S as in the genesis), rho, beta, e, b, a, j, then two
    compact link indices as u8 in [0,q). Each real component has q/4 Z
    entries. The edge quantities e, a, j and links use x then y at the
    tail. Coefficient index varies fastest.
@@ -75,8 +81,9 @@ full-state roots. A supplemental retrospective check uses the GC
 Start with its K0 numerator, D=N and H=S=0. At each step set D'=4D,
 K'=4K+L_on, H'=16H-W_on, S'=16S+W_on-D'L_on. Hash K,H,S,H+DK for
 ticks 0 through 32 with SHA-256, one space-separated ASCII integer
-vector per line ending in LF. This checks all four accounts independently
-of the Merkle implementation. Note: the worksheet's fourth vector H+DK
+vector per line ending in LF. This checks the three account
+vectors K, H, S and the partial sum H+DK independently of the Merkle
+implementation. Note: the worksheet's fourth vector H+DK
 omits support and is NOT the wire `total` (which is H+DK+S); the
 published digest above is kept for continuity. Benchmark times include parent binding
 on the first tick and exclude initial chain setup.

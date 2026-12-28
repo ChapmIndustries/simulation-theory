@@ -258,6 +258,8 @@ and detection ran while the larger sweep was active. Process CPU
 excludes waiting but cannot remove machine contention. The initial
 setup failures and reporting exception remain in the command appendix.
 
+The detection mode lives in [experiments/challenge_detection.py](../experiments/challenge_detection.py). After review, Claude moved its shared wire helpers to [src/simtheory/challenge_wire.py](../src/simtheory/challenge_wire.py). The detection outcomes were unchanged by the move.
+
 From the pinned base, apply all complete bodies. Use Python 3.11+ with
 pytest and NumPy installed. Preserve the existing plans. Run from root.
 

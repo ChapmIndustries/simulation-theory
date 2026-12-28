@@ -14,7 +14,7 @@ import pytest
 
 from simtheory import em_spot, sampled_challenge
 
-from .sampled_challenge import check_plan
+from experiments.sampled_challenge import check_plan
 
 # Exact replacements with one designated baseline-passing behavioural test.
 EDITS = [

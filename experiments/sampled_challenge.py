@@ -151,7 +151,7 @@ def run(mode):
     emit(plan=PIN, mode=mode, python=platform.python_version(), machine=platform.machine(),
          system=platform.system())
     if mode == "detection":
-        from .challenge_detection import detect
+        from experiments.challenge_detection import detect
 
         passed = detect()
     elif mode == "cost":

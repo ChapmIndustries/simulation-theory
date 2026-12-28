@@ -16,11 +16,11 @@ from struct import pack
 
 import numpy as np
 
-from experiments import radiate_ledger_check as example
-from experiments import walk_radiate9 as xb
 from impl import radiate_ledger_ref as ref
 from simtheory import ledger as core
 from simtheory import radiate_ledger as repo
+from simtheory import radiate_ledger_fixtures as example
+from simtheory import walk_radiate9 as xb
 
 BASE = Path(__file__).resolve().parents[1]
 PINS = {

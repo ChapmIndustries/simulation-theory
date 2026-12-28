@@ -13,9 +13,9 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
-from experiments.radiate_ledger_check import seam
 from simtheory import ledger as L
 from simtheory import radiate_ledger as R
+from simtheory.radiate_ledger_fixtures import seam
 from simtheory import verify_tool as V
 from simtheory.contracts.walk_radiate import RULE, Radiator
 

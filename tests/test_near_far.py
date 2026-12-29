@@ -183,3 +183,15 @@ def test_return_rejection():
     assert not obs.boundary_control(rows, 1.)["ok"]
     rows["taper"].update(late12=[0.]*72, early="bad")
     assert not obs.boundary_control(rows, 1.)["ok"]
+
+
+def test_static_field_obeys_gauss_for_neutral_dipole():
+    """Grok UB survivor: the k=0 shortcut in static_e assumes a neutral
+    source. Discrete divergence of the window field must equal the dipole
+    (-1/4 at the origin, +1/4 one cell along axis 1) at every interior node."""
+    h = 6
+    e = obs.static_e(64, h)
+    div = (e[0, 1:, 1:] - e[0, 1:, :-1]) + (e[1, 1:, 1:] - e[1, :-1, 1:])
+    want = np.zeros_like(div)
+    want[h - 1, h - 1], want[h - 1, h] = -.25, .25
+    assert np.max(np.abs(div - want)) < 1e-12

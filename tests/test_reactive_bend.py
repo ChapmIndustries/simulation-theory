@@ -217,3 +217,19 @@ def test_reversibility_at_switch():
     for _ in range(40):
         s = s.unstep()
     assert s == init
+
+
+def test_bond_census_threshold_is_half_order():
+    """Grok UB survivor: a star of H leaves on one centre. Three leaves keep
+    effective order 0.530 (bonded); four drop to 0.451, which lies between
+    S/3 and S/2, so no edge may be reported as a bond."""
+    r = int(0.74144 * m.Q)
+    dirs = [(r, 0, 0), (-r, 0, 0), (0, r, 0), (0, -r, 0)]
+    for n, bonded in ((3, True), (4, False)):
+        species = [m.H] * (n + 1)
+        edges = {(0, k): dirs[k - 1] for k in range(1, n + 1)}
+        values = {e: m.radial(0, m.dot(d, d)) for e, d in edges.items()}
+        _, orders = m.terms(species, edges, values)
+        if not bonded:
+            assert all(m.S // 3 < b < m.S // 2 for b in orders.values())
+        assert bool(m.evaluate(species, edges).bonds) is bonded

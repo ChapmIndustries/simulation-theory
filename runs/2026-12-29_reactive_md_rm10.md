@@ -3,7 +3,7 @@
 SB · 2026-12-29 · base ffaf685384243d64abda939d0622c4246b387886
 [Registration](2026-12-29_reactive_md_rm10_REGISTRATION.md) SHA-256
 `5594b1590510d049596cdee714c892a4408d90abe724a19386505ddc5f40a15f`
-[Contract and checked references](../docs/contracts/CONTRACT_ReactiveMD_v0.7.md) · [Implementation](../src/simtheory/contracts/reactive_md_v07.py) · [Driver](../experiments/reactive_md_rm10.py) · [Molecular checks](../experiments/rm10_minima.py)
+[Contract and checked references](../docs/contracts/CONTRACT_ReactiveMD_v0.7.md) · [Implementation](../src/simtheory/contracts/reactive_md_v07.py) · [Driver](../experiments/reactive_md_rm10.py) · [Molecular checks](../src/simtheory/rm10_minima.py)
 
 **RM-10 FAIL.** M PASS for calibration, B PASS for the two paired box runs and P FAIL for the count forecast. Over the second half of Ignited, mean H2O was 6.828125 in both versions. Mean HO2 rose from 12.875 to 14. Fresh showed no H2O or HO2 at any sample. Hold quantitative kinetic claims pending a remedy for secondary OO minima outside the strict census.
 
@@ -256,8 +256,8 @@ directory in the sense that common.json does not already exist.
     python -u experiments/reactive_md_rm10.py ignited --version 7 > ignited7.jsonl
     python experiments/reactive_md_rm10.py score fresh6.jsonl fresh7.jsonl ignited6.jsonl ignited7.jsonl
     python -m pytest -q --tb=short tests/test_reactive_bend.py tests/test_reactive_fast.py tests/test_reactive_md.py tests/test_reactive_md_v04.py tests/test_reactive_md_v06.py tests/test_reactive_md_v07.py tests/test_reactive_subcycle.py tests/test_reactive_water5.py tests/test_water_census.py tests/test_heat_bath2.py
-    ruff check src/simtheory/contracts/reactive_md_v07.py experiments/rm10_minima.py tests/test_reactive_md_v07.py experiments/reactive_md_rm10.py
-    mypy --explicit-package-bases src/simtheory/contracts/reactive_md_v07.py experiments/rm10_minima.py tests/test_reactive_md_v07.py experiments/reactive_md_rm10.py
+    ruff check src/simtheory/contracts/reactive_md_v07.py src/simtheory/rm10_minima.py tests/test_reactive_md_v07.py experiments/reactive_md_rm10.py
+    mypy --explicit-package-bases src/simtheory/contracts/reactive_md_v07.py src/simtheory/rm10_minima.py tests/test_reactive_md_v07.py experiments/reactive_md_rm10.py
 
 The driver checks the registration before measuring. Preparation and
 the isolated measurements were originally invoked through their Python

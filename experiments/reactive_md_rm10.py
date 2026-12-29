@@ -252,11 +252,11 @@ def main() -> None:
     if args.mode == "prepare":
         prepare(args.checkpoint)
     elif args.mode == "molecules":
-        from experiments.rm10_minima import measure
+        from simtheory.rm10_minima import measure
 
         emit(**measure())
     elif args.mode == "score":
-        from experiments.rm10_minima import measure
+        from simtheory.rm10_minima import measure
 
         results = score(args.files)
         m = measure()["pass"]

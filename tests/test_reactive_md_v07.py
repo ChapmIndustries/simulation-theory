@@ -250,7 +250,7 @@ def test_ledger_rejects_inexact_policy_and_bad_type() -> None:
 
 def test_registered_minima_and_temperature_draws() -> None:
     from experiments import reactive_md_rm10 as driver
-    from experiments import rm10_minima as minimizer
+    from simtheory import rm10_minima as minimizer
 
     driver.check_plan()
     data = minimizer.measure()

@@ -45,3 +45,8 @@ ignore = ["B905", "E741"]
 # Agent-delivered modules (2026-12-28 OA/OC/OD handoffs): empty-container literals left unannotated.
 module = ["simtheory.chem_shell", "simtheory.near_far", "simtheory.square_proofs", "simtheory.contracts.reactive_bend"]
 disable_error_code = ["var-annotated"]
+
+[[tool.mypy.overrides]]
+# RM-2 fixtures moved verbatim from the registered experiment script (Codex P1 on PR 131); keep bytes of the logic unchanged.
+module = ["simtheory.rm2_core"]
+disable_error_code = ["misc", "arg-type"]

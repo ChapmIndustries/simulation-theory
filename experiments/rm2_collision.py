@@ -9,7 +9,7 @@ import json
 from math import sqrt
 from pathlib import Path
 
-from experiments import reactive_md_rm2 as rm
+from simtheory import rm2_core as rm
 from simtheory.contracts import reactive_bend as m
 
 PLAN = "6b1d8cf7884ada281618ba2c549f59426bb407e8232f3f3587907bdeea4c52e7"

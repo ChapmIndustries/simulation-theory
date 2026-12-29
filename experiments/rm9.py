@@ -11,7 +11,10 @@ from pathlib import Path
 from time import process_time
 from typing import Any
 
-import simtheory._rm9 as _rm9
+try:  # native kernel, built per run note; absent in CI, where only the import is checked
+    import simtheory._rm9 as _rm9
+except ImportError:  # pragma: no cover
+    _rm9 = None
 from simtheory import bath_forecast3, water_census as wc
 from simtheory.contracts import heat_bath2 as h
 from simtheory.contracts import reactive_bend as b
@@ -297,6 +300,8 @@ def finish(directory: Path) -> None:
 
 
 if __name__ == "__main__":
+    if _rm9 is None:
+        sys.exit("build src/simtheory/_rm9.cpp first (see runs/2026-12-29_rm9.md)")
     if len(sys.argv) == 3 and sys.argv[1] == "finish":
         finish(Path(sys.argv[2]))
     elif len(sys.argv) == 2:

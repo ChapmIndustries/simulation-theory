@@ -130,7 +130,7 @@ clocks. The earlier cases finished before the paired timing phase.
 
 ## Tests and negative controls
 
-[Tests](../tests/test_reactive_md_v06.py) passed 30/30. With the five
+[`archived: tests/test_reactive_md_v06.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/tests/test_reactive_md_v06.py) passed 30/30. With the five
 earlier ReactiveMD test modules the result was 123 passed. The same 30
 new tests passed on a separate undefined-behavior sanitizer build.
 Ruff 0.17.8 and mypy 2.5.0 passed all three new Python files. GCC also
@@ -164,6 +164,9 @@ implementation evidence, not an independent physical model.
 
 ## Scope, software and reproduction
 
+The commands below use the paths at [the pre-consolidation snapshot](https://github.com/ChapmIndustries/simulation-theory/tree/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db).
+See the [current law and test paths](../docs/ARCHIVE.md#chemistry-laws-on-29-december-2026) for the same replay today.
+
 The new block is a conservative specialization of v0.4. Any possible
 interaction in the initial safety margin uses all eight kicks. An isolated
 atom below the speed threshold uses one drift, exactly eight times the
@@ -173,7 +176,7 @@ does not bound the error of dt/8 for an arbitrarily energetic collision.
 Nothing in this experiment measures water yield, a temperature or an
 experimental reaction rate.
 
-[Python](../src/simtheory/contracts/reactive_md_v06.py) runs without a
+[`archived: src/simtheory/contracts/reactive_md_v06.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/src/simtheory/contracts/reactive_md_v06.py) runs without a
 native library. The registered speed test uses the optional
 [CPython kernel](../src/simtheory/_rm8.cpp) and the inherited v0.2 knots.
 The accelerator rechecks current distances at all nine snapshots and

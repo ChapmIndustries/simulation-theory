@@ -98,7 +98,7 @@ accuracy. D_e excludes nuclear zero-point energy.
 
 Use [ReactiveMD v0.1.1](CONTRACT_ReactiveMD_v0.1.1.md) at base
 ffaf685384243d64abda939d0622c4246b387886. The authoritative input is
-[PAIRS[0]](../../src/simtheory/contracts/reactive_md.py) with D_e =
+[PAIRS[0]](../../src/simtheory/contracts/reactive_md/__init__.py) with D_e =
 4.7446 eV, r_e = 0.74144 Å, a = 1.945044565699802395710257106106355133714 Å⁻¹.
 A lone pair has unit bond order. Its continuous reference is
 D_e (y²−2y) w, y = exp(−a(R−r_e)), R in Å. With t clipped to [0,1]

@@ -1,9 +1,9 @@
 # ReactiveMD v0.6 | One free flight or eight local kicks
 
 RB · proposed block domain 0x434D0006 · 2026-12-29
-[Python law](../../src/simtheory/contracts/reactive_md_v06.py) ·
+[`ADAPTIVE`](../../src/simtheory/contracts/reactive_md/blocks.py) ·
 [Optional accelerator](../../src/simtheory/_rm8.cpp) ·
-[Tests](../../tests/test_reactive_md_v06.py) ·
+[Tests](../../tests/test_reactive_md_adaptive.py) ·
 [RM-8](../../runs/2026-12-29_reactive_md_rm8.md)
 
 ## Scope and state

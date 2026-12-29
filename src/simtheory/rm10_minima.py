@@ -7,7 +7,7 @@ from math import acos, cos, degrees, radians, sin, sqrt
 from typing import Any
 
 from simtheory.contracts import reactive_bend as b
-from simtheory.contracts import reactive_md_v07 as law
+from simtheory.contracts.reactive_md import PEROXIDE as law
 
 # Independent coordinates in chain order: adjacent distances (Å), then
 # consecutive bends (degrees), then magnitude of the HOOH torsion (degrees).

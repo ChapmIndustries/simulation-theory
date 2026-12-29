@@ -13,8 +13,9 @@ from typing import Any
 
 from simtheory import chem_resolution as rm3
 from simtheory.contracts import reactive_bend as b
-from simtheory.contracts import reactive_md_v04 as law
 from simtheory.contracts import reactive_subcycle as sub
+from simtheory.contracts.reactive_md import SYNCHRONIZED as law
+from simtheory.contracts.reactive_md.blocks import Boundary
 
 REG = "eb7b46f01f213110801b12797e1e91105e9889bf31e618c33cd7d1a58f152082"
 PLAN = Path(__file__).resolve().parents[1] / "runs/2026-12-29_reactive_md_rm4_REGISTRATION.md"
@@ -28,7 +29,7 @@ def check(path: Path = PLAN) -> None:
         raise ValueError("registration mismatch")
 
 
-def initial(case: str) -> law.State:
+def initial(case: str) -> Boundary:
     return law.State.genesis(rm3.genesis(case, 8), Fraction(1, 100000 if case == "water" else 10))
 
 
@@ -127,7 +128,7 @@ def track(case: str) -> Report:
     )
 
 
-def mixed(index: int) -> law.State:
+def mixed(index: int) -> Boundary:
     """32 fixed mixed starts. Alternate small tori and sparse multi-wallet seams."""
     box = (56 if index % 2 else 16) * b.Q
     x = b.nearest((index - 16) * b.Q, 1000)

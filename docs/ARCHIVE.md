@@ -103,3 +103,49 @@ git worktree add --detach ../radiate-ic 619e31e92b0d99883e39e80b979e3bb9572bd4d0
 cd ../radiate-ic
 PYTHONPATH=src:. python -u -m experiments.radiate_ledger_differential --workers 7   # exit 1 expected
 ```
+
+## Chemistry laws on 29 December 2026
+
+**Snapshot commit:** `ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db`
+
+The ledger domains, parameter order, initial states and registered seeds are unchanged.
+The RM-1 registration names the old file and remains sealed. Its Python import still works
+through the package initializer. No frozen code imports the retired versioned paths.
+There are no compatibility shims. Published results belong to the code used for each run.
+
+| Design | Retired files (snapshot paths) | Current law |
+|---|---|---|
+| Original array API | `src/simtheory/contracts/reactive_md.py` | [`BOND_ORDER`](../src/simtheory/contracts/reactive_md/__init__.py) |
+| Eight synchronized steps | `src/simtheory/contracts/reactive_md_v04.py`, `tests/test_reactive_md_v04.py` | [`SYNCHRONIZED`](../src/simtheory/contracts/reactive_md/blocks.py) |
+| Certified free flight | `src/simtheory/contracts/reactive_md_v06.py`, `tests/test_reactive_md_v06.py` | [`ADAPTIVE`](../src/simtheory/contracts/reactive_md/blocks.py) |
+| Peroxide coordination | `src/simtheory/contracts/reactive_md_v07.py`, `tests/test_reactive_md_v07.py` | [`PEROXIDE`](../src/simtheory/contracts/reactive_md/blocks.py) |
+| Scheduled collisions | `src/simtheory/contracts/heat_bath2.py`, `tests/test_heat_bath2.py` | [`RM7`](../src/simtheory/contracts/heat_bath.py) |
+| Matched starting states and gates | `src/simtheory/rm9_bath.py` | [`RM9`](../src/simtheory/contracts/heat_bath.py) |
+| Single-temperature peroxide forecast | `src/simtheory/bath_forecast2.py`, `tests/test_bath_forecast2.py` | [`RM7`](../src/simtheory/bath_forecast.py) |
+| Two-temperature forecast | `src/simtheory/bath_forecast3.py`, `tests/test_bath_forecast3.py` | [`RM9`](../src/simtheory/bath_forecast.py) |
+
+The fixed-temperature law and its forecast remain available as `RM5` in their respective modules.
+The shared [heat-bath tests](../tests/test_heat_bath.py) and [forecast tests](../tests/test_bath_forecast.py)
+exercise both prior models. The ReactiveMD suites are organized by
+[synchronized](../tests/test_reactive_md_synchronized.py),
+[adaptive](../tests/test_reactive_md_adaptive.py) and
+[peroxide](../tests/test_reactive_md_peroxide.py) behavior.
+The peroxide force corrections live in [coordination.py](../src/simtheory/contracts/reactive_md/coordination.py).
+Select a forecast with `python -m simtheory.bath_forecast rm5`, `rm7` or `rm9` in a scratch checkout
+with the registration present and the target JSON absent.
+
+For historical commands, use the snapshot above. The preserved source includes
+[`archived: src/simtheory/contracts/reactive_md.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/src/simtheory/contracts/reactive_md.py),
+[`archived: src/simtheory/contracts/reactive_md_v04.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/src/simtheory/contracts/reactive_md_v04.py),
+[`archived: tests/test_reactive_md_v04.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/tests/test_reactive_md_v04.py),
+[`archived: src/simtheory/contracts/reactive_md_v06.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/src/simtheory/contracts/reactive_md_v06.py),
+[`archived: tests/test_reactive_md_v06.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/tests/test_reactive_md_v06.py),
+[`archived: src/simtheory/contracts/reactive_md_v07.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/src/simtheory/contracts/reactive_md_v07.py),
+[`archived: tests/test_reactive_md_v07.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/tests/test_reactive_md_v07.py),
+[`archived: src/simtheory/contracts/heat_bath2.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/src/simtheory/contracts/heat_bath2.py),
+[`archived: tests/test_heat_bath2.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/tests/test_heat_bath2.py),
+[`archived: src/simtheory/rm9_bath.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/src/simtheory/rm9_bath.py),
+[`archived: src/simtheory/bath_forecast2.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/src/simtheory/bath_forecast2.py),
+[`archived: tests/test_bath_forecast2.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/tests/test_bath_forecast2.py),
+[`archived: src/simtheory/bath_forecast3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/src/simtheory/bath_forecast3.py),
+[`archived: tests/test_bath_forecast3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/tests/test_bath_forecast3.py).

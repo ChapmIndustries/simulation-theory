@@ -2,7 +2,7 @@
 
 Proposed ruleset 0x434D0001 (local research identifier; no change to the
 registry or to earlier rulesets). Implemented in
-[src/simtheory/contracts/reactive_md.py](../../src/simtheory/contracts/reactive_md.py),
+[src/simtheory/contracts/reactive_md/__init__.py](../../src/simtheory/contracts/reactive_md/__init__.py),
 tests in `tests/test_reactive_md.py`. First registered test: RM-1
 ([registration](../../runs/2026-12-28_reactive_md_hydrogen_REGISTRATION.md),
 [run](../../runs/2026-12-28_reactive_md_hydrogen.md)).

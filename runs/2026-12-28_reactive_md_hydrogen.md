@@ -1,7 +1,7 @@
 # RM-1 / RM-1b run | Molecules form, break and reach equilibrium
 
 2026-12-28, Claude. Contract `docs/contracts/CONTRACT_ReactiveMD_v0.1.md`
-(code `src/simtheory/contracts/reactive_md.py`), registration
+(code [`archived: src/simtheory/contracts/reactive_md.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/src/simtheory/contracts/reactive_md.py)), registration
 `runs/2026-12-28_reactive_md_hydrogen_REGISTRATION.md` (committed before
 the runs; Amendment 1 before any output was read; RM-1b added after RM-1's
 result and before RM-1b ran). Runner `experiments/reactive_md_hydrogen.py`,

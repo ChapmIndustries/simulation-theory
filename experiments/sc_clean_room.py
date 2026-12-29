@@ -10,10 +10,11 @@ from pathlib import Path
 from impl import heat_bath2_ref as bath
 from impl import reactive_md_v06_ref as md
 from simtheory import chem_resolution, mixture_shell
-from simtheory.contracts import heat_bath2 as live
+from simtheory.contracts import heat_bath as live
 from simtheory.contracts import reactive_bend as bend
-from simtheory.contracts import reactive_md_v04 as boundary
-from simtheory.contracts import reactive_md_v06 as adaptive
+from simtheory.contracts.reactive_md import SYNCHRONIZED as boundary
+from simtheory.contracts.reactive_md import ADAPTIVE as adaptive
+from simtheory.contracts.reactive_md.blocks import Boundary
 
 PINS = {
     "runs/2026-12-29_sc_clean_room_REGISTRATION.md": "7a90c2d8f9852f77769d6eabb9131acc8cee9c8ebd48f6cfa93d33d063c46406",
@@ -58,7 +59,7 @@ def rm7(key: int) -> bool:
     ignition = mixture_shell.genesis()
     start = bath.Ledger(frame(ignition), bath.Law(seed=key))
     ref = bath.trajectory(start, 4160)
-    repo = live.trajectory(live.Ledger(ignition, live.Law(seed=key)), 4160)
+    repo = live.trajectory(live.Ledger(ignition, live.ScheduledLaw(seed=key)), 4160)
     gas, ledger = (sha256(), sha256()), (sha256(), sha256())
     peak = failure = mismatches = 0
     for t in range(4161):
@@ -68,7 +69,8 @@ def rm7(key: int) -> bool:
         ledgers = a.root(), b.root().hex()
         law = b.law
         fields = (
-            a.gas == frame(b.gas)
+            isinstance(law, live.ScheduledLaw)
+            and a.gas == frame(b.gas)
             and a.gas.tick == t
             and a.law.words() == (law.seed, law.delay, law.period, law.hot, law.cold, law.ramp)
             and (a.heat, a.defect, a.recoil, a.hits) == (b.heat, b.defect, b.recoil, b.hits)
@@ -125,7 +127,7 @@ def rm7(key: int) -> bool:
     return not (mismatches or failure)
 
 
-def same(a: md.State, b: boundary.State) -> bool:
+def same(a: md.State, b: Boundary) -> bool:
     return a.frame == frame(b.cycle.frame) and b.cycle.n == 8 and (a.reference, a.band) == (b.reference, b.band)
 
 

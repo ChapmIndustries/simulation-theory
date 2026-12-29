@@ -11,17 +11,17 @@ import pytest
 
 from simtheory import mixture_shell as mix
 from simtheory import water_census as wc
-from simtheory.contracts import heat_bath2 as h
+from simtheory.contracts import heat_bath as h
 from simtheory.contracts import reactive_bend as b
 from simtheory.reactive_fast import forces
-from simtheory.rm9_bath import LAW, draw, initial, mask
+from simtheory.contracts.heat_bath import RM9
 
 native = pytest.importorskip("simtheory._rm9")
 from experiments import rm9
 
 
 def test_product() -> None:
-    r, p = (initial(side).gas for side in "RP")
+    r, p = (RM9.initial(side).gas for side in "RP")
     assert r == mix.genesis()
     assert r.species == p.species and r.p == p.p and r.momentum() == p.momentum() == b.ZERO
     assert p.root().hex() == "f1ec001fb2efd87e9eec48d456f0f9466d8864ede9c392eaf2edea4423a16939"
@@ -32,16 +32,14 @@ def test_product() -> None:
     assert c[6:] == (0, 0, 0, 0)
     assert f == forces(p)
     with pytest.raises(ValueError):
-        initial("A")
+        RM9.initial("A")
 
 
-def test_plan(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-    from simtheory import rm9_bath
+def test_plan(tmp_path: Path) -> None:
     target = tmp_path / "bad.md"
-    target.write_bytes(rm9_bath.PLAN.read_bytes() + b" ")
-    monkeypatch.setattr(rm9_bath, "PLAN", target)
-    with pytest.raises(ValueError):
-        initial("P")
+    target.write_bytes(RM9.plan.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="registration"):
+        replace(RM9, plan=target).initial("P")
 
 
 def compare(s: b.State) -> None:
@@ -52,7 +50,7 @@ def compare(s: b.State) -> None:
 
 @pytest.mark.parametrize("side", ["R", "P"])
 def test_core(side: str) -> None:
-    s = initial(side).gas
+    s = RM9.initial(side).gas
     rng = Random(291209)
     for span in (1, 10000, b.Q//25, b.Q//8, b.Q//2, 2*b.Q):
         rows = [[(v+rng.randint(-span, span)) % s.box for v in a] for a in s.x]
@@ -90,21 +88,21 @@ def test_screens() -> None:
 
 def test_mask() -> None:
     for t in (4095, 4096, 9021, 28672, 97777, 655359):
-        assert mask(t) == tuple(i for i in range(384) if h._draw(LAW, t, i, 1, b.ZERO) is not None)
+        assert RM9.mask(t) == tuple(i for i in range(384) if h._draw(RM9.law, t, i, 1, b.ZERO) is not None)
 
 
 @pytest.mark.parametrize("side", ["R", "P"])
 def test_step(side: str) -> None:
-    s = initial(side).gas
+    s = RM9.initial(side).gas
     for t in (0, 4096, 9156, 28672, 531264):
         s = replace(s, tick=t)
         f = forces(s)
-        x, p, data, m, recoil, total = native.run(rm9.TABLE, s.species, s.x, 1, s.p, f.kick, t, mask(t), draw)
+        x, p, data, m, recoil, total = native.run(rm9.TABLE, s.species, s.x, 1, s.p, f.kick, t, RM9.mask(t), RM9.draw)
         defect, value = rm9.audit(h.energy(s, f), f.potential, data[0], m)
         g = b.Evaluation(*data)
         next_gas = b.State(s.box, s.species, x, p, t+1)
-        child = h.Ledger(next_gas, LAW, m[5], defect, recoil, len(mask(t)))
-        assert h.advance(h.Ledger(s, LAW)) == child
+        child = h.Ledger(next_gas, RM9.law, m[5], defect, recoil, len(RM9.mask(t)))
+        assert h.advance(h.Ledger(s, RM9.law)) == child
         assert total == next_gas.momentum()
         assert g == forces(next_gas)
         assert next_gas.energy(g) * h.DEN == value
@@ -114,15 +112,15 @@ def test_step(side: str) -> None:
 
 
 def test_bad_step() -> None:
-    s = initial("P").gas
+    s = RM9.initial("P").gas
     f = forces(s)
     args = (rm9.TABLE, s.species, s.x, 1)
     with pytest.raises(ValueError):
-        native.run(*args, ((1 << 46, 0, 0), *s.p[1:]), f.kick, 0, (), draw)
+        native.run(*args, ((1 << 46, 0, 0), *s.p[1:]), f.kick, 0, (), RM9.draw)
     with pytest.raises(ValueError):
-        native.run(*args, s.p, f.kick, 0, (384,), draw)
+        native.run(*args, s.p, f.kick, 0, (384,), RM9.draw)
     with pytest.raises(ArithmeticError):
-        native.run(*args, s.p, f.kick, 0, (1,), draw)
+        native.run(*args, s.p, f.kick, 0, (1,), RM9.draw)
     for metric in ((1, 0, 10, 0, 0, 0, 0), (0, 0, 0, 0, 1, 0, 0), (1, 0, 0, 1, 1, 0, 0)):
         with pytest.raises(ArithmeticError):
             rm9.audit(0, 0, 0, metric)
@@ -133,7 +131,7 @@ def test_movie(side: str) -> None:
     path = Path(f"runs/2026-12-29_rm9_{side}.json")
     doc = json.loads(path.read_bytes())
     wc.validate_movie(doc)
-    s = initial(side).gas
+    s = RM9.initial(side).gas
     assert doc["overview"][0] == json.loads(rm9.encode(rm9.frame(s, forces(s))))
     if side == "R":
         old = json.loads(Path("runs/2026-12-29_rm7.json").read_bytes())

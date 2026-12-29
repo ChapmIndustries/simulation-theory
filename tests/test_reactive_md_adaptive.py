@@ -13,9 +13,11 @@ import pytest
 
 from experiments import reactive_md_rm8 as run
 from simtheory.contracts import reactive_bend as b
-from simtheory.contracts import reactive_md_v04 as law
-from simtheory.contracts import reactive_md_v06 as rb
 from simtheory.contracts import reactive_subcycle as sub
+from simtheory.contracts.reactive_md import ADAPTIVE as rb
+from simtheory.contracts.reactive_md import BOND_ORDER, PEROXIDE
+from simtheory.contracts.reactive_md import SYNCHRONIZED as law
+from simtheory.contracts.reactive_md.blocks import AdaptiveReceipt, Boundary
 
 Q = b.Q
 S = Q // 8
@@ -28,14 +30,14 @@ def _start(
     momenta: sub.Vecs | None = None,
     box: int = 16 * Q,
     band: Fraction = law.MAX_BAND,
-) -> law.State:
+) -> Boundary:
     p = (b.ZERO,) * len(species) if momenta is None else momenta
     return law.State.start(b.State(box, species, positions, p), band)
 
 
 def _direct(
     species: tuple[int, ...], positions: sub.Vecs, drifts: sub.Vecs, box: int = 16 * Q
-) -> law.State:
+) -> Boundary:
     """Supply staggered R directly so each free substep moves an exact integer vector."""
     r = tuple(
         sub.vector(*(128 * b.MASS[e] * a for a in d))
@@ -44,7 +46,7 @@ def _direct(
     return law.State.genesis(sub.Subcycle(8, b.State(box, species, positions, r)), law.MAX_BAND)
 
 
-def _compare(state: law.State, counts: tuple[int, ...]) -> rb.Receipt:
+def _compare(state: Boundary, counts: tuple[int, ...]) -> AdaptiveReceipt:
     receipt = rb.audit_block(state)
     fixed = law.audit_block(state, fast=False)
     assert receipt.parent == state.root()
@@ -311,6 +313,30 @@ def test_two_shields_changing_weights_and_coordination() -> None:
 
 
 def test_no_native_library_required(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(rb, "_rm8", None)
+    monkeypatch.setattr("simtheory.contracts.reactive_md.blocks._rm8", None)
     assert not rb.native_available()
     _compare(_start((H, O, O), (b.ZERO, (Q, 0, 0), (6 * Q, 0, 0))), (8, 8, 1))
+
+
+def test_named_laws_keep_receipt_domains_separate() -> None:
+    """An isolated atom gives identical audits but two distinct postings."""
+    assert (BOND_ORDER.RULESET, law.RULESET, rb.RULESET, PEROXIDE.RULESET) == (
+        0x434D0001, 0x434D0004, 0x434D0006, 0x434D0007,
+    )
+    state = _start((H,), (b.ZERO,))
+    a = rb.audit_block(state)
+    p = PEROXIDE.audit_block(state)
+    assert a.state == p.state == law.apply_block(state)
+    assert (a.counts, a.energies, a.bounds) == (p.counts, p.energies, p.bounds)
+    assert a.root() != p.root()
+    assert rb.verify(state, a) == a.state
+    assert PEROXIDE.verify(state, p) == p.state
+    for other, receipt in ((PEROXIDE, a), (rb, p)):
+        wrong: Any = receipt
+        with pytest.raises(ValueError):
+            other.verify(state, wrong)
+        with pytest.raises(ValueError):
+            other.undo(wrong)
+        for field, value in (("domain", b"forged"), ("ruleset", 0)):
+            with pytest.raises(FrozenInstanceError):
+                setattr(receipt, field, value)

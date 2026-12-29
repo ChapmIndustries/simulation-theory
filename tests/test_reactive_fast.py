@@ -38,6 +38,29 @@ def test_worked_water():
     assert fast.step(s).x == x
 
 
+@pytest.mark.parametrize(("delta", "bins"), [(-2, 3), (0, 4), (2, 4)])
+def test_four_cell_threshold_and_periodic_halo(monkeypatch, delta, bins):
+    """Pin the partition itself. A coarser grid can still give identical forces."""
+    halo = 2 * Q + 1
+    box = 4 * halo + delta  # Box length is even. Straddle the first 4-bin box.
+    points = (m.ZERO, (box - halo, 0, 0), (box - halo - 1, 0, 0))
+    gas = m.State(box, (m.O,) * 3, points, (m.ZERO,) * 3)
+    near = fast._near
+    widths: set[int] = set()
+
+    def observe(cell: int, count: int) -> tuple[int, int, int]:
+        widths.add(count)
+        return near(cell, count)
+
+    monkeypatch.setattr(fast, "_near", observe)
+    edges = list(fast._edges(gas))
+    assert widths == {bins}
+    assert len(edges) == 2
+    assert {pair: d for pair, d, _, _ in edges} == {
+        (0, 1): (halo, 0, 0), (1, 2): (1, 0, 0),
+    }
+
+
 @pytest.mark.parametrize("elements,points", [
     ((1, 0, 0), [(0, 0, 0), (97, 0, 0), (0, 97, 0)]),  # transverse force at zero coordinate
     ((0, 1, 0), [(0, 0, 0), (60, 70, 0), (120, 0, 0)]),  # screening onset

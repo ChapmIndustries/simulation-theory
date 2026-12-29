@@ -5,7 +5,7 @@ SHA-256 `eb7b46f01f213110801b12797e1e91105e9889bf31e618c33cd7d1a58f152082` was
 recorded before the first v0.4 execution. Base `5c8f0ea85220430b4f74cada02fbdcf71232685d`.
 [Contract](../docs/contracts/CONTRACT_ReactiveMD_v0.4.md) ·
 [Runner](../experiments/reactive_md_rm4.py) ·
-[Tests](../tests/test_reactive_md_v04.py).
+[`archived: tests/test_reactive_md_v04.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/tests/test_reactive_md_v04.py).
 
 **RM-4 PASS.** The [RM-3](2026-12-28_reactive_md_rm3.md) substep works
 as an atomic, locally computed eight-step block on these four inputs.
@@ -127,6 +127,9 @@ accounting for selected cases. They establish neither a universal
 step size nor molecular formation rates or realistic reaction yields.
 
 ## Reproduce at repository root
+
+The commands below use the paths at [the pre-consolidation snapshot](https://github.com/ChapmIndustries/simulation-theory/tree/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db).
+See the [current law and test paths](../docs/ARCHIVE.md#chemistry-laws-on-29-december-2026) for the same replay today.
 
 Use Python 3.11+ with the existing dev and fast dependencies for the
 tests. The runner itself uses the standard library and base modules.

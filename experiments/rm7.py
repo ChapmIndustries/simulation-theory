@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections import deque
+from dataclasses import replace
 from fractions import Fraction
 from hashlib import sha256
 from math import isfinite
@@ -14,7 +15,7 @@ from typing import Any
 
 from simtheory import mixture_shell as mix
 from simtheory import water_census as wc
-from simtheory.contracts import heat_bath2 as h
+from simtheory.contracts import heat_bath as h
 from simtheory.contracts import reactive_bend as b
 
 PLAN = Path("runs/2026-12-29_rm7_REGISTRATION.md")
@@ -91,7 +92,8 @@ def run(key: int) -> None:
     prediction, q = seals()
     if key not in KEYS:
         raise ValueError("unregistered key")
-    start = h.Ledger(mix.genesis(), h.Law(seed=key))
+    law = replace(h.RM7, seed=key)
+    start = h.Ledger(mix.genesis(), law)
     initial = h.joint(start)
     if start.gas.root().hex() != GENESIS or h.momentum(start) != b.ZERO:
         raise ArithmeticError("wrong ignition")
@@ -153,7 +155,7 @@ def run(key: int) -> None:
                 raise ArithmeticError("Fraction energy mismatch")
             if t:
                 h.verify(previous, s)
-            print(t, *c, residual, s.law.target(t), round(float(temperature(k)), 4),
+            print(t, *c, residual, law.target(t), round(float(temperature(k)), 4),
                   *(round(v / h.DEN, 10) for v in (value, s.heat, s.defect)),
                   s.hits, round(process_time() - cpu, 3), flush=True)
             overview.append(frame(gas, f))
@@ -175,7 +177,7 @@ def run(key: int) -> None:
     print("final gas", root.hex(), "ledger", s.root().hex())
     print("trace gas", trace.hexdigest(), "ledger", ledger.hexdigest())
     gates = dict(Q=q, I=complete, E=100 * max_defect <= 96 * h.DEN, P=plateau, T=False, C=False, W=False)
-    if t >= s.law.delay + s.law.ramp + WINDOW:
+    if t >= s.law.delay + law.ramp + WINDOW:
         parts = quarters(window)
         for i, row in enumerate(parts):
             print("quarter", i+1, [x / GROUP for x in row[:10]], "K", float(temperature(row[10], GROUP)))

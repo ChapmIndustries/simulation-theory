@@ -1,4 +1,4 @@
-"""Offline H2, one logical qubit in the even singlet sector. All energies in Eh unless marked."""
+"""Offline H2 in the even singlet or spin-parity encoding. Energies in Eh unless marked."""
 
 from __future__ import annotations
 
@@ -112,6 +112,48 @@ def hamiltonian(r_a: float) -> Hamiltonian:
     g2 = 2 * hg + jgg + nuclear
     u2 = 2 * hu + juu + nuclear
     return Hamiltonian((g2 + u2) / 2, (g2 - u2) / 2, k, hg + hu + jgu - k + nuclear)
+
+
+@dataclass(frozen=True)
+class SpinParity:
+    """Coefficients in order II, ZI, IZ, ZZ, XX. Labels use q1 q0."""
+
+    ii: float
+    zi: float
+    iz: float
+    zz: float
+    xx: float
+
+    def matrix(self) -> np.ndarray:
+        eye = np.eye(2)
+        z = np.diag([1.0, -1.0])
+        x = np.array([[0.0, 1.0], [1.0, 0.0]])
+        return (self.ii * np.eye(4) + self.zi * np.kron(z, eye) + self.iz * np.kron(eye, z)
+                + self.zz * np.kron(z, z) + self.xx * np.kron(x, x))
+
+    def expectation(self, theta: float) -> float:
+        state = paired_state(theta)
+        return float(state @ self.matrix() @ state)
+
+
+def spin_parity(r_a: float) -> SpinParity:
+    """Keep one electron per spin block and both inversion sectors.
+
+    In spin order gα,uα,gβ,uβ, prefix parities p1=1 and p3=0 are
+    fixed. Keep q0=1 xor p0 and q1=p2, the two u occupations. Both
+    exchanges are +K with α before β. The odd diagonal is triplet+K.
+    """
+    h = hamiltonian(r_a)
+    odd = h.triplet + h.x
+    return SpinParity((h.i + odd) / 2, h.z / 2, h.z / 2, (h.i - odd) / 2, h.x)
+
+
+def paired_state(theta: float) -> np.ndarray:
+    """exp[theta/2 (|11><00| - |00><11|)]|00>, prepared by Ry then CX."""
+    if not isfinite(theta):
+        raise ValueError("invalid angle")
+    half = theta / 2
+    return np.array([cos(half), 0.0, 0.0, sin(half)])
 
 
 def energy(r_a: float) -> float:

@@ -7,9 +7,9 @@ from math import cos, radians, sin
 import pytest
 
 from simtheory.contracts import reactive_bend as b
-from simtheory.contracts import reactive_md_v04 as law
-from simtheory.contracts import reactive_md_v06 as old
-from simtheory.contracts import reactive_md_v07 as v
+from simtheory.contracts.reactive_md import SYNCHRONIZED as law
+from simtheory.contracts.reactive_md import ADAPTIVE as old
+from simtheory.contracts.reactive_md import PEROXIDE as v
 from simtheory.contracts import reactive_subcycle as sub
 from simtheory.contracts import reactive_water5 as w
 from simtheory.contracts.reactive_bend import H, O, Q, U, ZERO, State, Vector

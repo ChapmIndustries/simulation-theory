@@ -10,7 +10,7 @@ already had local collisions. This successor changes the target with
 time and draws a near-Gaussian momentum on the actual staggered lattice.
 It retains the two energy accounts and opposite recoil. The unchanged
 gas is [ReactiveMD v0.2](CONTRACT_ReactiveMD_v0.2.md), law 0x434D0002.
-Implementation lives in `src/simtheory/contracts/heat_bath2.py`.
+The scheduled law is `RM7` in `src/simtheory/contracts/heat_bath.py`.
 This proposal assigns no production registry number.
 
 ## State and units
@@ -184,4 +184,4 @@ joint numerator 135258048 and joint momentum (−1032,0,0).
   and hits = 1. Ledger root
   `5ee8e421c69b739794b53c586077aa3a727868c96ab0ae062b19507e8ab44622`.
 
-Both examples, including the seam, are tested in `tests/test_heat_bath2.py`.
+Both examples, including the seam, are tested in `tests/test_heat_bath.py`.

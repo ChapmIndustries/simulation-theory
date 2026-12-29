@@ -4,6 +4,7 @@ import math
 import os
 import re
 import subprocess
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,7 @@ SNAPSHOTS = {
     "4df834e3325c83b444f16a06d3c370119848b2b9": 39,
     "0315e2546d1b20243378f26db353bfbd2b9b391d": 4,
     "619e31e92b0d99883e39e80b979e3bb9572bd4d0": 2,
+    "ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db": 14,
 }
 SNAPSHOT_RE = re.compile(r"^\*\*Snapshot commit:\*\* `([0-9a-f]{40})`")
 ARCHIVED_RE = re.compile(r"\[`archived: ([\w./-]+)`\]\(https://github\.com/ChapmIndustries/simulation-theory/blob/([0-9a-f]{40})/([\w./-]+)\)")
@@ -34,10 +36,19 @@ def test_lattice_gas_contract_numbers_match_the_code():
 
 def test_every_file_the_docs_cite_exists():
     missing = []
+    archived = _archive_table_paths()
     for doc in DOCS:
         if doc == ARCHIVE:
             continue  # lists retired files on purpose; checked by test_archived_files_are_retired_and_kept_in_the_snapshot
         for ref in PATH_RE.findall(doc.read_text()):
+            # RM-1 froze the original .py filename before the module became a package.
+            # Resolve that one citation in its snapshot and pin the entire original text.
+            if (doc == ROOT / "runs/2026-12-28_reactive_md_hydrogen_REGISTRATION.md"
+                    and ref == "src/simtheory/contracts/reactive_md.py"):
+                assert sha256(doc.read_bytes()).hexdigest() == "e146597d0007cde48877b6e89d2589b54a36b8bf69b0c1f7aa67167e4c1d0005"
+                assert archived[ref] == "ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db"
+                assert (ROOT / ref.removesuffix(".py") / "__init__.py").is_file()
+                continue
             if not (ROOT / ref).exists() and "*" not in ref:
                 missing.append(f"{doc.relative_to(ROOT)} -> {ref}")
     assert not missing, "\n".join(missing)

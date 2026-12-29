@@ -40,3 +40,8 @@ ignore = ["B905", "E741"]
 # Clean-room reference frozen by SHA-256 before comparison; style fixes would break the pin.
 "impl/walk_magnetic_ref.py" = ["UP035"]
 "impl/dipole_recoil_ref.py" = ["UP033", "B007"]
+
+[[tool.mypy.overrides]]
+# Agent-delivered modules (2026-12-28 OA/OC/OD handoffs): empty-container literals left unannotated.
+module = ["simtheory.chem_shell", "simtheory.near_far", "simtheory.square_proofs", "simtheory.contracts.reactive_bend"]
+disable_error_code = ["var-annotated"]

@@ -11,7 +11,7 @@ from shutil import which
 import numpy as np
 import pytest
 
-pytest.importorskip("simtheory._rm9")
+
 from experiments import rm9_encounters as geom
 from experiments import rm12 as run
 from experiments import rm12_score as score

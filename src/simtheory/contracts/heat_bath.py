@@ -1,13 +1,22 @@
-"""HeatBath v0.1. A local integer collision map and two signed energy accounts."""
+"""Local integer heat bath with a shared ledger and two collision laws.
+
+RM5 uses the fixed-temperature QB01 stream. RM7 and paired RM9 use the
+scheduled RA02 stream. The law selects both the draw and the exact wire
+encoding, including the ledger personalization and parameter order.
+"""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
-from hashlib import blake2b, shake_256
+from hashlib import blake2b, sha256, shake_256
+from itertools import product
 from math import isqrt, lcm
+from pathlib import Path
+from random import Random
 from struct import pack, unpack
+from typing import ClassVar
 
 from simtheory.contracts import reactive_bend as b
 from simtheory.reactive_fast import forces
@@ -17,10 +26,12 @@ DEN = 4 * BASE * b.U
 KB_NUM = 8617333262
 KB_DEN = 10**14
 FACTOR = tuple(BASE // m for m in b.MASS)
+LIMIT = 1 << 64
+WORD = 1 << 128
 
 
 @dataclass(frozen=True)
-class Law:
+class ConstantLaw:
     kelvin: int = 1800
     seed: int = 291229
     delay: int = 4096
@@ -35,6 +46,40 @@ class Law:
             raise ValueError("invalid collision period")
 
 
+@dataclass(frozen=True)
+class ScheduledLaw:
+    seed: int = 291207
+    delay: int = 4096
+    period: int = 256
+    hot: int = 7500
+    cold: int = 1500
+    ramp: int = 24576
+
+    def __post_init__(self) -> None:
+        if any(type(v) is not int for v in (self.seed, self.delay, self.period, self.hot, self.cold, self.ramp)):
+            raise TypeError("integer parameters required")
+        if not 0 <= self.seed < LIMIT or not 0 <= self.delay < self.delay + self.ramp < LIMIT:
+            raise ValueError("bad key or time domain")
+        if not 1 <= self.cold <= self.hot <= 10**6:
+            raise ValueError("bad temperatures")
+        if not 1 <= self.period <= 65536 or self.period & (self.period - 1):
+            raise ValueError("period must be a power of two in [1,65536]")
+
+    def target(self, t: int) -> int:
+        """Parent tick. Zero denotes a closed step."""
+        if type(t) is not int or not 0 <= t < LIMIT:
+            raise ValueError("invalid tick")
+        if t < self.delay:
+            return 0
+        return self.cold + b.nearest((self.hot - self.cold) * max(0, self.delay + self.ramp - t), self.ramp)
+
+
+# Preserve the unversioned constructor used by the original RM-5 API.
+Law = ConstantLaw
+RM5 = ConstantLaw()
+RM7 = ScheduledLaw()
+
+
 def _signed(n: int) -> bytes:
     """Length-delimited minimal unsigned magnitude after a sign byte."""
     size = (abs(n).bit_length() + 7) // 8
@@ -44,14 +89,14 @@ def _signed(n: int) -> bytes:
 @dataclass(frozen=True)
 class Ledger:
     gas: b.State
-    law: Law
+    law: ConstantLaw | ScheduledLaw
     heat: int = 0
     defect: int = 0
     recoil: b.Vector = b.ZERO
     hits: int = 0
 
     def __post_init__(self) -> None:
-        if type(self.gas) is not b.State or type(self.law) is not Law:
+        if type(self.gas) is not b.State or type(self.law) not in (ConstantLaw, ScheduledLaw):
             raise TypeError("wrong gas or bath type")
         if type(self.recoil) is not tuple or len(self.recoil) != 3:
             raise TypeError("invalid recoil vector")
@@ -61,10 +106,16 @@ class Ledger:
             raise ValueError("negative hit counter")
 
     def root(self) -> bytes:
-        h = blake2b(digest_size=32, person=b"st-heat-bath-01")
-        h.update(self.gas.root())
         a = self.law
-        h.update(pack("<QQQQ", a.kelvin, a.seed, a.delay, a.period))
+        if isinstance(a, ConstantLaw):
+            person = b"st-heat-bath-01"
+            params = pack("<QQQQ", a.kelvin, a.seed, a.delay, a.period)
+        else:
+            person = b"st-heat-bath-02"
+            params = pack("<6Q", a.seed, a.delay, a.period, a.hot, a.cold, a.ramp)
+        h = blake2b(digest_size=32, person=person)
+        h.update(self.gas.root())
+        h.update(params)
         for v in (self.heat, self.defect, *self.recoil, self.hits):
             h.update(_signed(v))
         return h.digest()
@@ -93,7 +144,7 @@ def _scale(e: int, kelvin: int) -> int:
     return isqrt(((2 * b.MASS[e] * b.U * KB_NUM * kelvin) << 64) // (KB_DEN * (2**32 - 1)))
 
 
-def _draw(law: Law, t: int, i: int, e: int, kick: b.Vector) -> b.Vector | None:
+def _constant_draw(law: ConstantLaw, t: int, i: int, e: int, kick: b.Vector) -> b.Vector | None:
     words = unpack("<37H", shake_256(b"QB01" + pack("<QQQ", law.seed, t, i)).digest(74))
     if words[0] % law.period:
         return None
@@ -107,53 +158,97 @@ def _draw(law: Law, t: int, i: int, e: int, kick: b.Vector) -> b.Vector | None:
     return component(0), component(1), component(2)
 
 
+@lru_cache(maxsize=32)
+def _parameters(e: int, kelvin: int) -> tuple[int, int]:
+    scale = b.MASS[e] * b.U * KB_NUM * kelvin
+    return isqrt(200 * scale // KB_DEN), 16 * scale
+
+
+def _axis(prefix: bytes, axis: int, k: int, radius: int, denominator: int) -> int:
+    """Sample twice the synchronized momentum on the appropriate parity lattice."""
+    odd = k % 2
+    n = 2 * radius + 1 - odd
+    limit = WORD - WORD % n
+    for attempt in range(4096):
+        data = prefix + pack("<II", axis, attempt)
+        raw = blake2b(data, person=b"RA02-normal", digest_size=32).digest()
+        u = int.from_bytes(raw[:16], "little")
+        if u >= limit:
+            continue
+        d = 2 * (u % n - radius) + odd
+        # Fixed-point (1 - x / 2**80)**(2**80) in Q224.
+        w = (1 << 224) - ((d * d * KB_DEN) << 144) // denominator
+        for _ in range(80):
+            w = (w * w) >> 224
+        if int.from_bytes(raw[16:], "little") < w >> 96:
+            return (d - k) // 2
+    raise ArithmeticError("collision rejection limit")
+
+
+def _draw(law: ConstantLaw | ScheduledLaw, t: int, i: int, e: int, kick: b.Vector) -> b.Vector | None:
+    if t < law.delay:
+        return None
+    if isinstance(law, ConstantLaw):
+        return _constant_draw(law, t, i, e, kick)
+    prefix = pack("<QQQ", law.seed, t, i)
+    gate = blake2b(prefix, person=b"RA02-hit", digest_size=8).digest()
+    if int.from_bytes(gate, "little") % law.period:
+        return None
+    radius, den = _parameters(e, law.target(t))
+    return (
+        _axis(prefix, 0, kick[0], radius, den),
+        _axis(prefix, 1, kick[1], radius, den),
+        _axis(prefix, 2, kick[2], radius, den),
+    )
+
+
 def _refresh(s: Ledger, raw: b.State, g: b.Evaluation, defect: int) -> Ledger:
-    # No balance, energy total or census is an input to any atom's decision.
-    heat, hits = s.heat, s.hits
-    recoil = list(s.recoil)
-    t = s.gas.tick
-    if t >= s.law.delay:
+    heat, hits = 0, 0
+    recoil = [0, 0, 0]
+    if s.gas.tick >= s.law.delay:
         rows = list(raw.p)
-        for i, (e, p, j) in enumerate(zip(raw.species, raw.p, g.kick, strict=True)):
-            q = _draw(s.law, t, i, e, j)
-            if q is None:
+        for i, (e, u, j) in enumerate(zip(raw.species, raw.p, g.kick, strict=True)):
+            v = _draw(s.law, s.gas.tick, i, e, j)
+            if v is None:
                 continue
+            rows[i] = v
             hits += 1
-            rows[i] = q
             for a in range(3):
-                diff = p[a] - q[a]
+                diff = u[a] - v[a]
+                heat += FACTOR[e] * diff * (u[a] + v[a] + j[a])
                 recoil[a] += diff
-                heat += FACTOR[e] * diff * (p[a] + q[a] + j[a])
-        if hits != s.hits:
+        if hits:
             raw = b.State(raw.box, raw.species, raw.x, tuple(rows), raw.tick)
-    return Ledger(raw, s.law, heat, s.defect + defect, (recoil[0], recoil[1], recoil[2]), hits)
+    x, y, z = s.recoil
+    total = x + recoil[0], y + recoil[1], z + recoil[2]
+    return Ledger(raw, s.law, s.heat + heat, s.defect + defect, total, s.hits + hits)
 
 
 def _step(s: Ledger, f: b.Evaluation, old: int) -> tuple[Ledger, b.Evaluation, int]:
     raw = s.gas._advance(f)
     g = forces(raw)
-    # Reduce per-owner potential changes and per-atom trapezoid work.
     work = sum(
-        FACTOR[e] * (b.dot(p, j) + b.dot(p, k))
-        for e, p, j, k in zip(raw.species, raw.p, f.kick, g.kick, strict=True)
+        FACTOR[e] * (b.dot(u, j) + b.dot(u, k))
+        for e, u, j, k in zip(raw.species, raw.p, f.kick, g.kick, strict=True)
     )
     defect = 4 * BASE * (f.potential - g.potential) - work
     if old - energy(raw, g) != defect or abs(defect) > DEN * b.error_bound(raw.species, raw.p, f, g):
-        raise ArithmeticError("bare step failed the work audit")
+        raise ArithmeticError("bare work or bound")
     child = _refresh(s, raw, g, defect)
+    if (child.gas.tick != s.gas.tick + 1 or child.gas.box != s.gas.box or child.gas.x != raw.x
+            or child.gas.species != s.gas.species or child.law != s.law):
+        raise ArithmeticError("wrong successor domain or tokens")
+    if child.defect != s.defect + defect or not 0 <= child.hits - s.hits <= len(raw.species):
+        raise ArithmeticError("correction or hit count mismatch")
     new = energy(child.gas, g)
-    if old + s.heat + s.defect != new + child.heat + child.defect:
-        raise ArithmeticError("joint energy mismatch")
-    if child.gas.species != s.gas.species or momentum(child) != momentum(s):
-        raise ArithmeticError("token or joint momentum mismatch")
-    if child.gas.tick != s.gas.tick + 1 or child.gas.box != s.gas.box or child.law != s.law:
-        raise ArithmeticError("wrong successor domain")
+    if old + s.heat + s.defect != new + child.heat + child.defect or momentum(child) != momentum(s):
+        raise ArithmeticError("joint energy or momentum mismatch")
     return child, g, new
 
 
 def trajectory(start: Ledger, steps: int) -> Iterator[tuple[Ledger, b.Evaluation, int]]:
-    """Genesis then audited successors with cached evaluation and gas numerator."""
-    if type(start) is not Ledger or type(steps) is not int or not 0 <= steps < 2**64 - start.gas.tick:
+    """Initial state and each audited child. The last two fields are position evaluation and gas numerator."""
+    if type(start) is not Ledger or type(steps) is not int or not 0 <= steps < LIMIT - start.gas.tick:
         raise ValueError("invalid segment")
     f = forces(start.gas)
     value = energy(start.gas, f)
@@ -173,3 +268,68 @@ def verify(parent: Ledger, child: Ledger) -> None:
     """Replay from a trusted parent. Equal totals alone do not validate a block."""
     if type(child) is not Ledger or advance(parent) != child:
         raise ValueError("invalid heat-bath transition")
+
+
+# Off-ledger preparation for paired trajectories. These helpers are never
+# inputs to the local collision law. Keep the optional mixture import lazy.
+_RM9_IDS = tuple(pack("<Q", i) for i in range(384))
+
+
+@dataclass(frozen=True)
+class PairedBath:
+    """RM-9 uses the primary RM-7 law, shared gates and two initial states."""
+
+    plan: Path = Path("runs/2026-12-29_rm9_REGISTRATION.md")
+    plan_sha: ClassVar[str] = "7d60484b6c0fbd00f7c7ddc96718f37e3ff03f46cc6a63c7942a62d81bf21c81"
+    law: ClassVar[ScheduledLaw] = RM7
+    block: ClassVar[int] = 4096
+
+    def seal(self) -> None:
+        if sha256(self.plan.read_bytes()).hexdigest() != self.plan_sha:
+            raise ValueError("RM-9 registration mismatch")
+
+    def initial(self, side: str) -> Ledger:
+        from simtheory import mixture_shell as mix
+
+        self.seal()
+        s = mix.genesis()
+        if side == "R":
+            return Ledger(s, self.law)
+        if side != "P":
+            raise ValueError("side")
+        rng = Random(mix.SEED)
+        sites = list(product(range(2, 24, 4), repeat=3))
+        rng.shuffle(sites)
+        oxygen = [i for i, el in enumerate(s.species) if el == b.O]
+        hydrogen = iter(i for i, el in enumerate(s.species) if el == b.H)
+        pos = list(s.x)
+        for i, (x, y, z) in zip(oxygen, sites[:128], strict=True):
+            pos[i] = x * b.Q, y * b.Q, z * b.Q
+            axes = [0, 1, 2]
+            rng.shuffle(axes)
+            a, c, _ = axes
+            first = rng.choice((-1, 1)) * 2549675538
+            second = rng.choice((-1, 1)) * 3292951572
+            for offset in (second, -second):
+                v = list(pos[i])
+                v[a] += first
+                v[c] += offset
+                pos[next(hydrogen)] = v[0], v[1], v[2]
+        return Ledger(b.State(s.box, s.species, tuple(pos), s.p), self.law)
+
+    def mask(self, t: int) -> tuple[int, ...]:
+        """Only the period-256 gate is preselected. Each hit is rechecked."""
+        if t < self.law.delay:
+            return ()
+        prefix = pack("<QQ", self.law.seed, t)
+        return tuple(i for i, suffix in enumerate(_RM9_IDS)
+                     if blake2b(prefix + suffix, person=b"RA02-hit", digest_size=8).digest()[0] == 0)
+
+    def draw(self, t: int, i: int, el: int, kick: b.Vector) -> b.Vector:
+        v = _draw(self.law, t, i, el, kick)
+        if v is None:
+            raise ArithmeticError("spurious gate")
+        return v
+
+
+RM9 = PairedBath()

@@ -1,4 +1,10 @@
-"""ReactiveMD v0.1.1. See docs/contracts/CONTRACT_ReactiveMD_v0.1.1.md.
+"""ReactiveMD laws. BOND_ORDER uses the original integer array API.
+
+SYNCHRONIZED, ADAPTIVE and PEROXIDE share the same committed boundary
+and integer accounting. They do not require NumPy. See blocks for receipts
+and coordination for the extra forces in the peroxide law.
+
+ReactiveMD v0.1.1. See docs/contracts/CONTRACT_ReactiveMD_v0.1.1.md.
 
 Integer positions and staggered momenta. One switched Morse interaction per
 edge. Extra coordination weakens attraction continuously. Kick and drift
@@ -22,8 +28,16 @@ from decimal import (
 from fractions import Fraction
 from functools import cache, lru_cache
 from itertools import product
+from typing import TYPE_CHECKING
 
-import numpy as np
+from simtheory.contracts.reactive_md.blocks import (
+    ADAPTIVE as ADAPTIVE,
+    PEROXIDE as PEROXIDE,
+    SYNCHRONIZED as SYNCHRONIZED,
+)
+
+if TYPE_CHECKING:
+    import numpy as np
 
 RULESET_REACTIVE_MD_V01 = 0x434D0001
 POS_BITS, ONE_BITS, TSHIFT = 20, 24, 10
@@ -138,6 +152,8 @@ def _rows(ptype: int) -> tuple[tuple[int, ...], ...]:
 
 def pair_tables(ptype: int) -> dict[str, np.ndarray]:
     """Return independent column arrays so a caller cannot poison the force cache."""
+    import numpy as np
+
     return dict(zip(COLUMNS, np.array(_rows(ptype), dtype=np.int64).T, strict=True))
 
 
@@ -165,6 +181,8 @@ def _order(x: int) -> tuple[int, int]:
 
 def _h(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Vector interface for the scalar bond-order law."""
+    import numpy as np
+
     if x.dtype.kind not in "iu":
         raise ValueError("integer coordination required")
     y = np.array([_order(int(v)) for v in x.flat], dtype=np.int64).reshape((*x.shape, 2))
@@ -172,12 +190,16 @@ def _h(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _integer(v: object) -> int:
+    import numpy as np
+
     if isinstance(v, (bool, np.bool_)) or not isinstance(v, (int, np.integer)):
         raise ValueError("integer required")
     return int(v)
 
 
 def _input(values: np.ndarray, elements: bool = False) -> np.ndarray:
+    import numpy as np
+
     # Mixed Python scalars must not first coerce to float or silently promote bools.
     a = np.asarray(values) if isinstance(values, np.ndarray) else np.asarray(values, dtype=object)
     if a.dtype.kind == "O":
@@ -254,6 +276,8 @@ def _edges(box: int, species: list[int], xyz: list[list[int]]) -> list[Edge]:
 
 def _interactions(species: list[int], edges: list[Edge]) -> Forces:
     """Guard exact Python integers before reductions, shifts and conversion to arrays."""
+    import numpy as np
+
     n = len(species)
     z = [0] * n
     data: list[tuple[int, ...]] = []
@@ -318,10 +342,14 @@ class ChemState:
 
     @property
     def _mass(self) -> np.ndarray:
+        import numpy as np
+
         # No writable hidden state affecting transitions or serialization.
         return np.array(MASS_INT, dtype=np.int64)[self.species, None]
 
     def validate(self) -> None:
+        import numpy as np
+
         if type(self.ruleset) is not int or self.ruleset != RULESET_REACTIVE_MD_V01:
             raise ValueError("unknown ruleset")
         if type(self.box) is not int or self.box < 4*UNIT+2 or self.box % 2:
@@ -356,6 +384,8 @@ class ChemState:
         return h.digest()
 
     def pairs(self) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        import numpy as np
+
         self.validate()
         data = _edges(self.box, self.species.tolist(), self.X.tolist())
         rows = np.array(data, dtype=np.int64).reshape(-1, 6)
@@ -370,12 +400,16 @@ class ChemState:
         return self._at(self.X)
 
     def _drift(self, P: np.ndarray) -> np.ndarray:
+        import numpy as np
+
         mass = self._mass
         q, r = np.divmod(P, mass)
         twice = 2*r
         return q + ((twice > mass) | ((twice == mass) & ((q & 1) == 1)))
 
     def _move(self, P: np.ndarray, sign: int) -> np.ndarray:
+        import numpy as np
+
         delta = sign*self._drift(P)
         # Both inputs strictly below 2^62, so int64 addition itself cannot wrap.
         raw = self.X + delta
@@ -473,6 +507,8 @@ def potential_ev(f: Forces) -> float:
 
 def bonds(state: ChemState, f: Forces | None = None) -> list[tuple[int, int]]:
     """Use the supplied force snapshot's time, or evaluate the current positions."""
+    import numpy as np
+
     f = f or state.forces()
     ptype = state.species[f.pairs_i].astype(np.int64) + state.species[f.pairs_j]
     keep = (f.bond_order > ONE // 2) & (f.sigma < np.array(SIGMA_ON, dtype=np.int64)[ptype])
@@ -526,3 +562,18 @@ def momentum_for_velocity(species: int, v_a_per_fs: float) -> int:
 def velocity_of(state: ChemState) -> np.ndarray:
     """Velocities in A/fs (float, for analysis only)."""
     return state.P / state._mass / (DT_FS * (1 << POS_BITS))
+
+
+@dataclass(frozen=True)
+class BondOrderLaw:
+    """Switched Morse interactions with coordination-dependent attraction."""
+
+    RULESET = RULESET_REACTIVE_MD_V01
+    State = ChemState
+    apply_block = staticmethod(apply_block)
+    pair_tables = staticmethod(pair_tables)
+    census = staticmethod(census)
+    bonds = staticmethod(bonds)
+
+
+BOND_ORDER = BondOrderLaw()

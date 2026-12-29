@@ -5,25 +5,23 @@ import json
 import sys
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
-from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
 from time import process_time
 from typing import Any
 
-try:  # native kernel, built per run note; absent in CI, where only the import is checked
-    import simtheory._rm9 as _rm9
-except ImportError:  # pragma: no cover
-    _rm9 = None
-from simtheory import bath_forecast3, water_census as wc
-from simtheory.contracts import heat_bath2 as h
+from simtheory import water_census as wc
+from simtheory.bath_forecast import RM9 as forecast
+from simtheory.contracts import heat_bath as h
 from simtheory.contracts import reactive_bend as b
 from simtheory.reactive_fast import forces
-from simtheory.rm9_bath import BLOCK, LAW, PLAN_SHA, draw, initial, mask, seal
+from simtheory.rm9_kernel import TABLE, _rm9, audit, encode, force, plus, require, temperature
 from simtheory.rm9_score import END, GROUP, WINDOW, score
 
+LAW = h.RM9.law
+BLOCK = h.RM9.block
+PLAN_SHA = h.RM9.plan_sha
 FORECAST_SHA = "9434690e4edb2641c3618ee57e334c8188d5bc9a9bd097cfc4a54626ad5538e2"
-TABLE = tuple(b.table(i) for i in range(3))
 PREFIX = {
     0: "ad688f9bd5cc48d33325cb6ae5c1e070d2937e868e2e636cb56d706e30b3382b",
     4096: "9c2bc3db75bc6c07cc6e7723a81df10989ab74fb34f808c22eefd7e6f0eefbe2",
@@ -34,47 +32,16 @@ Record = dict[str, Any]
 Rows = tuple[b.Vector, ...]
 
 
-def require(ok: bool, reason: str) -> None:
-    if not ok:
-        raise ArithmeticError(reason)
-
-
 def checks() -> bool:
-    seal()
-    payload = bath_forecast3.DEST.read_bytes()
+    h.RM9.seal()
+    payload = forecast.dest.read_bytes()
     require(sha256(payload).hexdigest() == FORECAST_SHA, "forecast seal")
-    return bath_forecast3.validate(json.loads(payload))
-
-
-def temperature(v: int, n: int = 1) -> Fraction:
-    return Fraction(v * h.KB_DEN, 6 * h.DEN * 384 * h.KB_NUM * n)
+    return forecast.validate(json.loads(payload))
 
 
 def frame(s: b.State, f: b.Evaluation) -> Record:
     return dict(t=s.tick, x=[[b.nearest(u * 1000, b.Q) % 24000 for u in row] for row in s.x],
                 bonds=f.bonds, root=s.root().hex())
-
-
-def plus(v: b.Vector, w: b.Vector) -> b.Vector:
-    return v[0] + w[0], v[1] + w[1], v[2] + w[2]
-
-
-def force(sp: tuple[int, ...], x: Rows, fast: int = 1) -> b.Evaluation:
-    return b.Evaluation(*_rm9.run(TABLE, sp, x, fast))
-
-
-def audit(old: int, before: int, after: int, metric: tuple[int, ...]) -> tuple[int, int]:
-    work, displacement, norm, raw, post, heat, _ = metric
-    change = 4 * h.BASE * (before - after) - work
-    potential = 4 * h.BASE * after
-    residual = 4 * (after - before) + displacement
-    require(old - potential - raw == change and raw - post == heat, "work or collision posting")
-    require(2 * abs(change) <= h.BASE * (2 * abs(residual) + norm), "step bound")
-    return change, potential + post
-
-
-def encode(doc: Record) -> bytes:
-    return (json.dumps(doc, separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
 
 
 def checkpoint(directory: Path, side: str, t: int) -> Path:
@@ -89,10 +56,10 @@ def ledger(row: Record) -> h.Ledger:
 
 def block(directory: Path, side: str, start: int, masks: list[tuple[int, ...]]) -> Record:
     cpu = process_time()
-    seal()
+    h.RM9.seal()
     require(len(masks) == BLOCK and start % BLOCK == 0 and 0 <= start < END, "block domain")
     if not start:
-        s = initial(side)
+        s = h.RM9.initial(side)
         f = forces(s.gas)
         base = h.energy(s.gas, f)
         c, waters, _ = wc.census(s.gas.species, f.bonds)
@@ -136,7 +103,7 @@ def block(directory: Path, side: str, start: int, masks: list[tuple[int, ...]]) 
     for t, ids in enumerate(masks, start + 1):
         if t == start + BLOCK:
             previous = h.Ledger(b.State(24*b.Q, sp, x, p, t-1), LAW, heat, defect, recoil, hits)
-        x, p, g, metric, delta, momentum = _rm9.run(TABLE, sp, x, 1, p, f.kick, t-1, ids, draw)
+        x, p, g, metric, delta, momentum = _rm9.run(TABLE, sp, x, 1, p, f.kick, t-1, ids, h.RM9.draw)
         update, value = audit(value, f.potential, g[0], metric)
         heat += metric[5]
         defect += update
@@ -189,7 +156,7 @@ def block(directory: Path, side: str, start: int, masks: list[tuple[int, ...]]) 
 
 def gates_for_block(t: int) -> tuple[list[tuple[int, ...]], float]:
     cpu = process_time()
-    data = [mask(i) for i in range(t, t+BLOCK)]
+    data = [h.RM9.mask(i) for i in range(t, t+BLOCK)]
     return data, process_time()-cpu
 
 
@@ -229,7 +196,7 @@ def summarize(directory: Path, side: str, end: int) -> Record:
     blocks: list[list[int]] = []
     receipts: list[Record] = []
     old = -1
-    opening = initial(side)
+    opening = h.RM9.initial(side)
     original = h.joint(opening)
     for t in range(0, end+1, BLOCK):
         r: Record = json.loads(checkpoint(directory, side, t).read_bytes())

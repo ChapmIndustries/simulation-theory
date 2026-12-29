@@ -14,9 +14,10 @@ from time import perf_counter_ns, process_time_ns
 from typing import Any
 
 from simtheory import chem_resolution, mixture_shell
-from simtheory.contracts import reactive_md_v04 as law
-from simtheory.contracts import reactive_md_v06 as rb
 from simtheory.contracts import reactive_subcycle as sub
+from simtheory.contracts.reactive_md import ADAPTIVE as rb
+from simtheory.contracts.reactive_md import SYNCHRONIZED as law
+from simtheory.contracts.reactive_md.blocks import AdaptiveReceipt, BlockAudit, Boundary
 
 PLAN = Path(__file__).resolve().parents[1] / "runs/2026-12-29_reactive_md_rm8_REGISTRATION.md"
 REG = "93e093f4e5a9ee9199687f68f4b72be7a3303208fbfcad1d0f2efd228dfcfdff"
@@ -32,7 +33,7 @@ PREFIX = 16
 STRIDE = 2048
 LENGTH = 32
 Row = dict[str, Any]
-Result = law.Receipt | rb.Receipt
+Result = BlockAudit | AdaptiveReceipt
 
 
 def check(path: Path = PLAN) -> None:
@@ -40,7 +41,7 @@ def check(path: Path = PLAN) -> None:
         raise ValueError("RM-8 registration mismatch")
 
 
-def initial(case: str) -> law.State:
+def initial(case: str) -> Boundary:
     if case == "M384":
         cycle = sub.Subcycle.start(mixture_shell.genesis(), 8)
     else:
@@ -101,7 +102,7 @@ def same(a: Result, b: Result) -> bool:
     return a.state == b.state and a.energies == b.energies and a.bounds == b.bounds
 
 
-def timed(start: law.State, step: Callable[[law.State], Result]) -> tuple[int, list[Result]]:
+def timed(start: Boundary, step: Callable[[Boundary], Result]) -> tuple[int, list[Result]]:
     series: list[Result] = []
     s = start
     begin = perf_counter_ns()
@@ -112,7 +113,7 @@ def timed(start: law.State, step: Callable[[law.State], Result]) -> tuple[int, l
     return perf_counter_ns() - begin, series
 
 
-def benchmark(starts: list[law.State], ends: list[law.State]) -> Row:
+def benchmark(starts: list[Boundary], ends: list[Boundary]) -> Row:
     segments: list[Row] = []
     saved: list[list[Result]] = []
     for i, (start, end) in enumerate(zip(starts, ends, strict=True)):
@@ -155,8 +156,8 @@ def track(case: str) -> Row:
     tick, micro = Grid(blocks), Grid(8 * blocks)
     projection, posted = sha256(), sha256()
     previous: tuple[int, ...] = ()
-    starts: list[law.State] = []
-    ends: list[law.State] = []
+    starts: list[Boundary] = []
+    ends: list[Boundary] = []
     ones = all_fine = all_free = changes = changed_blocks = 0
     departure = jump = jump_at = bound = 0
     prefix = 0

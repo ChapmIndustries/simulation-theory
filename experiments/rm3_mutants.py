@@ -31,7 +31,11 @@ FILES = (
     S + "chem_shell.py",
     S + "contracts/__init__.py",
     S + "contracts/reactive_bend.py",
-    S + "contracts/reactive_md.py",
+    S + "contracts/reactive_md/__init__.py",
+    S + "contracts/reactive_md/blocks.py",
+    S + "contracts/reactive_md/coordination.py",
+    S + "reactive_fast.py",
+    S + "contracts/reactive_water5.py",
 )
 
 # Only the named failing assertion/test counts. Collection failures never count.

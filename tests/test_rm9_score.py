@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from simtheory.contracts import heat_bath2 as h
+from simtheory.contracts import heat_bath as h
 from simtheory.rm9_score import END, GROUP, WINDOW, score
 
 D = 6 * 384 * h.DEN * h.KB_NUM * WINDOW

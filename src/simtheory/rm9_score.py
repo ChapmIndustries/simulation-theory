@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from simtheory.contracts import heat_bath2 as h
+from simtheory.contracts import heat_bath as h
 from simtheory.water_census import balanced
 
 END = 655360

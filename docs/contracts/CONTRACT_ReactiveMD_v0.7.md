@@ -1,6 +1,6 @@
 # ReactiveMD v0.7 | Hydroperoxyl, hydrogen peroxide and water
 
-SB · 2026-12-29 · proposed rule 0x434D0007 · [reference implementation](../../src/simtheory/contracts/reactive_md_v07.py) · [RM-10](../../runs/2026-12-29_reactive_md_rm10.md)
+SB · 2026-12-29 · proposed rule 0x434D0007 · [`PEROXIDE`](../../src/simtheory/contracts/reactive_md/blocks.py) · [RM-10](../../runs/2026-12-29_reactive_md_rm10.md)
 
 This opt-in research law changes the local potential and the posting domain.
 Hydrogen identity, excess coordination and angular terms follow from
@@ -241,5 +241,5 @@ kick for eight steps. Recheck the parent commitment and forward replay.
   separation ±113.7°, expect −11.645 eV to the same tolerance.
 * A single H at (16Q−1,0,0) with original p=M(12,−20,4) coasts to
   (15,16Q−16,0). Each numerator is 140 M C. See the
-  [tests](../../tests/test_reactive_md_v07.py) for seam crossings,
+  [tests](../../tests/test_reactive_md_peroxide.py) for seam crossings,
   partial blockers, malformed postings and a rejected grazing contact.

@@ -47,7 +47,12 @@ def main():
         work = Path(temp)
         for item in (TEST, "src/simtheory/__init__.py", "src/simtheory/chem_shell.py",
                      "src/simtheory/chem_equilibrium.py", "src/simtheory/contracts/__init__.py",
-                     "src/simtheory/contracts/reactive_md.py"):
+                     "src/simtheory/contracts/reactive_md/__init__.py",
+                     "src/simtheory/contracts/reactive_md/blocks.py",
+                     "src/simtheory/contracts/reactive_md/coordination.py",
+                     "src/simtheory/reactive_fast.py",
+                     "src/simtheory/contracts/reactive_water5.py",
+                     "src/simtheory/contracts/reactive_subcycle.py"):
             (work/item).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT/item, work/item)
         for ix, (label, before, after) in enumerate((("control", source, source), *CHANGES)):

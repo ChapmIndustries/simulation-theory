@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from experiments import rm7
-from simtheory.contracts import heat_bath2 as h
+from simtheory.contracts import heat_bath as h
 from simtheory.contracts import reactive_bend as b
 
 
@@ -78,7 +78,7 @@ def test_kinetic_temperature_independent_fractions() -> None:
 
 def test_registered_schedule() -> None:
     for key in rm7.KEYS:
-        law = h.Law(seed=key)
+        law = h.ScheduledLaw(seed=key)
         assert (law.delay, law.period, law.hot, law.cold, law.ramp) == (4096, 256, 7500, 1500, 24576)
         assert [law.target(t) for t in (4095, 4096, 16384, 28672, rm7.CAP)] == [0, 7500, 4500, 1500, 1500]
         for t in range(4096, 28673):

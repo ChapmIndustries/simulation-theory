@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections import deque
+from dataclasses import replace
 from fractions import Fraction
 from hashlib import sha256
 from math import isfinite
@@ -70,7 +71,8 @@ def run(key: int) -> None:
     prediction, q = seals()
     if key not in KEYS:
         raise ValueError("unregistered key")
-    start = h.Ledger(mix.genesis(), h.Law(seed=key))
+    law = replace(h.RM5, seed=key)
+    start = h.Ledger(mix.genesis(), law)
     initial = h.joint(start)
     if start.gas.root().hex() != GENESIS or h.momentum(start) != b.ZERO:
         raise ArithmeticError("wrong ignition")

@@ -9,10 +9,10 @@ import pytest
 from experiments.sc_clean_room import at_limit, frame
 from impl import heat_bath2_ref as hb
 from impl import reactive_md_v06_ref as md
-from simtheory.contracts import heat_bath2 as prod
+from simtheory.contracts import heat_bath as prod
 from simtheory.contracts import reactive_bend as gas
-from simtheory.contracts import reactive_md_v04 as old
-from simtheory.contracts import reactive_md_v06 as live
+from simtheory.contracts.reactive_md import SYNCHRONIZED as old
+from simtheory.contracts.reactive_md import ADAPTIVE as live
 from simtheory.contracts import reactive_subcycle as sub
 
 Q, Z = hb.Q, hb.ZERO
@@ -46,7 +46,7 @@ def test_ramp_cold_and_restart_with_signed_opening() -> None:
     # A trusted, nonzero opening is independent of experimental accuracy.
     r = (1 << 99, -11, 54)
     a = hb.Ledger(frame(start), law, -(1 << 90), 1 << 91, r, 5)
-    b = prod.Ledger(start, prod.Law(*law.words()), a.heat, a.defect, r, 5)
+    b = prod.Ledger(start, prod.ScheduledLaw(*law.words()), a.heat, a.defect, r, 5)
     reference = list(hb.trajectory(a, 9))
     assert reference[4:] == list(hb.trajectory(reference[3], 5))
     for t, child in enumerate(reference, 1):

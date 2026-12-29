@@ -13,8 +13,9 @@ import pytest
 from experiments import reactive_md_rm4 as run
 from simtheory import reactive_fast
 from simtheory.contracts import reactive_bend as b
-from simtheory.contracts import reactive_md_v04 as law
 from simtheory.contracts import reactive_subcycle as sub
+from simtheory.contracts.reactive_md import SYNCHRONIZED as law
+from simtheory.contracts.reactive_md.blocks import Boundary
 
 Q = b.Q
 M = b.MASS[b.H]
@@ -206,7 +207,7 @@ def test_increment_bound_tie_and_three_quarter_fault(monkeypatch: pytest.MonkeyP
     j = field.kick[0][0]
     assert j and field.kick == ((j, 0, 0), (-j, 0, 0))
 
-    def start(units: int) -> law.State:
+    def start(units: int) -> Boundary:
         # The first kick makes the two outgoing momenta exactly +/- units*M.
         p = units * M - 2 * j
         return law.State.genesis(sub.Subcycle(8, replace(source, p=((p, 0, 0), (-p, 0, 0)))), CAP)

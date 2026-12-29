@@ -1,8 +1,8 @@
 # ReactiveMD v0.4 | Eight substeps per accepted block
 
 QA, 2026-12-29. Proposed ruleset `0x434D0004`.
-[Implementation](../../src/simtheory/contracts/reactive_md_v04.py) ·
-[Tests](../../tests/test_reactive_md_v04.py) ·
+[`SYNCHRONIZED`](../../src/simtheory/contracts/reactive_md/blocks.py) ·
+[Tests](../../tests/test_reactive_md_synchronized.py) ·
 [RM-4 registration](../../runs/2026-12-29_reactive_md_rm4_REGISTRATION.md)
 
 ## What changes at admission

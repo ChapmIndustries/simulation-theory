@@ -15,10 +15,43 @@ ROOT = Path(__file__).resolve().parents[1]
 CORE = "src/simtheory/quantum/h2_curve.py"
 HW = "src/simtheory/quantum/h2_draft.py"
 TEST = "tests/test_h2_curve.py"
-FILES = ("pyproject.toml", "src/simtheory/__init__.py", "src/simtheory/contracts/__init__.py",
-         "src/simtheory/contracts/reactive_md.py", "src/simtheory/quantum/__init__.py", CORE, HW, TEST)
+FILES = (
+    "pyproject.toml",
+    "src/simtheory/__init__.py",
+    "src/simtheory/contracts/__init__.py",
+    "src/simtheory/contracts/reactive_md/__init__.py",
+    "src/simtheory/contracts/reactive_md/blocks.py",
+    "src/simtheory/contracts/reactive_md/coordination.py",
+    "src/simtheory/contracts/reactive_bend.py",
+    "src/simtheory/contracts/reactive_subcycle.py",
+    "src/simtheory/contracts/reactive_water5.py",
+    "src/simtheory/reactive_fast.py",
+    "src/simtheory/quantum/__init__.py",
+    CORE, HW, TEST,
+)
 
 CHANGES = (
+    ("TC odd diagonal", CORE, "odd = h.triplet + h.x", "odd = h.triplet - h.x"),
+    ("TC local field", CORE, "h.z / 2, h.z / 2", "h.z, h.z / 2"),
+    ("TC ZZ sign", CORE, "(h.i - odd) / 2", "(odd - h.i) / 2"),
+    ("TC no exchange", CORE, "self.xx * np.kron(x, x)", "0.0 * np.kron(x, x)"),
+    ("TC double amplitude", CORE, "half = theta / 2", "half = theta"),
+    ("TC omit CX", HW, "circuit.cx(0, 1)", "circuit.id(1)"),
+    ("TC one X analyzer", HW, "circuit.h(1)", "circuit.id(1)"),
+    ("TC secondary shots", HW, "else 768,", "else 769,"),
+    ("TC budget boundary", HW, "40960 or seconds >= 20", "40960 or seconds > 20"),
+    ("TC calibration transpose", HW, "freq[..., :4, :].swapaxes(-1, -2)", "freq[..., :4, :]"),
+    ("TC calibration floor", HW, "axis2=-1) < 0.90", "axis2=-1) < 0.85"),
+    ("TC drop leakage", HW, "h.zz * zz", "h.zz * 1.0"),
+    ("TC ZZ only", HW, "zz - xx), axis=-1", "zz), axis=-1"),
+    ("TC frozen calibration draws", HW, "rng.multinomial(shots, freq[j], size=BOOT) / shots",
+     "np.tile(freq[j], (BOOT, 1)) if j < 4 else rng.multinomial(shots, freq[j], size=BOOT) / shots"),
+    ("TC wrong tails", HW, "ordered[[49, 3949]]", "ordered[[99, 3899]]"),
+    ("TC ignore upper energy", HW, "in (center, lo, hi)", "in (center, lo)"),
+    ("TC witness equality", HW, "w_lo > 1.05", "w_lo >= 1.05"),
+    ("TC no raw guard", HW, "raw > 1.0", "raw >= 1.0"),
+    ("TC missing radius", HW, "in (1, 3, 5, 7)", "in (1, 3, 5)"),
+    ("TC loose controls", HW, "abs(energies - refs) <= 0.090", "abs(energies - refs) <= 0.10"),
     ("length conversion", CORE, "r_a / BOHR_A", "r_a * BOHR_A"),
     ("primitive exponent", CORE, "3.42525091", "3.42502591"),
     ("kinetic polynomial", CORE, "(3 - 2 * t)", "(3 - t)"),

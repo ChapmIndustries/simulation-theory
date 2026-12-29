@@ -14,10 +14,10 @@ from typing import Any
 from simtheory import mixture_shell as mix
 from simtheory import reactive_fast as fast
 from simtheory import water_census as wc
-from simtheory.contracts import heat_bath2 as bath
+from simtheory.contracts import heat_bath as bath
 from simtheory.contracts import reactive_bend as b
-from simtheory.contracts import reactive_md_v04 as law
-from simtheory.contracts import reactive_md_v06 as old
+from simtheory.contracts.reactive_md import SYNCHRONIZED as law
+from simtheory.contracts.reactive_md import ADAPTIVE as old
 from simtheory.contracts import reactive_subcycle as sub
 
 REG = "5594b1590510d049596cdee714c892a4408d90abe724a19386505ddc5f40a15f"
@@ -100,7 +100,7 @@ def initial(case: str, path: Path) -> b.State:
 
 
 def redraw(frame: b.State, j: sub.Vecs, seed: int, elapsed: int) -> b.State:
-    rule = bath.Law(seed=seed, delay=0, period=1, hot=1500, cold=1500)
+    rule = bath.ScheduledLaw(seed=seed, delay=0, period=1, hot=1500, cold=1500)
     ps: list[b.Vector] = []
     for i, e in enumerate(frame.species):
         draw = bath._draw(rule, elapsed, i, e, b.ZERO)
@@ -115,7 +115,7 @@ def temp(kin: int, n: int = 1) -> Fraction:
 
 
 def run(case: str, version: int, path: Path) -> None:
-    from simtheory.contracts import reactive_md_v07 as new
+    from simtheory.contracts.reactive_md import PEROXIDE as new
 
     check_plan()
     tic = process_time()

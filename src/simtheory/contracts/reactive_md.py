@@ -1,91 +1,71 @@
-"""ReactiveMD v0.1: atoms that bond into molecules, as an exact-integer smart contract.
+"""ReactiveMD v0.1.1. See docs/contracts/CONTRACT_ReactiveMD_v0.1.1.md.
 
-Spec: docs/contracts/CONTRACT_ReactiveMD_v0.1.md (ruleset 0x434D0001, proposed).
-
-What the law is
----------------
-Atoms of real elements (H, O) move in a 3D periodic box under Newton's laws.
-Each pair of atoms interacts through a Morse bond with the measured bond
-energy, bond length and vibration frequency of the real molecule (H2, OH, O2).
-The attractive half of every bond is multiplied by a *bond order* that drops
-to zero once an atom already has as many close partners as its valence
-(H = 1, O = 2).  That is the Abell-Tersoff-Brenner way of writing chemistry
-classically: an H atom bound in H2 repels a third H instead of attracting it,
-so H3 does not form and water stops at H2O.
-
-    E = sum over pairs ij of  V_R(r_ij) - b_ij * b_ji * V_A(r_ij)
-    V_R = D exp(-2a(r - re)) fc(r),   V_A = 2 D exp(-a(r - re)) fc(r)
-    b_ij = h(z_ij - (valence_i - 1)),  z_ij = sum over k != j of W(r_ik)
-
-fc and W are smooth cut-off switches (W is short, about one bond length, and
-counts partners; fc is longer and tapers the Morse tail).  h is 1 below 0 and
-0 above 1.  With b = 1 a pair feels exactly the Morse curve of the real
-molecule.
-
-Exactness
----------
-Every value in a step is an integer: positions in 2^-20 angstrom, momenta in
-the unit below, energies in 2^-24 eV.  The pair functions are read from
-tables built with Python's correctly rounded ``decimal`` arithmetic, so any
-implementation in any language gets the same integers.  Each pair's impulse is
-computed once and applied with opposite signs, so
-
-* the number of atoms of each element is conserved exactly,
-* total momentum is conserved exactly (to the last bit, every tick),
-* every step can be undone exactly (``unstep``): the law is bit-reversible.
-
-Energy is the one quantity a finite time step cannot conserve exactly; it
-oscillates around a fixed value with no drift (shadow Hamiltonian).  The audit
-reports the spread and rejects a block whose energy leaves the stated band.
-
-Units: dt is chosen so that dt^2 / (amu A^2 fs^-2 per eV) = 2^-14, which gives
-dt = 0.0795 fs.  A momentum integer P moves an atom of integer mass M by
-round_half_even(P / M) position units per tick, with M = mass in amu * 1024.
+Integer positions and staggered momenta. One switched Morse interaction per
+edge. Extra coordination weakens attraction continuously. Kick and drift
+are exactly invertible on accepted transitions. Energy is audited separately.
 """
 
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, field
-from decimal import Decimal, getcontext, ROUND_HALF_EVEN
-from functools import cache
+import math
+from dataclasses import dataclass
+from decimal import (
+    ROUND_HALF_EVEN,
+    Context,
+    Decimal,
+    DivisionByZero,
+    InvalidOperation,
+    Overflow,
+    localcontext,
+)
+from fractions import Fraction
+from functools import cache, lru_cache
+from itertools import product
 
 import numpy as np
 
 RULESET_REACTIVE_MD_V01 = 0x434D0001
-
-POS_BITS = 20                 # X = x[A] * 2^20
-ONE_BITS = 24                 # energies in 2^-24 eV, dimensionless in 2^-24
+POS_BITS, ONE_BITS, TSHIFT = 20, 24, 10
+S_SHIFT, IMPULSE_SHIFT, MASS_BITS, KE_SHIFT = 20, 27, 10, 36
 ONE = 1 << ONE_BITS
-S_SHIFT = 20                  # sigma = |dX|^2 >> 20, units 2^-20 A^2
-TSHIFT = 10                   # table step 2^-10 A^2
-IMPULSE_SHIFT = 27            # J = floor(dX * D / 2^27), derivation in the spec
-MASS_BITS = 10
+UNIT = 1 << POS_BITS
 INT64_GUARD = 1 << 62
-
-# amu * A^2 / fs^2 expressed in eV (CODATA 2018 amu and exact eV)
-AMU_A2_FS2_IN_EV = Decimal("1.66053906660e-17") / Decimal("1.602176634e-19")
-DT_FS = float((AMU_A2_FS2_IN_EV / Decimal(1 << 14)).sqrt())
-KE_SHIFT = 36                 # KE[eV] = sum P_old.P_new / (2M) / 2^36
-
+TICK_MAX = (1 << 64) - 1
 ELEMENTS = ("H", "O")
 H, O = 0, 1
 VALENCE = (1, 2)
-MASS_AMU = (Decimal("1.00794"), Decimal("15.9994"))
-MASS_INT = tuple(int((m * (1 << MASS_BITS)).to_integral_value(ROUND_HALF_EVEN)) for m in MASS_AMU)
+SMOOTH = ONE // 4
+BOND_STRENGTH = 22859298
+COLUMNS = ("VR", "VA", "dVR", "dVA", "W", "dW")
+
+
+def _context() -> Context:
+    # Specify even the fields otherwise inherited from mutable DefaultContext.
+    return Context(prec=40, rounding=ROUND_HALF_EVEN, Emin=-999999, Emax=999999,
+                   clamp=0, capitals=1, flags=[], traps=[InvalidOperation, DivisionByZero, Overflow])
+
+
+with localcontext(_context()):
+    AMU_A2_FS2_IN_EV = Decimal("1.66053906660e-17") / Decimal("1.602176634e-19")
+    DT_FS = float((AMU_A2_FS2_IN_EV / Decimal(1 << 14)).sqrt())
+    MASS_AMU = (Decimal("1.00794"), Decimal("15.9994"))
+    MASS_INT = tuple(int((m * (1 << MASS_BITS)).to_integral_value()) for m in MASS_AMU)
 
 
 @dataclass(frozen=True)
 class PairParams:
-    """Real diatomic constants (NIST / Huber-Herzberg) and the two cut-off windows."""
+    """The final field is the authoritative derived width in inverse angstroms."""
+
     name: str
-    De: Decimal          # well depth, eV
-    re: Decimal          # bond length, A
-    we: Decimal          # harmonic wavenumber, cm^-1
-    mu: Decimal          # reduced mass, amu (of the real molecule)
-    w_on: Decimal        # switch W = fc: 1 below w_on, 0 above w_off (A)
+    De: Decimal
+    re: Decimal
+    we: Decimal
+    mu: Decimal
+    w_on: Decimal
     w_off: Decimal
-    weight: int          # valence units one bond of this type uses (O=O is a double bond)
+    weight: int
+    a: Decimal
 
     @property
     def f_on(self) -> Decimal:
@@ -95,323 +75,395 @@ class PairParams:
     def f_off(self) -> Decimal:
         return self.w_off
 
-    @property
-    def a(self) -> Decimal:
-        """Morse width a = 2 pi c we sqrt(mu / 2De), in 1/A."""
-        getcontext().prec = 50
-        c = Decimal("2.99792458e10")                   # cm/s
-        pi = Decimal("3.14159265358979323846264338327950288")
-        omega = 2 * pi * c * self.we                   # rad/s
-        mu_kg = self.mu * Decimal("1.66053906660e-27")
-        de_j = self.De * Decimal("1.602176634e-19")
-        return omega * (mu_kg / (2 * de_j)).sqrt() * Decimal("1e-10")
+
+with localcontext(_context()):
+    _h_mass, _o_mass = MASS_AMU
+    PAIRS = (
+        PairParams("H-H", Decimal("4.7446"), Decimal("0.74144"), Decimal("4401.21"),
+                   _h_mass / 2, Decimal("1.10"), Decimal("1.70"), 1,
+                   Decimal("1.945044565699802395710257106106355133714")),
+        PairParams("O-H", Decimal("4.621"), Decimal("0.96966"), Decimal("3737.76"),
+                   _h_mass * _o_mass / (_h_mass + _o_mass), Decimal("1.30"), Decimal("1.80"), 1,
+                   Decimal("2.295880844459319842215033256532971025106")),
+        PairParams("O-O", Decimal("5.213"), Decimal("1.20752"), Decimal("1580.19"),
+                   _o_mass / 2, Decimal("1.60"), Decimal("2.00"), 2,
+                   Decimal("2.654344097940933611293905187126781041203")),
+    )
+    SIGMA_CUT = tuple(int(p.f_off**2 * UNIT) for p in PAIRS)
+    SIGMA_ON = tuple(int(p.w_on**2 * UNIT) for p in PAIRS)
+    R_CUT_MAX = max(float(p.f_off) for p in PAIRS)
 
 
-def _mu(m1: Decimal, m2: Decimal) -> Decimal:
-    return m1 * m2 / (m1 + m2)
-
-
-# Pair type index = species_i + species_j  (0 HH, 1 OH, 2 OO)
-PAIRS = (
-    PairParams("H-H", Decimal("4.7446"), Decimal("0.74144"), Decimal("4401.21"),
-               _mu(MASS_AMU[H], MASS_AMU[H]),
-               Decimal("1.10"), Decimal("1.70"), 1),
-    PairParams("O-H", Decimal("4.621"), Decimal("0.96966"), Decimal("3737.76"),
-               _mu(MASS_AMU[O], MASS_AMU[H]),
-               Decimal("1.30"), Decimal("1.80"), 1),
-    PairParams("O-O", Decimal("5.213"), Decimal("1.20752"), Decimal("1580.19"),
-               _mu(MASS_AMU[O], MASS_AMU[O]),
-               Decimal("1.60"), Decimal("2.00"), 2),
-)
-R_CUT_MAX = max(float(p.f_off) for p in PAIRS)
-
-
-def _smootherstep(t: Decimal) -> tuple[Decimal, Decimal]:
-    """S(t) = 6t^5 - 15t^4 + 10t^3 and dS/dt, clamped to [0, 1]."""
-    if t <= 0:
-        return Decimal(0), Decimal(0)
-    if t >= 1:
-        return Decimal(1), Decimal(0)
-    return t ** 3 * (10 - 15 * t + 6 * t * t), 30 * t * t * (1 - t) ** 2
-
-
-def _q(x: Decimal) -> int:
-    return int((x * ONE).to_integral_value(ROUND_HALF_EVEN))
-
-
-@cache
-def pair_tables(ptype: int) -> dict[str, np.ndarray]:
-    """Integer tables on s = r^2 with step 2^-TSHIFT A^2, from s = 0 to f_off^2 (+2 rows).
-
-    VR, VA in 2^-24 eV; dVR, dVA in 2^-24 eV/A^2 (d/ds); W in 2^-24; dW in 2^-24 /A^2.
-    Derivatives use r >= 0.1 A (atoms never get that close: the core is > 40 eV high).
-    """
-    p = PAIRS[ptype]
-    getcontext().prec = 40
-    a, De, re = p.a, p.De, p.re
-    n = int((p.f_off ** 2) * (1 << TSHIFT)) + 2
-    out = {k: np.zeros(n, dtype=np.int64) for k in ("VR", "VA", "dVR", "dVA", "W", "dW")}
-    step = Decimal(1) / Decimal(1 << TSHIFT)
-    rmin = Decimal("0.1")
-    for i in range(n):
-        s = step * i
-        r = s.sqrt() if s > 0 else Decimal(0)
-        rd = max(r, rmin)
-        tf = (r - p.f_on) / (p.f_off - p.f_on)
-        S, dS = _smootherstep(tf)
-        fc, dfc_dr = 1 - S, -dS / (p.f_off - p.f_on)
-        if fc == 0:
-            continue                      # beyond f_off everything is 0 (W is shorter)
-        er = (-a * (r - re)).exp()
-        vr, va = De * er * er, 2 * De * er
-        tfd = (rd - p.f_on) / (p.f_off - p.f_on)
-        Sd, dSd = _smootherstep(tfd)
-        fcd, dfcd = 1 - Sd, -dSd / (p.f_off - p.f_on)
-        erd = (-a * (rd - re)).exp()
-        dvr_dr = De * erd * erd * (-2 * a * fcd + dfcd)
-        dva_dr = 2 * De * erd * (-a * fcd + dfcd)
-        tw = (r - p.w_on) / (p.w_off - p.w_on)
-        Sw, _ = _smootherstep(tw)
-        tw_d = (rd - p.w_on) / (p.w_off - p.w_on)
-        _, dSw = _smootherstep(tw_d)
-        dw_dr = -dSw / (p.w_off - p.w_on)
-        out["VR"][i] = _q(vr * fc)
-        out["VA"][i] = _q(va * fc)
-        out["dVR"][i] = _q(dvr_dr / (2 * rd))
-        out["dVA"][i] = _q(dva_dr / (2 * rd))
-        out["W"][i] = _q(1 - Sw)
-        out["dW"][i] = _q(dw_dr / (2 * rd))
-    del dfc_dr
-    return out
-
-
-def _all_tables():
-    return [pair_tables(t) for t in range(len(PAIRS))]
-
-
-SIGMA_CUT = tuple(int(p.f_off ** 2 * (1 << S_SHIFT)) for p in PAIRS)
-
-
-def _lookup(tab: np.ndarray, sigma: np.ndarray) -> np.ndarray:
-    """Linear interpolation, all integer: T[i] + floor((T[i+1]-T[i]) * frac / 2^shift)."""
-    shift = S_SHIFT - TSHIFT
-    idx = sigma >> shift
-    frac = sigma & ((1 << shift) - 1)
-    t0 = tab[idx]
-    return t0 + (((tab[idx + 1] - t0) * frac) >> shift)
-
-
-SMOOTH = ONE // 4             # delta of the C1 ramp below
-BOND_STRENGTH = 22859298      # c = 1.36252 (2^-24 units) in b = (1 + c xe)^(-1/2): fitted so collinear H + H2 has the real 0.416 eV barrier
-
-
-def _isqrt(v: np.ndarray) -> np.ndarray:
-    """Exact floor(sqrt(v)) for int64 v >= 0 (float guess, then integer correction)."""
-    r = np.sqrt(v.astype(np.float64)).astype(np.int64)
-    r -= (r * r > v)
-    r += ((r + 1) * (r + 1) <= v)
-    return r
-
-
-def _h(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Bond order b = (1 + xe)^(-1/2) and db/dx, all integer in units of 2^-24.
-
-    x is the atom's excess coordination z - (valence - 1).  xe is x passed through a C1
-    ramp: 0 for x <= 0, x^2 / (2 delta) up to delta, x - delta/2 above (delta = 1/4), so an
-    atom with free valence has b = 1 and each extra partner weakens all its bonds as in
-    the Brenner (REBO) hydrogen bond order.
-    """
-    xc = np.maximum(x, 0)
-    ramp = xc < SMOOTH
-    xe = np.where(ramp, (xc * xc) // (2 * SMOOTH), xc - SMOOTH // 2)
-    dxe = np.where(ramp, (xc << ONE_BITS) // SMOOTH, ONE)
-    xe = (xe * BOND_STRENGTH) >> ONE_BITS
-    dxe = (dxe * BOND_STRENGTH) >> ONE_BITS
-    y = (ONE << ONE_BITS) // (ONE + xe)          # 1 / (1 + c xe)
-    b = _isqrt(y << ONE_BITS)
-    b3 = (((b * b) >> ONE_BITS) * b) >> ONE_BITS
-    hp = -((b3 * dxe) >> (ONE_BITS + 1))
-    return b, hp
+def _checked(v: int, bound: int = INT64_GUARD) -> int:
+    if not -bound < v < bound:
+        raise OverflowError(f"{v} outside open guard ±{bound}")
+    return v
 
 
 def _guard(*arrays: np.ndarray, bound: int = INT64_GUARD) -> None:
     for a in arrays:
-        if a.size and int(np.abs(a).max()) >= bound:
-            raise OverflowError("value left the int64 guard band; block rejected")
+        if a.size and (int(a.min()) <= -bound or int(a.max()) >= bound):
+            raise OverflowError("array outside open guard")
+
+
+def _pieces(p: PairParams, r: Decimal) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+    span = p.w_off - p.w_on
+    t = min(Decimal(1), max(Decimal(0), (r - p.w_on) / span))
+    w = 1 - t**3 * (10 - 15*t + 6*t*t)
+    wr = -30 * t*t * (1-t)**2 / span
+    g = (-p.a * (r - p.re)).exp()
+    return p.De*g*g, 2*p.De*g, w, wr
+
+
+@cache
+def _rows(ptype: int) -> tuple[tuple[int, ...], ...]:
+    """Immutable, independently quantized columns including the guard row."""
+    p = PAIRS[ptype]
+    rows: list[tuple[int, ...]] = []
+    with localcontext(_context()):
+        for k in range(int(p.f_off**2 * (1 << TSHIFT)) + 2):
+            r = (Decimal(k) / (1 << TSHIFT)).sqrt()
+            rd = max(r, Decimal("0.1"))
+            v, a, w, wr = _pieces(p, r)
+            vd, ad, wd, slope = _pieces(p, rd) if rd != r else (v, a, w, wr)
+            fields = (v*w, a*w, vd*(slope - 2*p.a*wd)/(2*rd),
+                      ad*(slope - p.a*wd)/(2*rd), w, wr/(2*rd))
+            row = tuple(_checked(int((v * ONE).to_integral_value())) for v in fields)
+            # This bound proves every interpolation product fits, even before shifting.
+            if any(abs(v) >= 1 << 50 for v in row):
+                raise OverflowError("unsafe table interpolation")
+            rows.append(row)
+    return tuple(rows)
+
+
+def pair_tables(ptype: int) -> dict[str, np.ndarray]:
+    """Return independent column arrays so a caller cannot poison the force cache."""
+    return dict(zip(COLUMNS, np.array(_rows(ptype), dtype=np.int64).T, strict=True))
+
+
+def _lookup(kind: int, sigma: int) -> tuple[int, ...]:
+    k, f = divmod(sigma, 1024)
+    rows = _rows(kind)
+    return tuple(a + (((b - a)*f) >> 10) for a, b in zip(rows[k], rows[k+1], strict=True))
+
+
+def _order(x: int) -> tuple[int, int]:
+    _checked(x)
+    if x <= 0:
+        return ONE, 0
+    if x < SMOOTH:
+        height, slope = x*x // (2*SMOOTH), x*ONE // SMOOTH
+    else:
+        height, slope = x - SMOOTH//2, ONE
+    height = _checked(height * BOND_STRENGTH) >> ONE_BITS
+    slope = slope * BOND_STRENGTH >> ONE_BITS
+    y = ONE*ONE // (ONE + height)
+    b = math.isqrt(y * ONE)
+    cube = ((b*b >> ONE_BITS)*b) >> ONE_BITS
+    return b, -((cube * slope) >> (ONE_BITS + 1))
+
+
+def _h(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Vector interface for the scalar bond-order law."""
+    if x.dtype.kind not in "iu":
+        raise ValueError("integer coordination required")
+    y = np.array([_order(int(v)) for v in x.flat], dtype=np.int64).reshape((*x.shape, 2))
+    return y[..., 0], y[..., 1]
+
+
+def _integer(v: object) -> int:
+    if isinstance(v, (bool, np.bool_)) or not isinstance(v, (int, np.integer)):
+        raise ValueError("integer required")
+    return int(v)
+
+
+def _input(values: np.ndarray, elements: bool = False) -> np.ndarray:
+    # Mixed Python scalars must not first coerce to float or silently promote bools.
+    a = np.asarray(values) if isinstance(values, np.ndarray) else np.asarray(values, dtype=object)
+    if a.dtype.kind == "O":
+        for v in a.flat:
+            _integer(v)
+    elif a.dtype.kind not in "iu":
+        raise ValueError("integer array required")
+    if elements:
+        if a.ndim != 1 or (a.size and (int(a.min()) < H or int(a.max()) > O)):
+            raise ValueError("invalid species")
+    else:
+        _guard(a)
+    return a.astype(np.int8 if elements else np.int64, copy=True)
 
 
 @dataclass
 class Forces:
-    impulse: np.ndarray        # (N, 3) int64, sums to exactly zero
-    potential: int             # 2^-24 eV
+    impulse: np.ndarray
+    potential: int
     pairs_i: np.ndarray
     pairs_j: np.ndarray
     sigma: np.ndarray
-    bond_order: np.ndarray     # B_ij in 2^-24
+    bond_order: np.ndarray
+
+
+@lru_cache(maxsize=32768)
+def _near(x: int, y: int, z: int, n: int) -> tuple[int, ...]:
+    """Deduplicate periodic aliases, including n=2. Visit each bin pair once."""
+    here = (x*n + y)*n + z
+    axes = [{(v+d) % n for d in (-1, 0, 1)} for v in (x, y, z)]
+    return tuple(k for a, b, c in product(*axes) if (k := (a*n + b)*n + c) >= here)
+
+
+Edge = tuple[int, int, int, int, int, int]
+
+
+def _edges(box: int, species: list[int], xyz: list[list[int]]) -> list[Edge]:
+    """Index geometry only. Each bin has edge at least 2 angstroms."""
+    bins: dict[int, list[int]] = {}
+    n = box // (2 * UNIT)
+    for i, (x, y, z) in enumerate(xyz):
+        key = (x*n//box*n + y*n//box)*n + z*n//box
+        bins.setdefault(key, []).append(i)
+    edges: list[Edge] = []
+    half = box // 2
+    limit = 2 * UNIT
+    for key, home in bins.items():
+        xy, cz = divmod(key, n)
+        cx, cy = divmod(xy, n)
+        for other in _near(cx, cy, cz, n):
+            away = bins.get(other)
+            if away is None:
+                continue
+            for a in home:
+                for b in away:
+                    if other == key and a >= b:
+                        continue
+                    i, j = (a, b) if a < b else (b, a)
+                    x, y, z = xyz[i]
+                    u, v, w = xyz[j]
+                    # Avoid d+half even for very large uint64 boxes.
+                    x, y, z = x-u, y-v, z-w
+                    x = x-box if x >= half else x+box if x < -half else x
+                    y = y-box if y >= half else y+box if y < -half else y
+                    z = z-box if z >= half else z+box if z < -half else z
+                    if abs(x) >= limit or abs(y) >= limit or abs(z) >= limit:
+                        continue
+                    sigma = (x*x + y*y + z*z) >> S_SHIFT
+                    if sigma < SIGMA_CUT[species[i] + species[j]]:
+                        edges.append((i, j, x, y, z, sigma))
+    edges.sort()
+    return edges
+
+
+def _interactions(species: list[int], edges: list[Edge]) -> Forces:
+    """Guard exact Python integers before reductions, shifts and conversion to arrays."""
+    n = len(species)
+    z = [0] * n
+    data: list[tuple[int, ...]] = []
+    for i, j, _, _, _, sigma in edges:
+        kind = species[i] + species[j]
+        v, a, dv, da, w, dw = _lookup(kind, sigma)
+        units = PAIRS[kind].weight
+        u = _checked(units*w)
+        z[i] = _checked(z[i]+u)
+        z[j] = _checked(z[j]+u)
+        data.append((v, a, dv, da, u, _checked(units*dw)))
+
+    lam = [0] * n
+    energy = 0
+    orders: list[int] = []
+    partial: list[tuple[int, int, int, int]] = []
+    for edge, (v, a, dv, da, u, dwz) in zip(edges, data, strict=True):
+        i, j = edge[:2]
+        bi, hi = _order(z[i]-u-species[i]*ONE)
+        bj, hj = _order(z[j]-u-species[j]*ONE)
+        order = (bi*bj) >> ONE_BITS
+        orders.append(order)
+        energy = _checked(energy + _checked(v - (_checked(order*a) >> ONE_BITS)))
+        li = _checked((_checked(a*bj) >> ONE_BITS)*hi) >> ONE_BITS
+        lj = _checked((_checked(a*bi) >> ONE_BITS)*hj) >> ONE_BITS
+        lam[i] = _checked(lam[i]+li)
+        lam[j] = _checked(lam[j]+lj)
+        partial.append((li, lj, _checked(dv - (_checked(order*da) >> ONE_BITS)), dwz))
+
+    impulses = [[0, 0, 0] for _ in range(n)]
+    for edge, (li, lj, base, dwz) in zip(edges, partial, strict=True):
+        i, j, x, y, zc, _ = edge
+        cross = _checked(_checked(lam[i]-li) + _checked(lam[j]-lj))
+        derivative = _checked(base - (_checked(dwz*cross) >> ONE_BITS), 1 << 40)
+        # |component| < 2^21 and |derivative| < 2^40 prove |product| < 2^61.
+        for axis, component in enumerate((x, y, zc)):
+            kick = (component * derivative) >> IMPULSE_SHIFT
+            impulses[i][axis] = _checked(impulses[i][axis] - kick)
+            impulses[j][axis] = _checked(impulses[j][axis] + kick)
+
+    ii, jj, sig = (np.array([e[k] for e in edges], dtype=np.int64) for k in (0, 1, 5))
+    return Forces(np.array(impulses, dtype=np.int64).reshape(n, 3), energy,
+                  ii, jj, sig, np.array(orders, dtype=np.int64))
 
 
 @dataclass
 class ChemState:
-    """Atoms in a cubic periodic box.  X in [0, L) position units, P half-step momenta."""
-    box: int                                   # L in 2^-20 A, even
-    species: np.ndarray                        # (N,) int8 element index
-    X: np.ndarray                              # (N, 3) int64
-    P: np.ndarray                              # (N, 3) int64, momentum at t - 1/2
+    """X(t) and P(t-1/2) in permanent atom order."""
+
+    box: int
+    species: np.ndarray
+    X: np.ndarray
+    P: np.ndarray
     tick: int = 0
     ruleset: int = RULESET_REACTIVE_MD_V01
-    _mass: np.ndarray = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        self.species = np.asarray(self.species, dtype=np.int8)
-        self.X = np.asarray(self.X, dtype=np.int64)
-        self.P = np.asarray(self.P, dtype=np.int64)
-        self._mass = np.array([MASS_INT[s] for s in self.species], dtype=np.int64)[:, None]
+        self.box, self.tick, self.ruleset = map(_integer, (self.box, self.tick, self.ruleset))
+        self.species = _input(self.species, elements=True)
+        self.X, self.P = _input(self.X), _input(self.P)
         self.validate()
 
+    @property
+    def _mass(self) -> np.ndarray:
+        # No writable hidden state affecting transitions or serialization.
+        return np.array(MASS_INT, dtype=np.int64)[self.species, None]
+
     def validate(self) -> None:
+        if type(self.ruleset) is not int or self.ruleset != RULESET_REACTIVE_MD_V01:
+            raise ValueError("unknown ruleset")
+        if type(self.box) is not int or self.box < 4*UNIT+2 or self.box % 2:
+            raise ValueError("even box larger than twice the cut-off required")
+        if type(self.tick) is not int or not 0 <= self.tick <= TICK_MAX or self.box > TICK_MAX:
+            raise OverflowError("header outside uint64")
+        if not all(type(a) is np.ndarray for a in (self.species, self.X, self.P)):
+            raise ValueError("expected arrays")
+        if self.species.ndim != 1 or self.species.dtype != np.int8:
+            raise ValueError("species must be an int8 vector")
         n = len(self.species)
-        if self.box <= 0 or self.box % 2:
-            raise ValueError("box must be a positive even integer")
-        if self.box < 2 * int(R_CUT_MAX * (1 << POS_BITS)) + 2:
-            raise ValueError("box must be larger than twice the cut-off (minimum image)")
-        if self.X.shape != (n, 3) or self.P.shape != (n, 3):
-            raise ValueError("X and P must be (N, 3)")
-        if n and (self.X.min() < 0 or self.X.max() >= self.box):
-            raise ValueError("positions must lie in [0, L)")
-        if n and not set(np.unique(self.species)).issubset(range(len(ELEMENTS))):
+        if n and (self.species.min() < H or self.species.max() > O):
             raise ValueError("unknown element")
+        if any(a.shape != (n, 3) or a.dtype != np.int64 for a in (self.X, self.P)):
+            raise ValueError("X and P must be int64 triples")
+        _guard(self.X, self.P)
+        if n and (self.X.min() < 0 or int(self.X.max()) >= self.box):
+            raise ValueError("position outside box")
 
     def copy(self) -> ChemState:
-        return ChemState(self.box, self.species.copy(), self.X.copy(), self.P.copy(),
-                         self.tick, self.ruleset)
+        self.validate()
+        return ChemState(self.box, self.species, self.X, self.P, self.tick, self.ruleset)
 
-    # --- canonical encoding -------------------------------------------------------------
     def state_root(self) -> bytes:
+        self.validate()
         h = hashlib.blake2b(digest_size=32, person=b"st-chem-root")
         for v in (self.ruleset, self.box, self.tick, len(self.species)):
-            h.update(int(v).to_bytes(8, "little", signed=False))
-        h.update(self.species.astype("<i1").tobytes())
-        h.update(self.X.astype("<i8").tobytes())
-        h.update(self.P.astype("<i8").tobytes())
+            h.update(v.to_bytes(8, "little"))
+        h.update(self.species.tobytes())
+        h.update(self.X.astype("<i8", copy=False).tobytes())
+        h.update(self.P.astype("<i8", copy=False).tobytes())
         return h.digest()
 
-    # --- the contract -------------------------------------------------------------------
     def pairs(self) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        """All pairs i < j within their pair type's cut-off: (i, j, dX = X_i - X_j wrapped, sigma)."""
-        n = len(self.species)
-        iu, ju = np.triu_indices(n, k=1)
-        d = self.X[iu] - self.X[ju]
-        half = self.box // 2
-        d = ((d + half) % self.box) - half
-        sigma = (d * d).sum(axis=1) >> S_SHIFT
-        ptype = self.species[iu].astype(np.int64) + self.species[ju]
-        cut = np.array(SIGMA_CUT, dtype=np.int64)[ptype]
-        keep = sigma < cut
-        return iu[keep], ju[keep], d[keep], sigma[keep]
+        self.validate()
+        data = _edges(self.box, self.species.tolist(), self.X.tolist())
+        rows = np.array(data, dtype=np.int64).reshape(-1, 6)
+        return rows[:, 0], rows[:, 1], rows[:, 2:5], rows[:, 5]
+
+    def _at(self, x: np.ndarray) -> Forces:
+        species = self.species.tolist()
+        return _interactions(species, _edges(self.box, species, x.tolist()))
 
     def forces(self) -> Forces:
-        n = len(self.species)
-        i, j, d, sigma = self.pairs()
-        ptype = self.species[i].astype(np.int64) + self.species[j]
-        tabs = _all_tables()
-        vals = {k: np.zeros(len(i), dtype=np.int64) for k in ("VR", "VA", "dVR", "dVA", "W", "dW")}
-        for t in range(len(PAIRS)):
-            m = ptype == t
-            if m.any():
-                for k in vals:
-                    vals[k][m] = _lookup(tabs[t][k], sigma[m])
-        VR, VA, dVR, dVA, W, dW = (vals[k] for k in ("VR", "VA", "dVR", "dVA", "W", "dW"))
-        z = np.zeros(n, dtype=np.int64)
-        Wz = W * np.array([p.weight for p in PAIRS], dtype=np.int64)[ptype]
-        np.add.at(z, i, Wz)
-        np.add.at(z, j, Wz)
-        val = np.array(VALENCE, dtype=np.int64)
-        x_ij = z[i] - Wz - (val[self.species[i]] - 1) * ONE
-        x_ji = z[j] - Wz - (val[self.species[j]] - 1) * ONE
-        b_ij, hp_ij = _h(x_ij)
-        b_ji, hp_ji = _h(x_ji)
-        B = (b_ij * b_ji) >> ONE_BITS
-        _guard(VA, dVA)
-        energy = int(VR.sum()) - int(((B * VA) >> ONE_BITS).sum())
-        # Lambda_i = sum_j V_A(ij) b_ji h'(x_ij): how much atom i's coordination costs
-        lam_ij = (((VA * b_ji) >> ONE_BITS) * hp_ij) >> ONE_BITS
-        lam_ji = (((VA * b_ij) >> ONE_BITS) * hp_ji) >> ONE_BITS
-        Lam = np.zeros(n, dtype=np.int64)
-        np.add.at(Lam, i, lam_ij)
-        np.add.at(Lam, j, lam_ji)
-        cross = (Lam[i] - lam_ij) + (Lam[j] - lam_ji)
-        dWz = dW * np.array([p.weight for p in PAIRS], dtype=np.int64)[ptype]
-        _guard(cross, dWz)
-        D = dVR - ((B * dVA) >> ONE_BITS) - ((dWz * cross) >> ONE_BITS)
-        _guard(D, bound=1 << 40)
-        J = (d * D[:, None]) >> IMPULSE_SHIFT
-        imp = np.zeros((n, 3), dtype=np.int64)
-        np.add.at(imp, i, -J)
-        np.add.at(imp, j, J)
-        return Forces(imp, energy, i, j, sigma, B)
+        self.validate()
+        return self._at(self.X)
 
     def _drift(self, P: np.ndarray) -> np.ndarray:
-        """round_half_even(P / M), exact integers; odd in P, so time reversal is exact."""
-        M = self._mass
-        q, r = np.divmod(P, M)
-        twice = 2 * r
-        up = (twice > M) | ((twice == M) & (q % 2 == 1))
-        return q + up
+        mass = self._mass
+        q, r = np.divmod(P, mass)
+        twice = 2*r
+        return q + ((twice > mass) | ((twice == mass) & ((q & 1) == 1)))
+
+    def _move(self, P: np.ndarray, sign: int) -> np.ndarray:
+        delta = sign*self._drift(P)
+        # Both inputs strictly below 2^62, so int64 addition itself cannot wrap.
+        raw = self.X + delta
+        _guard(raw)
+        if self.box < INT64_GUARD:
+            moved = raw % self.box
+        else:
+            wide = raw.astype(object) % self.box
+            _guard(wide)
+            moved = wide.astype(np.int64)
+        # Symmetric domain: a seam crossing must be admissible in reverse too.
+        _guard(moved - delta)
+        return moved
 
     def step(self) -> Forces:
-        """Kick then drift: P += J(X); X += round(P / M) mod L.  Returns the forces at old X."""
-        f = self.forces()
-        P_new = self.P + f.impulse
-        _guard(P_new)
-        self.P = P_new
-        self.X = (self.X + self._drift(self.P)) % self.box
-        self.tick += 1
+        """Commit all fields together. Returned forces belong to the starting X."""
+        self.validate()
+        if self.tick == TICK_MAX:
+            raise OverflowError("tick overflow")
+        f = self._at(self.X)
+        # Sum of two guarded operands is representable, then check the open guard.
+        p = self.P + f.impulse
+        _guard(p)
+        x = self._move(p, 1)
+        self.X, self.P, self.tick = x, p, self.tick + 1
         return f
 
     def unstep(self) -> None:
-        """Exact inverse of step()."""
-        self.X = (self.X - self._drift(self.P)) % self.box
-        self.P = self.P - self.forces().impulse
-        self.tick -= 1
+        self.validate()
+        if self.tick == 0:
+            raise OverflowError("tick underflow")
+        x = self._move(self.P, -1)
+        p = self.P - self._at(x).impulse
+        _guard(p)
+        self.X, self.P, self.tick = x, p, self.tick - 1
 
-    # --- observables (not part of the root) ---------------------------------------------
     def total_momentum(self) -> tuple[int, int, int]:
-        px, py, pz = (int(v) for v in self.P.sum(axis=0))
-        return px, py, pz
+        px, py, pz = self.P.astype(object).sum(axis=0)
+        return int(px), int(py), int(pz)
 
     def counts(self) -> tuple[int, ...]:
         return tuple(int((self.species == e).sum()) for e in range(len(ELEMENTS)))
 
+    def _kinetic(self, old: np.ndarray, new: np.ndarray) -> Fraction:
+        dots = (old.astype(object) * new.astype(object)).sum(axis=1)
+        total = Fraction()
+        for e, mass in enumerate(MASS_INT):
+            total += Fraction(int(dots[self.species == e].sum()), 2*mass*(1 << KE_SHIFT))
+        return total
+
     def kinetic_ev(self, P_old: np.ndarray, P_new: np.ndarray) -> float:
-        """Kinetic energy at the integer time between two half-step momenta, in eV."""
-        num = (P_old.astype(object) * P_new.astype(object)).sum(axis=1)
-        m = self._mass[:, 0].astype(object)
-        from fractions import Fraction
-        tot = sum(Fraction(int(a), 2 * int(b)) for a, b in zip(num, m))
-        return float(tot / (1 << KE_SHIFT))
+        """Display only. The block audit keeps the exact ratio."""
+        return float(self._kinetic(P_old, P_new))
 
 
 class EnergyBandError(ValueError):
-    """A block whose KE + PE leaves the audited band; the state is left unchanged."""
+    """Energy outside the inclusive band."""
 
 
-def apply_block(state: ChemState, ticks: int, e_ref_ev: float, band_ev: float) -> ChemState:
-    """Block audit: run `ticks` steps on a copy and accept only if every tick stays in band.
+def _ratio(value: int | float | Fraction) -> Fraction:
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("nonfinite audit parameter")
+        return Fraction.from_float(value)
+    if isinstance(value, Fraction):
+        return value
+    return Fraction(_integer(value))
 
-    Checks at every tick: element counts and total momentum identical (exact), and
-    |KE + PE - e_ref| <= band (KE between the half-step momenta around each X).  Returns
-    the new state; on any failure raises and the caller's state is not modified.
-    """
+
+def apply_block(state: ChemState, ticks: int, e_ref_ev: int | float | Fraction,
+                band_ev: int | float | Fraction) -> ChemState:
+    """Check each pre-drift energy on a private copy, using exact rationals."""
+    ticks = _integer(ticks)
+    ref, band = _ratio(e_ref_ev), _ratio(band_ev)
+    if ticks < 0 or band < 0:
+        raise ValueError("negative length or band")
     s = state.copy()
+    if ticks > TICK_MAX - s.tick:
+        raise OverflowError("block tick overflow")
     counts, mom = s.counts(), s.total_momentum()
     for _ in range(ticks):
-        p_old = s.P.copy()
+        old = s.P
         f = s.step()
         if s.counts() != counts or s.total_momentum() != mom:
-            raise ValueError("exact identity broken; block rejected")
-        e = s.kinetic_ev(p_old, s.P) + potential_ev(f)
-        if abs(e - e_ref_ev) > band_ev:
-            raise EnergyBandError(f"KE + PE = {e:.6f} eV left the band {e_ref_ev} +- {band_ev}")
+            raise ValueError("identity failure")
+        energy = s._kinetic(old, s.P) + Fraction(f.potential, ONE)
+        if abs(energy - ref) > band:
+            raise EnergyBandError(f"{energy} eV outside {ref} ± {band}")
     return s
 
 
@@ -420,12 +472,11 @@ def potential_ev(f: Forces) -> float:
 
 
 def bonds(state: ChemState, f: Forces | None = None) -> list[tuple[int, int]]:
-    """Chemical bonds: bond order > 1/2 and inside the coordination window (W = 1 region)."""
+    """Use the supplied force snapshot's time, or evaluate the current positions."""
     f = f or state.forces()
     ptype = state.species[f.pairs_i].astype(np.int64) + state.species[f.pairs_j]
-    w_on = np.array([int(p.w_on ** 2 * (1 << S_SHIFT)) for p in PAIRS], dtype=np.int64)[ptype]
-    keep = (f.bond_order > ONE // 2) & (f.sigma < w_on)
-    return list(zip(f.pairs_i[keep].tolist(), f.pairs_j[keep].tolist()))
+    keep = (f.bond_order > ONE // 2) & (f.sigma < np.array(SIGMA_ON, dtype=np.int64)[ptype])
+    return list(zip(f.pairs_i[keep].tolist(), f.pairs_j[keep].tolist(), strict=True))
 
 
 def formula(symbols: list[str]) -> str:

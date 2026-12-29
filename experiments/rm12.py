@@ -17,7 +17,7 @@ try:  # native kernel, built per run note; absent in CI, where only the import i
     import simtheory._rm9 as native
 except ImportError:  # pragma: no cover
     native = None
-from experiments.rm9 import TABLE, audit, encode, force, plus, require, temperature
+from simtheory.rm9_kernel import TABLE, audit, encode, force, plus, require, temperature
 from simtheory import water_census as wc
 from simtheory.contracts import heat_bath as h
 from simtheory.contracts import reactive_bend as b

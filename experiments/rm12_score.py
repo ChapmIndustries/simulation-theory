@@ -8,7 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
-from experiments.rm9 import encode, temperature
+from simtheory.rm9_kernel import encode, temperature
 from experiments.rm12 import B, END, KEYS, LADDER, PLAN, SEAL, SPAN, history, law_at
 from simtheory import water_census as wc
 from simtheory.contracts import heat_bath as h

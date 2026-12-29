@@ -69,6 +69,44 @@ def test_one_unit_switches(pair):
             assert bool(check(s).bonds) == (100 * d < m.PARAM[sum(pair)][3] * Q)
 
 
+def test_closed_oxygen_halo() -> None:
+    # Only OO has an integral outer cutoff. Exercise the documented candidate
+    # set separately from forces: the exact outer endpoint has zero weight.
+    box = 8 * Q + 4
+    for d in (2 * Q, 2 * Q + 1, 2 * Q + 2):
+        s = m.State(box, (m.O, m.O), (m.ZERO, (box - d, 0, 0)), (m.ZERO,) * 2)
+        edge = ((0, 1), (d, 0, 0), 2, d * d)
+        assert list(fast._edges(s)) == ([edge] if d <= 2 * Q + 1 else [])
+        check(s)
+
+
+def test_cell_width_transition() -> None:
+    # Four cells for the original divisor, three for a divisor one larger.
+    # Check completeness and multiplicity, independent of traversal order.
+    box = 8 * Q + 4
+    xs = (2 * Q + 2, 2 * Q, 2 * Q + 1, 0, box - 1, box - (2 * Q + 1))
+    s = m.State(box, (m.O,) * len(xs), tuple((x, 0, 0) for x in xs), (m.ZERO,) * len(xs))
+    expected = sorted((e, d) for e, d in m.neighbours(box, s.x).items())
+    assert sorted((e, d) for e, d, _, _ in fast._edges(s)) == expected
+    assert fast.forces(s) == s.forces()
+
+
+def test_half_margin_changes_an_oxygen_kick() -> None:
+    # With no neighbour except 0, atom 1 detects the change in bond order
+    # on 0--3. Its own pair energy rounds to zero even in the inward sample.
+    box = 7 * Q
+    d = (2 * Q, 92682, 0)
+    square = m.dot(d, d)
+    assert (4 * Q + 1) ** 2 < 4 * square < (4 * Q + 2) ** 2
+    assert m.radial(2, square)[2] == 0
+    assert m.radial(2, square - 4 * Q + 1)[2] == 20
+    x = (m.ZERO, (box - d[0], box - d[1], 0), (Q, 0, 0), (1073741788, 234380, 149898))
+    s = m.State(box, (m.O,) * 4, x, (m.ZERO,) * 4)
+    assert s.forces().kick[1] == (-1, 0, 0)
+    assert fast.forces(s).kick[1] == (-1, 0, 0)
+    check(s)
+
+
 def test_signed_turns_and_limits():
     check(m.State(7 * Q, (), (), ()))
     s = m.State(2**63 - 2, (0,), (m.ZERO,), ((-1548, 2580, -516),))

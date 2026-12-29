@@ -86,6 +86,25 @@ def test_rounding() -> None:
         sub.drift(((2 * m * b.Q, 2 * m, 0),), (0,), 1)
 
 
+def test_drift_closed_radius() -> None:
+    # A free H has R = 2*n*p. Choose p so the rounded shift is exactly ±Q.
+    n, box = 2, 7 * b.Q
+    unit = n * b.MASS[b.H]
+    for sign in (-1, 1):
+        x = box - 1 if sign > 0 else 0
+        p = sign * unit * b.Q
+        initial = b.State(box, (b.H,), ((x, 0, 0),), ((p, 0, 0),))
+        start = sub.Subcycle.start(initial, n)
+        end = start.step()
+        assert end.frame.x == (((x + sign * b.Q) % box, 0, 0),)
+        assert end.frame.p == start.frame.p
+        assert end.unstep() == start
+        # One transverse lattice unit is the smallest excess in squared norm.
+        excess = replace(initial, p=((p, unit, 0),))
+        with pytest.raises(ValueError, match="excess drift"):
+            sub.Subcycle.start(excess, n).step()
+
+
 def test_bound() -> None:
     assert sub.bound8(-4, ((2, -1, 0),), ((3, 4, 1),), ((5, 1, -3),)) == 25
     for case in ("water", "H0"):

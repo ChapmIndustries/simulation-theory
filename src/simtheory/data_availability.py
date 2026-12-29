@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from . import em_spot as spot
 from . import sampled_challenge as lc
+from .contracts.lattice_em import EMState
 from .ledger import H, u32, u64
 
 CHUNK = 2560
@@ -97,6 +98,19 @@ def _layers(child: spot.Tip, coded: bytes) -> list[list[bytes]]:
     return levels
 
 
+def _packed_rows(child: spot.Tip, world: EMState) -> list[bytes]:
+    """Serialize the same private, validated world used to build the JC tree."""
+    s = child.side
+    if (type(world) is not EMState or world.ruleset != spot.RULE or world.tick != child.height
+            or world.width != s or world.height != s):
+        raise ValueError("wrong local publication metadata")
+    row = struct.Struct(f"<{s}q")
+    grids = world.grids()
+    if any(len(grid) != s for grid in grids):
+        raise ValueError("wrong grid height")
+    return [row.pack(*line) for grid in grids for line in grid]
+
+
 class Publication:
     """Untrusted server. Its erasure set contains physical indices in [0,2M)."""
 
@@ -104,7 +118,19 @@ class Publication:
         child.encode()
         if type(slab) is not bytes or len(slab) != child.side**2 * spot.OWNER.size:
             raise ValueError("bad slab")
-        self.coded = slab * 2
+        self._commit(child, slab * 2)
+
+    @classmethod
+    def from_state(cls, child: spot.Tip, world: EMState) -> Publication:
+        """Opt-in direct MC01 encoder. Only the receiving pin establishes custody."""
+        child.encode()
+        coded = b"".join(_packed_rows(child, world) * 2)
+        pub = cls.__new__(cls)
+        pub._commit(child, coded)
+        return pub
+
+    def _commit(self, child: spot.Tip, coded: bytes) -> None:
+        self.coded = coded
         self.layers = _layers(child, self.coded)
         self.offer = Offer(child, self.layers[-1][0])
 

@@ -6,18 +6,16 @@ import hashlib
 import json
 import math
 import sys
-from pathlib import Path
 
 import numpy as np
 
 from simtheory.contracts.dipole_recoil import Dipole
 from simtheory.contracts.walk_waves import require
 from simtheory.radiate_metrics import XB7
+from simtheory.reaction_boundary import PIN, boundary, freeze
 from simtheory.reaction_forecast import forecast, point
 from simtheory.walk_landau7 import angles
 
-PIN = "62383398f4806cb1d9aad445135e38cbeb0555767c0957ef8b467e397119027f"
-PLAN = Path(__file__).resolve().parents[1] / "runs/2026-12-28_walk_reaction_REGISTRATION.md"
 OLD = {
     16: "9180e0ae7c07bd54291963ca0ac284538b55d6e92626c1a8bd27d3b6ae2b8f90",
     32: "659629c7fdbe6c0eb59b691090434f146b89b7b5b9e7bd20f27904a1350ef0c8",
@@ -26,10 +24,6 @@ OLD = {
 
 def status(ok):
     return "PASS" if ok else "FAIL"
-
-
-def freeze(path=PLAN):
-    require(hashlib.sha256(path.read_bytes()).hexdigest() == PIN, "registration mismatch")
 
 
 def predictions():
@@ -62,28 +56,6 @@ def predictions():
     print(record.decode("ascii"), end="")
     print("forecast_sha256", hashlib.sha256(record).hexdigest(), flush=True)
     return data
-
-
-def boundary(e0, e1, b1, r, scale):
-    """9g outward numerator in units 1/(4*d_new^2), common tail indexing.
-
-    East/north/west/south inside face columns or rows end at r-1, -r.
-    The shared link lies on r or -r. M uses the new denominator.
-    """
-    c = len(b1) // 2
-    require(1 <= r < c, "cut")
-    s = slice(c-r, c+r)
-    total = 0
-    for i, sign in ((c+r, 1), (c-r, -1)):
-        ey = scale * e0[1, s, i] + e1[1, s, i]
-        ex = scale * e0[0, i, s] + e1[0, i, s]
-        bx, by = b1[s, i-1] + b1[s, i], b1[i-1, s] + b1[i, s]
-        if b1.ndim == 2:
-            total += sign * (ey @ bx - ex @ by)
-        else:
-            from simtheory.contracts.walk_radiate import dot
-            total += sign * (dot(ey, bx) - dot(ex, by))
-    return total
 
 
 def dipole(bias, pred):

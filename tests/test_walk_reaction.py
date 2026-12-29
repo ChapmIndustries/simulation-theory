@@ -6,7 +6,8 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from experiments.walk_reaction import boundary, fit, freeze, witness
+from experiments.walk_reaction import fit, witness
+from simtheory.reaction_boundary import boundary, freeze
 from simtheory.contracts import walk_reaction as r
 from simtheory.contracts.walk_radiate import Radiator, dot, hop, shifts
 

@@ -81,3 +81,23 @@ def test_rm9_trace_reads_published_movies_and_projection() -> None:
     assert p["k"] > 0 and p["slope_eV"] > 0 and p["benchmark_events"] > 0
     with pytest.raises(ValueError):
         tr.check(False)
+
+
+def test_rm9_forecast_validate_published_and_mutants() -> None:
+    from pathlib import Path
+
+    from simtheory.bath_forecast import RM9
+
+    doc = json.loads(Path("runs/2026-12-29_rm9_forecast.json").read_bytes())
+    assert RM9.validate(doc) is True
+
+    def bad(edit: object) -> bool:
+        d = json.loads(json.dumps(doc))
+        edit(d)  # type: ignore[operator]
+        return RM9.validate(d)
+
+    assert not bad(lambda d: d.update(plan_sha256="0" * 64))
+    assert not bad(lambda d: d["forecasts"][0].update(temperature_K=1))
+    assert not bad(lambda d: d["forecasts"][1].update(max_abs_grid_change=0.3))
+    assert not bad(lambda d: d["forecasts"][0].pop("prediction"))
+    assert not bad(lambda d: d["forecasts"][1]["prediction"].__setitem__(0, d["forecasts"][1]["prediction"][0] + 1.0))

@@ -13,7 +13,10 @@ from struct import Struct, pack
 from time import process_time
 from typing import Any
 
-import simtheory._rm9 as native
+try:  # native kernel, built per run note; absent in CI, where only the import is checked
+    import simtheory._rm9 as native
+except ImportError:  # pragma: no cover
+    native = None
 from experiments.rm9 import TABLE, audit, encode, force, plus, require, temperature
 from simtheory import water_census as wc
 from simtheory.contracts import heat_bath as h
@@ -143,5 +146,7 @@ def simulate(root: Path, side: str, key: int | None) -> None:
 
 
 if __name__ == "__main__":
+    if native is None:
+        sys.exit("build src/simtheory/_rm9.cpp first (see runs/2026-12-29_rm12.md)")
     directory, arm, label = sys.argv[1:]
     simulate(Path(directory), arm, None if label == "old" else int(label))

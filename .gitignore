@@ -14,3 +14,4 @@ runs/fhp_tail_box3.raw/
 runs/*.raw/
 tmp*/
 src/simtheory/_rm8*.so
+src/simtheory/_rm9*.so

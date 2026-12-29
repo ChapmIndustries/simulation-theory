@@ -6,6 +6,7 @@ import math
 from fractions import Fraction as R
 from hashlib import sha256
 
+from simtheory.recoil_transcript import record
 from simtheory.contracts import free_recoil as law
 from simtheory.recoil_forecast import forecast
 
@@ -39,15 +40,6 @@ def cut(s: law.State) -> dict:
     law.check(all(s.P[k]+inside[k] == -outside[k] for k in (0, 1)), "dressed cut")
     return {"inside": numbers(inside), "outside": numbers(outside),
             "bare_equals_minus_outside": inside == law.ZERO}
-
-
-def record(digest, s: law.State) -> None:
-    row = [s.t, s.h, s.D, s.F, *s.psi]
-    for v in (*s.X, *s.P, s.T, s.k, s.H, s.work, s.exterior, *s.field_p, s.support):
-        row.extend((v.numerator, v.denominator))
-    for key, value in sorted(s.j.items()):
-        row.extend((*key, value))
-    digest.update((" ".join(map(hex, row))+"\n").encode("ascii"))
 
 
 def matches(s: law.State, target: law.Vec) -> bool:

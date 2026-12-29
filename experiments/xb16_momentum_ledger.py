@@ -13,9 +13,9 @@ from pathlib import Path
 
 import numpy as np
 
-from experiments.free_recoil import record
 from simtheory import momentum_ledger as ml
 from simtheory.contracts import free_recoil as law
+from simtheory.recoil_transcript import record
 
 RADII = (4, 6, 8, 10)
 HALF = max(RADII) + 1

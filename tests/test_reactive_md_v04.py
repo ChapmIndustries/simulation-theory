@@ -199,6 +199,45 @@ def test_invalid_increment_bound_is_fatal(monkeypatch: pytest.MonkeyPatch) -> No
         law.apply_block(start)
 
 
+def test_increment_bound_tie_and_three_quarter_fault(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exercise both sides of the real guard with nonzero H and exact work."""
+    source = pair(65)
+    field = source.forces()
+    j = field.kick[0][0]
+    assert j and field.kick == ((j, 0, 0), (-j, 0, 0))
+
+    def start(units: int) -> law.State:
+        # The first kick makes the two outgoing momenta exactly +/- units*M.
+        p = units * M - 2 * j
+        return law.State.genesis(sub.Subcycle(8, replace(source, p=((p, 0, 0), (-p, 0, 0)))), CAP)
+
+    # At the half-unit tie the rounded drift vanishes, so K = 2J, H = 4|j|.
+    tie = law.audit_block(start(64))
+    h = 4 * abs(j)
+    assert tie.bounds[0] == h
+    assert 8 * abs(tie.energies[1] - tie.energies[0]) == law.FACTOR * h
+
+    # A zero drift at 3/4 leaves F and H unchanged but multiplies |delta A|
+    # by 3/2. Corrupt only that drift. Keep forces, work, bound and policy live.
+    parent = start(96)
+    before = parent.root()
+    true_drift = sub.drift
+
+    def fault(r: sub.Vecs, species: tuple[int, ...], n: int) -> sub.Vecs:
+        if r == ((96 * M, 0, 0), (-96 * M, 0, 0)):
+            assert true_drift(r, species, n) == ((1, 0, 0), (-1, 0, 0))
+            return b.ZERO, b.ZERO
+        return true_drift(r, species, n)
+
+    monkeypatch.setattr(sub, "drift", fault)
+    child = parent.cycle.step()
+    change = child.numerator(field) - parent.reference
+    assert child.frame.x == source.x and 16 * abs(change) == 3 * law.FACTOR * h
+    with pytest.raises(ValueError, match="^increment bound$"):
+        law.audit_block(parent)
+    assert parent.root() == before
+
+
 @pytest.mark.parametrize("fault", ["species", "momentum", "clock", "box"])
 def test_interior_corruption_is_fatal(monkeypatch: pytest.MonkeyPatch, fault: str) -> None:
     start = law.State.start(single(), CAP)

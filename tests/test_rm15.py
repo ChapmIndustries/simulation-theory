@@ -88,6 +88,9 @@ def check_products(trace: Any) -> None:
 def test_products() -> None:
     native = pytest.importorskip("experiments._qct")
     check_products(native.trace)
+
+
+def test_product_clocks() -> None:
     assert (rm.WAIT - 1) * qct.DT < 200 <= rm.WAIT * qct.DT
     assert rm.LIMIT * qct.DT <= 300 < (rm.LIMIT + 1) * qct.DT
 
@@ -172,6 +175,39 @@ def test_rates() -> None:
     )
     with pytest.raises(ValueError):
         score.wilson(2, 1)
+
+
+@pytest.mark.parametrize(
+    "ref, lo, hi, expected",
+    [
+        # Point exactly on either edge. The interval straddles the edge.
+        (3, 0.8, 1.2, (1, 0, 1, 1)),
+        (1 / 3, 0.8, 1.2, (1, 0, 1, 1)),
+        # Point outside. The interval just touches the band, then misses.
+        (3.75, 0.8, 1.25, (0, 0, 1, 1)),
+        (0.25, 0.75, 1.2, (0, 0, 1, 1)),
+        (3.75, 0.8, 1.24, (0, 0, 0, 1)),
+        (0.25, 0.76, 1.2, (0, 0, 0, 1)),
+        # Precision is relative to the estimate. Check each endpoint separately.
+        (2, 0.7, 1.3, (1, 1, 1, 1)),
+        (2, 0.69, 1.3, (1, 1, 1, 0)),
+        (2, 0.7, 1.31, (1, 1, 1, 0)),
+    ],
+)
+def test_rate_flags(
+    monkeypatch: pytest.MonkeyPatch, ref: float, lo: float, hi: float, expected: tuple[int, int, int, int]
+) -> None:
+    # One hit in two launches at scale 2 gives k = 1. Supply exact interval
+    # endpoints to isolate the decisions from Wilson arithmetic (test_rates).
+    monkeypatch.setattr(score, "scale", lambda c, t: 2.0)
+    monkeypatch.setattr(score, "reference", lambda ch, t: ref)
+    monkeypatch.setattr(score, "wilson", lambda h, n: (lo / 2, hi / 2))
+    miss = score.Observation(0, 1, rm.LIMIT, 2, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    hit = miss._replace(status=1, close=0, seen=2, separated=2, valid=2, best1=rm.WAIT, runs1=1)
+    rates, _ = score.cell([hit, miss], law=9, c=0, t=1500, ch=1, pred=None)
+    assert rates[5:9] == [1, lo, hi, ref]
+    in3, wholly, possible, precise = rates[13:17]
+    assert (in3, wholly, possible, precise) == expected
 
 
 def test_matched_laws() -> None:

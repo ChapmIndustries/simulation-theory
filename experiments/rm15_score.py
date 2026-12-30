@@ -1,8 +1,13 @@
-"""Aggregate an RM-15 campaign. All counts include nonreactive launches."""
+"""Aggregate RM-15 or RM-17, including all nonreactive launches.
+
+python -m experiments.rm15_score PRIMARY.tsv [SUPPLEMENT.tsv]
+python -m experiments.rm15_score --rm17 PAIRED.tsv PLAN.tsv
+"""
 
 from __future__ import annotations
 
 import csv
+import hashlib
 import math
 import sys
 from collections import defaultdict
@@ -11,24 +16,31 @@ from pathlib import Path
 from typing import NamedTuple
 
 from experiments.reactive_md_rm15 import CHANNELS, RAW, WAIT
+from simtheory import kinetics_reference as kinetics
 from simtheory import qct
 
 ROOT = Path("runs/2026-12-29_rm15")
-RANGES = ((250, 2500), (298, 3300), (800, 3500), (250, 1000), (250, 1000), (1300, 2000), (298, 1500))
+ROOT17 = Path("runs/2026-12-30_rm17")
+RANGES = tuple(kinetics.RATES[i].valid_K for i in range(1, 8))
+# Common translation-only diagnostic thresholds from RM-15, independent of law.
 CRESTS = (0.244, 0.590, 0.706, 0, 0.158, 0, 0)
 
 
 def reference(ch: int, t: int) -> float:
-    exp = math.exp
-    return (
-        3.6e-16 * t**1.52 * exp(-1740 / t),
-        6.34e-12 * exp(-4000 / t) + 1.46e-9 * exp(-9650 / t),
-        3.43e-10 * t ** (-0.097) * exp(-7560 / t),
-        7.4e-10 * exp(-700 / t),
-        1.75e-10 * exp(-1030 / t),
-        1.54e-8 * exp(-8810 / t),
-        1e-11 * (0.32 * t**0.56 + 2.9e4 * t**-1.7),
-    )[ch - 1]
+    """Only the seven registered Baulch expressions, including frozen extrapolations."""
+    if ch not in range(1, 8):
+        raise ValueError("RM-15 channel")
+    return kinetics.k(ch, t, extrapolate=True)
+
+
+def reference_audit() -> None:
+    """Independent comparison. Does not write or rescore any RM-15 result."""
+    print("ch\tT_K\tunits\tlimit\tk\tstatus\ttrial_unverified_T\trelease_unverified_T")
+    for ch, row in kinetics.RATES.items():
+        for t in (1000, 1500, 2000):
+            alt = (kinetics.ffcm_k(ch, t, "trial"), kinetics.ffcm_k(ch, t, "release")) if ch in (4, 5, 6) else None
+            print(ch, t, row.units, row.limit, row.k(t, extrapolate=True),
+                  "in_range" if row.in_range(t) else "extrap", *(alt or (".", ".")), sep="\t")
 
 
 def sensitivity(ch: int, t: int) -> float:
@@ -74,6 +86,8 @@ class Observation(NamedTuple):
 
 
 def read(path: Path, plan: Path) -> dict[tuple[int, int, int], list[Observation]]:
+    if not __debug__:
+        raise RuntimeError("coverage checks require assertions")
     rows: dict[tuple[int, int, int], dict[int, Observation]] = defaultdict(dict)
     with path.open() as f:
         it = csv.reader(f, delimiter="\t")
@@ -83,30 +97,42 @@ def read(path: Path, plan: Path) -> dict[tuple[int, int, int], list[Observation]
             g = rows[law, c, t]
             assert i not in g
             ob = Observation._make((float(row[4]), float(row[5]), *map(int, row[6:-1]), float(row[-1])))
-            assert 0 <= ob.impact <= qct.RADIUS[c] and ob.energy >= 0
+            assert 0 <= c < len(CHANNELS) and 0 <= ob.impact <= qct.RADIUS[c] and ob.energy >= 0
+            assert math.isfinite(ob.energy) and math.isfinite(ob.drift)
+            assert not ob.seen & ~sum(1 << ch for ch in CHANNELS[c])
             assert not (ob.valid & ~ob.separated or ob.separated & ~ob.seen)
             for j, ch in enumerate(CHANNELS[c]):
                 assert bool(ob.valid & (1 << ch)) == ((ob.best1, ob.best2)[j] >= WAIT)
-            if law == 9 and (8, c, t) in rows:
-                twin = rows[8, c, t][i]
-                assert (ob.impact, ob.energy) == (twin.impact, twin.energy)
+            g[i] = ob
+    expected: dict[tuple[int, int, int], set[int]] = defaultdict(set)
+    for line in plan.read_text().splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        code, c, t, start, n, chunk = map(int, line.split())
+        assert n > 0 and chunk > 0 and 0 <= start < start + n <= 10_000_000
+        for law in {89: (8, 9), 910: (9, 10)}.get(code, (code,)):
+            indices = expected[law, c, t]
+            window = range(start, start + n)
+            assert indices.isdisjoint(window), "overlapping plan"
+            indices.update(window)
+    assert rows.keys() == expected.keys(), "group coverage"
+    for key, g in rows.items():
+        assert g.keys() == expected[key], "index coverage"
+        law, c, t = key
+        if law == 10 or (law == 9 and (8, c, t) in rows):
+            control = rows[law - 1, c, t]
+            assert g.keys() == control.keys(), "unmatched seeds"
+            for i, ob in g.items():
+                twin = control[i]
+                assert (ob.impact, ob.energy) == (twin.impact, twin.energy), "unmatched launches"
                 if twin.common:
                     assert ob == twin
-            g[i] = ob
-    expected: set[tuple[int, int, int]] = set()
-    for line in plan.read_text().splitlines():
-        if line.startswith("#") or not line:
-            continue
-        code, c, t, start, n, _ = map(int, line.split())
-        for l in (8, 9) if code == 89 else (code,):
-            key = (l, c, t)
-            assert sorted(rows[key]) == list(range(start, start + n))
-            expected.add(key)
-    assert expected == set(rows)
     return {k: [v[i] for i in sorted(v)] for k, v in rows.items()}
 
 
-def cell(g: Sequence[Observation], law: int, c: int, t: int, ch: int, pred: float) -> tuple[list[object], list[object]]:
+def cell(
+    g: Sequence[Observation], law: int, c: int, t: int, ch: int, pred: float | None
+) -> tuple[list[object], list[object]]:
     mask = 1 << ch
     n = len(g)
     h = sum(bool(o.valid & mask) for o in g)
@@ -136,12 +162,10 @@ def cell(g: Sequence[Observation], law: int, c: int, t: int, ch: int, pred: floa
         int(low / ref >= 1 / 3 and high / ref <= 3),
         int(low / ref <= 3 and high / ref >= 1 / 3),
         precise,
-        pred,
-        int(0.1 <= k / pred <= 10),
-        int(high < pred / 10 or low > 10 * pred),
-        sensitivity(ch, t),
-        k / sensitivity(ch, t),
     ]
+    if pred is not None:
+        rates.extend([pred, int(0.1 <= k / pred <= 10), int(high < pred / 10 or low > 10 * pred)])
+    rates.extend([sensitivity(ch, t), k / sensitivity(ch, t)])
     outer = [o for o in g if o.impact >= 0.9 * qct.RADIUS[c]]
     entry = [o for o in g if o.contact >= 0]
     formed = [o for o in g if o.seen & mask]
@@ -186,8 +210,8 @@ def cell(g: Sequence[Observation], law: int, c: int, t: int, ch: int, pred: floa
     return rates, stats
 
 
-def write(path: str, header: str, rows: list[list[object]]) -> None:
-    with Path(str(ROOT) + path).open("w") as f:
+def write(path: str, header: str, rows: list[list[object]], root: Path = ROOT) -> None:
+    with Path(str(root) + path).open("w") as f:
         writer = csv.writer(f, delimiter="\t", lineterminator="\n")
         writer.writerow(header.split())
         for r in rows:
@@ -195,8 +219,74 @@ def write(path: str, header: str, rows: list[list[object]]) -> None:
             writer.writerow([f"{x:.9g}" if isinstance(x, float) else x for x in r])
 
 
+Campaign = dict[tuple[int, int, int], list[Observation]]
+
+
+def summarize(data: Campaign, root: Path, pred: dict[tuple[int, int, int], float] | None = None) -> list[list[object]]:
+    control, trial = (8, 9) if pred is not None else (9, 10)
+    rates: list[list[object]] = []
+    stats: list[list[object]] = []
+    pairs: list[list[object]] = []
+    for (law, c, t), g in sorted(data.items()):
+        for ch in CHANNELS[c]:
+            rate, stat = cell(g, law, c, t, ch, pred[law, ch, t] if pred is not None else None)
+            rates.append(rate)
+            stats.append(stat)
+            if law == trial:
+                counts = [0] * 4
+                for u, v in zip(data[control, c, t], g, strict=True):
+                    counts[2 * ((u.valid >> ch) & 1) + ((v.valid >> ch) & 1)] += 1
+                pairs.append([ch, t, *counts])
+    forecast = "forecast in10 exclude10 " if pred is not None else ""
+    write(
+        "_rates.tsv",
+        "law T ch n hits k lo hi ref ratio ratio_lo ratio_hi status in3 wholly possible precise "
+        + forecast
+        + "ref_alt ratio_alt",
+        rates,
+        root,
+    )
+    write(
+        "_diagnostics.tsv",
+        "law T ch R n contact close formed separated kept restart limit pre_timeout outer outer_contact outer_kept outer_k95 max_hit_b inner inner_kept contact_above above_kept above_formed max_abs_dE ticks common",
+        stats,
+        root,
+    )
+    write("_pairs.tsv", f"ch T neither only{trial} only{control} both", pairs, root)
+    return rates
+
+
+def report(rates: list[list[object]], laws: Sequence[int]) -> None:
+    for law in laws:
+        rows = [r for r in rates if r[0] == law and r[1] == 1500]
+        print(law, "in3 wholly possible precise", *[sum(int(str(r[k])) for r in rows) for k in range(13, 17)])
+        for r in rows:
+            m, lo, hi = (float(str(v)) for v in r[9:12])
+            print(r[2], r[4], r[3], f"{m:.5g} [{lo:.5g},{hi:.5g}]")
+
+        if law == 10:
+            assert sorted(int(str(r[2])) for r in rows) == list(range(1, 8))
+            passed = sum(r[13] == 1 for r in rows) >= 6 and sum(r[16] == 1 for r in rows) >= 4
+            print("RM-17", "PASS" if passed else "FAIL")
+
+
+def rm17(path: Path, plan: Path) -> None:
+    data = read(path, plan)
+    assert data.keys() == {(law, c, t) for law in (9, 10) for c in range(5) for t in (1000, 1500, 2000)}
+    payload = path.read_bytes()
+    print("rows", sum(map(len, data.values())), "max_abs_dE", max(abs(o.drift) for g in data.values() for o in g))
+    print("raw_sha256", hashlib.sha256(payload).hexdigest())
+    print("sorted_rows_sha256", hashlib.sha256(b"".join(sorted(payload.splitlines(True)))).hexdigest())
+    report(summarize(data, ROOT17), (9, 10))
+
+
 def main(path: Path, supplement: Path | None = None) -> None:
     data = read(path, Path(str(ROOT) + "_plan.tsv"))
+    lines = path.read_bytes().splitlines(True)
+    print("sorted_rows_sha256", hashlib.sha256(b"".join(sorted(lines))).hexdigest())
+    for law in (6, 8, 9):
+        group = [lines[0]] + [line for line in lines[1:] if line.startswith(f"{law}\t".encode())]
+        print(law, "sorted_with_header", len(group) - 1, hashlib.sha256(b"".join(sorted(group))).hexdigest())
     reg = Path(str(ROOT) + "_REGISTRATION.md").read_text()
     pred: dict[tuple[int, int, int], float] = {}
     for line in reg.split("TRANSFER pred/ref\n")[1].split("\n\n")[0].splitlines():
@@ -205,30 +295,7 @@ def main(path: Path, supplement: Path | None = None) -> None:
         assert math.isclose(float(values[2]), reference(ch, t), rel_tol=1e-8)
         for i, law in enumerate((6, 8, 9)):
             pred[law, ch, t] = float(values[3 + 2 * i])
-    rates: list[list[object]] = []
-    stats: list[list[object]] = []
-    pairs: list[list[object]] = []
-    for (law, c, t), g in sorted(data.items()):
-        for ch in CHANNELS[c]:
-            rate, stat = cell(g, law, c, t, ch, pred[law, ch, t])
-            rates.append(rate)
-            stats.append(stat)
-            if law == 9:
-                counts = [0] * 4
-                for u, v in zip(data[8, c, t], g, strict=True):
-                    counts[2 * ((u.valid >> ch) & 1) + ((v.valid >> ch) & 1)] += 1
-                pairs.append([ch, t, *counts])
-    write(
-        "_rates.tsv",
-        "law T ch n hits k lo hi ref ratio ratio_lo ratio_hi status in3 wholly possible precise forecast in10 exclude10 ref_alt ratio_alt",
-        rates,
-    )
-    write(
-        "_diagnostics.tsv",
-        "law T ch R n contact close formed separated kept restart limit pre_timeout outer outer_contact outer_kept outer_k95 max_hit_b inner inner_kept contact_above above_kept above_formed max_abs_dE ticks common",
-        stats,
-    )
-    write("_pairs.tsv", "ch T neither only9 only8 both", pairs)
+    rates = summarize(data, ROOT, pred)
     if supplement:
         audit = read(supplement, Path(str(ROOT) + "_precision.tsv"))
         out: list[list[object]] = []
@@ -250,13 +317,14 @@ def main(path: Path, supplement: Path | None = None) -> None:
         sum(o.common for (l, _, _), g in data.items() if l == 8 for o in g),
     )
     print("max_abs_dE", max(abs(o.drift) for g in data.values() for o in g))
-    for law in (6, 8, 9):
-        rows = [r for r in rates if r[0] == law and r[1] == 1500]
-        print(law, "in3 wholly possible precise", *[sum(int(str(r[k])) for r in rows) for k in range(13, 17)])
-        for r in rows:
-            m, lo, hi = (float(str(v)) for v in r[9:12])
-            print(r[2], r[4], r[3], f"{m:.5g} [{lo:.5g},{hi:.5g}]")
+    report(rates, (6, 8, 9))
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None)
+    if sys.argv[1:2] == ["--rm17"]:
+        _, _, raw, plan = sys.argv
+        rm17(Path(raw), Path(plan))
+    elif sys.argv[1:] == ["--reference-audit"]:
+        reference_audit()
+    else:
+        main(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None)

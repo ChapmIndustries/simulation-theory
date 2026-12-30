@@ -12,6 +12,7 @@ from time import process_time
 
 from simtheory import ignited as ref
 from simtheory.ignited import BAND, LENGTH, RESET, STRIDE, Row, check, emit, temp
+from simtheory.rm11_core import PLAN, REG, RM13, RM13_PLAN, SEED, PairTracker, check_plan  # noqa: F401 (re-export)
 from simtheory import reactive_fast as fast
 from simtheory import water_census as wc
 from simtheory.contracts import reactive_bend as b
@@ -19,10 +20,7 @@ from simtheory.contracts.reactive_md import SYNCHRONIZED as law
 from simtheory.contracts.reactive_md import ATCT, TRANSFER
 from simtheory.contracts import reactive_subcycle as sub
 
-REG = "669ed1c5046abda84efe6eb18914ff7df4830b106d721f875e98d68c5cea022a"
-PLAN = Path("runs/2026-12-29_reactive_md_rm11_REGISTRATION.md")
 CHECKPOINT = "43b87b3d5f19e7a257b282bace6cef1dd48180486a0b3ea84761911519e80765"
-SEED = 291231
 CONTROLS = {
     6: (
         "bf5f51a9b66d5f9f42e7855d16d7cf543752d8edf83ba5e9e7422881c91f71bd",
@@ -38,9 +36,7 @@ CONTROLS = {
 Triple = tuple[int, int, int]
 
 
-def check_plan() -> None:
-    ref.check_plan()
-    check(sha256(PLAN.read_bytes()).hexdigest() == REG, "RM-11 registration")
+
 
 
 class Observations:
@@ -88,42 +84,7 @@ class Observations:
         )
 
 
-class PairTracker:
-    """Require two successive resolved O contacts after seeing strict H2."""
 
-    def __init__(self) -> None:
-        self.seen: set[b.Edge] = set()
-        self.pending: set[b.Edge] = set()
-        self.consumed: dict[b.Edge, int] = {}
-        self.entry: set[b.Edge] = set()
-        self.strict: set[b.Edge] = set()
-
-    def observe(self, k: int, species: tuple[int, ...], bonds: tuple[b.Edge, ...]) -> None:
-        degree = Counter(i for edge in bonds for i in edge)
-        self.strict = {
-            (i, j) for i, j in bonds
-            if species[i] == species[j] == b.H and degree[i] == degree[j] == 1
-        }
-        if k == 0:
-            self.entry = self.strict.copy()
-        self.seen |= self.strict
-        to_o = {i if species[i] == b.H else j for i, j in bonds if species[i] != species[j]}
-        current = {e for e in self.seen.difference(bonds) if e[0] in to_o or e[1] in to_o}
-        for e in self.pending & current:
-            self.consumed.setdefault(e, k)
-        self.pending = current
-
-    def report(self) -> Row:
-        return dict(
-            exposed=len(self.seen), consumed=len(self.consumed), entry=len(self.entry),
-            consumed_at=[[i, j, self.consumed[i, j]] for i, j in sorted(self.consumed)],
-            entry_consumed=sorted(self.entry.intersection(self.consumed)),
-            strict_again_at_end=sorted(self.strict.intersection(self.consumed)),
-        )
-
-
-RM13 = "d62c144335736bdecf7c37121ed327c371b7271ad48bb695e56f41b0c1f27455"
-RM13_PLAN = Path("runs/2026-12-29_rm13_REGISTRATION.md")
 
 
 def run(path: Path, version: int = 8, paired: bool = False, history: Path | None = None) -> None:

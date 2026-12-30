@@ -1,5 +1,5 @@
 #pragma once
-// Integer graph-coordinate derivatives for the two fitted surfaces.
+// Integer graph-coordinate derivatives for the fitted surfaces.
 // QCT has <=2 H for the five-site case and <=3 H in total.
 #include "rm15_adaptive.h"
 #include "rm15_terms.h"
@@ -108,10 +108,109 @@ struct Arc {
         row=well(k,r,t);
     }
 };
+// RM-17 scalar patch coordinates. P is the energy quantum denominator.
+// Components in [-P,P], radii < 2.01 P. All gated lengths are away
+// from the repulsive cores. A product of two P-scaled values fits I
+// whenever their real product has magnitude below 512.
+constexpr I P=I(1)<<59;
+constexpr I at(I n,I scale=1000000) { return round_div(n*P,scale); }
+constexpr I mul(I x,I y) { return round_div(x*y,P); }
+I fall(I r,int l,int h) { return units(Old::weight(100*r,l,h)); }
+V unit(const Arc& e,int i) {
+    V d=e.arm(i);
+    for(long& x:d) x=long(round_z(signed_z(x) << 123,wide(std::max(e.r,F/4))));
+    return d;
+}
+I strain(V d) {
+    I r=100*root(square(d));
+    return Old::weight(r,74,96)+round_div(35*(F-Old::weight(r,101,130)),100);
+}
+I pressure(I r,V u,V v) {
+    I x=strain(u), y=strain(v), active=x+y-fused(x,y);
+    return round_z(5*wide(active)*wide(Old::weight(100*r,115,165)),2*S);
+}
+
 struct Model {
     Arc a[10];
     int count=0, size[5]{}, adj[5][4], sp[5];
-    bool transfer;
+    bool transfer, saddle;
+    I surface(int hh,int oh,int h,int o,int spectator) const {
+        const Arc& x=a[hh]; const Arc& y=a[oh];
+        const V u=unit(x,h),v=unit(y,o);
+        const I p=x.row.w,q=y.row.w;
+        I old=units(x.row.val)+units(y.row.val)+at(4478,1000)
+              +quick_mixed(p,q)+quick_star(p,q,4800*F);
+        I target,err=0;
+        if(spectator<0) {
+            I dx=units(x.r)-at(890076), dy=units(y.r)-at(1217637);
+            I axial=dx+round_div(60*dy,100);
+            target=at(591000)+8*mul(axial,axial)-6*mul(dy,dy);
+            for(int k=0;k<3;k++) {I d=u[k]-v[k]; err+=d*d;}
+        } else {
+            const Arc& z=a[spectator]; const V w=unit(z,o);
+            old+=units(z.row.val)+at(4411,1000)
+                 +quick_star(q,z.row.w,1000*bend(z.arm(o),y.arm(o))-691*F);
+            I dx=units(x.r)-at(829000),dy=units(y.r)-at(1329000);
+            I axial=dx+round_div(48*dy,100);
+            target=at(243706)+8*mul(axial,axial)-4*mul(dy,dy);
+            I dz=units(z.r)-at(968000),dc=round_div(dot9(v,w),P)+at(123601477,1000000000);
+            target+=22*mul(dz,dz)+2*mul(dc,dc);
+            for(int k=0;k<3;k++) {
+                I d=u[k]-round_div(I(992110747)*v[k]+I(297993079)*w[k],1000000000);
+                err+=d*d;
+            }
+        }
+        return target+round_div(err,5*P)-old;
+    }
+    I patch(int hh,int oh,int h,int o) const {
+        I x=a[hh].r,y=a[oh].r;
+        I wt=mul(P-fall(x,50,68),fall(x,101,131));
+        wt=mul(wt,mul(P-fall(y,101,119),fall(y,141,167)));
+        if(!wt) return 0;
+        I block=0,arms[4]; int ids[4],n=0;
+        for(int l=0;l<size[h];l++) {
+            int id=adj[h][l];
+            if(id!=hh && id!=oh) block=std::max(block,units(a[id].row.w));
+        }
+        for(int l=0;l<size[o];l++) {
+            int id=adj[o][l];
+            if(id==oh) continue;
+            const Arc& e=a[id];
+            if(e.k==2) block=std::max(block,fall(e.r,160,200));
+            else if(e.i+e.j-o==a[hh].i+a[hh].j-h)
+                block=std::max(block,fall(e.r,109,155));
+            else {
+                ids[n]=id;
+                arms[n++]=mul(P-fall(e.r,60,80),fall(e.r,109,155));
+            }
+        }
+        wt=mul(wt,P-block);
+        if(!wt) return 0;
+        I total=0;
+        for(int t=-1;t<n;t++) {
+            I other=0;
+            for(int j=0;j<n;j++) if(j!=t) other=std::max(other,arms[j]);
+            I gate=mul(wt,P-other);
+            if(t>=0) gate=mul(gate,arms[t]);
+            if(gate) total+=mul(gate,surface(hh,oh,h,o,t<0?-1:ids[t]));
+        }
+        return total;
+    }
+    // Cache topology only. The varied arm can be a blocker or spectator.
+    struct Mixed {int hh,oh,h,o;};
+    Mixed mixed[12];
+    int nm=0;
+    void collect() {
+        for(int l=0;l<count;l++) if(a[l].k==0) {
+            for(int h:{a[l].i,a[l].j}) for(int j=0;j<size[h];j++) {
+                int oh=adj[h][j];
+                if(a[oh].k==1) {
+                    need(nm<12);
+                    mixed[nm++]={l,oh,h,a[oh].i+a[oh].j-h};
+                }
+            }
+        }
+    }
     I star(int i,int varied) const {
         I sum=0;
         const Arc& e=a[varied];
@@ -197,7 +296,13 @@ struct Model {
             Z ang=0;
             if(u.h>=0) ang+=wide(bend(u.v,axis));
             if(v.h>=0) ang+=wide(bend(v.v,e.d));
-            if(both) ang+=twist(u.v,v.v,axis);
+            if(both) {
+                ang+=twist(u.v,v.v,axis);
+                if(saddle) {
+                    ang=nearest(ang,2);
+                    q.val+=pressure(e.r,u.v,v.v);
+                }
+            }
             total+=u.w*v.w*(signed_z(q.val)-core+nearest(wide(q.w)*ang,S));
         }
         return round_z(total,den);
@@ -205,6 +310,10 @@ struct Model {
     I value(int id) const {
         const Arc& e=a[id];
         I sum=e.k==2?oxygen(e):units(e.row.val);
+        for(int l=0;l<nm;l++) {
+            auto [hh,oh,h,o]=mixed[l];
+            if(e.i==h || e.j==h || e.i==o || e.j==o) sum+=patch(hh,oh,h,o);
+        }
         for(int i:{e.i,e.j}) if(size[i]>1) {
             sum+=star(i,id);
             if(e.k==1 && sp[i]) for(int l=0;l<size[i];l++) {
@@ -214,8 +323,8 @@ struct Model {
         }
         return sum;
     }
-    void eval(int n,const int* species,const V* x,V* kick,bool trans) {
-        transfer=trans;
+    void eval(int n,const int* species,const V* x,V* kick,int law) {
+        transfer=law>=9; saddle=law==10;
         for(int i=0;i<n;i++) {
             sp[i]=species[i]; kick[i]={};
             for(int j=i+1;j<n;j++) {
@@ -230,6 +339,7 @@ struct Model {
                 e.update(s);
             }
         }
+        if(saddle) collect();
         for(int f=0;f<count;f++) {
             auto& e=a[f]; Arc save=e;
             I s=square(e.d);

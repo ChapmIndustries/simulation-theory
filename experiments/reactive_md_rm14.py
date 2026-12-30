@@ -11,33 +11,48 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from collections.abc import Iterator
-from itertools import chain
+from collections.abc import Callable
+from functools import cache
+from importlib import import_module
 from pathlib import Path
 from time import process_time
-from typing import Any, BinaryIO
+from typing import Any
 
 from simtheory import ignited as rm10
+from simtheory import rm14_core as core
 from simtheory import water_census as wc
-from simtheory.bond_events import Graph
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_subcycle as sub
 from simtheory.contracts.reactive_md import PEROXIDE as law
 from simtheory.contracts.reactive_md import blocks
-from simtheory.rm14_core import PACKET, PERIODS, REG, SEEDS, TARGET, check, start
+from simtheory.rm14_core import PACKET, PERIODS, REG, SEEDS, TARGET, Movie, check, lift, start  # noqa: F401 (re-export)
 from simtheory.rm14_core import validate as validate
 
 Row = dict[str, Any]
 
 
-def observe(state: blocks.Boundary) -> tuple[blocks.PeroxideReceipt, list[tuple[b.State, b.Evaluation]]]:
+@cache
+def _parameters() -> tuple[int, ...]:
+    from simtheory.contracts import reactive_water5 as w
+
+    return (w.R, w.C, w.SIN, w.D, w.KRR, w.K12, w.KTT, w.KRT, *w.reference_jet())
+
+
+def native_forces(frame: b.State) -> b.Evaluation:
+    module = import_module("experiments._rm18")
+    return b.Evaluation(*module.evaluate(frame.box, frame.species, frame.x, blocks._tables(), _parameters()))
+
+
+def observe(
+    state: blocks.Boundary, evaluate: Callable[[b.State], b.Evaluation] = law.forces,
+) -> tuple[blocks.PeroxideReceipt, list[tuple[b.State, b.Evaluation]]]:
     """Log immutable inputs/results of the unchanged scheduled evaluators."""
     seen: list[tuple[b.State, b.Evaluation]] = []
 
     class Observer(blocks.PeroxideLaw):
         @staticmethod
         def forces(frame: b.State) -> b.Evaluation:
-            value = law.forces(frame)
+            value = evaluate(frame)
             seen.append((frame, value))
             return value
 
@@ -46,50 +61,26 @@ def observe(state: blocks.Boundary) -> tuple[blocks.PeroxideReceipt, list[tuple[
     return receipt, seen
 
 
-def lift(
-    frame: b.State, counts: blocks.Ints, seen: list[tuple[b.State, b.Evaluation]]
-) -> Iterator[tuple[int, sub.Vecs, sub.Vecs, Graph]]:
-    """Invert active-ID compression, including certified free flight."""
-    active = tuple(i for i, c in enumerate(counts) if c == 8)
-    free = {i: blocks._free(frame.p[i], frame.species[i]) for i, c in enumerate(counts) if c == 1}
-    for k, (part, value) in enumerate(seen):
-        check(part.tick == frame.tick + k, "clock")
-        x = blocks._positions(frame, active, part.x, free, k)
-        u = list(frame.p)
-        for i, (a, c, d), (j, v, w) in zip(active, part.p, value.kick, strict=True):
-            u[i] = a + j, c + v, d + w
-        bonds = tuple((active[i], active[j]) for i, j in value.bonds)
-        yield part.tick, x, tuple(u), bonds
-
-
-class Movie:
-    def __init__(self, frames: BinaryIO, graphs: BinaryIO):
-        self.frames, self.graphs = frames, graphs
-        self.fhash, self.ghash = hashlib.sha256(), hashlib.sha256()
-        self.graph: Graph | None = None
-        self.last = -1
-        self.n = 0
-
-    def put(self, t: int, x: sub.Vecs, u: sub.Vecs, bonds: Graph) -> None:
-        if t < 0:
-            check(-t == self.last and self.graph == bonds, "bath edits")
-        else:
-            check(t == self.last + 1, "phase gap")
-            self.last = t
-        raw = PACKET.pack(t, *chain.from_iterable(x), *chain.from_iterable(u))
-        self.frames.write(raw)
-        self.fhash.update(raw)
-        self.n += 1
-        if bonds != self.graph:
-            row = (json.dumps([t, bonds], separators=(",", ":")) + "\n").encode()
-            self.graphs.write(row)
-            self.ghash.update(row)
-            self.graph = bonds
-
-
-def run(period: int, seed: int, folder: Path, checkpoint: Path) -> None:
+def run(period: int, seed: int, folder: Path, checkpoint: Path, *, matched: bool = False, target: int = TARGET) -> None:
     tic = process_time()
-    check(period in PERIODS and seed in SEEDS, "cell")
+    if matched:
+        limit, tape = core.schedule(folder.parent, period, seed)
+        registration, stride, budget = core.MATCH_REG, 2048, 900
+    else:
+        check(period in PERIODS and seed in SEEDS, "cell")
+        check(0 < target <= TARGET, "target")
+        limit, tape = target, dict.fromkeys(range(0, target, period), 1500)
+        registration, stride, budget = REG, 4096, 985
+    evaluate = law.forces
+    if matched:
+        try:
+            import_module("experiments._rm18")
+        except ModuleNotFoundError as exc:
+            if exc.name != "experiments._rm18":
+                raise
+        else:
+            evaluate = native_forces
+        rm10.emit(native=evaluate is native_forces, period=period, seed=seed, reg=registration)
     gas = start(checkpoint)
     f = law.forces(gas)
     begin = rm10.redraw(gas, f.kick, seed, 0)
@@ -109,10 +100,14 @@ def run(period: int, seed: int, folder: Path, checkpoint: Path) -> None:
         movie = Movie(frames, graphs)
         movie.put(0, begin.x, b.plus(begin.p, f.kick), f.bonds)
         previous = (0, begin.x, b.plus(begin.p, f.kick), f.bonds)
-        for k in range(1, TARGET // 8 + 1):
-            receipt, views = observe(state)
+        for k in range(1, limit // 8 + 1):
+            receipt, views = observe(state, evaluate)
             if k == 1 or k % 512 == 0:
-                check(receipt == law.audit_block(state), "PEROXIDE replay")
+                if evaluate is native_forces:
+                    replay, originals = observe(state)
+                    check(receipt == replay and views == originals, "native PEROXIDE replay")
+                else:
+                    check(receipt == law.audit_block(state), "PEROXIDE replay")
             check(receipt.energies[0] == last, "energy discontinuity")
             trace.update(bytes.fromhex(receipt.root()))
             coasts += receipt.counts.count(1)
@@ -137,10 +132,12 @@ def run(period: int, seed: int, folder: Path, checkpoint: Path) -> None:
                 counts = wc.census(end.species, f.bonds)[0]
                 check(wc.balanced(counts, 256, 128), "inventory")
                 sample: Row = dict(t=t, kin=kin, counts=counts)
-                if t % 4096 == 0:
+                if matched:
+                    sample["target"] = tape[(t - 1) // period * period]
+                if t % stride == 0:
                     check(movie.n == t + (t - 1) // period + 1, "movie size")
                     sample.update(
-                        reg=REG,
+                        reg=registration,
                         period=period,
                         seed=seed,
                         genesis=genesis,
@@ -158,11 +155,11 @@ def run(period: int, seed: int, folder: Path, checkpoint: Path) -> None:
                 print(json.dumps(sample, separators=(",", ":")), file=log, flush=True)
                 if t % 1024 == 0:
                     rm10.emit(period=period, seed=seed, t=t, cpu=process_time() - tic, trace=trace.hexdigest())
-                if t == TARGET or (t % 256 == 0 and process_time() - tic >= 985):
+                if t == limit or (t % 256 == 0 and process_time() - tic >= budget):
                     rm10.emit(stopped=t, period=period, seed=seed, cpu=process_time() - tic)
                     return
                 if t % period == 0:
-                    after = rm10.redraw(end, f.kick, seed, k)
+                    after = rm10.redraw(end, f.kick, seed, k, kelvin=tape[t])
                     cycle = sub.Subcycle(8, after)
                     value = cycle.numerator(f)
                     heat += last - value
@@ -180,10 +177,14 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
     parser.add_argument("period", type=int, choices=PERIODS)
-    parser.add_argument("seed", type=int, choices=SEEDS)
+    parser.add_argument("seed", type=int, choices=(*SEEDS, core.PILOT, *core.MATCH_SEEDS))
+    parser.add_argument("--rm18", action="store_true", help="use the registered matched-temperature design")
     parser.add_argument("--checkpoint", type=Path, default=Path("common.json"))
+    parser.add_argument("--target", type=int, default=TARGET, help="stop early (RM-16 prefix replay); not with --rm18")
     args = parser.parse_args()
-    run(args.period, args.seed, args.work / f"{args.period}-{args.seed}", args.checkpoint)
+    check(not (args.rm18 and args.target != TARGET), "target")
+    run(args.period, args.seed, args.work / f"{args.period}-{args.seed}", args.checkpoint, matched=args.rm18,
+        target=args.target)
 
 
 if __name__ == "__main__":

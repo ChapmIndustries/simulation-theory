@@ -125,7 +125,7 @@ def test_thermal() -> None:
             qct.sample(law, c, t, 1, r)
 
 
-@pytest.mark.parametrize("law", [6, 8, 9])
+@pytest.mark.parametrize("law", [6, 8, 9, 10])
 def test_differential(law: int) -> None:
     pytest.importorskip("experiments._qct")
     g = Random(1500)
@@ -183,3 +183,9 @@ def test_matched_laws() -> None:
             assert w[:-2] == v[:-2] and w[-1] == v[-1]
             if c == 2:
                 assert a[1:] == w[1:]
+
+            u, z = rm.batch((910, c, 1500, i, 1))[1]
+            assert rm.launch(9, c, 1500, i) == rm.launch(10, c, 1500, i)
+            assert u[:-2] == v[:-2] and u[-1] == v[-1]
+            if c == 2:
+                assert u[1:] == z[1:] and z[-2] == 1

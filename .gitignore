@@ -15,3 +15,4 @@ runs/*.raw/
 tmp*/
 src/simtheory/_rm8*.so
 src/simtheory/_rm9*.so
+experiments/_qct*.so

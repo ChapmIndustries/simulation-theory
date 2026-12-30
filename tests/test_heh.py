@@ -187,3 +187,193 @@ def test_correction() -> None:
     adjusted = tc._correct(np.vstack([cal, p @ cal]))
     assert adjusted is not None
     assert np.max(abs(adjusted-p)) < 1e-12
+
+
+def test_heh_active() -> None:
+    from importlib import import_module
+
+    pytest.importorskip("pyscf")
+    from pyscf import lib
+
+    with lib.with_omp_threads(1):
+        full, projected, oracle, occ, coeff = import_module("scripts.audit_heh").active(0.7743)
+    assert len(occ) == 10 and occ[0] > occ[1] > occ[2] > 0
+    assert abs(sum(occ)-2) < 1e-10
+    assert full < projected < m.heh_energy(0.7743)
+    assert abs(full + 2.960789064999) < 1e-8
+    assert abs(projected + 2.944723753666) < 1e-8
+    mat = np.einsum("i,ijk->jk", coeff, [m.pauli(t) for t in m.TERMS])
+    assert np.max(abs(mat-mat.T)) < 1e-12
+    assert abs(np.linalg.eigvalsh(mat)[0]-oracle) < 1e-8
+
+
+def test_wc_plan() -> None:
+    specs = vc.wc_plan()
+    assert [s.name for s in specs[:4]] == ["wc_cal_"+b for b in tc.WORDS]
+    assert [s.name for s in specs[4:]] == [f"wc_{j}_{b}" for j in (0, 1) for b in ("E1","E3","E5","ZZ","XX")]
+    assert [s.shots for s in specs] == [4096,512,512,512] + [10240,1536,5120,512,2304]*2
+    assert [s.r_a for s in specs[4:]] == [0.913522]*5 + [1.2]*5
+    assert abs(vc.wc_budget(2, 100, 1)-19.7696) < 1e-12
+    assert abs(vc.wc_budget(1, 360, 2.5)-18.72016) < 1e-12
+    for args in ((0, 350, 2), (3, 350, 2), (True, 350, 2), (1, float("nan"), 2),
+                 (2, 350, 2.1152), (2, 356, 2), (1, 0, 2), (1, 350, False)):
+        rejected = False
+        try:
+            vc.wc_budget(*args)
+        except ValueError:
+            rejected = True
+        assert rejected
+
+
+def test_wc_spectral() -> None:
+    for r in m.radii():
+        law = m.heh(r)
+        u = vc.analysis_basis(law)
+        assert np.max(abs(u.T @ np.diag(law.roots) @ u-law.matrix())) < 1e-12
+        assert np.min(u[np.arange(4), np.argmax(abs(u), axis=1)]) > 0
+        assert np.max(abs((u @ law.state)**2-[1,0,0,0])) < 1e-12
+    assert np.array_equal(vc.LINEAR, np.array([19,2,-5])/16)
+    assert np.array_equal(vc.QUADRATIC, np.array([15,-10,3])/8)
+    assert vc.LINEAR @ np.array([1,3,5]) == 0
+    assert vc.QUADRATIC @ np.array([1,9,25]) == 0
+
+
+def test_wc_folding() -> None:
+    pytest.importorskip("qiskit")
+    from qiskit import QuantumCircuit
+    from qiskit.quantum_info import Operator
+
+    q = QuantumCircuit(2)
+    q.sx(0)
+    q.cz(0, 1)
+    q.x(1)
+    q.rz(.3, 1)
+    for k in (1,3,5):
+        folded = vc._fold(q, k)
+        assert Operator(q).equiv(Operator(folded))
+        assert all(folded.count_ops()[g] == k for g in ("sx", "x", "cz"))
+    with pytest.raises(ValueError):
+        vc._fold(q, 2)
+
+
+def test_wc_rule() -> None:
+    p = vc.Spectral(0., (0.,)*3, 0., -0.0016, .0016, .875, -.25, .01, .01, .02)
+    assert not vc.wc_failures((p, p))
+    assert vc.wc_failures((p,)) == ("calibration",)
+    assert vc.wc_failures((p, replace(p, error=-.0016001))) == ("1.accuracy",)
+    assert vc.wc_failures((replace(p, error=.0016001), p)) == ("0.accuracy",)
+    assert replace(p, sem=.0016001).failures() == ["SEM"]
+    assert replace(p, zz=1.031).failures() == ["Pauli"]
+    assert replace(p, xx=-1.031).failures() == ["Pauli"]
+    assert replace(p, zz=.875, xx=-.21875, witness_sem=.03125).failures() == ["witness"]
+    assert replace(p, zz_sem=-1).failures() == ["invalid"]
+    assert replace(p, scales=(0., float("nan"), 0.)).failures() == ["invalid"]
+
+
+def test_wc_record() -> None:
+    data = []
+    for s in vc.wc_plan():
+        p = np.eye(4)[0] if s.basis.startswith("E") else vc.ideal(s)
+        n = np.rint(p*s.shots).astype(int)
+        n[n.argmax()] += s.shots - n.sum()
+        data.append(tc.Histogram(s.name, dict(zip(tc.WORDS, map(int, n), strict=True))))
+    rows = tuple(data)
+    assert vc.wc_failures(vc.wc_score(rows)) == ()
+    bad = replace(rows[0], counts={"00": 3500, "01": 596})
+    assert vc.wc_failures(vc.wc_score((bad, *rows[1:]))) == ("calibration",)
+    for alt in (rows[1:], (*rows, rows[-1]), (*rows[:-2], rows[-1], rows[-2]),
+                (replace(rows[0], counts={"00":4095,"01":True}), *rows[1:])):
+        with pytest.raises(ValueError):
+            vc.wc_score(alt)
+
+
+def test_wc_delta() -> None:
+    # Numerical influence functions independent of production weights and gradients.
+    cal = np.array([[94,2,3,1],[1,96,2,1],[2,0,97,1],[1,4,1,94]])/100
+    f = np.array([[37,21,23,19],[31,14,47,8],[25,33,9,33],[41,7,12,40],[50,31,12,7]])/100
+    data = np.vstack([cal, f, f[::-1]])
+    for j, r in enumerate(m.radii()):
+        point = vc.wc_points(data)[j]
+        roots = np.linalg.eigvalsh(m.heh(r).matrix())
+        sub = np.vstack([cal, data[4+5*j:9+5*j]])
+
+        def observables(freq: np.ndarray, energy: np.ndarray = roots) -> np.ndarray:
+            p = np.linalg.solve(freq[:4].T, freq[4:].T).T
+            a,b,c = p[:3] @ energy-energy[0]
+            z,x = p[3:] @ [1.,-1.,-1.,1.]
+            return np.array([(19*a+2*b-5*c)/16, z, x, z-x, (15*a-10*b+3*c)/8, a,b,c])
+
+        expected = observables(sub)
+        actual = [point.error,point.zz,point.xx,point.zz-point.xx,point.quadratic,*point.scales]
+        assert np.max(abs(expected-actual)) < 1e-12
+        assert abs(point.raw_error-(sub[4] @ roots-roots[0])) < 1e-12
+        var = np.zeros(4)
+        for i, n in enumerate((4096,512,512,512,10240,1536,5120,512,2304)):
+            for k in range(4):
+                dx = np.zeros_like(sub)
+                dx[i] = 1e-5*(np.eye(4)[k]-sub[i])
+                d = (observables(sub+dx)-observables(sub-dx))[:4]/2e-5
+                var += sub[i,k]*d*d/(n-1)
+        assert np.max(abs(np.sqrt(var)-[point.sem,point.zz_sem,point.xx_sem,point.witness_sem])) < 2e-10
+
+
+def test_wc_preflight(capsys: pytest.CaptureFixture[str]) -> None:
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    pytest.importorskip("qiskit_ibm_runtime")
+    pytest.importorskip("qiskit_aer")
+    pf = import_module("scripts.heh_preflight")
+    assert not pf.demo(False)
+    log = capsys.readouterr().out
+    assert "model hits" in log and "HOLD" in log and "stale" in log and "T1 T2" in log
+    assert not pf.demo(True)
+    worse = capsys.readouterr().out
+    assert "model hits" in worse and "HOLD" in worse and "readout q136" in worse and "cz(136, 143)" in worse
+    assert "model population scores" in worse and log.split("model population scores")[-1].split("HOLD")[0] != (
+        worse.split("model population scores")[-1].split("HOLD")[0])
+    broken = SimpleNamespace(name="ibm_fez", properties=lambda refresh: None)
+    assert not pf.preflight("ibm_fez", SimpleNamespace(backend=lambda name: broken))
+    assert "calibration or model unavailable" in capsys.readouterr().out
+
+
+def test_wc_service_guard(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    pf = import_module("scripts.heh_preflight")
+    pins = {"qiskit": "2.6.3", "qiskit-aer": "0.18.4", "qiskit-ibm-runtime": "0.53.0", "numpy": "2.3.5"}
+    monkeypatch.setattr(pf, "version", pins.__getitem__)  # CI has no qiskit; test the service guard only
+    calls: list[str] = []
+
+    def unavailable(name: str) -> None:
+        calls.append(name)
+        raise RuntimeError("private provider message")
+
+    service = SimpleNamespace(backend=unavailable)
+    assert not pf.preflight("ibm_fez", service, timing=(2, 360., 2.), cap_verified=True)
+    log = capsys.readouterr().out
+    assert "HOLD" in log and ">=20 s" in log and "private provider message" not in log
+    assert "RuntimeError" in log and calls == ["ibm_fez"]
+
+
+def test_wc_model_inputs() -> None:
+    pytest.importorskip("qiskit")
+    from qiskit import QuantumCircuit
+
+    s = vc.wc_plan()[4]
+    v = QuantumCircuit(2, 2, name=s.name)
+    v.ry(s.theta, 0)
+    v.cx(0,1)
+    for q in (0,1):
+        v.ry(2*m.heh(s.r_a).phi, q)
+    v.barrier()
+    # Swapping excited labels keeps the ground return probability equal to 1.
+    v.unitary(vc.analysis_basis(m.heh(s.r_a))[[0,2,1,3]], [0,1])
+    v.measure([0,1],[0,1])
+    with pytest.raises(ValueError, match="ideal mismatch"):
+        vc._check_wc(s, v, None)
+    bad = np.full((14,4), .25)
+    bad[2,1] = np.nan
+    with pytest.raises(ValueError):
+        vc.wc_predict(bad)

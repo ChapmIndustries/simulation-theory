@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import csv
 import math
+from pathlib import Path
 from random import Random
 from decimal import Decimal, localcontext
 from typing import Any
@@ -189,3 +191,130 @@ def test_matched_laws() -> None:
             assert u[:-2] == v[:-2] and u[-1] == v[-1]
             if c == 2:
                 assert u[1:] == z[1:] and z[-2] == 1
+
+
+def test_rm19_references() -> None:
+    assert [score.reference19(i, 1500)[0] * 1e12 for i in range(1, 8)] == pytest.approx(
+        [7.5889137, 2.7868691, 1.0923683, 209.568534, 53.902989, 43.327583, 193.35963]
+    )
+    assert score.reference19(4, 1000) == (score.reference(4, 1000), "XB_B05")
+    assert score.reference19(5, 2000)[1] == "NIST_TH86"
+    assert score.reference19(6, 1000)[0] * 1e12 == pytest.approx(23.2007501)
+    assert score.reference19(7, 1500)[1] == "XB_B05_proxy"
+    assert score.reference19(7, 2000)[1] == "XB_B05_proxy_extrap"
+    with pytest.raises(ValueError):
+        score.reference19(4, 3000)
+
+
+def test_rm19_gate() -> None:
+    ratios = {i: 1.0 for i in range(1, 8)}
+    assert score.gate19(ratios | {3: 0, 4: 1 / 3, 6: 3}, 2, 1) == (6, True, True, True)
+    assert score.gate19(ratios | {4: 3.1}, 2, 1) == (6, True, True, True)
+    assert score.gate19(ratios | {4: 0.32}, 2, 1) == (6, False, True, False)
+    assert score.gate19(ratios, 3, 2) == (7, True, False, False)
+    assert score.gate19(ratios | {3: 0, 6: 3.01}, 4, 2) == (5, True, True, False)
+    assert score.gate19(ratios | {5: 0}, 1, 0) == (6, True, True, True)
+    assert score.gate19(ratios | {4: 0, 5: 0}, 0, 0) == (5, False, False, False)
+    with pytest.raises(ValueError):
+        score.gate19(ratios | {4: math.nan}, 2, 1)
+
+
+def test_rm19_coverage(tmp_path: Path) -> None:
+    # Fabricated observer rows on a seed outside all scored windows.
+    plan = tmp_path / "test_plan.tsv"
+    plan.write_text("910 3 1500 9000014 1 1\n")
+    raw = tmp_path / "fake.tsv"
+    rng = Random(((1520261229 * 10000 + 1500) * 8 + 3) * 10000000 + 9000014)
+    impact = 4.5 * math.sqrt(rng.random())
+    energy = -1500 * qct.KB * (math.log(1 - rng.random()) + math.log(1 - rng.random()))
+    header = "\t".join(rm.RAW) + "\n"
+    suffix = f"\t3\t1500\t9000014\t{impact}\t{energy}\t16\t0\t-1\t-1\t0\t0\t0\t0\t0\t0\t0\t1\t0.0\n"
+    pair = "9" + suffix + "11" + suffix
+    raw.write_text(header + pair)
+    assert set(score.read(raw, plan, coupled=True)) == {(9, 3, 1500), (11, 3, 1500)}
+    with pytest.raises(ValueError, match="frozen"):
+        score.rm19(raw, plan)
+    for invalid in ("9" + suffix, pair * 2, pair.replace("9000014", "9000015"), pair.replace("0.0\n", "1.0\n", 1)):
+        raw.write_text(header + invalid)
+        with pytest.raises(AssertionError):
+            score.read(raw, plan, coupled=True)
+
+
+def test_rm19_tables(tmp_path: Path) -> None:
+    # Exercise paired counts and zero-branch reporting on a synthetic one-row grid.
+    empty = score.Observation(0.5, 0.1, 16, 0, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0.0)
+    grid = {(law, c, 1500): [empty] for law in (9, 11) for c in range(5)}
+    grid[11, 3, 1500] = [empty._replace(seen=16, separated=16, valid=16, best1=rm.WAIT, runs1=1)]
+    root = tmp_path / "synthetic"
+    score.report19(score.summarize(grid, root, coupled=True), root)
+
+    def rows(table: str) -> list[dict[str, str]]:
+        with (tmp_path / f"synthetic_{table}.tsv").open() as file:
+            return list(csv.DictReader(file, delimiter="\t"))
+
+    selected = {r["role"]: r for r in rows("gate") if r["reference"] == "selected"}
+    assert selected["control"]["odds4_5"] == "NA"
+    assert selected["primary"]["odds4_5"] == "inf"
+    assert selected["primary"]["verdict"] == "FAIL"
+    assert [r["only11"] for r in rows("pairs") if r["ch"] == "4"] == ["1"]
+    assert all(r["status"] == "NIST_TH86" and r["ref"] != r["ref_B05"] for r in rows("rates") if r["ch"] == "4")
+
+
+@pytest.mark.parametrize(
+    "coords,horizon,expected,graph,fate",
+    [
+        ((-0.97, 0.97, 0, 4), 8, (4, 6, 0), "HHO + O", "H2O+O"),
+        ((-0.97, 0.97, 4, 0), 8, (4, 6, 0), "HHO + O", "H2O+O"),
+        ((-0.97, 5, 0, 1.33), 8, (4, 2, 0), "H + HOO", "H+HO2"),
+        ((-0.97, 5, 1.33, 0), 8, (4, 2, 0), "H + HOO", "H+HO2"),
+        ((-0.97, 2.43, 0, 1.46), 8, (8, 0, -1), "HOOH chain", "HOOH*"),
+        ((0, 2.09, -0.97, 3.06), 5, (5, 0, -1), "HO + HO", "censored"),
+        ((0, 2.09, -0.97, 3.06), 6, (10, 4, 6), "HO + HO", "2OH"),
+        ((0, -0.74, 2.09, 3.30), 5, (5, 0, -1), "HH + OO", "censored"),
+        ((0, -0.74, 2.09, 3.30), 6, (10, 5, 6), "HH + OO", "H2+O2"),
+    ],
+)
+def test_rm19_residence(
+    monkeypatch: pytest.MonkeyPatch,
+    coords: tuple[float, ...],
+    horizon: int,
+    expected: tuple[int, int, int],
+    graph: str,
+    fate: str,
+) -> None:
+    """Synthetic ticks. An instantaneous product graph can precede a qualifying split."""
+    from experiments import rm15_fates as fates
+
+    native = pytest.importorskip("experiments._qct")
+    mid = qct.BOX // 2
+    pos = tuple((mid + round(x * b.Q), mid, mid) for x in coords)
+    # In the last four rows the nearest cross distance grows from 2.09 Å
+    # by 0.02 Å/tick. The first start outside 2.20 Å is tick 6, inclusive
+    # at the longer deadline. The hold may finish beyond that deadline.
+    mom = tuple(
+        (128 * b.MASS[sp] * round(0.02 * b.Q) if x > 2 else 0, 0, 0)
+        for x, sp in zip(coords, qct.SP[3], strict=True)
+    )
+    st = b.State(qct.BOX, qct.SP[3], pos, mom)
+    wait, limit = 4, 5
+    out = native.run(9, 3, pos, mom, -2, wait, limit, rm.tables(), horizon)
+    assert out[:14] == native.run(9, 3, pos, mom, 0, wait, limit, rm.tables())
+    assert out[:3] == (limit, 2, 0)
+    assert out[14:17] == expected
+    assert out[-2:] == native.run(9, 3, pos, mom, expected[0], wait, limit, rm.tables())[-2:]
+    snapshot = native.run(9, 3, pos, mom, wait, wait, limit, rm.tables())[-2]
+    mask = sum(
+        1 << (5 * i + j)
+        for i, x in enumerate(snapshot)
+        for j, y in enumerate(snapshot)
+        if i < j and 100 * abs(x[0] - y[0]) < b.PARAM[st.species[i] + st.species[j]][4] * b.Q
+    )
+    assert out[17] == mask
+    monkeypatch.setattr(rm, "launch", lambda *args: (st, 0.0, 0.0))
+    monkeypatch.setattr(rm, "WAIT", wait)
+    monkeypatch.setattr(rm, "LIMIT", limit)
+    monkeypatch.setattr(fates, "_LONG", horizon)
+    row = dict(zip(rm.RAW + fates._EXTRA, fates._follow((1500, 9000015))[0], strict=True))
+    assert (row["short_graph"], row["fate"]) == (graph, fate)
+    assert (row["final_tick"], row["start_ticks"]) == (expected[0], expected[2])
+    assert row["start_fs"] == ("-" if expected[2] < 0 else expected[2] * qct.DT)

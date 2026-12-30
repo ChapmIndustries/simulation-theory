@@ -1,4 +1,4 @@
-"""RM-13 and RM-17 independent star enumeration, exact impulse, receipts and ID outcomes."""
+"""RM-13, RM-17 and RM-19 graph differences, receipts and ID outcomes."""
 
 from __future__ import annotations
 
@@ -283,3 +283,185 @@ def test_saddle_targets() -> None:
         ev = md.TRANSFER_SADDLE.forces(frame)
         assert abs(ev.potential * 1000000 - target * U) < U // 1000
         assert max(abs(x) for row in ev.kick for x in row) < 100  # < 4e-7 eV/Å
+
+
+def _chain(left: float, oo: float, right: float) -> State:
+    # Each H is at the outside of an oxygen pair. Use a bent,
+    # noncoplanar arrangement and the case 3 permanent atom order.
+    pos = ((oo, 0, right), (0, left, 0), (0, 0, 0), (oo, 0, 0))
+    xyz = tuple(sub.vector(*(qct.BOX // 2 + round(Q * d) for d in point)) for point in pos)
+    return State(qct.BOX, qct.SP[3], xyz, (ZERO,) * 4)
+
+
+def test_coupled_asymptotes() -> None:
+    from simtheory.rm10_minima import _edges
+
+    for sp, point in (
+        ((H, O, O), (0.96966, 1.331, 104.5)),
+        ((H, O, O, H), (0.96966, 1.4518, 0.96966, 104.5, 104.5, 113.7)),
+        ((H, O, O, H), (0.96966, 5.0, 0.96966, 104.5, 104.5, 113.7)),
+    ):
+        g = _edges(point, 1)
+        assert md.COUPLED.potential(sp, g) == TRANSFER.potential(sp, g)
+    for s in (
+        _chain(0.96966, 1.4518, 0.96966),
+        _chain(0.85, 3.0, 1.19),
+        _chain(0.96966, 1.331, 5.0),
+        State(BOX, (H, H, O, O), (_xyz(0), _xyz(0.74144), _xyz(5), _xyz(6.20752)), (ZERO,) * 4),
+        # A shared H between two O cannot make a two-H alternative.
+        State(BOX, (H, O, O), (_xyz(0.6, 0.9), ZERO, _xyz(1.28)), (ZERO,) * 3),
+    ):
+        assert md.COUPLED.forces(s) == TRANSFER.forces(s)
+
+
+def test_coupled_signed_work() -> None:
+    def delta(r: float) -> int:
+        s = _chain(0.96966, r, 1.16)
+        return md.COUPLED.forces(s).potential - TRANSFER.forces(s).potential
+
+    assert delta(1.33) > delta(1.44) > 0 > delta(1.46) > delta(1.61)
+    assert delta(2.01) == 0
+    assert md.COUPLED.forces(_chain(0.82, 1.33, 0.97)) != TRANSFER.forces(_chain(0.82, 1.33, 0.97))
+
+
+def test_coupled_symmetries() -> None:
+    law = md.COUPLED
+    for s in (frame(), _chain(0.88, 1.38, 1.11), _chain(1.44, 1.79, 0.96)):
+        f = law.forces(s)
+        assert f == _oracle(s, law.potential)
+        assert all(sum(row) == 0 for row in zip(*f.kick, strict=True))
+        mid = s.box // 2
+        xyz = tuple(((mid - y) % s.box, (x - mid) % s.box, (z - mid) % s.box) for x, y, z in reversed(s.x))
+        g = law.forces(replace(s, x=xyz, species=s.species[::-1]))
+        assert g.potential == f.potential
+        assert g.kick == tuple((-y, x, z) for x, y, z in reversed(f.kick))
+        far = (9 * Q, 8 * Q, 10 * Q)
+        t = replace(s, x=(*s.x, far), species=(*s.species, O), p=(*s.p, ZERO))
+        assert law.forces(t) == replace(f, kick=(*f.kick, ZERO))
+
+
+def test_coupled_block() -> None:
+    law = md.COUPLED
+    s = _chain(0.85, 1.44, 1.13)
+    parent = law.start(s, Fraction(1, 10))
+    r = law.audit_block(parent)
+    assert law.RULESET == r.ruleset == 0x434D000B and r.domain == b"st-chem-v11"
+    assert law.verify(parent, r) == r.state and law.undo(r) == parent
+    assert r.energies[0] == parent.reference and r.parent == parent.root()
+    cycle = parent.cycle
+    for j in range(8):
+        f = _oracle(cycle.frame, law.potential)
+        assert cycle.numerator(f) == r.energies[j]
+        cycle = cycle._advance(f)[0]
+    assert cycle == r.state.cycle and cycle.numerator(law.forces(cycle.frame)) == r.energies[-1]
+    with pytest.raises(ValueError):
+        law.verify(parent, replace(r, bounds=(*r.bounds[:-1], r.bounds[-1] + 1)))
+    free = law.start(State(BOX, (H,), (ZERO,), ((1, 2, 3),)), Fraction(1, 10))
+    new: Any = law.audit_block(free)
+    old: Any = TRANSFER.audit_block(free)
+    assert new.state == old.state and new.root() != old.root()
+    with pytest.raises(ValueError):
+        law.verify(free, old)
+    with pytest.raises(ValueError):
+        TRANSFER.verify(free, new)
+
+
+@pytest.mark.parametrize("case,transition", _FRAMES)
+def test_coupled_native(case: int, transition: bool) -> None:
+    pytest.importorskip("experiments._qct")
+    s = _encounter(case, transition)
+    f = md.COUPLED.forces(s)
+    assert f == _oracle(s, md.COUPLED.potential)
+    if case < 3:
+        assert f == TRANSFER.forces(s)
+    st = sub.Subcycle(8, s)
+    for _ in range(8):
+        result = md.COUPLED.forces(st.frame)
+        assert result.kick == rm.advance(11, case, st.frame, -1)
+        st = st._advance(result)[0]
+    assert (st.frame.x, st.frame.p) == rm.advance(11, case, s, 8)[-2:]
+    assert rm.launch(11, case, 1500, 990001) == rm.launch(9, case, 1500, 990001)
+
+
+def test_coupled_halo_and_dense() -> None:
+    from random import Random
+
+    pytest.importorskip("experiments._qct")
+    rng = Random(31122026)
+    for i in range(-2, 3):
+        for s in (_chain(1.68 + i / Q, 1.50, 1.0), _chain(1.2, 2 + i / Q, 0.9)):
+            f = md.COUPLED.forces(s)
+            assert f == _oracle(s, md.COUPLED.potential)
+            assert f.kick == rm.advance(11, 3, s, -1)
+    for case in (3, 4):
+        frame0 = _encounter(case)
+        for j in range(128):
+            xyz = tuple(
+                sub.vector(*(u + rng.randint(-Q // 2, Q // 2) for u in x)) for x in frame0.x
+            )
+            s = replace(frame0, x=xyz)
+            for code, law in ((8, ATCT), (9, TRANSFER), (10, md.TRANSFER_SADDLE), (11, md.COUPLED)):
+                kick = law.forces(s).kick
+                assert kick == rm.advance(code, case, s, -1), (case, j, code)
+
+
+def _coupled_oracle() -> None:
+    # Independent rational evaluation of the frozen correction, and
+    # unmutated native impulses for its placement in the choice sum.
+    from simtheory.contracts.reactive_md import coordination as co
+
+    for oo in (1.14, 1.26, 1.449, 1.56, 1.77, 1.97):
+        for a, c in ((0.84, 0.96966), (1.13, 0.96), (0.973, 1.46)):
+            r, u, v = (round(t * Q) << 64 for t in (oo, a, c))
+            w = _well8(4, r)[1]
+            x, y = _well8(1, u)[0], _well8(1, v)[0]
+            e = max(0, x + y + round(Fraction(4411 * S, 500)))
+            d = round(Fraction(e**2, e + round(Fraction(S, 100))))
+            k = round(Fraction(467 * S, 125))
+            amp = round(Fraction(d * k, d + k))
+            z = Fraction(b.taper(100 * r, 120, 170), S)
+            expected = round(Fraction(w, S) * round(amp * (2 * z - 1)))
+            assert co._coupling(r, w, x, y) == expected
+    for s in (_chain(0.86, 1.36, 1.17), _chain(1.35, 1.71, 0.97), _encounter(3)):
+        assert md.COUPLED.forces(s).kick == rm.advance(11, 3, s, -1)
+
+
+_FLOW_MUTANTS = (
+    ("remove", "return nearest(w * signed, S)", "return 0"),
+    ("reverse", "w * signed", "-w * signed"),
+    ("left", "left + right", "2 * left"),
+    ("right", "left + right", "2 * right"),
+    ("ground", "8822 * S", "8812 * S"),
+    ("rolloff", "10 * S", "100 * S"),
+    ("square", "excess * excess", "excess * S"),
+    ("cap", "3736 * S", "2114 * S"),
+    ("saturation", "cap + smooth", "cap + 2 * smooth"),
+    ("onset", "r, 120, 170", "r, 110, 170"),
+    ("end", "r, 120, 170", "r, 120, 180"),
+    ("offset", "170) - S", "170)"),
+    ("occupancy", "w * signed", "S * signed"),
+    ("round", "nearest(w * signed, S)", "(w * signed) // S"),
+    ("disconnect", "elif self.coupled:", "elif False:"),
+    ("double", "well += _coupling", "well += 2 * _coupling"),
+    ("wrong_arm", "r, w, left, right", "r, w, right, right"),
+    ("omit_weight", "well += _coupling(r, w,", "well += _coupling(r, S,"),
+)
+
+
+@pytest.mark.parametrize("name,before,after", _FLOW_MUTANTS, ids=[v[0] for v in _FLOW_MUTANTS])
+def test_coupled_mutant(name: str, before: str, after: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    import inspect
+
+    from simtheory.contracts.reactive_md import coordination as co
+
+    pytest.importorskip("experiments._qct")
+    _coupled_oracle()
+    attr = "_Stencil8" if name in {"disconnect", "double", "wrong_arm", "omit_weight"} else "_coupling"
+    source = inspect.getsource(getattr(co, attr))
+    assert source.count(before) == 1
+    scope = dict(vars(co))
+    exec(compile(source.replace(before, after), name, "exec"), scope)
+    monkeypatch.setattr(co, attr, scope[attr])
+    # Compile errors, unrelated exceptions and skips cannot count as kills.
+    with pytest.raises(AssertionError):
+        _coupled_oracle()

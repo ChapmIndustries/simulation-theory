@@ -57,9 +57,6 @@ Well well(int k,I r,I t) {
     return {round_div(depth[k]*(loss-t),1000),dr<=0?t:t-loss};
 }
 V neg(V d) {return {-d[0],-d[1],-d[2]};}
-const Z floor4=Z(1)<<120;
-Z zdot(V a,V c){return signed_z(dot9(a,c));}
-Z norm2(V a){return wide(square(a));}
 // Round (x*y/F + base)/2^shift once, never round the product first.
 I fused(I x,I y,I base=0,int shift=0) {
     bool neg=y<0;
@@ -88,14 +85,73 @@ I bend(V a,V c) {
     if(e<0) e=-e;
     return fused(2*e,e);
 }
-Z twist(V a,V c,V u) {
-    Z d=norm2(u), l=zdot(a,u), r=zdot(c,u);
-    Z ll=norm2(a)*d-l*l, rr=norm2(c)*d-r*r;
-    Z m=sqrt(std::max(ll,floor4)*std::max(rr,floor4));
-    static const Z bias=nearest(-401947777*S,1000000000);
-    Z e=nearest((zdot(a,c)*d-l*r)*S,m)-bias;
-    return nearest(e*e,10*S);
+// Exact projected dot products without per-probe mpz allocation. All
+// vectors are halo edges (<2.01 Q), so each dot has magnitude <2^67.
+using D128=unsigned __int128;
+struct Gram {
+    D128 lo;
+    I hi;
+    static Gram product(I x,I y) {
+        I a=x>>64,b=y>>64;
+        D128 p=D128(Limb(x))*Limb(y);
+        I m=I(p>>64)+a*Limb(y)+b*Limb(x);
+        return {Limb(p)+(D128(m)<<64),a*b+(m>>64)};
+    }
+    Gram operator-(Gram b) const {
+        return {lo-b.lo,hi-b.hi-(lo<b.lo)};
+    }
+    void norm(Limb* dst) const {
+        D128 low=hi?lo:std::max(lo,D128(1)<<120);
+        dst[0]=Limb(low); dst[1]=Limb(low>>64); dst[2]=Limb(hi);
+    }
+};
+I twist(V a,V c,V u) {
+    I d=square(u), l=dot9(a,u), r=dot9(c,u);
+    Limb x[3],y[3],p[6],m[3]{};
+    (Gram::product(square(a),d)-Gram::product(l,l)).norm(x);
+    (Gram::product(square(c),d)-Gram::product(r,r)).norm(y);
+    mpn_mul_n(p,x,y,3);
+    // Floor each Gram norm at 2^120. Product in [2^240,2^268).
+    mpn_sqrtrem(m,nullptr,p,p[4]?5:4);
+    Gram g=Gram::product(dot9(a,c),d)-Gram::product(l,r);
+    bool neg=g.hi<0;
+    if(neg) g={-g.lo,-g.hi-(g.lo!=0)};
+    Limb n[]={0,Limb(g.lo)<<32,Limb(g.lo>>32),Limb(g.lo>>96)+(Limb(g.hi)<<32)};
+    Limb q[3]{},rem[3]{};
+    mpn_tdiv_qr(q,rem,0,n,4,m,m[2]?3:2);
+    mpn_lshift(rem,rem,3,1);
+    int cmp=mpn_cmp(rem,m,3);
+    I t=(I(q[1])<<64)+q[0];
+    t+=cmp>0 || (cmp==0 && (t&1));
+    I e=(neg?-t:t)-round_div(-401947777*F,1000000000);
+    if(e<0) e=-e;
+    quick_xy(e,e,p);
+    I upper=(I(p[3])<<96)+(I(p[2])<<32)+(p[1]>>32);
+    I w=upper/10,z=upper%10;
+    return w+(z>5 || (z==5 && (p[0] || (p[1]&0xffffffff) || (w&1))));
 }
+
+// Accumulate signed x*y*v exactly before the single nearest-even
+// conversion from S^3 to U. The two occupancies are <=2^96 and
+// |v| < 2^114 even on the repulsive core. < 25 terms fit in 319 bits.
+struct OxygenSum {
+    Limb total[5]{};
+    void add(I x,I y,I v) {
+        bool neg=v<0;
+        if(neg) v=-v;
+        Limb ab[4],c[]={Limb(v),Limb(v>>64)},p[6];
+        quick_xy(x,y,ab);
+        mpn_mul(p,ab,4,c,2);
+        if(neg) mpn_sub_n(total,total,p,5);
+        else mpn_add_n(total,total,p,5);
+    }
+    I rounded() const {
+        // Discard 192 low bits, preserving a sticky bit to resolve
+        // exact halves at the remaining 37-bit rounding boundary.
+        bool sticky=total[0] || total[1] || total[2];
+        return units(I((D128(total[4])<<64)|total[3]|Limb(sticky)));
+    }
+};
 struct Arc {
     int i,j,k;
     V d;
@@ -130,10 +186,29 @@ I pressure(I r,V u,V v) {
     return round_z(5*wide(active)*wide(Old::weight(100*r,115,165)),2*S);
 }
 
+// RM-19. S=F for each well. Only nonnegative operands enter the
+// variable divisor. Their products need four limbs, never a double.
+I ratio_product(I a,I b,I d) {
+    Limb n[4],den[]={Limb(d),Limb(d>>64)},q[3]{},r[2]{};
+    quick_xy(a,b,n);
+    need(den[1]!=0);
+    mpn_tdiv_qr(q,r,0,n,4,den,2);
+    need(!q[2] && !(q[1]>>63));
+    I v=(I(q[1])<<64)+q[0], twice=2*((I(r[1])<<64)+r[0]);
+    return v+(twice>d || (twice==d && (v&1)));
+}
+I coupled_well(I r,I w,I left,I right) {
+    I excess=left+right+round_div(8822*F,1000);
+    if(excess<=0 || !w) return 0;
+    constexpr I k=round_div(3736*F,1000);
+    I d=ratio_product(excess,excess,excess+round_div(10*F,1000));
+    I p=ratio_product(k,d,k+d);
+    return fused(w,fused(p,2*Old::weight(100*r,120,170)-F));
+}
 struct Model {
     Arc a[10];
     int count=0, size[5]{}, adj[5][4], sp[5];
-    bool transfer, saddle;
+    bool transfer, saddle, coupled;
     I surface(int hh,int oh,int h,int o,int spectator) const {
         const Arc& x=a[hh]; const Arc& y=a[oh];
         const V u=unit(x,h),v=unit(y,o);
@@ -239,26 +314,27 @@ struct Model {
         }
         return sum;
     }
-    struct Choice {int h; Z w; V v;};
-    int choices(int o, Choice* out) const {
+    struct Choice {int h; I w; V v; I ang, bare;};
+    int choices(int o, Choice* out,V axis) const {
         int ids[4], m=0, nc=0;
         for(int l=0;l<size[o];l++) {
             int id=adj[o][l];
             if(a[id].k==1 && a[id].row.w) ids[m++]=id;
         }
+        // Only cases with <=2 H can contain an OO edge.
+        need(m<=2);
         for(int l=-1;l<m;l++) {
-            Z w=1;
-            for(int q=0;q<m;q++) {
+            auto weight=[&](int q) {
                 I x=a[ids[q]].row.w;
-                w*=wide(l==q?x:F-x);
-            }
+                return l==q?x:F-x;
+            };
+            I w=!m ? F : m==1 ? weight(0) : fused(weight(0),weight(1));
             if(!w) continue;
-            if(!m) w=S;
-            else if(m>1) w=nearest(w,Z(1)<<(96*(m-1)));
-            if(l<0) out[nc++]={-1,w,{}};
+            if(l<0) out[nc++]={-1,w,{},0,0};
             else {
                 const Arc& e=a[ids[l]];
-                out[nc++]={e.i+e.j-o,w,e.arm(o)};
+                V arm=e.arm(o);
+                out[nc++]={e.i+e.j-o,w,arm,bend(arm,axis),e.row.val};
             }
         }
         return nc;
@@ -272,7 +348,6 @@ struct Model {
             if(a[f].k==1 && a[f].row.w) {h=f; ++m;}
         }
         if(!m) return units(raw);
-        static const Z den=cube/U;
         V axis=neg(e.d);
         Well w=well(3,e.r,e.t);
         if(m==1) {
@@ -281,31 +356,30 @@ struct Model {
             I ang=bend(arm.arm(o),e.arm(o));
             return fused(arm.row.w,w.val-raw+fused(w.w,ang),raw,37);
         }
-        Z core=signed_z(raw+round_div(5117*e.row.w,1000));
-        Z total=core*S*S;
+        I core=raw+round_div(5117*e.row.w,1000);
+        OxygenSum total;
+        total.add(F,F,core);
         Choice left[5],right[5];
-        int nl=choices(e.i,left),nr=choices(e.j,right);
+        int nl=choices(e.i,left,axis),nr=choices(e.j,right,e.d);
         for(int l=0;l<nl;l++) for(int r=0;r<nr;r++) {
             auto& u=left[l]; auto& v=right[r];
             if(u.h==v.h) {
-                if(u.h<0) total+=u.w*v.w*(signed_z(raw)-core);
+                if(u.h<0) total.add(u.w,v.w,raw-core);
                 continue;
             }
             bool both=u.h>=0 && v.h>=0;
             Well q=both?well(4,e.r,e.t):w;
-            Z ang=0;
-            if(u.h>=0) ang+=wide(bend(u.v,axis));
-            if(v.h>=0) ang+=wide(bend(v.v,e.d));
+            I ang=u.ang+v.ang;
             if(both) {
                 ang+=twist(u.v,v.v,axis);
                 if(saddle) {
-                    ang=nearest(ang,2);
+                    ang=round_div(ang,2);
                     q.val+=pressure(e.r,u.v,v.v);
-                }
+                } else if(coupled) q.val+=coupled_well(e.r,q.w,u.bare,v.bare);
             }
-            total+=u.w*v.w*(signed_z(q.val)-core+nearest(wide(q.w)*ang,S));
+            total.add(u.w,v.w,q.val-core+fused(q.w,ang));
         }
-        return round_z(total,den);
+        return total.rounded();
     }
     I value(int id) const {
         const Arc& e=a[id];
@@ -324,7 +398,7 @@ struct Model {
         return sum;
     }
     void eval(int n,const int* species,const V* x,V* kick,int law) {
-        transfer=law>=9; saddle=law==10;
+        transfer=law>=9; saddle=law==10; coupled=law==11;
         for(int i=0;i<n;i++) {
             sp[i]=species[i]; kick[i]={};
             for(int j=i+1;j<n;j++) {

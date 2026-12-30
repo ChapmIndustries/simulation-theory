@@ -1,7 +1,8 @@
-"""Aggregate RM-15 or RM-17, including all nonreactive launches.
+"""Aggregate RM-15, RM-17 or RM-19, including all nonreactive launches.
 
 python -m experiments.rm15_score PRIMARY.tsv [SUPPLEMENT.tsv]
 python -m experiments.rm15_score --rm17 PAIRED.tsv PLAN.tsv
+python -m experiments.rm15_score --rm19 PAIRED.tsv runs/2026-12-30_rm17_plan.tsv
 """
 
 from __future__ import annotations
@@ -13,14 +14,17 @@ import sys
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
+from random import Random
 from typing import NamedTuple
 
-from experiments.reactive_md_rm15 import CHANNELS, RAW, WAIT
+from experiments.reactive_md_rm15 import CHANNELS, LIMIT, RAW, WAIT
 from simtheory import kinetics_reference as kinetics
 from simtheory import qct
 
 ROOT = Path("runs/2026-12-29_rm15")
 ROOT17 = Path("runs/2026-12-30_rm17")
+ROOT19 = Path("runs/2026-12-30_rm19")
+PLAN17_SHA = "9d373878e0a2d40a3eb0e933ffbf067509849f4e276a9b7b763baf4814ae4733"
 RANGES = tuple(kinetics.RATES[i].valid_K for i in range(1, 8))
 # Common translation-only diagnostic thresholds from RM-15, independent of law.
 CRESTS = (0.244, 0.590, 0.706, 0, 0.158, 0, 0)
@@ -44,7 +48,7 @@ def reference_audit() -> None:
 
 
 def sensitivity(ch: int, t: int) -> float:
-    # Independent in-range NIST cross-checks. Keep Baulch as gate.
+    # Independent NIST cross-checks. RM-15 and RM-17 retain the Baulch gate.
     if ch == 4:
         return 2.81e-10 * math.exp(-3658 / (8.314472 * t))
     if ch == 5:
@@ -52,6 +56,25 @@ def sensitivity(ch: int, t: int) -> float:
     if ch == 6:
         return (7e12 * math.exp(550 / t) + 4.5e14 * math.exp(-5500 / t)) / 6.02214076e23
     return reference(ch, t)
+
+
+def reference19(ch: int, t: int) -> tuple[float, str]:
+    """XB within domain, then RM-15 NIST alternatives where available.
+
+    See runs/2026-12-29_rm15.md, Benchmarks and uncertainty. The
+    H+HO2 rows in XB's FFCM comparison have unverified T validity.
+    """
+    if ch not in range(1, 8) or t not in (1000, 1500, 2000):
+        raise ValueError("outside RM-19 grid")
+    if kinetics.RATES[ch].in_range(t):
+        return kinetics.k(ch, t), "XB_B05_proxy" if ch == 7 else "XB_B05"
+    if ch in (4, 5):  # 300–2500 K, 1986TSA/HAM1087:218 and :217
+        return sensitivity(ch, t), "NIST_TH86"
+    if ch == 6:  # 1000 K, 2013HON/LAM565-571:1 combined fit
+        return sensitivity(ch, t), "NIST_Hong"
+    if ch == 7 and t == 2000:  # descriptive only
+        return reference(ch, t), "XB_B05_proxy_extrap"
+    raise ValueError("missing RM-19 reference")
 
 
 def wilson(h: int, n: int) -> tuple[float, float]:
@@ -85,7 +108,36 @@ class Observation(NamedTuple):
     drift: float
 
 
-def read(path: Path, plan: Path) -> dict[tuple[int, int, int], list[Observation]]:
+def check19(c: int, t: int, i: int, ob: Observation) -> None:
+    """Check the frozen launch prefix independently of the paired equality test."""
+    rng = Random(((1520261229 * 10000 + t) * 8 + c) * 10000000 + i)
+    assert ob.impact == qct.RADIUS[c] * math.sqrt(rng.random()), "wrong seed or disk"
+    assert ob.energy == -qct.KB * t * (math.log(1 - rng.random()) + math.log(1 - rng.random())), "wrong energy"
+    assert ob.common in (0, 1) and ob.status in range(4)
+    assert 0 < ob.ticks and -1 <= ob.contact <= min(ob.ticks, 10 * LIMIT)
+    assert ob.close == -1 or 0 <= ob.contact <= ob.close <= ob.ticks
+    assert ob.contact >= 0 or not ob.seen
+    assert (ob.status == 1) == bool(ob.valid & 126)  # #7 residence can coexist with later exchange
+    if ob.status == 0:
+        assert ob.ticks % 16 == 0
+    elif ob.status == 3:
+        assert ob.contact == -1 and ob.ticks == 10 * LIMIT
+    else:
+        assert ob.contact >= 0 and (WAIT if ob.status == 1 else LIMIT) <= ob.ticks - ob.contact <= LIMIT + WAIT
+    if c == 3:
+        assert ob.valid in (0, 1 << 4, 1 << 5), "nonexclusive branches"
+    for j, (best, runs) in enumerate(((ob.best1, ob.runs1), (ob.best2, ob.runs2))):
+        if j >= len(CHANNELS[c]):
+            assert best == runs == 0
+            continue
+        ch = CHANNELS[c][j]
+        assert 0 <= runs <= ob.ticks and 0 <= best <= ob.ticks
+        assert ch == 7 or best <= WAIT
+        assert (runs > 0) == bool(ob.separated & (1 << ch))
+        assert not best or runs > 0
+
+
+def read(path: Path, plan: Path, *, coupled: bool = False) -> dict[tuple[int, int, int], list[Observation]]:
     if not __debug__:
         raise RuntimeError("coverage checks require assertions")
     rows: dict[tuple[int, int, int], dict[int, Observation]] = defaultdict(dict)
@@ -103,6 +155,8 @@ def read(path: Path, plan: Path) -> dict[tuple[int, int, int], list[Observation]
             assert not (ob.valid & ~ob.separated or ob.separated & ~ob.seen)
             for j, ch in enumerate(CHANNELS[c]):
                 assert bool(ob.valid & (1 << ch)) == ((ob.best1, ob.best2)[j] >= WAIT)
+            if coupled:
+                check19(c, t, i, ob)
             g[i] = ob
     expected: dict[tuple[int, int, int], set[int]] = defaultdict(set)
     for line in plan.read_text().splitlines():
@@ -110,7 +164,7 @@ def read(path: Path, plan: Path) -> dict[tuple[int, int, int], list[Observation]
             continue
         code, c, t, start, n, chunk = map(int, line.split())
         assert n > 0 and chunk > 0 and 0 <= start < start + n <= 10_000_000
-        for law in {89: (8, 9), 910: (9, 10)}.get(code, (code,)):
+        for law in {89: (8, 9), 910: (9, 11 if coupled else 10)}.get(code, (code,)):
             indices = expected[law, c, t]
             window = range(start, start + n)
             assert indices.isdisjoint(window), "overlapping plan"
@@ -119,19 +173,21 @@ def read(path: Path, plan: Path) -> dict[tuple[int, int, int], list[Observation]
     for key, g in rows.items():
         assert g.keys() == expected[key], "index coverage"
         law, c, t = key
-        if law == 10 or (law == 9 and (8, c, t) in rows):
-            control = rows[law - 1, c, t]
+        if law in (10, 11) or (law == 9 and (8, c, t) in rows):
+            control = rows[9 if law == 11 else law - 1, c, t]
             assert g.keys() == control.keys(), "unmatched seeds"
             for i, ob in g.items():
                 twin = control[i]
                 assert (ob.impact, ob.energy) == (twin.impact, twin.energy), "unmatched launches"
+                if coupled:
+                    assert ob.common == twin.common, "inconsistent shared-path flag"
                 if twin.common:
                     assert ob == twin
     return {k: [v[i] for i in sorted(v)] for k, v in rows.items()}
 
 
 def cell(
-    g: Sequence[Observation], law: int, c: int, t: int, ch: int, pred: float | None
+    g: Sequence[Observation], law: int, c: int, t: int, ch: int, pred: float | None, *, coupled: bool = False
 ) -> tuple[list[object], list[object]]:
     mask = 1 << ch
     n = len(g)
@@ -139,9 +195,14 @@ def cell(
     factor = scale(c, t)
     k = factor * h / n
     low, high = (v * factor for v in wilson(h, n))
-    ref = reference(ch, t)
-    a, d = RANGES[ch - 1]
-    flag = ("proxy" if ch == 7 else "direct") + ("" if a <= t <= d else "_extrap")
+    if coupled:
+        ref, flag = reference19(ch, t)
+        alt = reference(ch, t)
+    else:
+        ref = reference(ch, t)
+        a, d = RANGES[ch - 1]
+        flag = ("proxy" if ch == 7 else "direct") + ("" if a <= t <= d else "_extrap")
+        alt = sensitivity(ch, t)
     ratio = k / ref
     precise = int(h > 0 and low >= 0.7 * k and high <= 1.3 * k)
     rates: list[object] = [
@@ -165,7 +226,7 @@ def cell(
     ]
     if pred is not None:
         rates.extend([pred, int(0.1 <= k / pred <= 10), int(high < pred / 10 or low > 10 * pred)])
-    rates.extend([sensitivity(ch, t), k / sensitivity(ch, t)])
+    rates.extend([alt, k / alt])
     outer = [o for o in g if o.impact >= 0.9 * qct.RADIUS[c]]
     entry = [o for o in g if o.contact >= 0]
     formed = [o for o in g if o.seen & mask]
@@ -222,14 +283,16 @@ def write(path: str, header: str, rows: list[list[object]], root: Path = ROOT) -
 Campaign = dict[tuple[int, int, int], list[Observation]]
 
 
-def summarize(data: Campaign, root: Path, pred: dict[tuple[int, int, int], float] | None = None) -> list[list[object]]:
-    control, trial = (8, 9) if pred is not None else (9, 10)
+def summarize(
+    data: Campaign, root: Path, pred: dict[tuple[int, int, int], float] | None = None, *, coupled: bool = False
+) -> list[list[object]]:
+    control, trial = (8, 9) if pred is not None else (9, 11 if coupled else 10)
     rates: list[list[object]] = []
     stats: list[list[object]] = []
     pairs: list[list[object]] = []
     for (law, c, t), g in sorted(data.items()):
         for ch in CHANNELS[c]:
-            rate, stat = cell(g, law, c, t, ch, pred[law, ch, t] if pred is not None else None)
+            rate, stat = cell(g, law, c, t, ch, pred[law, ch, t] if pred is not None else None, coupled=coupled)
             rates.append(rate)
             stats.append(stat)
             if law == trial:
@@ -242,7 +305,7 @@ def summarize(data: Campaign, root: Path, pred: dict[tuple[int, int, int], float
         "_rates.tsv",
         "law T ch n hits k lo hi ref ratio ratio_lo ratio_hi status in3 wholly possible precise "
         + forecast
-        + "ref_alt ratio_alt",
+        + ("ref_B05 ratio_B05" if coupled else "ref_alt ratio_alt"),
         rates,
         root,
     )
@@ -278,6 +341,60 @@ def rm17(path: Path, plan: Path) -> None:
     print("raw_sha256", hashlib.sha256(payload).hexdigest())
     print("sorted_rows_sha256", hashlib.sha256(b"".join(sorted(payload.splitlines(True)))).hexdigest())
     report(summarize(data, ROOT17), (9, 10))
+
+
+def gate19(ratios: dict[int, float], h4: int, h5: int) -> tuple[int, bool, bool, bool]:
+    """Count events, without doubling the 2OH product or excluding any zero cell."""
+    if ratios.keys() != set(range(1, 8)) or any(v < 0 or not math.isfinite(v) for v in ratios.values()):
+        raise ValueError("seven finite nonnegative ratios required")
+    if min(h4, h5) < 0 or (h4 > 0) != (ratios[4] > 0) or (h5 > 0) != (ratios[5] > 0):
+        raise ValueError("inconsistent branch counts")
+    points = sum(1 / 3 <= r <= 3 for r in ratios.values())
+    split = ratios[4] >= 1 / 3
+    branch = h4 > 0 and h4 >= 2 * h5
+    return points, split, branch, points >= 6 and split and branch
+
+
+def report19(rates: list[list[object]], root: Path) -> None:
+    """Decide on unrounded points. Wilson intervals and the old ratios are descriptive."""
+    gates: list[list[object]] = []
+    for law in (9, 11):
+        rows = {int(str(r[2])): r for r in rates if r[0] == law and r[1] == 1500}
+        assert rows[4][3] == rows[5][3]
+        h4, h5 = (int(str(rows[ch][4])) for ch in (4, 5))
+        odds = h4 / h5 if h5 else ("inf" if h4 else "NA")
+        share = h4 / (h4 + h5) if h4 + h5 else "NA"
+        lo, hi = wilson(h4, h4 + h5) if h4 + h5 else ("NA", "NA")
+        for source, column in (("selected", 9), ("B05_extrap", -1)):
+            ratios = {ch: float(str(r[column])) for ch, r in rows.items()}
+            points, split, branch, passed = gate19(ratios, h4, h5)
+            role = ("control" if law == 9 else "primary") if column == 9 else "sensitivity"
+            verdict = "PASS" if passed else "FAIL"
+            gates.append([law, 1500, role, source, points, ratios[4], int(split), h4, h5, odds, int(branch),
+                          share, lo, hi, verdict])
+            print("RM-19", role, law, source, points, "of 7", "ratio4", ratios[4], "hits4:5", h4, h5, verdict)
+    write("_gate.tsv", "law T role reference in3 ratio4 split_ok h4 h5 odds4_5 branch_ok share4 lo hi verdict",
+          gates, root)
+
+
+def rm19(path: Path, plan: Path) -> None:
+    if hashlib.sha256(plan.read_bytes()).hexdigest() != PLAN17_SHA:
+        raise ValueError("expected the frozen RM-17 plan unchanged")
+    data = read(path, plan, coupled=True)
+    assert data.keys() == {(law, c, t) for law in (9, 11) for c in range(5) for t in (1000, 1500, 2000)}
+    payload = path.read_bytes()
+    lines = payload.splitlines(True)
+    assert len(lines) - 1 == sum(map(len, data.values())) == 88460
+    print("rows", len(lines) - 1, "max_abs_dE", max(abs(o.drift) for g in data.values() for o in g))
+    print("raw_sha256", hashlib.sha256(payload).hexdigest())
+    print("sorted_rows_sha256", hashlib.sha256(b"".join(sorted(lines))).hexdigest())
+    for law in (9, 11):
+        group = [lines[0]] + [line for line in lines[1:] if line.startswith(f"{law}\t".encode())]
+        assert len(group) - 1 == 44230
+        print(law, "sorted_with_header", len(group) - 1, hashlib.sha256(b"".join(sorted(group))).hexdigest())
+    rates = summarize(data, ROOT19, coupled=True)
+    report(rates, (9, 11))
+    report19(rates, ROOT19)
 
 
 def main(path: Path, supplement: Path | None = None) -> None:
@@ -324,6 +441,9 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--rm17"]:
         _, _, raw, plan = sys.argv
         rm17(Path(raw), Path(plan))
+    elif sys.argv[1:2] == ["--rm19"]:
+        _, _, raw, plan = sys.argv
+        rm19(Path(raw), Path(plan))
     elif sys.argv[1:] == ["--reference-audit"]:
         reference_audit()
     else:

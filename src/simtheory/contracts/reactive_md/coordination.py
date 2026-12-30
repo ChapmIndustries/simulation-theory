@@ -214,11 +214,28 @@ def _pressure(r: int, u: Vector, v: Vector) -> int:
     return nearest(5 * active * b.taper(100 * r, 115, 165), 2 * S)
 
 
+def _coupling(r: int, w: int, left: int, right: int) -> int:
+    """Signed strain energy of one occupied H-O-O-H alternative, in S.
+
+    The O-H well excess turns on continuously as either arm is strained.
+    Its coefficient falls through zero near the peroxide O-O minimum.
+    The outer choice weights and conditional occupancy remove separated
+    arms. No atom IDs are used to distinguish incoming and resident H.
+    """
+    excess = max(0, left + right + nearest(8822 * S, 1000))
+    smooth = nearest(excess * excess, excess + nearest(10 * S, 1000))
+    cap = nearest(3736 * S, 1000)
+    amplitude = nearest(cap * smooth, cap + smooth)
+    signed = nearest(amplitude * (2 * b.taper(100 * r, 120, 170) - S), S)
+    return nearest(w * signed, S)
+
+
 class _Stencil8:
     """Vary one independent edge. Only its two stars and dependent wells can change."""
 
-    def __init__(self, sp: Species, graph: Graph, *, saddle: bool = False):
+    def __init__(self, sp: Species, graph: Graph, *, saddle: bool = False, coupled: bool = False):
         self.saddle = saddle
+        self.coupled = coupled
         self.sp = sp
         self.d: Graph = {}
         self.rows: dict[Edge, Well8] = {}
@@ -310,6 +327,10 @@ class _Stencil8:
                 if self.saddle:
                     angle = nearest(angle, 2)
                     well += _pressure(r, u, v)
+                elif self.coupled:
+                    left = self.rows[min(i, h), max(i, h)][0]
+                    right = self.rows[min(j, k), max(j, k)][0]
+                    well += _coupling(r, w, left, right)
             total += x * y * (well - core + nearest(w * angle, S))
         return nearest(total * U, S**3)
 
@@ -349,11 +370,11 @@ def potential8(species: Species, edges: Graph) -> int:
     return _Stencil8(species, edges).energy()
 
 
-def _evaluate_fit(frame: b.State, *, transport: bool) -> Evaluation:
+def _evaluate_fit(frame: b.State, *, transport: bool, coupled: bool = False) -> Evaluation:
     if type(frame) is not b.State:
         raise ValueError("frame")
     census = reactive_fast._Stencil(frame)
-    model = _Stencil8(frame.species, {e: u for e, u, _, _ in census.edges})
+    model = _Stencil8(frame.species, {e: u for e, u, _, _ in census.edges}, coupled=coupled)
     base = Evaluation(model.energy(), model.gradient(), tuple(sorted(census.bonds)))
     if transport:
         from simtheory.contracts.reactive_md import transfer
@@ -374,6 +395,16 @@ def transfer_potential(species: Species, edges: Graph) -> int:
 
 def transfer_forces(frame: b.State) -> Evaluation:
     return _evaluate_fit(frame, transport=True)
+
+
+def coupled_potential(species: Species, edges: Graph) -> int:
+    from simtheory.contracts.reactive_md import transfer
+
+    return _Stencil8(species, edges, coupled=True).energy() + transfer.extra(species, edges)
+
+
+def coupled_forces(frame: b.State) -> Evaluation:
+    return _evaluate_fit(frame, transport=True, coupled=True)
 
 
 def saddle_potential(species: Species, edges: Graph) -> int:

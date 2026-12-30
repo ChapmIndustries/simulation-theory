@@ -271,10 +271,42 @@ def rm17() -> None:
         print(dest, len(rows) - 1, "rows")
 
 
+def flow() -> None:
+    """Off-ledger local force cuts and exact endpoints for v0.11."""
+    header = "law\ttilt_deg\tOH_A\tRM15_entry_eV\tstraight_entry_eV\tat_1.4518_eV\tfission_rise_eV\tend_eV\tdEdOO_eV_A"
+    table = [header]
+    route, _ = _mesh(patch(4, 0), TRANSFER.potential, 0.02)
+    frozen = [xy for xy, _ in route[::6]] + [patch(4, 0).end]
+    for law, force in ((9, TRANSFER.potential), (11, md.COUPLED.potential)):
+        table.extend(_peroxide(law, force, frozen))
+    dest = Path("runs/2026-12-30_rm19_cuts.tsv")
+    dest.write_text("\n".join(table) + "\n", encoding="ascii")
+    print(dest, len(table) - 1, "rows")
+    # Exact integer energies on one common grid, with a separation
+    # much larger than any interaction cutoff. No relaxation.
+    cases: dict[str, tuple[str, Graph]] = {
+        "HO2": ("HOO", _edges((OH, HOO, 104.5), 1)),
+        "H2O2": ("HOOH", _edges(_TARGETS[4][1], 1)),
+        "2OH": ("HOOH", _edges((OH, 5.0, OH, 104.5, 104.5, 113.7), 1)),
+        "H2+O2": ("HHOO", b.neighbours(16 * b.Q, (xyz(0), xyz(HH), xyz(5), xyz(5 + O2)))),
+        "H2O+O": ("HOHO", b.neighbours(16 * b.Q, (xyz(OH), xyz(0),
+                      xyz(OH * cos(radians(104.5)), OH * sin(radians(104.5))), xyz(5)))),
+    }
+    print("motif U9 U11 delta_U")
+    for name, (formula, graph) in cases.items():
+        sp = _species(formula)
+        base = TRANSFER.potential(sp, graph)
+        new = md.COUPLED.potential(sp, graph)
+        print(name, base, new, new - base)
+        assert new == base
+
+
 if __name__ == "__main__":
     import sys
 
     if sys.argv[1:] == ["--rm17"]:
         rm17()
+    elif sys.argv[1:] == ["--rm19"]:
+        flow()
     else:
         main()

@@ -17,7 +17,7 @@ struct Judge {
     int links=0,seen=0,valid=0,separated=0,contact=-1,close=-1;
     int since[12],runs[8]{},best[8]{},nt=0;
     Pattern targets[12];
-    Judge(int k,int w,int l): c(k),n(sizes[k]),s(cuts[k]),wait(w),limit(l) {
+    Judge(int k,int w,int l,bool long_case=false): c(k),n(sizes[k]),s(cuts[k]),wait(w),limit(l) {
         std::fill_n(since,12,-1);
         // Specify one product by its atom subset. Verify both stoichiometries
         // by enumeration below. Other intrawater HH distances do not matter.
@@ -37,6 +37,14 @@ struct Judge {
         if(c==3) {
             for(int j:{2,3}) add(1|(1<<j),bit(0,j)|bit(1,5-j),4);
             add(3,bit(0,1)|bit(2,3),5);
+            if(long_case) {
+                // Descriptive only. 6 = water + O, 2 = returned H + HOO
+                // (including an exchange of which hydrogen is free).
+                for(int j:{2,3}) {
+                    add(1<<(5-j),bit(0,j)|bit(1,j),6);
+                    for(int h:{0,1}) add(1<<(1-h),bit(h,j)|bit(2,3),2);
+                }
+            }
         }
         if(c==4) for(int o:{0,3,4}) {
             int req=0;
@@ -128,8 +136,11 @@ PyObject* run(PyObject*,PyObject* args) {
     try {
         int law=number(item(args,0)), c=number(item(args,1));
         int mode=number(item(args,4)), wait=number(item(args,5)), limit=number(item(args,6));
-        need(c>=0 && c<5 && (law==6 || law==8 || law==9 || law==10));
-        need(mode>=-1 && mode<1000000 && wait>0 && wait<100000 && limit>0 && limit<100000);
+        need(c>=0 && c<5 && (law==6 || law==8 || law==9 || law==10 || law==11));
+        bool follow=mode==-2;
+        need(mode>=-2 && mode<1000000 && wait>0 && wait<100000 && limit>0 && limit<100000);
+        int horizon=follow?number(item(args,8)):limit;
+        need(!follow || (law==9 && c==3 && horizon>=limit && horizon<1000000));
         static const Old old(knots(item(args,7)));
         int n=sizes[c];
         V x[5],p[5],kick[5],mom{};
@@ -139,8 +150,11 @@ PyObject* run(PyObject*,PyObject* args) {
             for(int h=0;h<3;h++) mom[h]+=p[i][h];
         }
         Judge obs(c,wait,limit);
+        Judge longer(c,wait,horizon,follow);
+        int short_tick=-1,end_tick=-1,split=-1,kind=-1,at200=-1;
+        V sx[5],sp[5],ex[5],ep[5];
         int tick=0, status=0;
-        bool common=law==8 || law==10;
+        bool common=law==8 || law==10 || law==11;
         for(;;tick++) {
             for(int i=0;i<n;i++) for(long a:x[i]) need(a>mid/2 && a<mid+mid/2);
             // If no mixed star is geometrically possible throughout this
@@ -149,7 +163,7 @@ PyObject* run(PyObject*,PyObject* args) {
             // For 10 vs 9, require no mixed star and no peroxide.
             // H|OO has only one hydrogen. In cases 3 and 4 an HOOH
             // must include at least one edge crossing the initial split.
-            if(common && law==10 && c>=3) {
+            if(common && law>=10 && c>=3) {
                 for(int i=0;i<cuts[c];i++) for(int j=cuts[c];j<n;j++) {
                     V delta;
                     for(int k=0;k<3;k++) delta[k]=x[i][k]-x[j][k];
@@ -157,7 +171,7 @@ PyObject* run(PyObject*,PyObject* args) {
                     if(10000*square(delta)<=cut*cut) common=false;
                 }
             }
-            if(common && (law==8 || c<2)) {
+            if(common && (law==8 || (law==10 && c<2))) {
                 for(int h=0;h<n;h++) if(!codes[c][h]) {
                     bool hh=false,oh=false;
                     for(int i=0;i<n;i++) if(i!=h) {
@@ -169,7 +183,42 @@ PyObject* run(PyObject*,PyObject* args) {
                     if(hh && oh) common=false;
                 }
             }
-            if(mode==0) {
+            if(follow) {
+                if(short_tick<0) {
+                    if(obs.update(tick,x)) status=obs.valid&126?1:2;
+                    else if(tick%16==0 && obs.escaped(x,p)) status=0;
+                    else if(obs.contact<0 && tick>=10*limit) status=3;
+                    else status=-1;
+                    if(status>=0) {
+                        short_tick=tick;
+                        std::copy_n(x,n,sx); std::copy_n(p,n,sp);
+                    }
+                }
+                if(obs.contact>=0 && tick-obs.contact==wait) {
+                    at200=0;
+                    for(int i=0;i<n;i++) for(int j=i+1;j<n;j++) {
+                        V d;
+                        for(int k=0;k<3;k++) d[k]=x[i][k]-x[j][k];
+                        I cut=hi[codes[c][i]+codes[c][j]]*Q;
+                        if(10000*square(d)<cut*cut) at200|=bit(i,j);
+                    }
+                }
+                if(end_tick<0) {
+                    if(longer.update(tick,x)) {
+                        kind=0;
+                        for(int id:{2,4,5,6}) if(longer.valid&(1<<id)) {
+                            kind=id;
+                            split=tick-wait-longer.contact;
+                        }
+                    } else if(tick%16==0 && longer.escaped(x,p)) kind=1;
+                    else if(longer.contact<0 && tick>=10*limit) kind=3;
+                    if(kind>=0) {
+                        end_tick=tick;
+                        std::copy_n(x,n,ex); std::copy_n(p,n,ep);
+                    }
+                }
+                if(short_tick>=0 && end_tick>=0) break;
+            } else if(mode==0) {
                 if(obs.update(tick,x)) {status=obs.valid&126?1:2;break;}
                 if(tick%16==0 && obs.escaped(x,p)) {status=0;break;}
                 if(obs.contact<0 && tick>=10*limit) {status=3;break;}
@@ -190,6 +239,9 @@ PyObject* run(PyObject*,PyObject* args) {
         }
         for(int i=0;i<n;i++) for(int h=0;h<3;h++) mom[h]-=p[i][h];
         need(mom==V{});
+        if(follow) return Py_BuildValue("(iiiiiiiiiiiiNNiiiiNN)",short_tick,status,obs.contact,obs.close,
+            obs.seen,obs.separated,obs.valid,obs.best[4],obs.best[5],obs.runs[4],obs.runs[5],0,
+            array_py(sx,n),array_py(sp,n),end_tick,kind,split,at200,array_py(ex,n),array_py(ep,n));
         int i=first[c],j=c==2?7:c==3?5:0;
         return Py_BuildValue("(iiiiiiiiiiiiNN)",tick,status,obs.contact,obs.close,obs.seen,obs.separated,
             obs.valid,obs.best[i],obs.best[j],obs.runs[i],obs.runs[j],int(common),array_py(x,n),array_py(p,n));

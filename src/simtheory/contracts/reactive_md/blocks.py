@@ -1,6 +1,6 @@
 """Atomic eight-kick blocks, with optional certified free flight.
 
-All three laws use the same signed integer encoding and boundary root.
+All laws use the same signed integer encoding and boundary root.
 Scheduled receipts bind the counts and all interior values to a specific
 force law. The optional native implementation covers only the bend stencil.
 """
@@ -15,7 +15,7 @@ from hashlib import blake2b
 from importlib import import_module
 from itertools import product
 from types import ModuleType
-from typing import ClassVar
+from typing import ClassVar, Generic, TypeVar
 
 from simtheory import reactive_fast
 from simtheory.contracts import reactive_bend as b
@@ -295,9 +295,22 @@ class PeroxideReceipt(ScheduledReceipt):
     domain = b"st-chem-v07"
 
 
+@dataclass(frozen=True)
+class AtctReceipt(ScheduledReceipt):
+    ruleset = 0x434D0008
+    domain = b"st-chem-v08"
+
+
+@dataclass(frozen=True)
+class TransferReceipt(ScheduledReceipt):
+    ruleset = 0x434D0009
+    domain = b"st-chem-v09"
+
+
 def _shape(r: ScheduledReceipt, expected: type[ScheduledReceipt]) -> None:
     # bool, float and Fraction can compare equal to an integer.
-    if type(r) is not expected or expected not in (AdaptiveReceipt, PeroxideReceipt) or type(r.state) is not Boundary:
+    allowed = (AdaptiveReceipt, PeroxideReceipt, AtctReceipt, TransferReceipt)
+    if type(r) is not expected or expected not in allowed or type(r.state) is not Boundary:
         raise ValueError("invalid receipt or child")
     if type(r.parent) is not str or len(r.parent) != 64 or any(c not in "0123456789abcdef" for c in r.parent):
         raise ValueError("invalid parent")
@@ -470,18 +483,21 @@ class AdaptiveLaw:
 ADAPTIVE = AdaptiveLaw()
 
 
-@dataclass(frozen=True)
-class PeroxideLaw:
-    """Use the same flight certificates with Water5 and O–O coordination."""
+_Receipt = TypeVar("_Receipt", bound=ScheduledReceipt)
 
-    RULESET = PeroxideReceipt.ruleset
+
+class _CoordinatedLaw(Generic[_Receipt]):
+    """A shared block and inverse. Subclasses bind the force and receipt domain."""
+
+    Receipt: type[_Receipt]
     State = Boundary
-    Receipt = PeroxideReceipt
     N = N
     DEN = DEN
     schedule = staticmethod(schedule)
-    potential = staticmethod(coordination.potential)
-    forces = staticmethod(coordination.forces)
+
+    @staticmethod
+    def forces(frame: b.State) -> b.Evaluation:
+        raise NotImplementedError
 
     def genesis(self, cycle: sub.Subcycle, band: int | Fraction) -> Boundary:
         if type(cycle) is not sub.Subcycle or cycle.n != N or cycle.frame.tick:
@@ -496,7 +512,7 @@ class PeroxideLaw:
         frame = b.State(original.box, original.species, original.x, p)
         return self.genesis(sub.Subcycle(N, frame), band)
 
-    def audit_block(self, state: Boundary) -> PeroxideReceipt:
+    def audit_block(self, state: Boundary) -> _Receipt:
         if type(state) is not Boundary:
             raise ValueError("state")
         frame = state.cycle.frame
@@ -508,24 +524,50 @@ class PeroxideLaw:
         if end.momentum() != frame.momentum():
             raise ValueError("momentum")
         child = Boundary(sub.Subcycle(N, end), state.reference, state.band)
-        receipt = PeroxideReceipt(child, state.root(), counts, energies, bounds)
-        _shape(receipt, PeroxideReceipt)
+        receipt = self.Receipt(child, state.root(), counts, energies, bounds)
+        _shape(receipt, self.Receipt)
         return receipt
 
     def apply_block(self, state: Boundary) -> Boundary:
         return self.audit_block(state).state
 
-    def verify(self, state: Boundary, receipt: PeroxideReceipt) -> Boundary:
-        _shape(receipt, PeroxideReceipt)
+    def verify(self, state: Boundary, receipt: _Receipt) -> Boundary:
+        _shape(receipt, self.Receipt)
         if type(state) is not Boundary or receipt.parent != state.root() or receipt != self.audit_block(state):
             raise ValueError("block replay mismatch")
         return receipt.state
 
-    def undo(self, receipt: PeroxideReceipt) -> Boundary:
-        _shape(receipt, PeroxideReceipt)
+    def undo(self, receipt: _Receipt) -> Boundary:
+        _shape(receipt, self.Receipt)
         parent = _reverse(receipt.state, self.forces)
         self.verify(parent, receipt)
         return parent
 
 
+@dataclass(frozen=True)
+class PeroxideLaw(_CoordinatedLaw[PeroxideReceipt]):
+    RULESET = PeroxideReceipt.ruleset
+    Receipt = PeroxideReceipt
+    potential = staticmethod(coordination.potential)
+    forces = staticmethod(coordination.forces)
+
+
+@dataclass(frozen=True)
+class AtctLaw(_CoordinatedLaw[AtctReceipt]):
+    RULESET = AtctReceipt.ruleset
+    Receipt = AtctReceipt
+    potential = staticmethod(coordination.potential8)
+    forces = staticmethod(coordination.forces8)
+
+
+@dataclass(frozen=True)
+class TransferLaw(_CoordinatedLaw[TransferReceipt]):
+    RULESET = TransferReceipt.ruleset
+    Receipt = TransferReceipt
+    potential = staticmethod(coordination.transfer_potential)
+    forces = staticmethod(coordination.transfer_forces)
+
+
 PEROXIDE = PeroxideLaw()
+ATCT = AtctLaw()
+TRANSFER = TransferLaw()

@@ -64,6 +64,8 @@ def test_coast_with_ties_and_altered_posting() -> None:
     p = (12 * m, -20 * m, 4 * m)
     start = md.State.start(hb.Frame(16 * Q, 0, (0,), ((16 * Q - 1, 0, 0),), (p,)), 0)
     row = md.audit_block(start)
+    # Pre-fold production receipt (914ea88) binds both the Q-scaled box and the posting domain.
+    assert row.root() == "5cc4a12686618f6356e38e74253fe799a591d2cafcc8578f4a5aaff6777b7244"
     assert row.counts == (1,) and row.child.frame.x == ((15, 16 * Q - 16, 0),)
     assert row.energies == (140 * m * md.C,) * 9 and row.bounds == (0,) * 8
     assert md.undo(row) == start

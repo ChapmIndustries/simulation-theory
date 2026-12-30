@@ -10,7 +10,7 @@ from functools import lru_cache
 from importlib.metadata import version
 from math import cos, exp, fsum, hypot, isfinite, lgamma, log, log1p, sin, sqrt
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -224,7 +224,7 @@ def ideal_probs(p: Pub) -> np.ndarray:
     return (1 + PARITY * sin(p.theta)) / 4
 
 
-def _prob_error(p: Pub, qc: QuantumCircuit, target: Target | None) -> float:
+def _prob_error(p: Pub, qc: QuantumCircuit, target: Target | None, expected: np.ndarray | None = None) -> float:
     """Check active wires before simulating just those wires, never a 156-qubit vector."""
     from qiskit import QuantumCircuit
     from qiskit.quantum_info import Statevector
@@ -256,7 +256,7 @@ def _prob_error(p: Pub, qc: QuantumCircuit, target: Target | None) -> float:
     if sorted(measured) != [(0, 0), (1, 1)] or two != int(p.prep is None):
         raise ValueError("measurement map or entangler count")
     probs = Statevector.from_instruction(active).probabilities()
-    return float(np.max(abs(probs - ideal_probs(p))))
+    return float(np.max(abs(probs - (ideal_probs(p) if expected is None else expected))))
 
 
 def compile_parity(target: Target) -> list[QuantumCircuit]:
@@ -279,8 +279,9 @@ class Histogram:
     counts: Mapping[str, int]
 
 
-def _frequencies(rows: tuple[Histogram, ...]) -> np.ndarray:
-    plan = parity_plan()
+def _frequencies(rows: tuple[Histogram, ...], plan: tuple[Pub, ...] | None = None) -> np.ndarray:
+    if plan is None:
+        plan = parity_plan()
     if len(rows) != len(plan):
         raise ValueError("missing or extra PUB")
     data: list[list[int]] = []
@@ -390,7 +391,8 @@ def _wilson(hits: int, n: int) -> tuple[float, float]:
     return (mid - half) / scale, (mid + half) / scale
 
 
-def _fake_trials() -> Iterator[tuple[Histogram, ...]]:
+def offline_device() -> tuple[Any, Any]:
+    """Shared TC/VC pinned snapshot and single-thread density-matrix simulator."""
     from qiskit_aer import AerSimulator
     from qiskit_aer.noise import NoiseModel
     from qiskit_ibm_runtime.fake_provider import FakeFez
@@ -405,14 +407,19 @@ def _fake_trials() -> Iterator[tuple[Histogram, ...]]:
         path = Path(fake.dirname) / f"{stem}_fez.json"
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError("wrong FakeFez snapshot")
-    plan = parity_plan()
-    isa = compile_parity(fake.target)
     noise = NoiseModel.from_backend(fake)
     if noise.is_ideal() or not {"cz", "measure", "sx"} <= set(noise.noise_instructions):
         raise ValueError("missing gate or measurement noise")
     sim = AerSimulator(method="density_matrix", noise_model=noise, max_parallel_threads=1,
                        enable_truncation=True)
-    print(fake.name, PAIR, fake.properties().last_update_date, noise.noise_instructions, flush=True)
+    return fake, sim
+
+
+def _fake_trials() -> Iterator[tuple[Histogram, ...]]:
+    fake, sim = offline_device()
+    plan = parity_plan()
+    isa = compile_parity(fake.target)
+    print(fake.name, PAIR, fake.properties().last_update_date, sim.options.noise_model.noise_instructions, flush=True)
     for batch in range(32):
         records: list[dict[int, Histogram]] = [{} for _ in range(16)]
         for group, shots in enumerate(sorted({p.shots for p in plan})):

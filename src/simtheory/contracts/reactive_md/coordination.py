@@ -1,4 +1,4 @@
-"""Water5 plus a coordination-dependent O–O well."""
+"""Oxygen coordination models and the local ATcT fit."""
 
 from __future__ import annotations
 
@@ -173,3 +173,188 @@ def forces(frame: b.State) -> Evaluation:
     kick = [list(u) for u in base.kick]
     energy = base.potential + _extra(frame.species, graph, kick)
     return Evaluation(energy, tuple((u[0], u[1], u[2]) for u in kick), base.bonds)
+
+
+# ReactiveMD v0.8. ATcT fit shared with the transfer law.
+COS8 = -250380004
+_WELLS8 = (  # 1e-5 angstrom, meV, 1e-2 per angstrom, taper limits in 1e-2 angstrom
+    (74144, 4478, 200, 105, 140),
+    (96966, 4411, 230, 125, 168),
+    (120752, 5117, 255, 160, 200),
+    (133100, 2789, 255, 160, 200),
+    (145180, 2114, 255, 160, 200),
+)
+_HALO8 = tuple((row[4] * Q + 100) ** 2 for row in _WELLS8[:3])
+Well8 = tuple[int, int]  # energy (S per eV), occupied fraction (S per one)
+Choice8 = tuple[int, int, Vector]  # arm ID (-1 for empty), probability, outward vector
+
+
+def _well8(kind: int, r: int) -> Well8:
+    re, depth, alpha, lo, hi = _WELLS8[kind]
+    taper = b.taper(100 * r, lo, hi)
+    if not taper:
+        return 0, 0
+    dr = r - nearest(re * S, 100000)
+    g = S - nearest(alpha * dr, 102400)
+    for _ in range(10):
+        g = g * g >> 96
+    loss = nearest(taper * (g - S) ** 2, S * S)
+    return nearest(depth * (loss - taper), 1000), taper if dr <= 0 else taper - loss
+
+
+class _Stencil8:
+    """Vary one independent edge. Only its two stars and dependent wells can change."""
+
+    def __init__(self, sp: Species, graph: Graph):
+        self.sp = sp
+        self.d: Graph = {}
+        self.rows: dict[Edge, Well8] = {}
+        self.adj: dict[int, list[Edge]] = {}
+        for e, u in graph.items():
+            i, j = e
+            kind = sp[i] + sp[j]
+            square = dot(u, u)
+            if 10000 * square <= _HALO8[kind]:
+                self.d[e] = u
+                self.rows[e] = _well8(kind, isqrt(square << 128))
+                self.adj.setdefault(i, []).append(e)
+                self.adj.setdefault(j, []).append(e)
+
+    def arm(self, i: int, e: Edge) -> Vector:
+        u = self.d[e]
+        return (-u[0], -u[1], -u[2]) if i == e[0] else u
+
+    def star(self, i: int) -> int:
+        from itertools import combinations
+
+        edges = self.adj[i]
+        if len(edges) < 2:
+            return 0
+        center = self.sp[i]
+        total = 0
+        for a, c in combinations(edges, 2):
+            kinds = self.sp[a[0] + a[1] - i] + self.sp[c[0] + c[1] - i]
+            w = self.rows[a][1] * self.rows[c][1]
+            if not w:
+                continue
+            if center == H:
+                penalty = 4800 if kinds == 1 else 5000
+            elif kinds == 2:
+                penalty = 5800
+            elif kinds == 0:
+                bend = _bend(self.arm(i, a), self.arm(i, c), COS8)
+                total += nearest((1000 * bend - 691 * S) * w * U, 1000 * S**3)
+                continue
+            else:
+                continue  # HOO bend belongs to the conditional OO well
+            total += nearest(penalty * w * U, 1000 * S**2)
+        if center == O and len(edges) >= 3:
+            oh = [e for e in edges if self.sp[e[0] + e[1] - i] == H]
+            for a, c, d in combinations(oh, 3):
+                w = self.rows[a][1] * self.rows[c][1] * self.rows[d][1]
+                total += nearest(6500 * w * U, 1000 * S**3)
+        return total
+
+    def choices(self, i: int) -> list[Choice8]:
+        # Exact products before division. Inserting a zero arm has no effect.
+        from math import prod
+
+        arms = [(a + c - i, self.rows[a, c][1], self.arm(i, (a, c))) for a, c in self.adj[i]
+                if self.sp[a + c - i] == H and self.rows[a, c][1]]
+        if not arms:
+            return [(-1, S, b.ZERO)]
+        options: list[Choice8] = []
+        for selected, _, u in [(-1, 0, b.ZERO), *arms]:
+            weight = prod(w if selected == j else S - w for j, w, _ in arms)
+            if weight:
+                options.append((selected, nearest(weight, S ** (len(arms) - 1)), u))
+        return options
+
+    def pair(self, e: Edge) -> int:
+        i, j = e
+        base, occ = self.rows[e]
+        if self.sp[i] + self.sp[j] != 2 or not occ or len(self.adj[i]) == len(self.adj[j]) == 1:
+            return nearest(base * U, S)
+        # Empty, one H, two distinct opposite H. All other outcomes retain
+        # only the compressed bare core. No separate OO-dependent OH order.
+        core = base + nearest(5117 * occ, 1000)
+        axis = self.arm(i, e)
+        back = self.arm(j, e)
+        r = isqrt(dot(axis, axis) << 128)
+        total = core * S**2
+        for (h, x, u), (k, y, v) in product(self.choices(i), self.choices(j)):
+            if h == k:
+                if h < 0:
+                    total += x * y * (base - core)
+                continue
+            both = min(h, k) >= 0
+            well, w = _well8(4 if both else 3, r)
+            angle = _bend(u, axis, COS8) if h >= 0 else 0
+            if k >= 0:
+                angle += _bend(v, back, COS8)
+            if both:
+                angle += _twist(u, v, axis)
+            total += x * y * (well - core + nearest(w * angle, S))
+        return nearest(total * U, S**3)
+
+    def energy(self) -> int:
+        return sum(self.pair(e) for e in self.d) + sum(self.star(i) for i in self.adj)
+
+    def gradient(self) -> tuple[Vector, ...]:
+        kick = [[0, 0, 0] for _ in self.sp]
+        for e, u in self.d.items():
+            i, j = e
+            kind = self.sp[i] + self.sp[j]
+            save = self.rows[e]
+            stars = [n for n in e if len(self.adj[n]) > 1]
+            dependent: list[Edge] = []
+            if kind == 1:
+                o = i if self.sp[i] == O else j
+                dependent = [(a, c) for a, c in self.adj[o] if self.sp[a] == self.sp[c]]
+            for k in range(3):
+                diff = 0
+                for sign in (-1, 1):
+                    d = _change(u, k, sign)
+                    self.d[e] = d
+                    self.rows[e] = _well8(kind, isqrt(dot(d, d) << 128))
+                    value = self.pair(e)
+                    for n in stars:
+                        value += self.star(n)
+                    for other in dependent:
+                        value += self.pair(other)
+                    diff -= sign * value
+                kick[i][k] += diff
+                kick[j][k] -= diff
+                self.d[e], self.rows[e] = u, save
+        return tuple((r[0], r[1], r[2]) for r in kick)
+
+
+def potential8(species: Species, edges: Graph) -> int:
+    return _Stencil8(species, edges).energy()
+
+
+def _evaluate_fit(frame: b.State, *, transport: bool) -> Evaluation:
+    if type(frame) is not b.State:
+        raise ValueError("frame")
+    census = reactive_fast._Stencil(frame)
+    model = _Stencil8(frame.species, {e: u for e, u, _, _ in census.edges})
+    base = Evaluation(model.energy(), model.gradient(), tuple(sorted(census.bonds)))
+    if transport:
+        from simtheory.contracts.reactive_md import transfer
+
+        return transfer.correct(frame, census, base)
+    return base
+
+
+def forces8(frame: b.State) -> Evaluation:
+    return _evaluate_fit(frame, transport=False)
+
+
+def transfer_potential(species: Species, edges: Graph) -> int:
+    from simtheory.contracts.reactive_md import transfer
+
+    return potential8(species, edges) + transfer.extra(species, edges)
+
+
+def transfer_forces(frame: b.State) -> Evaluation:
+    return _evaluate_fit(frame, transport=True)

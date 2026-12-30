@@ -92,6 +92,10 @@ def _integrate(law: int, case: int, t: int, i: int, st: b.State, impact: float, 
     return (law, case, t, i, impact, energy, *obs, de)
 
 
+def one(law: int, case: int, t: int, i: int) -> Row:
+    return _integrate(law, case, t, i, *launch(law, case, t, i))
+
+
 _cache9: dict[tuple[int, int, int], Row] = {}
 
 

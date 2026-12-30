@@ -4,7 +4,7 @@ from __future__ import annotations
 from math import cos, radians, sin
 from pathlib import Path
 
-from experiments.rm11_paths import FAR, Patch, _bound, _lerp, _mesh, _species
+from simtheory.rm11_paths_core import FAR, Patch, _bound, _lerp, _mesh, _species
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts.reactive_md import TRANSFER
 from simtheory.rm10_minima import Graph, _edges

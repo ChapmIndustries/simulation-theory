@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import importlib.util
 import subprocess
+import sys
 import sysconfig
 import tempfile
 from pathlib import Path
 from types import ModuleType
+from unittest.mock import patch
 
 from test_rm15 import check_products, check_sample
 
@@ -101,5 +103,64 @@ def main() -> None:
     print("killed", len(OBSERVER) + len(SAMPLER))
 
 
+# Each row changes one rule and exercises the actual Python law. The
+# independently compiled unmutated native law is the impulse oracle.
+SADDLE = (
+    ("O height", "_surface", "_at(591000)", "_at(590000)"),
+    ("OH height", "_surface", "_at(243706)", "_at(244706)"),
+    ("O HH", "_surface", "_at(890076)", "_at(741440)"),
+    ("O forming", "_surface", "_at(1217637)", "_at(1250000)"),
+    ("OH HH", "_surface", "_at(829000)", "_at(741440)"),
+    ("OH forming", "_surface", "_at(1329000)", "_at(1290000)"),
+    ("trans", "_surface", "+ 297993079 * j", "- 297993079 * j"),
+    ("spectator tilt", "_surface", "123601477", "250380004"),
+    ("spectator stretch", "_surface", "_at(968000)", "_at(969660)"),
+    ("axes", "_surface", "60 * dy", "-60 * dy"),
+    ("water curvature", "_surface", "- 4 * _mul(dy, dy)", "+ 4 * _mul(dy, dy)"),
+    ("unit scale", "_unit", "b.Q**2 * U", "b.Q * U"),
+    ("no OO screen", "_patch_star", "_fall(r, 160, 200)", "0"),
+    ("short taper", "_patch_star", "_fall(x, 101, 131)", "_fall(x, 101, 120)"),
+    ("no pressure", "_pressure", "5 * active", "0 * active"),
+    ("no stretch", "_strain", "35 * (S - b.taper", "0 * (S - b.taper"),
+    ("compression", "_strain", "r, 74, 96", "r, 74, 89"),
+    ("angular cost", "_Stencil8", "angle = nearest(angle, 2)", "angle = nearest(angle, 1)"),
+    ("reverse kick", "patch_forces", "diff -= sign * _patch_star", "diff += sign * _patch_star"),
+)
+
+
+def saddle() -> None:
+    import inspect
+
+    from test_reactive_md_transfer import _FRAMES, test_saddle_native, test_saddle_targets
+
+    from simtheory.contracts.reactive_md import coordination, transfer
+
+    def check() -> None:
+        test_saddle_targets()
+        for case, transition in _FRAMES:
+            test_saddle_native(case, transition)
+
+    if not __debug__:
+        raise RuntimeError("assertions required")
+    check()
+    for name, attr, before, after in SADDLE:
+        module = coordination if attr in ("_strain", "_pressure", "_Stencil8") else transfer
+        raw = inspect.getsource(getattr(module, attr))
+        assert raw.count(before) == 1, name
+        ns = dict(vars(module))
+        exec(compile(raw.replace(before, after), name, "exec"), ns)
+        with patch.object(module, attr, ns[attr]):
+            try:
+                check()
+            except AssertionError as err:
+                print("KILL", name, err)
+            else:
+                raise AssertionError(f"survivor {name}")
+    print("killed on TRANSFER_SADDLE", len(SADDLE))
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--saddle"]:
+        saddle()
+    else:
+        main()

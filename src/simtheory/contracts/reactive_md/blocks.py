@@ -307,9 +307,15 @@ class TransferReceipt(ScheduledReceipt):
     domain = b"st-chem-v09"
 
 
+@dataclass(frozen=True)
+class SaddleReceipt(ScheduledReceipt):
+    ruleset = 0x434D000A
+    domain = b"st-chem-v10"
+
+
 def _shape(r: ScheduledReceipt, expected: type[ScheduledReceipt]) -> None:
     # bool, float and Fraction can compare equal to an integer.
-    allowed = (AdaptiveReceipt, PeroxideReceipt, AtctReceipt, TransferReceipt)
+    allowed = (AdaptiveReceipt, PeroxideReceipt, AtctReceipt, TransferReceipt, SaddleReceipt)
     if type(r) is not expected or expected not in allowed or type(r.state) is not Boundary:
         raise ValueError("invalid receipt or child")
     if type(r.parent) is not str or len(r.parent) != 64 or any(c not in "0123456789abcdef" for c in r.parent):
@@ -568,6 +574,15 @@ class TransferLaw(_CoordinatedLaw[TransferReceipt]):
     forces = staticmethod(coordination.transfer_forces)
 
 
+@dataclass(frozen=True)
+class SaddleLaw(_CoordinatedLaw[SaddleReceipt]):
+    RULESET = SaddleReceipt.ruleset
+    Receipt = SaddleReceipt
+    potential = staticmethod(coordination.saddle_potential)
+    forces = staticmethod(coordination.saddle_forces)
+
+
+TRANSFER_SADDLE = SaddleLaw()
 PEROXIDE = PeroxideLaw()
 ATCT = AtctLaw()
 TRANSFER = TransferLaw()

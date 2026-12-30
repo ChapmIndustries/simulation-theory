@@ -202,10 +202,23 @@ def _well8(kind: int, r: int) -> Well8:
     return nearest(depth * (loss - taper), 1000), taper if dr <= 0 else taper - loss
 
 
+def _strain(arm: Vector) -> int:
+    """OH vibration switch in S. Flat around the 0.96966 Å minimum."""
+    r = 100 * isqrt(dot(arm, arm) << 128)
+    return int(b.taper(r, 74, 96)) + nearest(35 * (S - b.taper(r, 101, 130)), 100)
+
+
+def _pressure(r: int, u: Vector, v: Vector) -> int:
+    x, y = _strain(u), _strain(v)
+    active = x + y - nearest(x * y, S)
+    return nearest(5 * active * b.taper(100 * r, 115, 165), 2 * S)
+
+
 class _Stencil8:
     """Vary one independent edge. Only its two stars and dependent wells can change."""
 
-    def __init__(self, sp: Species, graph: Graph):
+    def __init__(self, sp: Species, graph: Graph, *, saddle: bool = False):
+        self.saddle = saddle
         self.sp = sp
         self.d: Graph = {}
         self.rows: dict[Edge, Well8] = {}
@@ -294,6 +307,9 @@ class _Stencil8:
                 angle += _bend(v, back, COS8)
             if both:
                 angle += _twist(u, v, axis)
+                if self.saddle:
+                    angle = nearest(angle, 2)
+                    well += _pressure(r, u, v)
             total += x * y * (well - core + nearest(w * angle, S))
         return nearest(total * U, S**3)
 
@@ -358,3 +374,21 @@ def transfer_potential(species: Species, edges: Graph) -> int:
 
 def transfer_forces(frame: b.State) -> Evaluation:
     return _evaluate_fit(frame, transport=True)
+
+
+def saddle_potential(species: Species, edges: Graph) -> int:
+    from simtheory.contracts.reactive_md import transfer
+
+    model = _Stencil8(species, edges, saddle=True)
+    return model.energy() + transfer.extra(species, edges) + transfer.patch(model)
+
+
+def saddle_forces(frame: b.State) -> Evaluation:
+    from simtheory.contracts.reactive_md import transfer
+
+    if type(frame) is not b.State:
+        raise ValueError("frame")
+    census = reactive_fast._Stencil(frame)
+    model = _Stencil8(frame.species, {e: u for e, u, _, _ in census.edges}, saddle=True)
+    base = Evaluation(model.energy(), model.gradient(), tuple(sorted(census.bonds)))
+    return transfer.patch_forces(model, transfer.correct(frame, census, base))

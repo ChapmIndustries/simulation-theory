@@ -66,8 +66,8 @@ def initial(case: str, path: Path) -> b.State:
     return replace(gas, p=(b.ZERO,) * 384)
 
 
-def redraw(frame: b.State, j: sub.Vecs, seed: int, elapsed: int) -> b.State:
-    rule = bath.ScheduledLaw(seed=seed, delay=0, period=1, hot=1500, cold=1500)
+def redraw(frame: b.State, j: sub.Vecs, seed: int, elapsed: int, *, kelvin: int = 1500) -> b.State:
+    rule = bath.ScheduledLaw(seed=seed, delay=0, period=1, hot=kelvin, cold=kelvin)
     ps: list[b.Vector] = []
     for i, e in enumerate(frame.species):
         draw = bath._draw(rule, elapsed, i, e, b.ZERO)

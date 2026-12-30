@@ -128,7 +128,7 @@ PyObject* run(PyObject*,PyObject* args) {
     try {
         int law=number(item(args,0)), c=number(item(args,1));
         int mode=number(item(args,4)), wait=number(item(args,5)), limit=number(item(args,6));
-        need(c>=0 && c<5 && (law==6 || law==8 || law==9));
+        need(c>=0 && c<5 && (law==6 || law==8 || law==9 || law==10));
         need(mode>=-1 && mode<1000000 && wait>0 && wait<100000 && limit>0 && limit<100000);
         static const Old old(knots(item(args,7)));
         int n=sizes[c];
@@ -140,13 +140,24 @@ PyObject* run(PyObject*,PyObject* args) {
         }
         Judge obs(c,wait,limit);
         int tick=0, status=0;
-        bool common=law==8;
+        bool common=law==8 || law==10;
         for(;;tick++) {
             for(int i=0;i<n;i++) for(long a:x[i]) need(a>mid/2 && a<mid+mid/2);
             // If no mixed star is geometrically possible throughout this
             // path, TRANSFER and ATCT have identical kicks, including at
             // launch. Accumulate the certificate without looking at outcomes.
-            if(common) {
+            // For 10 vs 9, require no mixed star and no peroxide.
+            // H|OO has only one hydrogen. In cases 3 and 4 an HOOH
+            // must include at least one edge crossing the initial split.
+            if(common && law==10 && c>=3) {
+                for(int i=0;i<cuts[c];i++) for(int j=cuts[c];j<n;j++) {
+                    V delta;
+                    for(int k=0;k<3;k++) delta[k]=x[i][k]-x[j][k];
+                    I cut=fit::cutoff[codes[c][i]+codes[c][j]]*Q+100;
+                    if(10000*square(delta)<=cut*cut) common=false;
+                }
+            }
+            if(common && (law==8 || c<2)) {
                 for(int h=0;h<n;h++) if(!codes[c][h]) {
                     bool hh=false,oh=false;
                     for(int i=0;i<n;i++) if(i!=h) {
@@ -164,7 +175,7 @@ PyObject* run(PyObject*,PyObject* args) {
                 if(obs.contact<0 && tick>=10*limit) {status=3;break;}
             } else if(tick==mode) break;
             if(law==6) old.eval(n,codes[c],x,kick);
-            else fit::Model().eval(n,codes[c],x,kick,law==9);
+            else fit::Model().eval(n,codes[c],x,kick,law);
             if(mode==-1) return array_py(kick,n);
             for(int i=0;i<n;i++) {
                 check(kick[i],1L<<55);

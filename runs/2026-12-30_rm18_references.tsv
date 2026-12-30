@@ -1,0 +1,34 @@
+ch	T_K	units	limit	k	status	trial_unverified_T	release_unverified_T
+1	1000	cm^3 molecule^-1 s^-1	bimolecular	2.2941938026255724e-12	in_range	.	.
+1	1500	cm^3 molecule^-1 s^-1	bimolecular	7.588913724498928e-12	in_range	.	.
+1	2000	cm^3 molecule^-1 s^-1	bimolecular	1.570478137220478e-11	in_range	.	.
+2	1000	cm^3 molecule^-1 s^-1	bimolecular	2.101824784247336e-13	in_range	.	.
+2	1500	cm^3 molecule^-1 s^-1	bimolecular	2.7868691026233004e-12	in_range	.	.
+2	2000	cm^3 molecule^-1 s^-1	bimolecular	1.2576794346497048e-11	in_range	.	.
+3	1000	cm^3 molecule^-1 s^-1	bimolecular	9.141718350135594e-14	in_range	.	.
+3	1500	cm^3 molecule^-1 s^-1	bimolecular	1.0923682760730883e-12	in_range	.	.
+3	2000	cm^3 molecule^-1 s^-1	bimolecular	3.745079737970173e-12	in_range	.	.
+4	1000	cm^3 molecule^-1 s^-1	bimolecular	3.6747312480564305e-10	in_range	1.0109244846963479e-10	8.40723639250296e-11
+4	1500	cm^3 molecule^-1 s^-1	bimolecular	4.640459231020615e-10	extrap	1.0630979042203664e-10	8.841130593290277e-11
+4	2000	cm^3 molecule^-1 s^-1	bimolecular	5.21469186391848e-10	extrap	1.0901858361614408e-10	9.066404241975371e-11
+5	1000	cm^3 molecule^-1 s^-1	bimolecular	6.247621809960079e-11	in_range	2.3178246121401272e-11	1.854889533356705e-11
+5	1500	cm^3 molecule^-1 s^-1	bimolecular	8.806888631252654e-11	extrap	4.2324172573894335e-11	3.387083919296708e-11
+5	2000	cm^3 molecule^-1 s^-1	bimolecular	1.0456260405819155e-10	extrap	6.828704883231723e-11	5.464819532912343e-11
+6	1000	cm^3 molecule^-1 s^-1	bimolecular	2.2981921414571714e-12	extrap	2.320055322559715e-11	2.42223536271198e-11
+6	1500	cm^3 molecule^-1 s^-1	bimolecular	4.332758309039601e-11	in_range	3.5870603799887834e-11	3.684633109626751e-11
+6	2000	cm^3 molecule^-1 s^-1	bimolecular	1.8812803878858792e-10	in_range	6.306829330149314e-11	6.418778657508114e-11
+7	1000	cm^3 molecule^-1 s^-1	k_inf	1.5546518142394473e-10	in_range	.	.
+7	1500	cm^3 molecule^-1 s^-1	k_inf	1.9335963408041315e-10	in_range	.	.
+7	2000	cm^3 molecule^-1 s^-1	k_inf	2.26510476962942e-10	extrap	.	.
+8	1000	cm^6 molecule^-2 s^-1	k0(Ar)	1.8e-33	in_range	.	.
+8	1500	cm^6 molecule^-2 s^-1	k0(Ar)	1.2e-33	in_range	.	.
+8	2000	cm^6 molecule^-2 s^-1	k0(Ar)	9e-34	in_range	.	.
+9	1000	cm^6 molecule^-2 s^-1	k0(Ar)	1.2789936178016139e-34	in_range	.	.
+9	1500	cm^6 molecule^-2 s^-1	k0(Ar)	9.475017762030646e-35	in_range	.	.
+9	2000	cm^6 molecule^-2 s^-1	k0(Ar)	8.155223364548878e-35	in_range	.	.
+10	1000	cm^6 molecule^-2 s^-1	k0(Ar)	2.3e-32	in_range	.	.
+10	1500	cm^6 molecule^-2 s^-1	k0(Ar)	1.0222222222222223e-32	in_range	.	.
+10	2000	cm^6 molecule^-2 s^-1	k0(Ar)	5.75e-33	in_range	.	.
+11	1000	s^-1	k_inf	7591.645084535701	in_range	.	.
+11	1500	s^-1	k_inf	25858163.81408929	in_range	.	.
+11	2000	s^-1	k_inf	1509136682.1334345	extrap	.	.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from fractions import Fraction
 from pathlib import Path
 from struct import Struct
 
@@ -68,3 +69,64 @@ def history(folder: Path, end: int, digest: str) -> list[tr.Sample]:
             rows.append((t, tuple((i, j) for i, j in graph)))
     check(h.hexdigest() == digest, "graph digest")
     return rows
+
+
+# RM-18 uses the same checkpoint, recorder, census, and temperature convention.
+MATCH_PLAN = Path("runs/2026-12-30_rm18_REGISTRATION.md")
+MATCH_REG = "884c98e26262f4bcba63993bf8528f26ee93406df365fa835ac0dd3d5785ae83"
+MATCH_SEEDS = (301801, 301802, 301803)
+PILOT = 301800
+TRAIN = ((256, PILOT), (1024, PILOT), *((4096, seed) for seed in MATCH_SEEDS))
+SCORED = tuple((p, s) for p in PERIODS for s in MATCH_SEEDS)
+
+
+def check_match() -> None:
+    check(hashlib.sha256(MATCH_PLAN.read_bytes()).hexdigest() == MATCH_REG, "RM-18 registration")
+
+
+def horizon(lengths: list[int]) -> int:
+    check(bool(lengths) and min(lengths) >= 4096, "incomplete RM-18")
+    return min(8192, min(lengths) // 2048 * 2048)
+
+
+def pilot_target(p: int, t: int) -> int:
+    check(p in (256, 1024) and t > 0 and t % p == 0, "pilot boundary")
+    return {256: (3000, 2350), 1024: (2650, 1950)}[p][int(t >= 4096)]
+
+
+def matched_target(prior: int, anchor: Fraction, pilot: Fraction) -> int:
+    return max(500, min(5000, round(prior + anchor - pilot)))
+
+
+def temperatures(folder: Path, p: int, seed: int) -> list[Fraction]:
+    """Read only pre-redraw kinetic samples for calibration, in chronological order."""
+    series: list[Fraction] = []
+    with (folder / "audit").open() as file:
+        for i, row in enumerate(file, 1):
+            r = json.loads(row)
+            check(r["t"] == i * 128 and type(r["kin"]) is int and r["kin"] > 0, "temperature series")
+            if i % 16 == 0:
+                check((r["reg"], r["period"], r["seed"]) == (MATCH_REG, p, seed), "wrong calibration")
+            series.append(rm10.temp(r["kin"]))
+    check(len(series) % 2 == 0 and len(series) <= 64, "partial audit")
+    return series
+
+
+def schedule(work: Path, p: int, seed: int) -> tuple[int, dict[int, int]]:
+    """Precompute a fixed temperature tape from independent runs, never live forces."""
+    check_match()
+    check((p, seed) in SCORED or (p, seed) in TRAIN, "RM-18 cell")
+    tape = {0: 1500}
+    if (p, seed) in TRAIN:
+        for t in range(p, 8192, p):
+            tape[t] = 1500 if p == 4096 else pilot_target(p, t)
+        return 8192, tape
+    samples = {(q, s): temperatures(cell(work, q, s), q, s) for q, s in TRAIN}
+    end = horizon([128 * len(xs) for xs in samples.values()])
+    for t in range(p, end, p):
+        window = slice(t // 128, (t + p) // 128)
+        n = p // 128
+        a = sum((x for s in MATCH_SEEDS for x in samples[4096, s][window]), Fraction()) / (3 * n)
+        b_temp = sum(samples[p, PILOT][window], Fraction()) / n
+        tape[t] = matched_target(pilot_target(p, t), a, b_temp)
+    return end, tape

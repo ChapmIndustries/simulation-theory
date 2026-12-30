@@ -1,4 +1,4 @@
-"""RM-15. From repository root, compile once with
+"""RM-15 and RM-17. From repository root, compile once with
 g++ -std=c++17 -O3 -march=native -fPIC -shared $(python3-config --includes) experiments/rm15.cpp -lgmpxx -lgmp -o experiments/_qct.so
 Run PYTHONPATH=src:. python -m experiments.reactive_md_rm15 --help
 """
@@ -37,11 +37,13 @@ def tables() -> tuple[Any, ...]:
 def force(law: int, state: b.State) -> b.Evaluation:
     if law == 6:
         return state.forces()
+    if law == 10:
+        return md.TRANSFER_SADDLE.forces(state)
     return (md.ATCT if law == 8 else md.TRANSFER).forces(state)
 
 
 def advance(law: int, case: int, state: b.State, mode: int = 0) -> tuple[Any, ...]:
-    if state.species != qct.SP[case] or state.box != qct.BOX or law not in (6, 8, 9):
+    if state.species != qct.SP[case] or state.box != qct.BOX or law not in (6, 8, 9, 10):
         raise ValueError("invalid trajectory")
     return tuple(import_module("experiments._qct").run(law, case, state.x, state.p, mode, WAIT, LIMIT, tables()))
 
@@ -70,7 +72,11 @@ def batch(job: Job) -> tuple[Job, list[Row], float]:
     start = time.process_time()
     rows: list[Row] = []
     for j in range(i, i + n):
-        if law == 89:
+        if law == 910:
+            trial = one(10, c, t, j)
+            rows.append((9, *trial[1:]) if trial[-2] else one(9, c, t, j))
+            rows.append(trial)
+        elif law == 89:
             base = one(8, c, t, j)
             rows.append(base)
             rows.append((9, *base[1:]) if base[-2] else one(9, c, t, j))
@@ -102,7 +108,7 @@ def campaign(plan: Path, output: Path, workers: int, resume: bool = False) -> No
         pending: list[Job] = []
         for job in jobs:
             law, c, t, i, n = job
-            have = [(l, c, t, j) in done for j in range(i, i + n) for l in ((8, 9) if law == 89 else (law,))]
+            have = [(l, c, t, j) in done for j in range(i, i + n) for l in {89: (8, 9), 910: (9, 10)}.get(law, (law,))]
             if any(have) and not all(have):
                 raise ValueError("partial batch")
             if not all(have):

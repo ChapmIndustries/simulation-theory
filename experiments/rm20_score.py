@@ -19,8 +19,8 @@ from random import Random
 from statistics import fmean
 from typing import NamedTuple
 
-from experiments.reactive_md_rm15 import CHANNELS, RAW, WAIT, WITH_DIGEST, check_digest, initial_state, launch
-from experiments.rm15_score import ROOT, ROOT17, Campaign, Observation, read, scale, wilson
+from simtheory.rm15_core import CHANNELS, RAW, WAIT, WITH_DIGEST, check_digest, initial_state, launch
+from simtheory.rm15_core import ROOT, ROOT17, Campaign, Observation, read, scale, wilson
 from simtheory import kinetics_reference as ref
 from simtheory import qct
 

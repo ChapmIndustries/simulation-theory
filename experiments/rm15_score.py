@@ -19,12 +19,11 @@ from random import Random
 from statistics import median, stdev
 from typing import NamedTuple
 
-from experiments.reactive_md_rm15 import CHANNELS, LIMIT, RAW, WAIT, WITH_DIGEST, check_digest
+from simtheory.rm15_core import CHANNELS, LIMIT, RAW, WAIT, WITH_DIGEST, check_digest  # noqa: F401
+from simtheory.rm15_core import ROOT, ROOT17, Campaign, Observation, check19, read, scale, wilson  # noqa: F401
 from simtheory import kinetics_reference as kinetics
 from simtheory import qct
 
-ROOT = Path("runs/2026-12-29_rm15")
-ROOT17 = Path("runs/2026-12-30_rm17")
 ROOT19 = Path("runs/2026-12-30_rm19")
 PLAN17_SHA = "9d373878e0a2d40a3eb0e933ffbf067509849f4e276a9b7b763baf4814ae4733"
 RANGES = tuple(kinetics.RATES[i].valid_K for i in range(1, 8))
@@ -77,124 +76,6 @@ def reference19(ch: int, t: int) -> tuple[float, str]:
     if ch == 7 and t == 2000:  # descriptive only
         return reference(ch, t), "XB_B05_proxy_extrap"
     raise ValueError("missing RM-19 reference")
-
-
-def wilson(h: int, n: int) -> tuple[float, float]:
-    if not 0 <= h <= n or n <= 0:
-        raise ValueError("counts")
-    z = 1.959963984540054
-    center = h + z * z / 2
-    half = z * math.sqrt(h * (1 - h / n) + z * z / 4)
-    return ((center - half) / (n + z * z) if h else 0.0, (center + half) / (n + z * z) if h < n else 1.0)
-
-
-def scale(c: int, t: int) -> float:
-    return math.pi * qct.RADIUS[c] ** 2 * qct.mean_speed(c, t) * 1e-9
-
-
-class Observation(NamedTuple):
-    impact: float
-    energy: float
-    ticks: int
-    status: int
-    contact: int
-    close: int
-    seen: int
-    separated: int
-    valid: int
-    best1: int
-    best2: int
-    runs1: int
-    runs2: int
-    common: int
-    drift: float
-
-
-def check19(c: int, t: int, i: int, ob: Observation) -> None:
-    """Check the frozen launch prefix independently of the paired equality test."""
-    rng = Random(((1520261229 * 10000 + t) * 8 + c) * 10000000 + i)
-    assert ob.impact == qct.RADIUS[c] * math.sqrt(rng.random()), "wrong seed or disk"
-    assert ob.energy == -qct.KB * t * (math.log(1 - rng.random()) + math.log(1 - rng.random())), "wrong energy"
-    assert ob.common in (0, 1) and ob.status in range(4)
-    assert 0 < ob.ticks and -1 <= ob.contact <= min(ob.ticks, 10 * LIMIT)
-    assert ob.close == -1 or 0 <= ob.contact <= ob.close <= ob.ticks
-    assert ob.contact >= 0 or not ob.seen
-    assert (ob.status == 1) == bool(ob.valid & 126)  # #7 residence can coexist with later exchange
-    if ob.status == 0:
-        assert ob.ticks % 16 == 0
-    elif ob.status == 3:
-        assert ob.contact == -1 and ob.ticks == 10 * LIMIT
-    else:
-        assert ob.contact >= 0 and (WAIT if ob.status == 1 else LIMIT) <= ob.ticks - ob.contact <= LIMIT + WAIT
-    if c == 3:
-        assert ob.valid in (0, 1 << 4, 1 << 5), "nonexclusive branches"
-    for j, (best, runs) in enumerate(((ob.best1, ob.runs1), (ob.best2, ob.runs2))):
-        if j >= len(CHANNELS[c]):
-            assert best == runs == 0
-            continue
-        ch = CHANNELS[c][j]
-        assert 0 <= runs <= ob.ticks and 0 <= best <= ob.ticks
-        assert ch == 7 or best <= WAIT
-        assert (runs > 0) == bool(ob.separated & (1 << ch))
-        assert not best or runs > 0
-
-
-def read(path: Path, plan: Path, *, coupled: bool = False) -> dict[tuple[int, int, int], list[Observation]]:
-    if not __debug__:
-        raise RuntimeError("coverage checks require assertions")
-    rows: dict[tuple[int, int, int], dict[int, Observation]] = defaultdict(dict)
-    digests: dict[tuple[int, int, int, int], str] = {}
-    with path.open() as f:
-        it = csv.reader(f, delimiter="\t")
-        header = next(it)
-        assert header in (RAW, WITH_DIGEST)
-        for row in it:
-            assert len(row) == len(header)
-            law, c, t, i = map(int, row[:4])
-            if header == WITH_DIGEST:
-                digest = row.pop()
-                check_digest(digest)
-                digests[law, c, t, i] = digest
-            g = rows[law, c, t]
-            assert i not in g
-            ob = Observation._make((float(row[4]), float(row[5]), *map(int, row[6:-1]), float(row[-1])))
-            assert 0 <= c < len(CHANNELS) and 0 <= ob.impact <= qct.RADIUS[c] and ob.energy >= 0
-            assert math.isfinite(ob.energy) and math.isfinite(ob.drift)
-            assert not ob.seen & ~sum(1 << ch for ch in CHANNELS[c])
-            assert not (ob.valid & ~ob.separated or ob.separated & ~ob.seen)
-            for j, ch in enumerate(CHANNELS[c]):
-                assert bool(ob.valid & (1 << ch)) == ((ob.best1, ob.best2)[j] >= WAIT)
-            if coupled:
-                check19(c, t, i, ob)
-            g[i] = ob
-    expected: dict[tuple[int, int, int], set[int]] = defaultdict(set)
-    for line in plan.read_text().splitlines():
-        if line.startswith("#") or not line.strip():
-            continue
-        code, c, t, start, n, chunk = map(int, line.split())
-        assert n > 0 and chunk > 0 and 0 <= start < start + n <= 10_000_000
-        for law in {89: (8, 9), 910: (9, 11 if coupled else 10)}.get(code, (code,)):
-            indices = expected[law, c, t]
-            window = range(start, start + n)
-            assert indices.isdisjoint(window), "overlapping plan"
-            indices.update(window)
-    assert rows.keys() == expected.keys(), "group coverage"
-    for key, g in rows.items():
-        assert g.keys() == expected[key], "index coverage"
-        law, c, t = key
-        if law in (10, 11) or (law == 9 and (8, c, t) in rows):
-            control = rows[9 if law == 11 else law - 1, c, t]
-            assert g.keys() == control.keys(), "unmatched seeds"
-            for i, ob in g.items():
-                twin = control[i]
-                assert (ob.impact, ob.energy) == (twin.impact, twin.energy), "unmatched launches"
-                if coupled:
-                    assert ob.common == twin.common, "inconsistent shared-path flag"
-                if digests:
-                    assert digests[law, c, t, i] == digests[9 if law == 11 else law - 1, c, t, i], "unmatched starts"
-                if twin.common:
-                    assert ob == twin
-    return {k: [v[i] for i in sorted(v)] for k, v in rows.items()}
 
 
 def cell(
@@ -291,7 +172,6 @@ def write(path: str, header: str, rows: list[list[object]], root: Path = ROOT) -
             writer.writerow([f"{x:.9g}" if isinstance(x, float) else x for x in r])
 
 
-Campaign = dict[tuple[int, int, int], list[Observation]]
 
 
 def summarize(

@@ -17,7 +17,7 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any
 
-from experiments import reactive_md_rm15 as rm
+from simtheory import rm15_core as rm
 from simtheory import qct
 from simtheory.contracts.reactive_md import argon as ar
 

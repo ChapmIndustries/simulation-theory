@@ -128,5 +128,67 @@ def compare() -> None:
     print("chemistry gate PASS")
 
 
+@lru_cache(maxsize=64)
+def active(r: float) -> tuple[float, float, float, np.ndarray, np.ndarray]:
+    """cc-pVDZ totals (full, projected, CASCI), occupations and Pauli weights.
+
+    Geometry-specific natural orbitals require full FCI first. This only
+    benchmarks compression, and supplies no shortcut for electronic structure.
+    """
+    from pyscf import mcscf
+
+    mol = gto.M(atom=[("He", (0, 0, 0)), ("H", (0, 0, r / m.BOHR_A))],
+                basis="cc-pvdz", unit="Bohr", charge=1, spin=0, verbose=0)
+    ref = scf.RHF(mol).run(conv_tol=1e-13)
+    check(ref.converged, "cc-pVDZ RHF")
+    c, h, v = ref.mo_coeff, ref.get_hcore(), mol.energy_nuc()
+    n = c.shape[1]
+    solver = fci.direct_spin0.FCI(mol)
+    solver.conv_tol = 1e-13
+    full, ci = solver.kernel(c.T @ h @ c, ao2mo.kernel(mol, c), n, (1, 1), ecore=v)
+    check(solver.converged, "singlet FCI")
+    occ, u = np.linalg.eigh(solver.make_rdm1(ci, n, (1, 1)))
+    occ, orbitals = occ[::-1], c @ u[:, ::-1]
+    check(abs(occ.sum()-2) < 1e-10 and occ[0] > occ[1] > occ[2] + 1e-9, "NO selection")
+    # Fix each phase by its largest absolute AO coefficient.
+    orbitals *= np.sign(orbitals[np.argmax(abs(orbitals), axis=0), np.arange(n)])
+    a = orbitals[:, :2]
+    t = a.T @ h @ a
+    g = ao2mo.kernel(mol, a, compact=False).reshape(2, 2, 2, 2)
+    # q1 q0 = beta alpha. Row ij, column kl uses chemist ERI (ik|jl).
+    mat = (np.kron(t, np.eye(2)) + np.kron(np.eye(2), t) +
+           g.transpose(0, 2, 1, 3).reshape(4, 4) + v*np.eye(4))
+    operators = np.stack([m.pauli(term) for term in m.TERMS])
+    coeff = np.einsum("pij,ji->p", operators, mat)/4
+    rebuilt = np.einsum("p,pij->ij", coeff, operators)
+    check(np.max(abs(mat-rebuilt)) < 1e-10, "active Pauli expansion")
+    projected = float(np.linalg.eigvalsh(rebuilt)[0])
+    cas = mcscf.CASCI(ref, 2, (1, 1))
+    cas.canonicalization = False
+    oracle = float(cas.kernel(orbitals)[0])
+    check(cas.converged and abs(projected-oracle) < 1e-8, "CASCI mismatch")
+    check(projected >= full-1e-9, "variational bound")
+    return float(full), projected, oracle, occ, coeff
+
+
+def active_scan() -> None:
+    """Descriptive, offline comparison. No use in the STO-3G device rule."""
+    from scipy.optimize import minimize_scalar
+
+    print("cc-pVDZ R_A FCI_Eh projected_Eh CASCI_Eh lost_mEh occupations[0:3]", m.TERMS)
+    for r in (0.70, 0.7743, 0.80, 0.913522, 1.20):
+        full, projected, oracle, occ, coeff = active(r)
+        print(r, full, projected, oracle, 1000*(projected-full), occ[:3], *(float(x) for x in coeff))
+    for i, model in enumerate(("FCI", "NO(2,2)")):
+        result = minimize_scalar(lambda r, index=i: active(float(r))[index], method="bounded",
+                                 bounds=(0.65, 0.98), options={"xatol": 1e-7})
+        check(result.success and 0.650001 < result.x < 0.979999, "cc-pVDZ minimum")
+        delta = result.x-0.7743
+        reduction = 1 - abs(delta)/abs(m.heh_minimum().r_a-0.7743)
+        print(model, "re_A E_Eh re_error_pct abs_error_reduction_pct >50%",
+              result.x, result.fun, 100*delta/0.7743, 100*reduction, bool(reduction > 0.5))
+        print("at re FCI/projected/CASCI", active(float(result.x))[:3])
+
+
 if __name__ == "__main__":
     compare()

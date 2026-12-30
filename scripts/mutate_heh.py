@@ -1,4 +1,4 @@
-"""VC targeted in-memory mutation tests. Run from repo root with PYTHONPATH=src."""
+"""VC and WC in-memory mutation tests. Run from repo root with PYTHONPATH=src:."""
 
 from __future__ import annotations
 
@@ -25,15 +25,34 @@ CHANGES = (
     ("identity", heh_draft, "law.coeff[0] + est[0]", "est[0]", "weights"),
     ("witness sign", heh_draft, "p[2]-p[3]", "p[2]+p[3]", "weights"),
     ("inverse transpose", heh_draft, "inv(cal.T)", "inv(cal)", "delta"),
-    ("calibration ignored", heh_draft, "+ var(cal, d, CAL)", "+ 0", "delta"),
+    ("calibration ignored", heh_draft, "+ var(cal, d, calibration)", "+ 0", "delta"),
     ("shot denominator", heh_draft, "(np.array(shots)-1)", "np.array(shots)", "delta"),
     ("shared response", heh_draft, '"gj,kgo->kjo", p, q', '"gj,kgo->kjo", f, q', "delta"),
     ("one-sided energy", heh_draft, "abs(self.error)", "self.error", "thresholds"),
     ("SEM relaxed", heh_draft, "self.sem > 0.0005", "self.sem > 0.005", "thresholds"),
     ("Pauli omitted", heh_draft, "abs(x) > 1 + 3*s", "x > 1 + 3*s", "thresholds"),
-    ("witness equality", heh_draft, "3*self.witness_sem <= 1", "3*self.witness_sem < 1", "thresholds"),
+    ("witness equality", heh_draft, "self.witness - 3*self.witness_sem <= 1", "self.witness - 3*self.witness_sem < 1", "thresholds"),
     ("stretched ignored", heh_draft, "enumerate(self.points)", "enumerate(self.points[:1])", "thresholds"),
     ("cap equality", heh_draft, "bound >= 20", "bound > 20", "shots"),
+    ("WC calibration", heh_draft, "(4096, 512, 512, 512)", "(4096, 256, 512, 768)", "wc_plan"),
+    ("WC allocation", heh_draft, "10240, 1536, 5120", "10240, 5120, 1536", "wc_plan"),
+    ("WC cap", heh_draft, "seconds >= 20", "seconds > 20", "wc_plan"),
+    ("WC split cost", heh_draft, "seconds = subjobs *", "seconds = 1 *", "wc_plan"),
+    ("WC energy label", heh_draft, '"E1", "E3", "E5"', '"E1", "E5", "E3"', "wc_plan"),
+    ("WC eigenbasis", heh_draft, "np.arange(4)])).T", "np.arange(4)]))", "wc_spectral"),
+    ("WC sign", heh_draft, "v * np.sign", "-v * np.sign", "wc_spectral"),
+    ("WC SX inverse", heh_draft, "out.rz(-pi,", "out.rz(0.,", "wc_folding"),
+    ("WC CZ unfolded", heh_draft, 'not in ("cz", "sx", "x")', 'not in ("sx", "x")', "wc_folding"),
+    ("WC linear", heh_draft, "19., 2., -5.", "19., 2., 5.", "wc_delta"),
+    ("WC quadratic", heh_draft, "15., -10., 3.", "15., -10., -3.", "wc_delta"),
+    ("WC ignore shared gradients", heh_draft, "np.outer(LINEAR,", "np.outer(abs(LINEAR),", "wc_delta"),
+    ("WC biased scale", heh_draft, "errors = x[:3]", "errors = f[:3]", "wc_delta"),
+    ("WC witness covariance", heh_draft, "w[3] = w[1] - w[2]", "w[3] = w[1] + w[2]", "wc_delta"),
+    ("WC XX orientation", heh_draft, "float(x[4] @ tc.PARITY)", "float(x[4] @ tc.ZI)", "wc_delta"),
+    ("WC loose SEM", heh_draft, "self.sem > 0.0016", "self.sem > 0.002", "wc_rule"),
+    ("WC witness equality", heh_draft, "self.xx - 3*self.witness_sem <= 1", "self.xx - 3*self.witness_sem < 1", "wc_rule"),
+    ("WC absolute XX", heh_draft, "abs(self.xx) >", "self.xx >", "wc_rule"),
+    ("WC omit stretch", heh_draft, "enumerate(points) for reason", "enumerate(points[:1]) for reason", "wc_rule"),
 )
 
 
@@ -51,12 +70,12 @@ def run() -> None:
             raise RuntimeError("source unavailable")
         path = Path(module.__file__)
         code = path.read_text(encoding="utf-8")
-        if code.count(before) != 1:
+        if code.count(before) != (2 if label == "one-sided energy" else 1):
             raise ValueError(label)
         mutant = ModuleType("vc_mutant")
         attr = "m" if module is h2_curve else "vc"
         with patch.dict(sys.modules, {mutant.__name__: mutant}), patch.object(checks, attr, mutant):
-            exec(compile(code.replace(before, after), str(path), "exec"), mutant.__dict__)
+            exec(compile(code.replace(before, after, 1), str(path), "exec"), mutant.__dict__)
             try:
                 getattr(checks, "test_" + case)()
             except AssertionError as exc:

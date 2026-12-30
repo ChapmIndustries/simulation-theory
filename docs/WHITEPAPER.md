@@ -4,17 +4,19 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.52** · 2026-12-29 · [Roadmap v1.9.38](ROADMAP.md) · [Changes since v1.0.51](#changes-since-last-version) · [Experiment index](#experiment-index)
+**White paper v1.0.53** · 2026-12-29 · [Roadmap v1.9.39](ROADMAP.md) · [Changes since v1.0.52](#changes-since-last-version) · [Experiment index](#experiment-index)
 
 ## Changes since last version
 
-**Why does so much hydrogen stay out of the water?** One way to make water is for OH, an oxygen atom carrying one hydrogen, to take a second hydrogen from H₂. We followed 77 H₂ molecules through [1,151 encounters with OH](#how-hard-is-it-to-move-one-hydrogen). Every pair met OH. None gave it a hydrogen. A separate calculation found that moving a hydrogen along one favourable path cost about **1.07 eV** in the model, against **0.24 eV** in a published electronic calculation.
+**The model matched the energy barrier on a constrained path. Did that make water from the starting hydrogen molecules?** In [RM-13](#where-did-the-extra-water-come-from), the answer was no. We held the approach angles fixed to fit the barrier, then let the atoms move freely in a box that already contained water. Its average water count rose from **6.75 to 7.39** when we changed the forces. But across the last 64 samples, **none of the hydrogen atoms that started in H₂ appeared in water** under either rule. Both runs ended with seven water molecules.
 
-- **[Change the cooling schedule](#did-staged-cooling-bring-the-boxes-together).** RM-12 failed. Boxes with the same atoms but different starting molecules finished 45, 43 and 47 water molecules apart. Each gap had to be eight or less.
-- **[Change the forces](#what-kept-the-ho2-count-high).** RM-11 removed extra low points in the energy on the tested paths. After ignition the new rule still left too many HO₂ molecules and slightly less water than required. This separate [TA report](#rm-11-source) is pending landing.
-- **[Check the software](#checking-the-chemistry-follow-ups).** TD combined the chemistry rules and checked selected histories against the earlier code. [QuantumH2 v0.2](#what-does-a-second-qubit-test) reproduced the shared electronic energies on two simulated qubits. All 512 synthetic jobs passed. Hardware remains unrun.
+- **[Follow the same atoms](#when-does-a-breakup-count).** When an H–O–O group (HO₂) appeared to split in RM-14, the hydrogen often stayed close to the oxygen pair it seemed to have left. Frequent cooling kept groups together longer, but the count missed its prediction.
+- **[Check a second molecule](#what-limited-the-helium-hydride-test).** Two simulated qubits reproduced another calculation of helium hydride in the same small model. None of 512 noisy simulations measured the energy precisely enough. Hardware stays on hold.
+- **[Check the software](#which-errors-do-the-new-tests-catch).** The earlier [RM-11 rule and replay](#rm-11-source) are now in the repository. VD added tests for changes that earlier checks missed during the UJ review.
 
-The [change list](#changes-in-v1052) covers [f3c79cc](https://github.com/ChapmIndustries/simulation-theory/tree/f3c79cc3bb82a885d0c19ab7f689236678cfc7e2) and TA’s separate handoff. [Grok UJ and Gemini UK](#what-did-uj-and-uk-find) assessed individual studies. Project scores remain **9.0/10 for science** and **8.5/10 for engineering**. [Next questions](#what-remains-to-be-tested) focus on how atoms change partners.
+**The next decisive test is [WA / RM-15](#which-collisions-should-we-test).** Let molecules collide in isolation and compare their reaction rates with measured rate constants. A chosen path tells us how much energy it costs to pass one way. A gas samples many speeds and directions.
+
+The [change list](#changes-in-v1053) covers [aa725ef](https://github.com/ChapmIndustries/simulation-theory/tree/aa725ef34d509fe607f9554555cfdb56356916d7). [Grok UL and Gemini UM](#what-did-ul-and-um-find) reviewed individual studies. Project scores stay at **9.0/10 for science** and **8.5/10 for engineering**.
 
 > **The idea in one minute**
 >
@@ -1890,7 +1892,7 @@ The [same 77 pairs](../runs/2026-12-29_rm9.md#what-the-boxes-contained) appear i
 
 Each pair also met OH. An encounter began when either hydrogen came within 1.80 Å of the oxygen. Only three of 1,151 complete encounters reached 1.60 Å, and none produced a new O–H bond under the rule. The molecules often reached the outer edge of the force. None came as close as the first peak on the [calculated transfer path](#how-hard-is-it-to-move-one-hydrogen).
 
-**[Would a different schedule help?](#did-staged-cooling-bring-the-boxes-together)** In a new experiment, RM-12, we cooled in four stages. On the primary run, the box that began with hydrogen and oxygen ended with **34 waters**. The box that began with water ended with **79**. Repeating the test with two different sequences of bath collisions gave gaps of 43 and 47. The forecasts anticipated persistent separation. The experiment asked whether the counts actually agreed within eight. They failed that test every time.
+**[Would a different schedule help?](#did-staged-cooling-bring-the-boxes-together)** In RM-12, we cooled in four stages. On the primary run, the box that began with hydrogen and oxygen ended with **34 waters**. The box that began with water ended with **79**. Repeating the test with two different sequences of bath collisions gave gaps of 43 and 47. The forecasts anticipated persistent separation. The experiment asked whether the counts actually agreed within eight. They failed that test every time.
 
 #### Do better bonds make better predictions?
 
@@ -1904,11 +1906,17 @@ A [later search](../runs/2026-12-29_reactive_md_rm10.md#unregistered-checks-and-
 
 **Why can the fit succeed and the reaction fail?** The depth of a molecule’s energy minimum tells us how much energy it takes to pull it apart. When a hydrogen changes partners, the old bond stretches while the new one forms. The energy can rise on the way. We call the rise above the separated reactants the **barrier**. Even a model with good isolated molecules can make that rise too large.
 
-The [H₂ + OH scan](#how-hard-is-it-to-move-one-hydrogen) used the earlier force law. Its barrier was about four times the published electronic value on the path studied. The model also predicted that the transfer would absorb energy where the reference predicts release. RM-11 checked three other reactions. The two studies leave open how often a real collision would take each route.
+The [earlier H₂ + OH scan](#how-hard-is-it-to-move-one-hydrogen) found a barrier of about 1.07 electron volts (eV), roughly four times the published electronic value. The old rule also required energy to make the products. The v0.8 refit fixed the direction of that energy change but left no barrier at all on the chosen path. The [v0.9 rule](contracts/CONTRACT_ReactiveMD_v0.9.md) raised it to nearly the target of 0.244 eV.
 
-These forces omit electron and spin dynamics and quantum tunnelling. Cooling can interrupt an encounter. The runs show molecules forming and persisting in this model. Real ignition times, rates and equilibrium yields remain open.
+**[Did the change help OH take a hydrogen from H₂?](#where-did-the-extra-water-come-from)** If it does, OH becomes water and the other hydrogen is left free. We tracked the individual atoms. Just two oxygen atoms explained the higher late water count. One spent more time in the same water molecule. The other changed partners. Neither drew a hydrogen from the 59 pairs present at the start. A higher average alone cannot tell us whether H₂ reacted more often.
+
+**[How do we know when a molecule has broken up?](#when-does-a-breakup-count)** Consider HO₂, a hydrogen attached to an oxygen pair. If the hydrogen moves a little too far from its oxygen, the counter reports H and O₂. The atoms may still be close enough to rejoin. In a separate test on v0.7, the hydrogen stayed within 1.60 Å of one of its original oxygens during 138 of 150 such gaps. To measure a reaction rate we need to know which products survive.
+
+**What would convince us?** Send one H₂ towards one OH. Change how fast they move, how they turn and how closely they approach. Count how often water survives after the partners separate. With enough trials we can [compare rates with measurements](#which-collisions-should-we-test) before adding a heat bath or other molecules. These classical forces omit electron and spin dynamics and quantum tunnelling. Real ignition times and equilibrium yields remain open.
 
 **Can a quantum calculation help?** For two fixed hydrogen nuclei, [one simulated qubit](#how-deep-is-the-hydrogen-well) found nearly the same preferred distance as the original atom model but required about 17% more energy to pull them apart. [Two qubits](#what-does-a-second-qubit-test) let us check an entangling operation. Both calculations use the same small set of electron orbitals.
+
+[Helium hydride](#what-limited-the-helium-hydride-test) tests the limits of that approach. With two different nuclei, both qubits matter even in this small model. Two independent calculations agreed with one another and still put the nuclei about 18% too far apart compared with spectroscopy. Separately, the simulated measurements were too imprecise to justify a hardware trial.
 
 The [eight-step check](#how-can-a-checker-accept-eight-steps-together), [adaptive timing](#what-made-the-calculation-faster) and [isolated water calibration](#how-closely-does-the-model-describe-water) address separate questions. The [technical record](#how-were-the-two-cooling-tests-scored) gives the rules and thresholds used in each cooling test.
 
@@ -2454,7 +2462,7 @@ The [PA–PD plans](#checking-the-pa-to-pd-results) show the same distinction. P
 
 The [QA–QD plans](#checking-the-qa-to-qd-results) separate checks on a rule from predictions about a physical outcome. An exact record of heat transfer can accompany a failed water forecast. An exact balance of momentum can accompany a failed prediction of the first push.
 
-[RM-9](../runs/2026-12-29_rm9.md#where-the-gap-developed) illustrates why we report how a run began. The reactant side repeats the beginning of RM-7 A, and both sides use one key. This gives a controlled comparison of starts. Treating each saved view as a new trial would overstate the evidence. [RM-12](#did-staged-cooling-bring-the-boxes-together) uses three bath keys while retaining one preparation per side. The same issue arises in [XB-17](../runs/2026-12-29_xb17_first_impulse.md#scope-and-prior-information), where several boundaries measure the same wave.
+[RM-9](../runs/2026-12-29_rm9.md#where-the-gap-developed) illustrates why we report how a run began. The reactant side repeats the beginning of RM-7 A, and both sides use one key. This gives a controlled comparison of starts. Treating each saved view as a new trial would overstate the evidence. [RM-12](#did-staged-cooling-bring-the-boxes-together) uses three bath keys while retaining one preparation per side. [RM-13](#where-did-the-extra-water-come-from) compares two runs from one hot start. [RM-14](#when-does-a-breakup-count) varies the cooling interval across three seeds on one arrangement of atoms. The same issue arises in [XB-17](../runs/2026-12-29_xb17_first_impulse.md#scope-and-prior-information), where several boundaries measure the same wave.
 
 **Why keep a failed test when the program gave the expected answer?** In [XB-1](#why-did-a-four-tick-rhythm-fail-the-plasma-test), the exact calculation predicted a four-tick rhythm even without feedback. Reproducing it checked our calculation. For a plasma result the motion had to change when feedback was removed. It did not. The original **FAIL** stands. [XB-2](../runs/2026-12-26_walk_plasma2.md#what-the-checks-found) also keeps its original failed count even though its later check passed. The [XB-3 pass](../runs/2026-12-26_walk_plasma3.md) answers a new question under a different rule. [XB-4](../runs/2026-12-26_walk_plasma4.md) extends the test to different places on the grid. [Lesson 11](../runs/2026-12-26_explorer_lesson11.md) shows how the software can reproduce every value while two predictions about those values fail.
 
@@ -2467,8 +2475,9 @@ In [XB-7](#why-did-the-walker-miss-the-turn) the plan predicted that the origina
 | Fluid | Which grid effects can we predict? | Sound speed and directional viscosity matched their tests, as did the stress carried by hidden conserved quantities. Viscosity levelled off near 0.704, 5.9% above the Boltzmann value of 0.665, and the predicted logarithmic growth rate **failed**. Even using measured inputs, changing the box size affected stress memory only about half to two thirds as much as predicted. The individual uncertainty ranges were wide. In the joint test, p = 0.003 means that if the prediction and test assumptions held, a discrepancy at least this large would be very rare (Appendix A). | Pair memory accounts for about 97% of the 64-tick excess viscosity (registered, confirmed). A second registered test confirmed the predicted drop in memory from ticks 65–96 to 161–256. Three-particle memory was confirmed at densities 1/4 and 1/8, and the four-particle model met its numerical margin on fresh runs at density 1/8 over 16 ticks (CE-v1, CF-v1, CG-v1). [CG-v1 launch compliance](ROADMAP.md#gas-and-lessons) remains open. The long-wave plateau near 0.704, the remaining ~0.001 and the box-size dependence remain open. |
 | Turning walk | Does the outgoing wave drain energy from the packet? | [XB-9 FAIL](#who-supplied-the-energy). The support supplied energy. [XB-9b PASS](#what-if-we-change-only-the-starting-signs) allows either sign of the walker measure’s change. [XB-9c FAIL](#why-did-the-work-limit-fail). A global subtraction dominated the measured work. [XB-9d INVALID](#what-if-we-stop-the-current). A control reached the boundary strip. [XB-9e FAIL](#why-did-more-energy-cross-the-outer-square). Energy stored between the boundaries changed even with zero work there. [XB-9f PASS](#how-far-did-the-pulse-carry-energy) for a tapered pulse at finite distances. [XB-9g PASS](../runs/2026-12-28_walk_radiate9g.md) for the power pattern of prescribed currents. [XB-12](#can-the-walker-pay-for-the-wave) showed why the unsupported walker could not start. The [dipole](#can-a-moving-dipole-pay) transferred energy but missed one loss-rate forecast. [NB](../runs/2026-12-28_nb_recoil.md) confirmed those results. [XB-13 PASS](../runs/2026-12-28_massive_walker.md) with an internal energy store. [XB-14 FAIL](../runs/2026-12-28_near_far.md). Both charges paid. Only the larger changed its turn. [XB-15 PASS](#what-changed-when-the-centre-could-move) with a moving centre and finer turns. [XB-16](#what-crossed-the-sides-of-the-square) balanced momentum exactly. Group 2 failed the strict first-impulse check. [XB-17 PASS](#can-the-third-stroke-predict-the-first-impulse) with the third stroke included. | What reaches much larger distances? Could an extended packet pay without confinement? |
 | [Chemistry](#atoms-and-molecules) | Does the same mixture emerge from different starts? | [RM-1 FAIL](https://github.com/ChapmIndustries/simulation-theory/blob/2864ae48a46026c9decdc298adcf6996fdba89e1/runs/2026-12-28_reactive_md_hydrogen.md?plain=1#L30-L51). The starts agreed. Energy, molecule count and larger clusters missed. [RM-1b FAIL](https://github.com/ChapmIndustries/simulation-theory/blob/2864ae48a46026c9decdc298adcf6996fdba89e1/runs/2026-12-28_reactive_md_hydrogen.md?plain=1#L53-L65) on all three predictions. [RM-2 FAIL](../runs/2026-12-28_reactive_md_rm2.md#frozen-decisions) on hot hydrogen energy. [OB FAIL](../runs/2026-12-28_reactive_md_cleanroom.md) on exact replay from printed inputs. [PA PASS](#what-did-the-guards-change) in a separate repeat. [RM-3 research PASS](#how-small-a-step-did-hydrogen-need) for energy resolution and pair counts. [RM-4 PASS](#how-can-a-checker-accept-eight-steps-together) on four cases under the eight-step block rule. [RM-8 PASS](#what-made-the-calculation-faster) on both sampling grids. [SC PASS](../runs/2026-12-29_sc_clean_room.md) on six replay cases. | How much time does adaptive scheduling alone save? |
-| [Hydrogen and oxygen](#which-mixture-counts-missed) | Which products survive with and without cooling? | [Kernel PASS](../runs/2026-12-28_rm_h2o.md#engineering-evidence). [RM-H₂O FAIL](../runs/2026-12-28_rm_h2o.md#frozen-verdict). Free H led as predicted. Three of eight late averages missed. [RM-5 FAIL](#where-was-the-oxygen-after-cooling). The gas cooled but most oxygen stayed outside water. [RM-6 PASS](#how-closely-does-the-model-describe-water) for the fitted isolated molecule. [RM-7 and RM-9 FAIL](#does-the-starting-mixture-still-matter). The long runs ended 32 waters apart. [RM-10 FAIL](#do-better-bonds-make-better-predictions) on the ignited count changes. [RM-11 FAIL](#what-kept-the-ho2-count-high) on both refit counts (pending landing). [RM-12 FAIL](#did-staged-cooling-bring-the-boxes-together) on agreement for all three keys. | How do the energy barrier and cooling affect [hydrogen transfer](#how-hard-is-it-to-move-one-hydrogen) and the survival of HO₂? |
-| Quantum chemistry | Does an electronic calculation reproduce the H–H bond? | [QuantumH2 v0.1](#how-deep-is-the-hydrogen-well) and [v0.2](#what-does-a-second-qubit-test) **passed offline**. Two qubits recover the same even levels and add a correlation test. The minimal basis overbinds. Hardware unrun. | How do the energy and forces change with more orbitals? |
+| [Hydrogen and oxygen](#which-mixture-counts-missed) | Which products survive with and without cooling? | [Kernel PASS](../runs/2026-12-28_rm_h2o.md#engineering-evidence). [RM-H₂O FAIL](../runs/2026-12-28_rm_h2o.md#frozen-verdict). Free H led as predicted. Three of eight late averages missed. [RM-5 FAIL](#where-was-the-oxygen-after-cooling). The gas cooled but most oxygen stayed outside water. [RM-6 PASS](#how-closely-does-the-model-describe-water) for the fitted isolated molecule. [RM-7 and RM-9 FAIL](#does-the-starting-mixture-still-matter). The long runs ended 32 waters apart. [RM-10 FAIL](#do-better-bonds-make-better-predictions) on the ignited count changes. [RM-11 FAIL](#what-kept-the-ho2-count-high) on both refit counts. [RM-12 FAIL](#did-staged-cooling-bring-the-boxes-together) on agreement for all three keys. | Do independently prepared gases approach the same mixture? |
+| Reaction rates | Do the right atoms change partners? | [RM-13 FAIL](#where-did-the-extra-water-come-from). Matching seven constrained energy targets left the starting H₂ out of late water. [RM-14 FAIL](#when-does-a-breakup-count). Faster cooling prolonged contact but missed the count prediction. | How often do isolated collisions produce [lasting products](#which-collisions-should-we-test)? |
+| Quantum chemistry | Can we reproduce bond energies? | [QuantumH2 v0.1](#how-deep-is-the-hydrogen-well) and [v0.2](#what-does-a-second-qubit-test) **passed offline**. The small basis overbinds H₂. [QuantumHeH v0.1 failed offline](#what-limited-the-helium-hydride-test). The same basis gives too little binding and the energy measurements lack precision. Hardware unrun. | How do more orbitals affect the curves? Can a different measurement meet the uncertainty limit? |
 | Plasma layer | How much wave power gets through? | [XB-10 PASS](#what-happens-when-the-wave-reaches-plasma). Seven columns transmitted less than 0.065% at either low frequency and about 69% and 88% at the higher ones. [KD PASS](#could-another-program-reproduce-the-guided-walk) on 391 trajectories. [XB-10b PASS](#what-supplied-the-heat) for scattering and heating with energy from the support. [LB PASS](../runs/2026-12-28_grover_slab_cleanroom.md) for the heat record. [XB-11 FAIL](../runs/2026-12-28_walker_magnetized_plasma.md) only on the transient echo. [MB](#did-the-walker-take-the-same-steps) matched the integer history. [XB-11b](#can-we-predict-a-fresh-echo) predicted fresh echoes given measured current. | Can we predict both the current and the reflection before launch? |
 | Drift | Can we predict the difference from steady southward motion? | [XB-8b FAIL](#how-fast-did-the-drift-error-fall) for the rate. [XB-8c PASS](#could-we-predict-which-way-the-packet-would-go) for 27 signed forecasts on six launches. | How large are the relative errors? Does a stable rate appear in a predefined weak-field range? |
 | Camera | When is it cheaper to compute only what a camera sees? | For one cell in the 2D gas, the saving lasts until the cone spans 0.4 to 0.8 of the box width. One cone covers the flight of a camera moving below the speed limit. Keeping two outer layers cut peak memory by a factor of 4.1 at T = 128 (section 7.3). On the 16 × 16 EM torus, the [original medians](../runs/2026-12-25_em_cone.md#selected-cold-queries) favoured the full grid at tick 8 despite fewer local updates. For a [4 × 4 one-way query](../runs/2026-12-25_coupled_cone.md) four ticks ahead, side 13 first saved starting EM reads. Sparse timing advantages reversed more than once. | GPU timings, 3D, cheap rewinds and the cost of recording layer fingerprints. |
@@ -2499,15 +2508,32 @@ In [XB-7](#why-did-the-walker-miss-the-turn) the plan predicted that the origina
 
 ### What remains to be tested?
 
-The [roadmap](ROADMAP.md#upcoming-checks) separates completed results from proposed work. The following questions come from the [collision records](../runs/2026-12-29_rm12.md), [refit](#what-kept-the-ho2-count-high) and [outside reviews](#what-did-uj-and-uk-find). Fix new predictions and comparison rules before collecting data.
+The [roadmap](ROADMAP.md#upcoming-checks) separates proposed work from completed studies. [RM-13](#where-did-the-extra-water-come-from), [RM-14](#when-does-a-breakup-count) and the [UL and UM reviews](#what-did-ul-and-um-find) put a measurement of collision rates first. Fix predictions and decision rules before collecting new data.
 
 | Question | What to compare next |
 | --- | --- |
-| Can the forces describe a change of partner? | Check the sign of the reaction energy and both sides of the barrier for H₂ + OH → H₂O + H. Vary approach angle and collision energy separately. Check O + H₂ and H + O₂ as well. |
-| Why does HO₂ persist? | Follow each H–O–O group at every fine step. Separate formation, loss and brief crossings of the counting threshold. Vary the interval between bath resets on matched starts and use independent preparations. |
+| Do isolated collisions give the right rates? | [WA / RM-15](#which-collisions-should-we-test) would compare three force laws at three temperatures, starting with H₂ + OH. |
+| Why does HO₂ persist? | Use fresh starting arrangements and match the actual gas temperatures. Measure lasting products after HO₂ meets H or OH. Report strict bond counts alongside lifetimes that allow short interruptions. |
 | Does the mixture forget its start? | After the reaction checks, repeat both starting mixtures on fresh preparations. Report end counts and late means separately. Allow for the high density of this small box when choosing the observation time. |
-| Can the electronic model improve the forces? | Compare energies and forces with a larger orbital basis. A physical two-qubit test would need its own approved and frozen record. |
-| Do the tests catch small errors? | Repeat UJ’s changes on the consolidated code with the native extension built. Separate a genuinely unchanged result from a skipped test or a missed change in behaviour. |
+| Can the electronic model improve the forces? | Test larger sets of orbitals against independent energy and force data. Reconsider the HeH⁺ measurement design before any hardware proposal. |
+| Do the tests catch small errors? | Check [UL’s four remaining changes](#what-did-ul-and-um-find) against the complete suite. Distinguish a missed change in behaviour from an unchanged answer or a skipped test. |
+
+#### Which collisions should we test?
+
+**Proposed WA / RM-15.** Start with H₂ + OH → H₂O + H. In a dilute gas, the rate of this reaction per unit volume is the rate constant *k(T)* times the two reactant number densities. For isolated encounters the same constant is the thermal average of relative speed times the effective area that leads to reaction. A molecule can have enough energy and still miss if it approaches from the wrong direction.
+
+Use the same incoming conditions for [v0.6 ADAPTIVE](contracts/CONTRACT_ReactiveMD_v0.6.md), [v0.8 ATCT](contracts/CONTRACT_ReactiveMD_v0.8.md) and [v0.9 TRANSFER](contracts/CONTRACT_ReactiveMD_v0.9.md). Sample speeds, rotations and vibrations appropriate to **1,000, 1,500 and 2,000 K**. Vary the orientation and the sideways offset of the collision. Extend the largest offset until the estimated rate settles. Follow the integer motion without a bath. Require separated products to survive at least **200 femtoseconds** before crediting a reaction.
+
+| Incoming partners | Outcomes to score separately |
+| --- | --- |
+| H₂ + OH, O + H₂, H + O₂ | H₂O + H, OH + H, and OH + O respectively |
+| H + HO₂ | Two OH groups, or H₂ + O₂ |
+| OH + HO₂ | H₂O + O₂ |
+| H + O₂ | Temporary capture as HO₂ |
+
+Compare each estimate with a measured or evaluated rate constant at the same temperature, in the same direction and units. Report trials, successes and uncertainty, including an upper limit when no reaction is observed. **Capture needs a separate comparison.** A third molecule can carry away energy and stabilize HO₂. An isolated capture does not by itself predict the pressure-dependent rate of stable HO₂ formation.
+
+If a rate misses, examine the barrier height, the range of angles that work and where the energy goes before changing the forces. The [path fits](../runs/2026-12-29_rm13.md#what-the-seven-numbers-measure) and [contact counts](../runs/2026-12-29_rm14.md#5-what-the-evidence-supports) supply reasons for this test. Neither supplies its result.
 
 ## 11. What is still open in the design
 
@@ -3249,22 +3275,42 @@ The [collection](https://github.com/ChapmIndustries/simulation-theory/tree/ada99
 
 ##### Checking the chemistry follow-ups
 
-Use [f3c79cc](https://github.com/ChapmIndustries/simulation-theory/tree/f3c79cc3bb82a885d0c19ab7f689236678cfc7e2) for TB–TD. TA’s source is listed separately below. These SHA-256 digests identify the local plans. They supply no independent timestamp. Keep the RM-9 replay and path scan separate from the RM-12 decision.
+[TB–TD](https://github.com/ChapmIndustries/simulation-theory/tree/f3c79cc3bb82a885d0c19ab7f689236678cfc7e2) recorded the earlier cooling, circuit and replay studies. Use [aa725ef](https://github.com/ChapmIndustries/simulation-theory/tree/aa725ef34d509fe607f9554555cfdb56356916d7) for the RM-11 port and VA–VD. The SHA-256 digests identify local plans. They supply no independent timestamp. Keep the RM-9 replay and path scan separate from the RM-12 decision.
 
 | Study | SHA-256 of the plan | Record to check |
 | --- | --- | --- |
-| [TA · RM-11](#rm-11-source) | `669ed1c5046abda84efe6eb18914ff7df4830b106d721f875e98d68c5cea022a` | [Late counts](#what-kept-the-ho2-count-high) in the supplied run note, pending landing. |
+| [TA · RM-11](../runs/2026-12-29_reactive_md_rm11_REGISTRATION.md) | `669ed1c5046abda84efe6eb18914ff7df4830b106d721f875e98d68c5cea022a` | [Original targets](#what-kept-the-ho2-count-high) and [VA replay](#rm-11-source). |
 | [TB · RM-12](../runs/2026-12-29_rm12_REGISTRATION.md) | `0177e1bac4661c1e9434757e490bb5e0e620c510eec5a00d6044e9b182da382e` | [Receipts](../runs/2026-12-29_rm12_receipts.json) and [file guide](../runs/2026-12-29_rm12.md#reproduction-and-file-guide). Compare each key separately. |
 | [TC · QuantumH2 v0.2](../runs/2026-12-29_quantum_h2_v02_REGISTRATION.md) | `2fd91d40e2e288bb88537a8a408e78263e6e5ba799ebaf412ba6badaddf4b2a7` | [Forecast](../runs/2026-12-29_quantum_h2_v02.md#forecast). The offline option `--tc` selects two qubits. The default still runs the original draft. |
 | [TD · software replay](../runs/2026-12-29_td_REGISTRATION.md) | `303143d173d867e6e7e76d80f7b78f64bfd87a882d77b7476db3c05cc3a884d3` | [Comparison procedure](../runs/2026-12-29_td.md#reproduction) and [retired paths](ARCHIVE.md#chemistry-laws-on-29-december-2026). |
+| [VA · RM-13](../runs/2026-12-29_rm13_REGISTRATION.md) | `d62c144335736bdecf7c37121ed327c371b7271ad48bb695e56f41b0c1f27455` | Compare [path heights](../runs/2026-12-29_rm13.md#what-the-seven-numbers-measure), [history digests](../runs/2026-12-29_rm13.md#digests) and the paired gas counts separately. |
+| [VB · RM-14](../runs/2026-12-29_rm14_REGISTRATION.md) | `7c68a9b740d2cdc42c048a835a5ee98dd887e99f22060b7e57f5090ecf6856a1` | [Scores and hashes](../runs/2026-12-29_rm14_results.json), [nine runs](../runs/2026-12-29_rm14_cells.tsv) and [data guide](../runs/2026-12-29_rm14.md#7-verification-and-reading-the-files). |
+| [VC · QuantumHeH v0.1](../runs/2026-12-29_quantum_heh_REGISTRATION.md) | `fbfe1ca57813ef229768b32347e1deb050565f3f0528258fd481d38ad88a403b` | [Molecular check and offline forecast](../runs/2026-12-29_quantum_heh.md#verification-and-reproduction). Hardware on hold. |
+| [VD · UJ tests](../runs/2026-12-29_vd_REGISTRATION.md) | `3857a7311b2bbed3a53aa1fb2ec0da0efdf946918bfa1bd40c07b0e18fea05a2` | [Regression coverage](#which-errors-do-the-new-tests-catch). The plan also describes a historical comparison. |
 
 **What did TD combine?** One [heat_bath.py](../src/simtheory/contracts/heat_bath.py) holds the constant and scheduled rules and the paired starting states. Each law keeps its own parameter order, draws and identifiers. The [forecast module](../src/simtheory/bath_forecast.py) selects RM5, RM7 or RM9 separately from the ledger. The [reactive_md package](../src/simtheory/contracts/reactive_md/__init__.py) provides `BOND_ORDER` and shares [block handling](../src/simtheory/contracts/reactive_md/blocks.py) across `SYNCHRONIZED`, `ADAPTIVE` and `PEROXIDE`. [Coordination terms](../src/simtheory/contracts/reactive_md/coordination.py) still distinguish the peroxide law. The [archive](ARCHIVE.md#chemistry-laws-on-29-december-2026) identifies all 14 retired paths at `ada99f7`. Published measurements retain their original implementations.
 
-**What matched?** The [replay](../runs/2026-12-29_td.md) covered 65,536 blocks in each of four RM-4 cases, both seeds of RM-5 and RM-7 through tick 4,096, the first 16 RM-8 mixture blocks and both RM-9 starts through tick 8,192. The TD handoff reports 11 matching records and three byte-identical regenerated forecasts. These checks preserve earlier results within their stated ranges. They add no new measurement of how much water forms.
+**What matched?** The [replay](../runs/2026-12-29_td.md) covered 65,536 blocks in each of four RM-4 cases, both seeds of RM-5 and RM-7 through tick 4,096, the first 16 RM-8 mixture blocks and both RM-9 starts through tick 8,192. The TD handoff reports 11 matching records and three byte-identical regenerated forecasts. These checks preserve earlier results within their stated ranges. [Claude’s integration check](reviews/VERIFY_TA-TE_Claude_2026-12-29.md) also matched the block and bond records of all six RM-12 runs, the earlier transfer scan and the QuantumH2 v0.2 forecast. Replaying the same starts adds no independent measurement of water formation.
 
 ##### RM-11 source
 
-The planned repository path is **runs/2026-12-29_reactive_md_rm11.md** (pending landing). The [base](https://github.com/ChapmIndustries/simulation-theory/tree/f3c79cc3bb82a885d0c19ab7f689236678cfc7e2) does not contain that note or the v0.8 source. The evidence here comes from the registration and run note in `TA-handoff_ChatGPT_2026-12-29d.txt`, in the project’s shared 04_Research_Notes folder. The run-note body has SHA-256 `d7171d5e5c33550144ed26d9b46470777fd6eddbd9b5ed60074d4f2dcd7eefb0`. [Gemini UK](reviews/REVIEW_RM9-RM10-QH2_UK_Gemini_2026-12-29.md) includes a collection note about the scans. The [count comparison](#what-kept-the-ho2-count-high) comes from TA.
+TA’s original report in `TA-handoff_ChatGPT_2026-12-29d.txt` gives the [RM-11 counts](#what-kept-the-ho2-count-high) and the long sequences of repeated sightings. Its run-note body has SHA-256 `d7171d5e5c33550144ed26d9b46470777fd6eddbd9b5ed60074d4f2dcd7eefb0`. The [v0.8 contract](contracts/CONTRACT_ReactiveMD_v0.8.md), [shared implementation](../src/simtheory/contracts/reactive_md/coordination.py) and [original plan](../runs/2026-12-29_reactive_md_rm11_REGISTRATION.md) are in this checkout.
+
+VA’s [historical replay](../runs/2026-12-29_rm13.md#isolated-molecules-and-historical-replay) reproduced the isolated molecules, path scans and angle checks. [All eight progress records and 22 final fields](../runs/2026-12-29_rm13.md#digests) matched apart from timing. The v0.8 water and HO₂ values in RM-13 were known replay targets. The new prediction concerned the change under v0.9.
+
+##### Which errors do the new tests catch?
+
+[Grok UJ](reviews/REVIEW_SA-SD_UJ_Grok_2026-12-29.md) listed 11 changes that individual test runs had missed or skipped. The [VD plan](../runs/2026-12-29_vd_REGISTRATION.md#uj-probes) separates ten changes that affect behaviour from one control that merely adds zero. The [collection record](https://github.com/ChapmIndustries/simulation-theory/commit/aa725ef34d509fe607f9554555cfdb56356916d7) reports the fixes. The tests now check the following results directly.
+
+| UJ cases | What must stay the same |
+| --- | --- |
+| 5, 6 | [Atom totals](../tests/test_bath_forecast.py) accept a discrepancy just inside the tolerance and reject one just outside it. |
+| 9, 11, 20 | [HO₂ and H₂O₂ energies](../tests/test_reactive_md_peroxide.py) agree in integer units at fixed atom positions. |
+| 13, 14 | An [independent calculation](../tests/test_sc_clean_room.py) produces the expected receipt for a step with a coasting atom. |
+| 15, 22 | [Length and energy conversions](../tests/test_h2_curve.py) retain the specified constants even when rounding would hide the change in a plot. |
+| 18 | [Both RM-9 starting states](../tests/test_rm9.py) give the published digests even without the compiled extension. This check had been skipped. |
+
+These checks protect the software against specific changes. The [additional replay procedure](../runs/2026-12-29_vd_REGISTRATION.md#td-identity) describes what to compare. The earlier [TD report](../runs/2026-12-29_td.md) remains the result record for that comparison.
 
 ##### Running on a smaller computer
 
@@ -3352,6 +3398,7 @@ The following reviewer ratings apply to the earlier work named in each record. T
 | [Grok UF](reviews/REVIEW_QA-QD_UF_Grok_2026-12-29.md) and [Gemini UG](reviews/REVIEW_RM5_RM6_RM4_XB16_UG_Gemini_2026-12-29.md) | QA–QD, including cooling and isolated water. | [Timing, tests and physics](#what-did-uf-through-ui-find). UG overall **8.2/10**. |
 | [Grok UH](reviews/REVIEW_UH_RA-RD_Grok_2026-12-29.md) and [Gemini UI](reviews/REVIEW_UI_RM7-RM8-XB17_Gemini_2026-12-29.md) | RA, RB, RD and the scope of a quantum test. | [Caveats and priorities](#what-did-uf-through-ui-find). UI overall **7/10**. |
 | [Grok UJ](reviews/REVIEW_SA-SD_UJ_Grok_2026-12-29.md) and [Gemini UK](reviews/REVIEW_RM9-RM10-QH2_UK_Gemini_2026-12-29.md) | RM-9, RM-10 and QuantumH2 v0.1. UJ also covered SC. | [Tests and physical limitations](#what-did-uj-and-uk-find). UK rated the reviewed set **5/10**. |
+| [Grok UL](reviews/REVIEW_UL_Grok_TB-TE_2026-12-29.md) and [Gemini UM](reviews/REVIEW_UM_Gemini_RM11-RM12-QH2_2026-12-29.md) | UL examined TD, TB and TC. UM covered RM-11, RM-12 and QuantumH2 v0.2. | [Review findings](#what-did-ul-and-um-find). UL **8.5/10** and UM **8.3/10** for their respective sets. |
 
 ###### Priorities from the PR 125 reviews
 
@@ -3454,9 +3501,17 @@ UE’s first priority (P0) was a local bath with an exact record of heat transfe
 | [Grok UJ](reviews/REVIEW_SA-SD_UJ_Grok_2026-12-29.md) | RM-9 **6**, RM-10 **6**, SC **9**, QuantumH2 v0.1 **8** | Tested the code at `ada99f7` without repeating the long experiments. The missing `gmpxx.h` header prevented the native build. |
 | [Gemini UK](reviews/REVIEW_RM9-RM10-QH2_UK_Gemini_2026-12-29.md) | RM-9 **5**, RM-10 **5**, QuantumH2 v0.1 **7**. Combined **5**, with **9** for rigor and **4** for realism. | Questioned the physical reaction paths, the low curvatures and torsional barriers in the oxygen fit and the limits of the small electronic basis. |
 
-**Which failures need a software fix?** Grok lowered the delivery scores for two reported scientific failures. Both experiments supplied a result and missed their targets. Changing a test to make the counts pass would erase evidence. In a separate exercise, Grok marked 11 of 24 deliberate code changes as surviving. One merely added zero and one lacked native coverage. The other nine concern tolerances, fitted constants, the independent calculation and unit conversions. They warrant checks against the intended behaviour. TD’s two new tests addressed the earlier UH review.
+**Which failures need a software fix?** Grok lowered the delivery scores for two reported scientific failures. Both experiments supplied a result and missed their targets. Changing a test to make the counts pass would erase evidence. In a separate exercise, Grok marked 11 of 24 deliberate code changes as surviving. One merely added zero and one lacked native coverage. The other nine concern tolerances, fitted constants, the independent calculation and unit conversions. [VD added direct checks](#which-errors-do-the-new-tests-catch) for these nine changes and the previously skipped case. TD’s two new tests addressed the earlier UH review.
 
 **How long should the gas take?** Gemini cautions that one dense pair of boxes can remain different after 52 ps. A more specific clue is the repeated appearance of the same 77 pairs. [Closer inspection](#how-hard-is-it-to-move-one-hydrogen) distinguishes returns to the same partner from transfers to a new one. UK recommends checking reaction paths before a longer run and keeping the small basis’s excess binding out of the classical fit. Neither review reassessed the entire project.
+
+##### What did UL and UM find?
+
+**[Grok UL](reviews/REVIEW_UL_Grok_TB-TE_2026-12-29.md)** scored TD **9**, TB **8**, TC **9** and the set **8.5/10**. Missing GMP headers prevented the native build. Grok did not repeat the long trajectories. Individual test files detected 14 of 20 deliberately introduced changes. Two of the six that escaped affected unit conversions below the precision of the plotted curve. [VD](#which-errors-do-the-new-tests-catch) checks the constants directly. Four other edits change the forecast cutoff, a forecast coefficient, block length or the rule identifier. An edit that escapes one test file may still fail elsewhere. Check those four against the full suite.
+
+**[Gemini UM](reviews/REVIEW_UM_Gemini_RM11-RM12-QH2_2026-12-29.md)** scored RM-11 **7.5**, RM-12 **9**, QuantumH2 v0.2 **8.5** and the set **8.3/10**. The review recommended checking H₂ + OH in isolation before another long bath run. The 1.07 eV rise and uphill reaction belonged to the older rule. [RM-13](#where-did-the-extra-water-come-from) brought the peak close to the chosen target but left the collision rate unknown. [RM-14](#when-does-a-breakup-count) supports cooling as one contributor to persistence. How often groups form and how long they remain together are separate questions.
+
+For hydrogen, UM recommended current calibration of the chosen qubit pair and a confirmed processor budget below 20 seconds before considering hardware. The [helium hydride study](#what-limited-the-helium-hydride-test) failed its own offline requirement. Neither review changed the project scores.
 
 **Project scorecard.** In v1.0.28, science moved from **8.5 to 9.0** and engineering from **8.0 to 8.5** out of ten. The [roadmap](ROADMAP.md) explains the timing and cutoff tests, local rendering and verified chains behind the changes. The ratings carry forward unchanged. SO and SP reported no priority-zero issues in their scopes. XA-1 addresses SO’s request for signed accounting. [SQ](https://github.com/ChapmIndustries/simulation-theory/blob/3f079e7e5806d9d57c9b3c904bb3a618223df0fe/handoff/reviews/REVIEW_PR112_Grok_SQ_2026-12-26.md) supplied the walk-weight bound. SS and ST cover PR 113. SU covers PR 114. SV evaluates XB-3 only. SW scores PR 115 and SX evaluates XB-4. SY scores PR 116 and SZ evaluates XB-5. The ratings apply to those scopes. [TA](../handoff/reviews/REVIEW_TA_PR117_Grok_2026-12-26.md) reviewed PR 117. [TF](../handoff/reviews/REVIEW_TF_PR119_Grok_2026-12-27.md) assessed the earlier snapshot at `9adeaa0`, before EA corrected the instability estimate.
 
@@ -4609,7 +4664,7 @@ No hardware access is required to replay these software attack experiments.
 
 ### Experiment index
 
-Use this index to find the code for a question. It covers the top-level Python programs in [experiments at the December 29 cutoff](https://github.com/ChapmIndustries/simulation-theory/tree/f3c79cc3bb82a885d0c19ab7f689236678cfc7e2/experiments). The original [PR 129 programs](https://github.com/ChapmIndustries/simulation-theory/tree/2864ae48a46026c9decdc298adcf6996fdba89e1/experiments) retain their historical links. The [run notes](../runs/) give the inputs and limits of each study. Some programs plan a test or check existing data. [WE-AB-1](#auditing-the-fez-job) has an archived record. [WE-AB-2](#could-the-chip-also-represent-position) has a frozen plan and a live mode. Its one run is pending.
+Use this index to find the code for a question. It covers the top-level Python programs in [experiments at the December 29 cutoff](https://github.com/ChapmIndustries/simulation-theory/tree/aa725ef34d509fe607f9554555cfdb56356916d7/experiments). The original [PR 129 programs](https://github.com/ChapmIndustries/simulation-theory/tree/2864ae48a46026c9decdc298adcf6996fdba89e1/experiments) retain their historical links. The [run notes](../runs/) give the inputs and limits of each study. Some programs plan a test or check existing data. [WE-AB-1](#auditing-the-fez-job) has an archived record. [WE-AB-2](#could-the-chip-also-represent-position) has a frozen plan and a live mode. Its one run is pending.
 
 <details>
 <summary>Find a program by question</summary>
@@ -4666,13 +4721,17 @@ Use this index to find the code for a question. It covers the top-level Python p
 | How fast can we check a mixture? [RM-8 PASS](../runs/2026-12-29_reactive_md_rm8.md) | [Plan](../runs/2026-12-29_reactive_md_rm8_REGISTRATION.md), [rule](contracts/CONTRACT_ReactiveMD_v0.6.md), [runner](../experiments/reactive_md_rm8.py), [native kernel](../src/simtheory/_rm8.cpp), [tests](../tests/test_reactive_md_adaptive.py) |
 | Do two starts converge? [RM-9 FAIL](../runs/2026-12-29_rm9.md) | [Plan](../runs/2026-12-29_rm9_REGISTRATION.md), [forecast](../runs/2026-12-29_rm9_forecast.json), [runner](../experiments/rm9.py), [scorer](../src/simtheory/rm9_score.py), [tests](../tests/test_rm9_score.py) |
 | Do the new O–O terms improve the mixture? [RM-10 FAIL](../runs/2026-12-29_reactive_md_rm10.md) | [Plan](../runs/2026-12-29_reactive_md_rm10_REGISTRATION.md), [rule](contracts/CONTRACT_ReactiveMD_v0.7.md), [boxes](../experiments/reactive_md_rm10.py), [isolated molecules](../src/simtheory/rm10_minima.py), [tests](../tests/test_reactive_md_peroxide.py) |
-| Does the refit change the ignited counts? [RM-11 FAIL](#what-kept-the-ho2-count-high) | [runs/2026-12-29_reactive_md_rm11.md](#rm-11-source) (pending landing). The TA handoff includes the plan and implementation. |
+| Does the refit change the ignited counts? [RM-11 FAIL](#what-kept-the-ho2-count-high) | [Plan](../runs/2026-12-29_reactive_md_rm11_REGISTRATION.md), [ATCT rule](contracts/CONTRACT_ReactiveMD_v0.8.md), [reactive_md_rm11.py](../experiments/reactive_md_rm11.py), [rm11_isolated.py](../experiments/rm11_isolated.py), [rm11_paths.py](../experiments/rm11_paths.py), [tests](../tests/test_reactive_md_rm11.py) |
 | Do four temperature stages bring the starts together? [RM-12 FAIL](../runs/2026-12-29_rm12.md) | [Plan](../runs/2026-12-29_rm12_REGISTRATION.md), [rm12.py](../experiments/rm12.py), [rm12_score.py](../experiments/rm12_score.py), [receipts](../runs/2026-12-29_rm12_receipts.json), [tests](../tests/test_rm12.py) |
 | What happened when H₂ met OH? [RM-9 replay and transfer scan](../runs/2026-12-29_rm12.md#what-happened-between-frames) | [rm9_events.py](../experiments/rm9_events.py), [tick records](../src/simtheory/rm9_trace.py), [rm9_encounters.py](../experiments/rm9_encounters.py), [rm9_reach.cpp](../experiments/rm9_reach.cpp), [rm12_barrier.py](../experiments/rm12_barrier.py), [energies](../runs/2026-12-29_rm12_barrier.json) |
+| Does matching the barrier produce water from H₂? [RM-13 FAIL](../runs/2026-12-29_rm13.md) | [Plan](../runs/2026-12-29_rm13_REGISTRATION.md), [TRANSFER rule](contracts/CONTRACT_ReactiveMD_v0.9.md), [code](../src/simtheory/contracts/reactive_md/transfer.py), [shared runner](../experiments/reactive_md_rm11.py), [rm13_score.py](../experiments/rm13_score.py), [tests](../tests/test_reactive_md_transfer.py) |
+| Does cooling keep HO₂ together? [RM-14 FAIL](../runs/2026-12-29_rm14.md) | [Plan](../runs/2026-12-29_rm14_REGISTRATION.md), [reactive_md_rm14.py](../experiments/reactive_md_rm14.py), [rm14_analysis.py](../experiments/rm14_analysis.py), [rm14_mechanism.py](../experiments/rm14_mechanism.py), [episodes](../src/simtheory/ho2_episodes.py), [contacts](../src/simtheory/ho2_contacts.py), [energy](../src/simtheory/ho2_energy.py), [results](../runs/2026-12-29_rm14_results.json) |
 | Did shared rules preserve earlier results? [TD](../runs/2026-12-29_td.md) | [Plan](../runs/2026-12-29_td_REGISTRATION.md), [bath](../src/simtheory/contracts/heat_bath.py), [atom rules](../src/simtheory/contracts/reactive_md/__init__.py), [archive](ARCHIVE.md#chemistry-laws-on-29-december-2026) |
+| What catches UJ’s missed changes? [VD](#which-errors-do-the-new-tests-catch) | [Plan](../runs/2026-12-29_vd_REGISTRATION.md), [forecast](../tests/test_bath_forecast.py), [oxygen energies](../tests/test_reactive_md_peroxide.py), [independent receipt](../tests/test_sc_clean_room.py), [units](../tests/test_h2_curve.py), [RM-9](../tests/test_rm9.py) |
 | Can a second program recover these steps? [SC PASS](../runs/2026-12-29_sc_clean_room.md) | [Plan](../runs/2026-12-29_sc_clean_room_REGISTRATION.md), [comparison](../experiments/sc_clean_room.py), [tests](../tests/test_sc_clean_room.py), [clarifications](reviews/ERRATA_SC_HeatBath2_ReactiveMD06_2026-12-29.md) |
 | Where is the H₂ minimum? [QuantumH2 v0.1 offline PASS](../runs/2026-12-29_quantum_h2.md) | [Plan](../runs/2026-12-29_quantum_h2_REGISTRATION.md), [rule](contracts/CONTRACT_QuantumH2_v0.1.md), [energy curve](../src/simtheory/quantum/h2_curve.py), [offline forecast](../src/simtheory/quantum/h2_draft.py), [tests](../tests/test_h2_curve.py) |
 | What can two qubits check? [QuantumH2 v0.2 offline PASS](../runs/2026-12-29_quantum_h2_v02.md) | [Plan](../runs/2026-12-29_quantum_h2_v02_REGISTRATION.md), [same energy model](../src/simtheory/quantum/h2_curve.py), [two-qubit forecast](../src/simtheory/quantum/h2_draft.py), [tests](../tests/test_h2_curve.py). Hardware unrun. |
+| Can two qubits measure HeH⁺ precisely enough? [QuantumHeH v0.1 offline FAIL](../runs/2026-12-29_quantum_heh.md) | [Plan](../runs/2026-12-29_quantum_heh_REGISTRATION.md), [rule](contracts/CONTRACT_QuantumHeH_v0.1.md), [curve](../src/simtheory/quantum/h2_curve.py), [offline forecast](../src/simtheory/quantum/heh_draft.py), [independent calculation](../scripts/audit_heh.py), [tests](../tests/test_heh.py). Hardware on hold and unrun. |
 | Can we replay the radiating packet? [HD](../runs/2026-12-27_radiate_ledger.md) | [radiate_ledger_check.py](../experiments/radiate_ledger_check.py), [ledger rule](../src/simtheory/radiate_ledger.py) |
 | What did the independent ledger store? [IC](../runs/2026-12-27_radiate_ledger_cleanroom.md) | [`archived: experiments/radiate_ledger_differential.py`](https://github.com/ChapmIndustries/simulation-theory/blob/619e31e92b0d99883e39e80b979e3bb9572bd4d0/experiments/radiate_ledger_differential.py), [`archived: impl/radiate_ledger_ref.py`](https://github.com/ChapmIndustries/simulation-theory/blob/619e31e92b0d99883e39e80b979e3bb9572bd4d0/impl/radiate_ledger_ref.py), [contract clarification](contracts/CONTRACT_RadiatingWalkLedger_v0.1.md#bytes) |
 | Does the corrected sum reproduce the record? [JB](../runs/2026-12-27_radiate_ledger_cleanroom2.md) | [Second reference](../impl/radiate_ledger_ref2.py), [comparison](../experiments/radiate_ledger_cleanroom2.py), [tests](../tests/test_radiate_ledger_ref2.py) |
@@ -4736,13 +4795,25 @@ Use this index to find the code for a question. It covers the top-level Python p
 
 ## Appendix D: change lists
 
-### Changes in v1.0.52
+### Changes in v1.0.53
 
-This edition and [Roadmap v1.9.38](ROADMAP.md) follow [v1.0.51](https://github.com/ChapmIndustries/simulation-theory/blob/f3c79cc3bb82a885d0c19ab7f689236678cfc7e2/docs/WHITEPAPER.md) and [v1.9.37](https://github.com/ChapmIndustries/simulation-theory/blob/f3c79cc3bb82a885d0c19ab7f689236678cfc7e2/docs/ROADMAP.md) at [f3c79cc](https://github.com/ChapmIndustries/simulation-theory/tree/f3c79cc3bb82a885d0c19ab7f689236678cfc7e2).
+This edition and [Roadmap v1.9.39](ROADMAP.md) follow [white paper v1.0.52](https://github.com/ChapmIndustries/simulation-theory/blob/aa725ef34d509fe607f9554555cfdb56356916d7/docs/WHITEPAPER.md) and [Roadmap v1.9.38](https://github.com/ChapmIndustries/simulation-theory/blob/aa725ef34d509fe607f9554555cfdb56356916d7/docs/ROADMAP.md) at [aa725ef](https://github.com/ChapmIndustries/simulation-theory/tree/aa725ef34d509fe607f9554555cfdb56356916d7).
 
 | Section | Change |
 | --- | --- |
-| [Atoms and molecules](#atoms-and-molecules) | Compared two ways to change the water count. Separated the pending RM-11 refit from RM-12’s staged cooling and the earlier RM-9 replay. |
+| [Atom identities](#where-did-the-extra-water-come-from) | Linked the RM-11 port and replay. Distinguished the RM-13 path fit from the failed prediction for a gas. |
+| [HO₂](#when-does-a-breakup-count) | Added the RM-14 time and count comparisons, including how often a change of label left the partners close. |
+| [Helium hydride](#what-limited-the-helium-hydride-test) | Separated the electronic model’s error from the poor precision of simulated measurements. Recorded the hardware hold. |
+| [Reproduction](#checking-the-chemistry-follow-ups), [reviews](#what-did-ul-and-um-find) and [index](#experiment-index) | Added VA–VD sources, plan hashes, regression checks and the limits of the UL and UM reviews. Project ratings unchanged. |
+| [Next test](#which-collisions-should-we-test) | Set out the proposed comparison with measured collision rates before more long runs in a bath. |
+
+### Changes in v1.0.52
+
+White paper v1.0.52 and [Roadmap v1.9.38](https://github.com/ChapmIndustries/simulation-theory/blob/aa725ef34d509fe607f9554555cfdb56356916d7/docs/ROADMAP.md) followed [v1.0.51](https://github.com/ChapmIndustries/simulation-theory/blob/f3c79cc3bb82a885d0c19ab7f689236678cfc7e2/docs/WHITEPAPER.md) and [v1.9.37](https://github.com/ChapmIndustries/simulation-theory/blob/f3c79cc3bb82a885d0c19ab7f689236678cfc7e2/docs/ROADMAP.md) at [f3c79cc](https://github.com/ChapmIndustries/simulation-theory/tree/f3c79cc3bb82a885d0c19ab7f689236678cfc7e2).
+
+| Section | Change |
+| --- | --- |
+| [Atoms and molecules](#atoms-and-molecules) | Compared two ways to change the water count. Separated the RM-11 refit from RM-12’s staged cooling and the earlier RM-9 replay. |
 | [Hydrogen transfer](#how-hard-is-it-to-move-one-hydrogen) | Reported contact depth, partner identity, the constrained barrier and the sign of the reaction energy. |
 | [Quantum chemistry](#what-does-a-second-qubit-test) | Added the independent spectrum check and synthetic noise forecast. Hardware remains unrun. |
 | [Reproduction](#checking-the-chemistry-follow-ups) and [reviews](#what-did-uj-and-uk-find) | Added the four plan hashes, TD’s archive and replay coverage, UJ and UK, and the updated [experiment index](#experiment-index). Project scores stand. |
@@ -5271,13 +5342,17 @@ The main text of sections 1 to 4 is written for a first-time reader. This append
 | **Local prediction on related histories** | [XB-17 PASS](#can-the-third-stroke-predict-the-first-impulse). All 48 first impulses matched. |
 | **Local pre-run prediction** | [RM-9 FAIL](#does-the-starting-mixture-still-matter). Water counts remained separated by more than the allowed eight. |
 | **Local calibration and prediction** | [RM-10 FAIL](#what-did-the-new-oxygen-terms-change). Isolated targets passed. Ignited count changes missed. |
-| **Local fit and prediction, pending landing** | [RM-11 FAIL](#what-kept-the-ho2-count-high). Both late counting targets missed. |
+| **Local fit and prediction** | [RM-11 FAIL](#what-kept-the-ho2-count-high). Both late counting targets missed. |
 | **Local comparison of two starts** | [RM-12 FAIL](#did-staged-cooling-bring-the-boxes-together). Zero of three endpoint agreements and zero of three late agreements. |
 | **Exploratory** | [RM-9 contact replay and H₂ + OH energy scan](#how-hard-is-it-to-move-one-hydrogen). No new O–H edge in the tracked contacts. |
+| **Local calibration and paired prediction** | [RM-13 FAIL](#where-did-the-extra-water-come-from). All seven path heights passed. Two of the three gas predictions failed. |
+| **Local comparison of cooling intervals** | [RM-14 FAIL](#when-does-a-breakup-count). The late count missed. Restricted lifetime and most common loss passed. |
+| **Software regression** | [VD](#which-errors-do-the-new-tests-catch) added direct checks for ten UJ changes, including a previously skipped case. |
 | **Software replay** | [TD](#checking-the-chemistry-follow-ups). Eleven comparison records matched. |
 | **Independent implementation** | [SC PASS](../runs/2026-12-29_sc_clean_room.md). All six specified comparisons agreed. The empty-input probe was separate. |
 | **Local electronic benchmark** | [QuantumH2 v0.1 offline PASS](#how-deep-is-the-hydrogen-well). Hardware unrun. |
 | **Local circuit and noise forecast** | [QuantumH2 v0.2 offline PASS](#what-does-a-second-qubit-test). Hardware unrun. |
+| **Local electronic benchmark and noise forecast** | [QuantumHeH v0.1 offline FAIL](#what-limited-the-helium-hydride-test). 0/512 jobs qualified. Hardware on hold and unrun. |
 | **Software regression** | [GB PASS](../runs/2026-12-27_xb6_helper_move_REGISTRATION.md). XB-6 and EA shared routines without changing the four output streams. |
 | **Independent implementation** | [CB PASS](../runs/2026-12-26_walk_light_cleanroom.md). The two programs agreed on 3,488 transitions plus 278 initial states. The [errata](contracts/ERRATA_RationalPhaseWalk_v0.3.md) remain proposals. |
 | **Independent implementation** | [BB PASS](../runs/2026-12-26_walk_waves_cleanroom.md). Zero differences on 3,825 spatial walk states and fingerprints, including starts. |
@@ -5786,7 +5861,7 @@ All [1,151 complete H₂ + OH visits](../runs/2026-12-29_rm9_radicals.tsv) ended
 | Highest point above the start | +1.069 eV | +0.244 eV |
 | Products minus reactants | +0.1236 eV | −0.722 eV |
 
-The reference is the CCSD(T)/cc-pVQZ result tabulated by Truong and Evans (1994), read in reverse for this reaction. The **1.07 versus about 0.24 eV** comparison concerns potential energy. The [temperature dependence of a rate](../runs/2026-12-29_rm12.md#physical-rate-comparison-and-time-to-agreement) measures something different. In the model, breaking H₂ costs 4.7446 eV and adding the second O–H bond recovers 4.621 eV. That leaves the products too high even if a different approach lowers the peak. We have no global minimum barrier, measured rate or unique explanation for the mixture.
+The reference is the CCSD(T)/cc-pVQZ result tabulated by Truong and Evans (1994), read in reverse for this reaction. The **1.07 versus about 0.24 eV** comparison concerns potential energy. The [temperature dependence of a rate](../runs/2026-12-29_rm12.md#physical-rate-comparison-and-time-to-agreement) measures something different. Under the earlier v0.6 rule, breaking H₂ costs 4.7446 eV and adding the second O–H bond recovers 4.621 eV. That leaves the products too high even if a different approach lowers the peak. We have no global minimum barrier, measured rate or unique explanation for the mixture.
 
 #### What made the calculation faster?
 
@@ -5828,7 +5903,7 @@ The O–O correction fades with distance as the O–H attraction recovers. The e
 
 #### What kept the HO2 count high?
 
-**[TA · RM-11 locally registered FAIL](#rm-11-source)** (pending landing). The v0.8 comparison used one common ignited RM-10 checkpoint. It tested forces with periodic velocity resets, separately from the RM-12 bath. TA retained the counting rule and compared v0.6, v0.7 and v0.8 for 2,048 blocks each. The two older versions reproduced their published final, trace and sample digests.
+**[TA · RM-11 locally registered FAIL](#rm-11-source)**. The v0.8 comparison used one common ignited RM-10 checkpoint. It tested forces with periodic velocity resets, separately from the RM-12 bath. TA retained the counting rule and compared v0.6, v0.7 and v0.8 for 2,048 blocks each. The two older versions reproduced their published final, trace and sample digests.
 
 **What improved?** The refit targeted the energy required to separate each of six molecules into atoms at 0 K, using Active Thermochemical Tables version 1.222. This uses a different energy convention from the earlier well depths. The largest reported fitting error was 0.006103% against 3% allowed. All eight outward stretches passed. The extra O–O minima disappeared on those cuts and on two additional scans that allowed the O–H lengths to relax. Other geometries remain possible.
 
@@ -5843,7 +5918,53 @@ The three constrained paths were H + O₂ → HO₂, H + HO₂ → 2 OH via H₂
 
 **Repeated sightings explain much of the count.** Fifteen distinct H–O–O groups each appeared in at least 90 consecutive samples. Together they contributed 1,699 sightings across all 128 samples. At most 15 × 64 could fall in the first half. At least 739 of the final 1,008 sightings (73.3%) therefore came from those long sequences. This lower bound alone gives 11.55 HO₂ per late sample, well above three.
 
-The counter already excludes O–O distances beyond 1.60 Å. An extra well near 1.79 Å cannot directly add a counted HO₂ there. The same atoms might separate and rejoin between samples. Resolving formation and loss at every fine step, especially around a velocity reset, would help explain why the groups recur. One matched start leaves the generality of the small water deficit open.
+The counter already excludes O–O distances beyond 1.60 Å. An extra well near 1.79 Å cannot directly add a counted HO₂ there. The same atoms can separate and rejoin between samples. [RM-14](#when-does-a-breakup-count) examined these gaps under v0.7. One matched start leaves the generality of the small v0.8 water deficit open.
+
+#### Where did the extra water come from?
+
+**[VA · RM-13 locally registered FAIL](../runs/2026-12-29_rm13.md).** The v0.8 ATCT port reproduces [TA’s results](#rm-11-source). The [v0.9 TRANSFER correction](contracts/CONTRACT_ReactiveMD_v0.9.md) changes the energy when one hydrogen interacts with both another hydrogen and an oxygen. It uses the two local bond strengths. It reads no molecule labels or temperature. Both rules keep the same integer accounting, isolated molecule targets and sampling schedule.
+
+**What did we fit?** On a chosen route between reactants and products, record the highest energy above the separated reactants. Hold approach angles fixed for the H₂ + OH transfer. The [earlier scan](#how-hard-is-it-to-move-one-hydrogen) and [new comparison](../runs/2026-12-29_rm13.md#what-the-seven-numbers-measure) distinguish the height of the peak from the net change in energy.
+
+| H₂ + OH → H₂O + H | Peak above the start | Products minus reactants |
+| --- | ---: | ---: |
+| Earlier v0.6 surface | +1.068587 eV | +0.1236 eV |
+| v0.8 ATCT | 0 eV | −0.624 eV |
+| v0.9 TRANSFER | +0.244182 eV | −0.624 eV |
+
+The refit already made the products lower in energy. Relative to v0.8, the correction **raised** the peak. It matched the 0.244 eV target at a geometry where H–H still measured 0.74144 Å. At the [published geometry](../runs/2026-12-29_rm13.md#where-the-geometry-still-fails), with H–H stretched to 0.829 Å, v0.9 gave only 0.1806 eV. Matching the height left the location wrong.
+
+All [seven path targets](../runs/2026-12-29_rm13_REGISTRATION.md#before-trajectories) were within 0.008 eV of their specified values against a tolerance of 0.050 eV. Five already passed on v0.8. Four paths were unchanged. The targets include electronic barriers, a product threshold and entrances with no rise above the reactants. These are calibration and compatibility checks. They give no independent test of reaction rates.
+
+**What did the gas do?** The same 384 atoms started from the RM-10 ignited positions, including two waters and six HO₂ groups. Both runs used the same random velocity draws for 1,500 K every 64 blocks, beginning at block zero. Each ran for 2,048 blocks. The last 64 samples, taken 16 blocks apart, are correlated views of one matched pair of runs.
+
+| [Required changes](../runs/2026-12-29_rm13.md#registered-comparison) | ATCT | TRANSFER | Decision |
+| --- | ---: | ---: | --- |
+| Raise mean water count | 432/64 = 6.75 | 473/64 = 7.390625 | PASS |
+| Lower mean HO₂ count | 1,008/64 = 15.75 | 1,009/64 = 15.765625 | FAIL |
+| Consume more distinct H₂ pairs over the run | 3 | 1 | FAIL |
+
+The prediction required all three changes. Both runs finished with **7 waters and 15 HO₂**. A pair counted as consumed once the H–H bond was absent for two successive samples and at least one member had an oxygen bond in each. This rule can include pairs formed during the run. Of **59 initial pairs**, only one met it under ATCT and none under TRANSFER. Neither run put a hydrogen from those starting pairs into a water molecule in any late sample. The sampling cannot rule out a brief transfer between observations.
+
+**Why did the mean rise?** In the [atom records](../runs/2026-12-29_rm13.md#which-molecules-changed), oxygen 64 appeared with the same two hydrogens in 51 samples instead of 24, adding 27 sightings. Oxygen 274 changed one partner and contributed 64 instead of 50, adding 14. Together those 41 extra sightings account for the entire increase of 41/64. Repeated views of the same oxygen say little about how many new reactions occurred.
+
+#### When does a breakup count?
+
+**[VB · RM-14 locally registered FAIL](../runs/2026-12-29_rm14.md).** A [passive tracker](../src/simtheory/ho2_episodes.py) followed each hydrogen, central oxygen and terminal oxygen at every fine step. It recorded changes without altering the v0.7 PEROXIDE forces or the ledger. A spell lasts as long as the same three atoms meet the strict bond rule in the same roles. A single missing step ends it.
+
+Three random seeds each supplied three cooling runs on the same ignited positions. Every reset redrew velocities for all atoms at a nominal 1,500 K. The [common observation window](../runs/2026-12-29_rm14.md#1-what-was-compared) spanned the first 8,192 fine steps of each run. Two runs stopped short of the next allowed length. The late count uses steps 4,097 through 8,192. To compare lifetimes fairly, include spells beginning at steps 1 through 6,145 and count at most 2,048 steps per spell. Average within each seed, then give the seeds equal weight.
+
+| Fine steps between resets | Late mean HO₂ | Mean spell length with cap | Late mean temperature |
+| ---: | ---: | ---: | ---: |
+| 256 | 11.1849 | 1,580.07 | 1,527 K |
+| 1,024 | 12.3982 | 918.47 | 1,987 K |
+| 4,096 | 10.6816 | 881.06 | 2,391 K |
+
+**[Count failed, lifetime passed](../runs/2026-12-29_rm14.md#2-registered-tests).** The shortest interval added 0.503337 groups on average against a required increase of at least one. The middle interval gave the highest count. The shortest interval extended mean time together by a factor of 1.79337 against a minimum of 1.10, with the middle interval between the extremes. Cooling can help a group persist without raising its total population predictably.
+
+**The prediction for the most common breakup passed.** Of [267 losses](../runs/2026-12-29_rm14_exits.tsv), 150 left H + O₂, 98 formed H₂O₂ and 19 left OH + O. In 138 of the 150 H + O₂ cases, H stayed within 1.60 Å of an original oxygen throughout the observed absence. Only 12 went beyond 2.5 Å from both. Across all loss types the same ordered triple returned 208 times before the cutoff. These are changes under the counting rule. A label can change while the fragments are still close.
+
+**What might keep HO₂ around?** The [origin records](../runs/2026-12-29_rm14_origins.tsv) trace **78.14%** of late sightings to groups present at the start or H and O₂ already close at the start and still close at first capture. In [42 of 45 high-energy observations](../runs/2026-12-29_rm14.md#5-what-the-evidence-supports), a reset lowered the group’s estimated energy below the isolated H + O₂ threshold. In 91 contacts with OH, no immediate linked change produced water. These follow-up counts support a role for cooling and repeated contact. The temperature differences, shared geometry and repeated atoms limit causal conclusions. This test did not vary the depth of the energy well or measure a rate constant.
 
 #### How deep is the hydrogen well?
 
@@ -5874,6 +5995,23 @@ The [one-qubit hardware draft](QuantumH2_Hardware_DRAFT.md) estimates 14.9024 pr
 **What passed?** The [plan](../runs/2026-12-29_quantum_h2_v02_REGISTRATION.md#frozen-hardware-score) checks nine settings from three angles and three distances. At 0.74144 Å the primary energy estimate and interval must lie within 0.020 hartree of the reference. Corrected ZZ and W, including their lower bounds, must exceed 0.90 and 1.05 respectively. Raw W must exceed one. The other checks include calibration, all nine energies and the ordering around the central setting.
 
 The [offline forecast](../runs/2026-12-29_quantum_h2_v02.md#forecast) used a low-error qubit pair (136, 143) selected from a FakeFez snapshot dated 2025-02-26. All 512 simulated jobs passed the complete rule. The 95% Wilson interval was [0.992553, 1], above the required lower limit of 0.90. It describes sampling under that fixed noise model. It says nothing about subsequent device drift. The extra qubit tests correlations while leaving the basis error intact. This calculation neither follows a bond forming nor changes the ledger. A hardware test would require a separately reviewed and approved plan and physical record.
+
+#### What limited the helium hydride test?
+
+**[VC · QuantumHeH v0.1 offline FAIL](../runs/2026-12-29_quantum_heh.md). Hardware HOLD, UNRUN.** Helium hydride (HeH⁺) has two electrons like H₂ but two different nuclei. The symmetry that simplified the hydrogen calculation no longer removes the extra states. [In this encoding](../runs/2026-12-29_quantum_heh.md#why-retain-the-second-qubit), representing the relevant states needs both qubits. We prepared a state already calculated in software and asked how accurately we could measure its energy.
+
+**Does the electronic calculation agree with independent evidence?** In the same minimal set of orbitals (STO-3G), the [PySCF comparison](../runs/2026-12-29_quantum_heh.md#molecular-result) agreed to within 1.18 × 10⁻¹³ hartree across 60 energy levels. The [comparison with spectroscopy](../runs/2026-12-29_quantum_heh.md#comparison-with-spectroscopy) gives a different picture.
+
+| Bond property | Small orbital model | Spectroscopic fit | Relative error |
+| --- | ---: | ---: | ---: |
+| Equilibrium separation | 0.913522 Å | 0.7743 Å | +17.98% |
+| Well depth before zero-point motion | 1.49420 eV | 2.04031 eV | −26.77% |
+
+Two programs can agree within a model that puts the nuclei too far apart and binds them too weakly. This curve stays a benchmark. ReactiveMD currently represents hydrogen and oxygen and has no helium force law.
+
+**Could the simulated measurements recover even that model’s energies?** The [offline forecast](../runs/2026-12-29_quantum_heh.md#numerical-gates) used the same stored noise model as the two-qubit hydrogen study. All 512 synthetic jobs passed the correlation test. Only 40 came within 1.6 millihartree of both reference energies. None achieved the required standard error of 0.5 millihartree at either distance. Median standard errors were 3.105 at the model minimum and 2.372 at 1.20 Å, in the same units.
+
+**Zero of 512 jobs qualified.** The 95% Wilson interval for the pass probability under this simulation was [0, 0.007447]. Its lower end had to reach 0.90. For this [measurement method](../runs/2026-12-29_quantum_heh.md#why-increasing-shots-inside-the-cap-cannot-fix-this-design), even an ideal allocation requires at least 523,474 measurements before calibration. The entire budget was 40,960 including calibration. The proposal remains on hold. No quantum processor ran this experiment.
 
 ### Further detail moved out on 2026-12-16
 

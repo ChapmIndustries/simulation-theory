@@ -1,0 +1,8 @@
+# Post-primary independent precision check. Freeze before any index >=1000000 in this table.
+# Same protocol, disjoint seeds. No changes to G or primary predictions.
+# Target 95% Wilson endpoints within 30%. Cases 0,1,4 are water formation and OH feed.
+# Compare separately. Any combined Wilson results are descriptive only given stage selection.
+# law case T firstIndex count batchSize
+9	0	1500	1000000	8800	8
+9	1	1500	1000000	15500	16
+89	4	1500	1000000	840	1

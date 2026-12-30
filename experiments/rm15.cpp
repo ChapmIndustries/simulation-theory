@@ -1,0 +1,206 @@
+// RM-15. CPython batch stepper, no thermostat or ledger commits.
+// Build as _qct using instructions in reactive_md_rm15.py.
+#include "rm15_fit.h"
+
+namespace {
+constexpr int codes[][5]={{0,0,1,0},{1,0,0},{0,1,1},{0,0,1,1},{1,0,0,1,1}};
+constexpr int sizes[]={4,3,3,4,5}, cuts[]={2,1,1,1,2};
+constexpr int first[]={1,2,3,4,6};
+constexpr long mid=2048*Q;
+constexpr long radius10[]={40,27,29,45,56};
+constexpr int bit(int i,int j) {return 1<<(i*5+j);}
+struct Pattern {
+    int required, cross, channel;
+};
+struct Judge {
+    int c,n,s,wait,limit;
+    int links=0,seen=0,valid=0,separated=0,contact=-1,close=-1;
+    int since[12],runs[8]{},best[8]{},nt=0;
+    Pattern targets[12];
+    Judge(int k,int w,int l): c(k),n(sizes[k]),s(cuts[k]),wait(w),limit(l) {
+        std::fill_n(since,12,-1);
+        // Specify one product by its atom subset. Verify both stoichiometries
+        // by enumeration below. Other intrawater HH distances do not matter.
+        auto add=[&](int group,int required,int id) {
+            int mask=0;
+            for(int i=0;i<n;i++) for(int j=i+1;j<n;j++)
+                if(((group>>i)^(group>>j))&1) mask|=bit(i,j);
+            targets[nt++]={required,mask,id};
+        };
+        if(c==0) for(int h:{0,1,3}) {
+            int req=0;
+            for(int j:{0,1,3}) if(j!=h) req|=bit(std::min(j,2),std::max(j,2));
+            add(1<<h,req,1);
+        }
+        if(c==1 || c==2) for(int j:{1,2}) add(1<<(3-j),bit(0,j),first[c]);
+        if(c==2) for(int j:{1,2}) add(0,bit(0,j)|bit(1,2),7);
+        if(c==3) {
+            for(int j:{2,3}) add(1|(1<<j),bit(0,j)|bit(1,5-j),4);
+            add(3,bit(0,1)|bit(2,3),5);
+        }
+        if(c==4) for(int o:{0,3,4}) {
+            int req=0;
+            for(int h:{1,2}) req|=bit(std::min(o,h),std::max(o,h));
+            for(int i:{0,3}) for(int j:{3,4}) if(i<j && i!=o && j!=o) req|=bit(i,j);
+            add(6|(1<<o),req,6);
+        }
+    }
+    bool update(int tick,const V* x) {
+        int near=0, shell=0;
+        for(int i=0;i<n;i++) for(int j=i+1;j<n;j++) {
+            V d;
+            for(int k=0;k<3;k++) d[k]=x[i][k]-x[j][k];
+            I sq=square(d);
+            int m=bit(i,j), t=codes[c][i]+codes[c][j];
+            if(sq<=I(2*Q)*(2*Q)) {
+                near|=m;
+                if(i<s && j>=s && contact<0) contact=tick;
+            }
+            if(100*sq<=I(22*Q)*(22*Q)) shell|=m;
+            I cut=lo[t]*Q;
+            bool inner=10000*sq<cut*cut;
+            if(inner && i<s && j>=s && close<0) close=tick;
+            cut=hi[t]*Q;
+            if(inner) links|=m;
+            else if(10000*sq>=cut*cut) links&=~m;
+        }
+        if(contact<0) return false;
+        bool live=false;
+        for(int j=0;j<nt;j++) {
+            auto [req,mask,id]=targets[j];
+            // For HO2* either H-O arm may persist provided the O-O stays.
+            // Each partner set has its own consecutive-frame clock.
+            if((links&req)!=req || (links&mask)) {since[j]=-1;continue;}
+            seen|=1<<id;
+            if(mask&near) {since[j]=-1;continue;}
+            if(since[j]<0 && !(mask&shell) && tick-contact<=limit) {
+                since[j]=tick; runs[id]++; separated|=1<<id;
+            }
+            if(since[j]>=0) {
+                int time=tick-since[j];
+                best[id]=std::max(best[id],time);
+                if(time>=wait) {
+                    valid|=1<<id;
+                    if(id!=7) return true;
+                } else live=true;
+            }
+        }
+        return tick-contact>=limit && !live;
+    }
+    // Escape of the original pair at the launch radius (COM moving apart).
+    // Only cut short if original internal bonds remain and no new ones.
+    bool escaped(const V* x,const V* p) const {
+        constexpr int initial[]={bit(0,1)|bit(2,3),bit(1,2),bit(1,2),
+            bit(1,2)|bit(2,3),bit(0,1)|bit(2,3)|bit(3,4)};
+        if(links!=initial[c]) return false;
+        long a=0,d=0;
+        V u{},v{},z{};
+        for(int i=0;i<n;i++) {
+            long m=M[codes[c][i]];
+            (i<s?a:d)+=m;
+            for(int h=0;h<3;h++) {
+                (i<s?u:v)[h]+=m*(x[i][h]-mid);
+                if(i<s) z[h]+=p[i][h];
+            }
+        }
+        I sq=0,dot=0;
+        for(int h=0;h<3;h++) {
+            I w=I(u[h])*d-I(v[h])*a;
+            // Off-ledger shell test to one position unit per axis.
+            w/=a*d;
+            sq+=w*w; dot+=w*z[h];
+        }
+        I edge=I(radius10[c])*Q;
+        return sq>edge*edge/100 && dot>0;
+    }
+};
+void check(const V& v,long bound) {
+    for(long a:v) need(a>-bound && a<bound);
+}
+PyObject* array_py(const V* v,int n) {
+    PyObject* o=PyTuple_New(n);
+    for(int i=0;i<n;i++) PyTuple_SET_ITEM(o,i,Py_BuildValue("(lll)",v[i][0],v[i][1],v[i][2]));
+    return o;
+}
+// mode=-1 returns kicks, mode>0 returns exactly that many steps.
+// mode=0 runs the full product observer.
+PyObject* run(PyObject*,PyObject* args) {
+    try {
+        int law=number(item(args,0)), c=number(item(args,1));
+        int mode=number(item(args,4)), wait=number(item(args,5)), limit=number(item(args,6));
+        need(c>=0 && c<5 && (law==6 || law==8 || law==9));
+        need(mode>=-1 && mode<1000000 && wait>0 && wait<100000 && limit>0 && limit<100000);
+        static const Old old(knots(item(args,7)));
+        int n=sizes[c];
+        V x[5],p[5],kick[5],mom{};
+        for(int i=0;i<n;i++) {
+            x[i]=triple(item(item(args,2),i)); p[i]=triple(item(item(args,3),i));
+            check(p[i],1L<<52);
+            for(int h=0;h<3;h++) mom[h]+=p[i][h];
+        }
+        Judge obs(c,wait,limit);
+        int tick=0, status=0;
+        bool common=law==8;
+        for(;;tick++) {
+            for(int i=0;i<n;i++) for(long a:x[i]) need(a>mid/2 && a<mid+mid/2);
+            // If no mixed star is geometrically possible throughout this
+            // path, TRANSFER and ATCT have identical kicks, including at
+            // launch. Accumulate the certificate without looking at outcomes.
+            if(common) {
+                for(int h=0;h<n;h++) if(!codes[c][h]) {
+                    bool hh=false,oh=false;
+                    for(int i=0;i<n;i++) if(i!=h) {
+                        V delta;
+                        for(int k=0;k<3;k++) delta[k]=x[h][k]-x[i][k];
+                        I cut=fit::cutoff[codes[c][i]]*Q+100;
+                        if(10000*square(delta)<=cut*cut) (codes[c][i]?oh:hh)=true;
+                    }
+                    if(hh && oh) common=false;
+                }
+            }
+            if(mode==0) {
+                if(obs.update(tick,x)) {status=obs.valid&126?1:2;break;}
+                if(tick%16==0 && obs.escaped(x,p)) {status=0;break;}
+                if(obs.contact<0 && tick>=10*limit) {status=3;break;}
+            } else if(tick==mode) break;
+            if(law==6) old.eval(n,codes[c],x,kick);
+            else fit::Model().eval(n,codes[c],x,kick,law==9);
+            if(mode==-1) return array_py(kick,n);
+            for(int i=0;i<n;i++) {
+                check(kick[i],1L<<55);
+                V d;
+                for(int h=0;h<3;h++) {
+                    p[i][h]+=2*kick[i][h];
+                    d[h]=drift(p[i][h],128*M[codes[c][i]]);
+                    x[i][h]+=d[h];
+                }
+                need(square(d)<=I(Q)*Q);
+            }
+        }
+        for(int i=0;i<n;i++) for(int h=0;h<3;h++) mom[h]-=p[i][h];
+        need(mom==V{});
+        int i=first[c],j=c==2?7:c==3?5:0;
+        return Py_BuildValue("(iiiiiiiiiiiiNN)",tick,status,obs.contact,obs.close,obs.seen,obs.separated,
+            obs.valid,obs.best[i],obs.best[j],obs.runs[i],obs.runs[j],int(common),array_py(x,n),array_py(p,n));
+    } catch(const std::exception& ex) {PyErr_SetString(PyExc_ValueError,ex.what());return nullptr;}
+}
+PyObject* trace(PyObject*,PyObject* args) {
+    try {
+        int c=number(item(args,0)), wait=number(item(args,1));
+        need(c>=0 && c<5 && wait>0);
+        Judge obs(c,wait,1000000);
+        auto seq=item(args,2);
+        for(int t=0;t<length(seq);t++) {
+            V x[5];
+            for(int i=0;i<sizes[c];i++) {x[i]=triple(item(item(seq,t),i)); check(x[i],1L<<46);}
+            // Synthetic traces start at encounter.
+            obs.contact=0;
+            if(obs.update(t,x)) break;
+        }
+        return Py_BuildValue("(iii)",obs.seen,obs.separated,obs.valid);
+    } catch(const std::exception& ex) {PyErr_SetString(PyExc_ValueError,ex.what());return nullptr;}
+}
+PyMethodDef qct_api[]={{"run",run,METH_VARARGS,nullptr},{"trace",trace,METH_VARARGS,nullptr},{nullptr,nullptr,0,nullptr}};
+PyModuleDef qct_module={PyModuleDef_HEAD_INIT,"_qct",nullptr,-1,qct_api};
+}
+PyMODINIT_FUNC PyInit__qct(){return PyModule_Create(&qct_module);}

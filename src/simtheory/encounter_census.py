@@ -13,8 +13,10 @@ the order criterion as well as hysteresis and persistence. No ledger write.
 from __future__ import annotations
 
 import json
+from bisect import bisect_right
 from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import TypedDict
 
 import numpy as np
 from numpy.typing import NDArray
@@ -196,3 +198,110 @@ def compare(folder: Path, species: Elements, end: int, period: int, label: str) 
     other = buffered(folder, species, strict[0][1], end, period)
     c, d = summarize(label, "buffered", species, other, end, stride)
     return a + c, b + d
+
+
+# RM-22, off-ledger. A split starts the observation window, not an escape count.
+FOLLOW = 2048
+TAIL = 128
+FAR = 5 * Q // 2
+
+
+class Escape(TypedDict):
+    ids: ho2.Triple
+    t: int
+    verdict: str
+    interrupted_at: int | None
+    min_tail_r2: int | None
+
+
+class Persistence(TypedDict):
+    strict_late: int
+    buffered_late: int
+    initial_late: int
+    strict_splits: int
+    buffered_splits: int
+    eligible: int
+    censored: int
+    escapes: int
+    events: list[Escape]
+
+
+def _interruption(graph: tr.Timeline, ids: ho2.Triple, start: int, last: int) -> int | None:
+    """First violation of exactly H + intact O2, including third-body attachments."""
+    _, a, b = ids
+    pair = {a, b}
+    # Include the graph already in force at start even in a sparse strict history.
+    i = bisect_right(graph.ticks, start) - 1
+    for j in range(i, bisect_right(graph.ticks, last)):
+        incident = [edge for edge in graph.graphs[j] if edge[0] in ids or edge[1] in ids]
+        if len(incident) != 1 or set(incident[0]) != pair:
+            return max(start, graph.ticks[j])
+    return None
+
+
+def _escape(
+    ids: ho2.Triple, t: int, end: int, strict: tr.Timeline, kept: tr.Timeline, x: Chunk, period: int
+) -> Escape:
+    """Both graphs must retain the same products. Both H-O distances must clear FAR."""
+    event: Escape = dict(ids=ids, t=t, verdict="censored", interrupted_at=None, min_tail_r2=None)
+    last = t + FOLLOW - 1
+    if last > end:
+        return event
+    stops = [_interruption(graph, ids, t, last) for graph in (strict, kept)]
+    if any(s is not None for s in stops):
+        event["verdict"] = "interrupted"
+        event["interrupted_at"] = min(s for s in stops if s is not None)
+        return event
+    h, a, b = ids
+    times = np.arange(last - TAIL + 1, last + 1)
+    index = times + (times - 1) // period  # pre-draw views only, t >= 1
+    d = _near(x[index, h, None], x[index[:, None], (a, b)])
+    # Convert periodic integer displacements before squaring. Q^2 alone exceeds int64.
+    r2 = min(sum(v * v for v in xyz) for xyz in d.reshape(-1, 3).tolist())
+    event["verdict"] = "escape" if r2 > FAR**2 else "near"
+    event["min_tail_r2"] = r2
+    return event
+
+
+def _occupancy(species: Elements, rows: Sequence[tr.Sample], end: int) -> tuple[int, int, list[ho2.Spell]]:
+    spells = ho2.spells(species, rows, end)
+    initial = {s.ids for s in spells if s.start == 0}
+    late = tagged = 0
+    for spell in spells:
+        n = max(0, spell.stop - max(spell.start, end // 2 + 1))
+        late += n
+        if spell.ids in initial:
+            tagged += n
+    # Independent count by graph duration, including the final observed frame.
+    total = 0
+    h, o = species.count(0), species.count(1)
+    for i, (start, graph) in enumerate(rows):
+        stop = rows[i + 1][0] if i + 1 < len(rows) else end + 1
+        counts = wc.census(species, graph)[0]
+        if not wc.balanced(counts, h, o):
+            raise ValueError("inventory")
+        total += counts[6] * max(0, stop - max(start, end // 2 + 1))
+    if total != late:
+        raise ValueError("HO2 occupancy")
+    return late, tagged, [s for s in spells if s.loss and s.loss.reaction == "HO2->H+O2"]
+
+
+def persistence(folder: Path, species: Elements, strict: Sequence[tr.Sample], end: int, period: int) -> Persistence:
+    """Read an audited RM-14-format movie. Period is the spacing of duplicate packets.
+
+    Late values are frame sums for end/2 < t <= end. Initial identities are
+    ordered triples at zero, counting returns in the buffered late window.
+    Attempt escape attribution only for direct, complete buffered H + O2 splits.
+    """
+    sl, _, ss = _occupancy(species, strict, end)
+    rows = buffered(folder, species, strict[0][1], end, period)
+    bl, tagged, splits = _occupancy(species, rows, end)
+    a, b = tr.Timeline(strict), tr.Timeline(rows)
+    x = np.memmap(folder / "frames", dtype=PACKET, mode="r")["x"]
+    events = [_escape(s.ids, s.stop, end, a, b, x, period) for s in splits]
+    censored = sum(e["verdict"] == "censored" for e in events)
+    return dict(
+        strict_late=sl, buffered_late=bl, initial_late=tagged,
+        strict_splits=len(ss), buffered_splits=len(splits), eligible=len(events) - censored,
+        censored=censored, escapes=sum(e["verdict"] == "escape" for e in events), events=events,
+    )

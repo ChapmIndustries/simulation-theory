@@ -465,3 +465,302 @@ def test_coupled_mutant(name: str, before: str, after: str, monkeypatch: pytest.
     # Compile errors, unrelated exceptions and skips cannot count as kills.
     with pytest.raises(AssertionError):
         _coupled_oracle()
+
+
+def _spin_fixture() -> State:
+    mid = qct.BOX // 2
+    coords = ((0.32, 1.32, 0.4), (-0.56, 0.68, 0.16), (0, 0, 0), (1.75, 0.04, -0.05))
+    return State(qct.BOX, qct.SP[3], tuple(sub.vector(*(mid + round(Q * z) for z in p)) for p in coords), (ZERO,) * 4)
+
+
+def _spin_energy(sp: Species, graph: Graph, spin: int) -> int:
+    # Independent nearest-even oracle, including every intermediate rounding.
+    def quant(value: int) -> int:
+        return round(Fraction(value * U, S))
+
+    def mul(x: int, y: int) -> int:
+        return round(Fraction(x * y, U))
+
+    r = {e: isqrt(sum(x*x for x in d) << 128) for e, d in graph.items()}
+    w = {e: quant(_well8(sp[e[0]] + sp[e[1]], q)[1]) for e, q in r.items()}
+    gate = quant(b.taper(100 * r.get((2, 3), 3*S), 160, 200))
+    scale = round(Fraction((265 if spin == 1 else 5105) * U, 1000))
+    h = int(spin == 1)
+    level = sum(w.get((h, o), 0) for o in (2, 3))
+    if h:
+        level = mul(w.get((0, 1), 0), level)
+    return TRANSFER.potential(sp, graph) + mul(mul(scale, gate), level)
+
+
+def _draw_oracle() -> None:
+    from simtheory.contracts.reactive_md import spin as mod
+
+    for index in range(48):
+        seed, counter = index + 2**72, index + 13
+        word = blake2b(counter.to_bytes(8, "little"), key=seed.to_bytes(16, "little"),
+                       digest_size=32, person=b"st-chem-v13").digest()
+        assert mod.draw(seed, counter) == (1, 3, 3, 3)[int.from_bytes(word, "little") % 4]
+
+
+def _force_oracle() -> None:
+    from functools import partial
+
+    from simtheory.contracts.reactive_md import spin as mod
+
+    reference = _spin_fixture()
+    for st in (reference, replace(reference, x=(reference.x[0], reference.x[1], reference.x[3], reference.x[2]))):
+        graph = b.neighbours(st.box, st.x)
+        for spin in (1, 3):
+            expected = _spin_energy(st.species, graph, spin)
+            assert mod.potential(st.species, graph, spin) == expected
+            assert mod.forces(st, spin) == _oracle(st, partial(_spin_energy, spin=spin))
+
+
+def _contact_oracle() -> None:
+    from simtheory.contracts.reactive_md import spin as mod
+
+    for delta in (-1, 0, 1):
+        x = ((2*Q+delta, 0, 0), (10*Q, 0, 0), ZERO, (15*Q, 0, 0))
+        assert mod.touching(State(BOX, qct.SP[3], x, (ZERO,)*4)) == (delta <= 0)
+    seam = ((BOX-Q, 0, 0), (Q, 0, 0), (12*Q, 0, 0), (19*Q, 0, 0))
+    assert mod.touching(State(BOX, qct.SP[3], seam, (ZERO,)*4))
+
+
+_SPIN_MUTANTS = (
+    ("half", "draw", "& 3", "& 1"),
+    ("wrong_byte", "draw", "word[0]", "word[1]"),
+    ("swap_spin", "draw", "1 if", "3 if"),
+    ("ignore_counter", "draw", "_unsigned(counter, 8)", "bytes(8)"),
+    ("ignore_seed", "draw", "_unsigned(seed, 16)", "bytes(16)"),
+    ("domain", "draw", "person=DOMAIN", "person=b'wrong'"),
+    ("strict_contact", "touching", "<=", "<"),
+    ("outside_contact", "touching", "(2 * b.Q)", "(2 * b.Q + 1)"),
+    ("miss_HH", "touching", "i == 0", "i == 0 and _ != 1"),
+    ("wrong_gate", "_patch", "160, 200", "150, 200"),
+    ("no_gate", "_patch", "gate = _fall(_radius(edges[2, 3]), 160, 200)", "gate = b.U"),
+    ("singlet_height", "_patch", "265, 1000", "266, 1000"),
+    ("triplet_height", "_patch", "5105, 1000", "5104, 1000"),
+    ("wrong_H", "_patch", "weight(0, 2)", "weight(1, 2)"),
+    ("lose_far_O", "_patch", "weight(0, 3)", "0"),
+    ("lose_resident", "_patch", "weight(1, 3)", "0"),
+    ("no_HH", "_patch", "weight(0, 1)", "b.U"),
+    ("switch", "_patch", "spin == 1", "spin == 3"),
+    ("one_sided", "forces", "edges[e] = _change(d, k, -1)", "edges[e] = d"),
+    ("flip_kick", "forces", "kick[i][k] +=", "kick[i][k] -="),
+    ("no_reaction", "forces", "kick[j][k] -= diff", "kick[j][k] -= 0"),
+)
+
+
+@pytest.mark.parametrize("name,fn,before,after", _SPIN_MUTANTS, ids=[m[0] for m in _SPIN_MUTANTS])
+def test_spin_mutant(name: str, fn: str, before: str, after: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    import inspect
+
+    from simtheory.contracts.reactive_md import spin as mod
+
+    oracle = {"draw": _draw_oracle, "touching": _contact_oracle}.get(fn, _force_oracle)
+    oracle()
+    source = inspect.getsource(getattr(mod, fn))
+    assert source.count(before) == 1
+    scope = dict(vars(mod))
+    exec(compile(source.replace(before, after), name, "exec"), scope)
+    monkeypatch.setattr(mod, fn, scope[fn])
+    with pytest.raises(AssertionError):
+        oracle()
+
+
+def test_spin_block() -> None:
+    from simtheory.contracts.reactive_md import SPIN_WEIGHTED as law
+
+    # The first crossing occurs four ticks into a free-flight block.
+    dx = 123456
+    x = ((2*Q + 4*dx, 0, 0), ZERO, (12*Q, 0, 0), (17*Q, 0, 0))
+    p = ((-dx * 128 * b.MASS[H], 0, 0), ZERO, ZERO, ZERO)
+    st = State(BOX, qct.SP[3], x, p)
+    a = law.genesis(sub.Subcycle(8, st), 0, 41, 2)
+    r = law.audit_block(a)
+    assert a.contact == -1 and a.spin == 0 and r.state.contact == 4 and r.state.spin == law.draw(41, 2)
+    assert r.domain == b"st-chem-v13" and r.ruleset == law.RULESET == 0x434D000D and law.ID == 14
+    assert law.verify(a, r) == r.state and law.undo(r) == a
+    assert law.apply_block(r.state).contact == 4
+    assert a.root() != replace(a, seed=42).root() != replace(a, counter=1).root()
+    assert r.root() != replace(r, state=replace(r.state, contact=3)).root()
+    for bad in (replace(r, state=replace(r.state, contact=3)), replace(r, parent="0" * 64),
+                replace(r, energies=(1, *r.energies[1:])), replace(r, counts=(1,)*4),
+                replace(r, bounds=(False, *r.bounds[1:]))):
+        with pytest.raises(ValueError):
+            law.verify(a, bad)
+    with pytest.raises(ValueError):
+        law.verify(replace(a, counter=1), r)
+    for bad_seed in (-1, True, 1 << 128, 1.25):
+        with pytest.raises(ValueError):
+            law.draw(bad_seed)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        law.draw(0, 1 << 64)
+    with pytest.raises(ValueError):
+        replace(r.state, spin=4-r.state.spin)
+    with pytest.raises(ValueError):
+        replace(r.state, contact=-1, spin=0)
+    with pytest.raises(ValueError):
+        law.forces(_encounter(4), 1)
+    with pytest.raises(ValueError):
+        rm.force(14, st)
+
+
+def test_spin_history_and_audit() -> None:
+    from simtheory.contracts.reactive_md import SPIN_WEIGHTED as law
+
+    for code in (1, 3):
+        seed = next(i for i in range(100) if law.draw(i) == code)
+        s = _chain(1.16, 1.51, 1.21)
+        origin = law.start(s, Fraction(1, 10), seed)
+        assert origin.spin == code and origin.contact == 0
+        r = law.audit_block(origin)
+        assert law.undo(r) == origin
+        assert r.state.boundary.cycle.frame.momentum() == s.momentum()
+        assert law.apply_block(r.state).spin == code
+        with pytest.raises(ValueError, match="energy band"):
+            law.audit_block(law.start(s, 0, seed))
+        # A recorded hit survives an outward recrossing.
+        x = ((2*Q, 0, 0), ZERO, (12*Q, 0, 0), (17*Q, 0, 0))
+        p = ((128*b.MASS[H]*Q//32, 0, 0), ZERO, ZERO, ZERO)
+        start = law.genesis(sub.Subcycle(8, State(BOX, qct.SP[3], x, p)), 0, seed)
+        out = law.audit_block(start)
+        assert out.state.spin == code and out.state.contact == 0 and law.undo(out) == start
+
+
+def test_spin_native() -> None:
+    from random import Random
+
+    native = pytest.importorskip("experiments._qct")
+    g = Random(212026)
+    pts = [_spin_fixture(), _encounter(3)]
+    for k in range(-2, 3):
+        pts.extend((_chain(1.68 + k/Q, 1.4, 1.15), _chain(1.1, 2+k/Q, 1.12)))
+    for _ in range(72):
+        xyz = tuple(sub.vector(*(u + g.randint(-Q//3, Q//3) for u in x)) for x in _spin_fixture().x)
+        pts.append(replace(pts[0], x=xyz))
+    for s in pts:
+        for spin in (0, 1, 3):
+            kick = md.SPIN_WEIGHTED.forces(s, spin).kick
+            assert kick == native.run(14, 3, s.x, s.p, -1, 4, 5, rm.tables(), 0, spin)
+            assert all(sum(axis) == 0 for axis in zip(*kick, strict=True))
+    for spin in (1, 3):
+        st = _chain(1.15, 1.73, 1.07)
+        cycle = sub.Subcycle(8, st)
+        for _ in range(24):
+            cycle, _ = cycle._advance(md.SPIN_WEIGHTED.forces(cycle.frame, spin))
+        assert (cycle.frame.x, cycle.frame.p) == native.run(14, 3, st.x, st.p, 24, 4, 5, rm.tables(), 0, spin)[-2:]
+        early, late = native.run(14, 3, st.x, st.p, -3, 4, 6, rm.tables(), 24, spin)
+        assert early[0] == 6 and late[0] == 24
+        assert late[-2:] == (cycle.frame.x, cycle.frame.p)
+
+
+def test_spin_windows() -> None:
+    native = pytest.importorskip("experiments._qct")
+    mid = qct.BOX // 2
+    for points, expected in (((0, 2.09, -0.97, 3.06), 4), ((0, -0.74, 2.09, 3.30), 5),
+                             ((-0.97, 5, 0, 1.33), 2), ((-0.97, 0.97, 0, 4), 6)):
+        x = tuple((mid + round(z * Q), mid, mid) for z in points)
+        p = tuple((128 * b.MASS[e] * round(.02*Q) if z > 2 else 0, 0, 0)
+                  for e, z in zip(qct.SP[3], points, strict=True))
+        for law, spin in ((9, 0), (14, 1), (14, 3)):
+            short, long = native.run(law, 3, x, p, -3, 4, 5, rm.tables(), 6, spin)
+            assert long[1] == expected
+            if expected in (4, 5):
+                assert short[:4] == (5, 0, 0, -1) and long[:4] == (10, expected, 0, 6)
+            else:
+                assert short == long and long[:4] == (4, expected, 0, 0)
+    # Formed at contact. The outgoing fragment carries its H through OO loss.
+    x = tuple((mid + round(z * Q), mid, mid) for z in (-.97, 2.43, 0, 1.46))
+    p = tuple((128*b.MASS[e]*round(.02*Q) if i in (1, 3) else 0, 0, 0) for i, e in enumerate(qct.SP[3]))
+    short, long = native.run(9, 3, x, p, -3, 4, 5, rm.tables(), 60, 0)
+    assert short[4:6] == (0, -1) and long[4] == 0 and 5 < long[5] <= long[3] and long[1] == 4
+    with pytest.raises(ValueError):
+        native.run(14, 3, x, p, -3, 4, 5, rm.tables(), 60, 0)
+
+
+def test_spin_decision() -> None:
+    from experiments.rm15_score import gate21
+
+    assert gate21(100, 40, True)[-1]
+    assert not gate21(100, 40, False)[-1]
+    assert not gate21(100, 40, True, extrapolate=True)[-1]
+    assert not gate21(60, 20, True)[-1]
+    assert not gate21(100, 60, True)[-1]
+    assert not gate21(100, 0, True)[-1]
+    assert not gate21(100, 10, True)[-1]
+    assert not gate21(600, 150, True)[-1]
+
+
+def test_spin_windows_data(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Small synthetic data test of both the scorer and its fail-closed input."""
+    import csv
+    import math
+    from random import Random
+
+    from experiments import rm15_score as scorer
+
+    monkeypatch.setattr(scorer, "N21", (1, 1, 1, 2, 1))
+    raw = tmp_path / "observed.tsv"
+    lines = ["\t".join(rm.RAW21)]
+    for c, n in enumerate(scorer.N21):
+        for i in range(n):
+            seed = 2120261230000000 + c*1000000 + i
+            rng = Random(seed)
+            impact = qct.RADIUS[c] * math.sqrt(rng.random())
+            energy = -qct.KB * 1500 * (math.log(1-rng.random()) + math.log(1-rng.random()))
+            for law, d in scorer.ARMS21:
+                fields = (law, c, i, d, seed, f"{seed:064x}", impact, energy)
+                obs = (16, 0, -1, -1, -1, -1, -1, 0, 0, 0)
+                if c == 3:
+                    spin = md.SPIN_WEIGHTED.draw(seed) if law == 14 else 0
+                    if i == 0:
+                        obs = (rm.WAIT + 30, 5, 20, 10, -1, -1, 8194, 0, spin, 0)
+                    elif d == 300:
+                        obs = (rm.LIMIT + 20, 0, 20, -1, 29, -1, 8452, 0, spin, 0)
+                    else:
+                        obs = (rm.WAIT + 40020, 4, 20, 40000, 29, 39000, 260, 0, spin, 0)
+                lines.append("\t".join(map(str, fields + obs)))
+    raw.write_text("\n".join(lines) + "\n")
+    scorer.score21(raw, tmp_path / "summary")
+    with (tmp_path / "summary_times.tsv").open() as f:
+        times = list(csv.DictReader(f, delimiter="\t"))
+    assert len(times) == 8 and times[0]["missing_given_formed"] == "1"
+    assert times[-1]["n"] == times[-1]["le500"] == "1"
+    for bad in (lines[:-1], lines + lines[-1:]):
+        raw.write_text("\n".join(bad) + "\n")
+        with pytest.raises(ValueError):
+            scorer.read21(raw)
+    for column, value in ((4, "1"), (5, "0"*64), (7, "nan"), (9, "3"), (11, "-1"), (13, "28"),
+                          (14, "8452"), (16, "0"), (17, "inf")):
+        damaged = lines.copy()
+        row = damaged[-5].split("\t")
+        row[column] = value
+        damaged[-5] = "\t".join(row)
+        raw.write_text("\n".join(damaged) + "\n")
+        with pytest.raises(ValueError):
+            scorer.read21(raw)
+
+
+def test_spin_entry_and_ledger() -> None:
+    """Native switch on an internal contact tick and two translated ledgers."""
+    native = pytest.importorskip("experiments._qct")
+    mid = qct.BOX // 2
+    # Start one free step outside 2 Å. The prepared target has no HH contact.
+    x = tuple((mid + round(z * Q), mid, mid) for z in (-2.01, 2.30, 0.0, 1.33))
+    p = ((128*b.MASS[H]*round(.025*Q), 0, 0), ZERO, ZERO, ZERO)
+    st = State(qct.BOX, qct.SP[3], x, p)
+    for spin in (1, 3):
+        a, z = native.run(14, 3, x, p, -3, 4, 7, rm.tables(), 20, spin)
+        assert a[2] == z[2] == 1 and a[0] == 8 and z[0] == 21
+        cycle = sub.Subcycle(8, st)
+        for tick in range(21):
+            f = md.SPIN_WEIGHTED.forces(cycle.frame, spin if tick >= 1 else 0)
+            cycle, _ = cycle._advance(f)
+            if tick == 7:
+                assert a[-2:] == (cycle.frame.x, cycle.frame.p)
+        assert z[-2:] == (cycle.frame.x, cycle.frame.p)
+        initial = _spin_fixture()
+        seam = replace(initial, x=tuple(sub.vector(*((u-mid) % qct.BOX for u in pt)) for pt in initial.x))
+        assert md.SPIN_WEIGHTED.forces(initial, spin) == md.SPIN_WEIGHTED.forces(seam, spin)
+        assert md.SPIN_WEIGHTED.forces(initial, spin) != md.TRANSFER.forces(initial)

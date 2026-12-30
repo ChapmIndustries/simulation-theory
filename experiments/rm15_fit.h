@@ -209,6 +209,20 @@ struct Model {
     Arc a[10];
     int count=0, size[5]{}, adj[5][4], sp[5];
     bool transfer, saddle, coupled;
+    int spin=0;
+    // RM-21. Only prepared H | HOO launches have a nonzero tag.
+    // Read updated Arc rows on every probe, including taper-only arcs.
+    I spin_energy() const {
+        I gate=0, hh=0, oh=0;
+        for(int i=0;i<count;i++) {
+            const Arc& e=a[i];
+            if(e.k==2) gate=units(e.t);
+            else if(e.k==0) hh=units(e.row.w);
+            else if(e.i==(spin==1?1:0)) oh+=units(e.row.w);
+        }
+        return spin==1 ? mul(mul(at(265,1000),gate),mul(hh,oh))
+                       : mul(mul(at(5105,1000),gate),oh);
+    }
     I surface(int hh,int oh,int h,int o,int spectator) const {
         const Arc& x=a[hh]; const Arc& y=a[oh];
         const V u=unit(x,h),v=unit(y,o);
@@ -384,6 +398,7 @@ struct Model {
     I value(int id) const {
         const Arc& e=a[id];
         I sum=e.k==2?oxygen(e):units(e.row.val);
+        if(spin) sum+=spin_energy();
         for(int l=0;l<nm;l++) {
             auto [hh,oh,h,o]=mixed[l];
             if(e.i==h || e.j==h || e.i==o || e.j==o) sum+=patch(hh,oh,h,o);
@@ -397,7 +412,8 @@ struct Model {
         }
         return sum;
     }
-    void eval(int n,const int* species,const V* x,V* kick,int law) {
+    void eval(int n,const int* species,const V* x,V* kick,int law,int multiplicity=0) {
+        spin=multiplicity;
         transfer=law>=9; saddle=law==10; coupled=law==11;
         for(int i=0;i<n;i++) {
             sp[i]=species[i]; kick[i]={};

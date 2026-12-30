@@ -333,3 +333,85 @@ class PairedBath:
 
 
 RM9 = PairedBath()
+
+
+@dataclass(frozen=True)
+class SpeciesExchange:
+    """RM-22 receipt, in eight-phase cross numerator and staggered R units."""
+
+    frame: b.State
+    heat: tuple[int, int]
+    recoil: tuple[b.Vector, b.Vector]
+    digest: bytes
+
+
+def _radial(u: b.Vector, d: b.Vector) -> b.Vector:
+    """Retain direction, replace length, Q64 scale then ties to even."""
+    norm = b.dot(u, u)
+    if not norm:
+        return d
+    q = isqrt((b.dot(d, d) << 128) // norm)
+    return b.nearest(q*u[0], LIMIT), b.nearest(q*u[1], LIMIT), b.nearest(q*u[2], LIMIT)
+
+
+@dataclass(frozen=True)
+class SpeciesRadialLaw:
+    """RM-22. Full Andersen every P phases, speed only every 16 otherwise.
+
+    This boundary operator takes the co-located PEROXIDE kick from the
+    audited block. No call to a coarse-time Ledger or gas-wide feedback.
+    Digest and sums certify exchanges, never determine local momenta.
+    """
+
+    seed: int
+    period: int
+    hydrogen: int = 1500
+    oxygen: int = 1500
+    stride: ClassVar[int] = 16
+
+    def __post_init__(self) -> None:
+        if any(type(v) is not int for v in (self.seed, self.period, self.hydrogen, self.oxygen)):
+            raise TypeError("integer species parameters required")
+        if not (0 <= self.seed < LIMIT and self.stride <= self.period < LIMIT and self.period % self.stride == 0):
+            raise ValueError("invalid species schedule")
+        if not (1 <= self.hydrogen <= 10**6 and 1 <= self.oxygen <= 10**6):
+            raise ValueError("species target")
+
+    def synced(self, tick: int, i: int, e: int, u: b.Vector) -> b.Vector:
+        """Atom-local update of U = R + J, keyed by permanent ID."""
+        if type(tick) is not int or not 0 <= tick < LIMIT or tick % self.stride:
+            raise ValueError("off contact clock")
+        if type(i) is not int or not 0 <= i < LIMIT or type(e) is not int or e not in (b.H, b.O):
+            raise ValueError("species draw identity")
+        radius, den = _parameters(e, (self.hydrogen, self.oxygen)[e])
+        prefix = pack("<QQQ", self.seed, tick // 8, i)
+        d = (16 * _axis(prefix, 0, 0, radius, den), 16 * _axis(prefix, 1, 0, radius, den),
+             16 * _axis(prefix, 2, 0, radius, den))
+        return d if tick % self.period == 0 else _radial(u, d)
+
+    def contact(self, frame: b.State, kick: tuple[b.Vector, ...]) -> SpeciesExchange:
+        """Book old minus new. Fixed J makes the cross and sync changes identical."""
+        if type(frame) is not b.State or frame.tick % self.stride:
+            raise ValueError("off contact clock")
+        if type(kick) is not tuple or any(type(j) is not tuple or len(j) != 3 or
+                                          any(type(a) is not int for a in j) for j in kick):
+            raise TypeError("integer kick vectors required")
+        rows: list[b.Vector] = []
+        heat = [0, 0]
+        recoil = [b.ZERO, b.ZERO]
+        for i, (e, r, j) in enumerate(zip(frame.species, frame.p, kick, strict=True)):
+            u = r[0]+j[0], r[1]+j[1], r[2]+j[2]
+            v = self.synced(frame.tick, i, e, u)
+            rows.append((v[0]-j[0], v[1]-j[1], v[2]-j[2]))
+            heat[e] += FACTOR[e] * (b.dot(u, u) - b.dot(v, v))
+            x, y, z = recoil[e]
+            recoil[e] = x+u[0]-v[0], y+u[1]-v[1], z+u[2]-v[2]
+        child = b.State(frame.box, frame.species, frame.x, tuple(rows), frame.tick)
+        h = blake2b(digest_size=32, person=b"st-rm22-radial")
+        h.update(pack("<5Q", self.seed, self.period, self.hydrogen, self.oxygen, self.stride))
+        h.update(frame.root())
+        h.update(child.root())
+        for e in (b.H, b.O):
+            for a in (heat[e], *recoil[e]):
+                h.update(_signed(a))
+        return SpeciesExchange(child, (heat[0], heat[1]), (recoil[0], recoil[1]), h.digest())

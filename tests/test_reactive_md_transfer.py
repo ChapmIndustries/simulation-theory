@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from experiments import reactive_md_rm15 as rm
-from experiments.reactive_md_rm11 import PairTracker
+from simtheory.rm11_core import PairTracker
 from experiments.rm11_paths import _hydrogen
 from simtheory import qct
 from simtheory.contracts import reactive_bend as b

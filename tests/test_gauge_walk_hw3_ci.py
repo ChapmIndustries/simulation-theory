@@ -124,3 +124,13 @@ def test_raw_words_from_core_bitarrays() -> None:
     assert g.raw_words(pubs) == words
     with pytest.raises(g.Reject):
         g.raw_words(pubs[:-1])
+
+
+def test_replay_comparison_ignores_only_python_patch_release() -> None:
+    saved = g.local_pass()
+    other = g.deepcopy(saved)
+    other["software"]["python"] = "3.12.3"
+    assert g.encode(g.replayable(other)) == g.encode(g.replayable(saved))
+    assert saved["software"]["python"] == "3.12.16"  # the stored record keeps the real metadata
+    other["ideal"]["bits"][0] = other["ideal"]["bits"][1]
+    assert g.encode(g.replayable(other)) != g.encode(g.replayable(saved))

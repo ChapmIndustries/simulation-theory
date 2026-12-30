@@ -5,14 +5,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import subprocess
+import sys
 from itertools import chain
 from pathlib import Path
 from struct import Struct
 from time import process_time
 
-from experiments import reactive_md_rm11 as va
-from experiments import reactive_md_rm14 as vb
 from simtheory import ignited as ref
+from simtheory import rm11_core as va
+from simtheory import rm14_core as vb
 from simtheory import water_census as wc
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_subcycle as sub
@@ -37,8 +39,10 @@ def rm14(folder: Path, checkpoint: Path, period: int, seed: int) -> None:
     ref_path = Path("runs/2026-12-29_rm14_results.json")
     saved = next(c["audit"] for c in json.loads(ref_path.read_bytes())["cells"]
                  if (c["P"], c["seed"]) == (period, seed))
-    vb.TARGET = 8192
-    vb.run(period, seed, folder, checkpoint)
+    # Run the RM-14 driver as its own process (no experiment-to-experiment import), stopped at t=8192.
+    check(folder.name == f"{period}-{seed}", "cell folder")
+    subprocess.run([sys.executable, "-m", "experiments.reactive_md_rm14", str(folder.parent), str(period), str(seed),
+                    "--checkpoint", str(checkpoint), "--target", "8192"], check=True)
     row = json.loads((folder / "audit").read_bytes().splitlines()[-1])
     check(row == saved, "RM14 prefix mismatch")
     emit(matched=row)

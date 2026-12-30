@@ -271,6 +271,13 @@ def rehearse() -> Data:
                 snapshot=pins, circuits=rows, timing=times, qpu_seconds=0, ideal=ideal, fake_fez=noisy)
 
 
+def replayable(data: Data) -> Data:
+    """Everything a seeded rehearsal must reproduce: drop only the CPython patch release (software() pins 3.12)."""
+    out = deepcopy(data)
+    out["software"].pop("python", None)
+    return out
+
+
 def report(data: Data) -> int:
     local = data.get("kind") == "local"
     if local:
@@ -588,7 +595,7 @@ def main() -> int:
             local = rehearse()
             save(args.rehearse, local)
             code = report(local)
-            need(encode(local) == encode(local_pass()), "seeded replay differs")
+            need(encode(replayable(local)) == encode(replayable(local_pass())), "seeded replay differs")
             return code
         return report(launch(args.live))
     except Reject as exc:

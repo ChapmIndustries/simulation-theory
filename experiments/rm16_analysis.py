@@ -19,7 +19,6 @@ from typing import TextIO
 
 import numpy as np
 
-from experiments import reactive_md_rm14 as vb
 from simtheory import bond_events as be
 from simtheory import encounter_census as ec
 from simtheory import encounter_trials as et
@@ -27,6 +26,7 @@ from simtheory import encounters as e
 from simtheory import ho2_episodes as ho
 from simtheory import ignited as ref
 from simtheory import rm9_trace as tr
+from simtheory import rm14_core as vb
 from simtheory import water_census as wc
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts.reactive_md import ATCT

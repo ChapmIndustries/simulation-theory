@@ -11,23 +11,21 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from functools import cache
 from importlib import import_module
-from itertools import chain
 from pathlib import Path
 from time import process_time
-from typing import Any, BinaryIO
+from typing import Any
 
 from simtheory import ignited as rm10
 from simtheory import rm14_core as core
 from simtheory import water_census as wc
-from simtheory.bond_events import Graph
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_subcycle as sub
 from simtheory.contracts.reactive_md import PEROXIDE as law
 from simtheory.contracts.reactive_md import blocks
-from simtheory.rm14_core import PACKET, PERIODS, REG, SEEDS, TARGET, check, start
+from simtheory.rm14_core import PACKET, PERIODS, REG, SEEDS, TARGET, Movie, check, lift, start  # noqa: F401 (re-export)
 from simtheory.rm14_core import validate as validate
 
 Row = dict[str, Any]
@@ -63,55 +61,15 @@ def observe(
     return receipt, seen
 
 
-def lift(
-    frame: b.State, counts: blocks.Ints, seen: list[tuple[b.State, b.Evaluation]]
-) -> Iterator[tuple[int, sub.Vecs, sub.Vecs, Graph]]:
-    """Invert active-ID compression, including certified free flight."""
-    active = tuple(i for i, c in enumerate(counts) if c == 8)
-    free = {i: blocks._free(frame.p[i], frame.species[i]) for i, c in enumerate(counts) if c == 1}
-    for k, (part, value) in enumerate(seen):
-        check(part.tick == frame.tick + k, "clock")
-        x = blocks._positions(frame, active, part.x, free, k)
-        u = list(frame.p)
-        for i, (a, c, d), (j, v, w) in zip(active, part.p, value.kick, strict=True):
-            u[i] = a + j, c + v, d + w
-        bonds = tuple((active[i], active[j]) for i, j in value.bonds)
-        yield part.tick, x, tuple(u), bonds
-
-
-class Movie:
-    def __init__(self, frames: BinaryIO, graphs: BinaryIO):
-        self.frames, self.graphs = frames, graphs
-        self.fhash, self.ghash = hashlib.sha256(), hashlib.sha256()
-        self.graph: Graph | None = None
-        self.last = -1
-        self.n = 0
-
-    def put(self, t: int, x: sub.Vecs, u: sub.Vecs, bonds: Graph) -> None:
-        if t < 0:
-            check(-t == self.last and self.graph == bonds, "bath edits")
-        else:
-            check(t == self.last + 1, "phase gap")
-            self.last = t
-        raw = PACKET.pack(t, *chain.from_iterable(x), *chain.from_iterable(u))
-        self.frames.write(raw)
-        self.fhash.update(raw)
-        self.n += 1
-        if bonds != self.graph:
-            row = (json.dumps([t, bonds], separators=(",", ":")) + "\n").encode()
-            self.graphs.write(row)
-            self.ghash.update(row)
-            self.graph = bonds
-
-
-def run(period: int, seed: int, folder: Path, checkpoint: Path, *, matched: bool = False) -> None:
+def run(period: int, seed: int, folder: Path, checkpoint: Path, *, matched: bool = False, target: int = TARGET) -> None:
     tic = process_time()
     if matched:
         limit, tape = core.schedule(folder.parent, period, seed)
         registration, stride, budget = core.MATCH_REG, 2048, 900
     else:
         check(period in PERIODS and seed in SEEDS, "cell")
-        limit, tape = TARGET, dict.fromkeys(range(0, TARGET, period), 1500)
+        check(0 < target <= TARGET, "target")
+        limit, tape = target, dict.fromkeys(range(0, target, period), 1500)
         registration, stride, budget = REG, 4096, 985
     evaluate = law.forces
     if matched:
@@ -222,8 +180,11 @@ def main() -> None:
     parser.add_argument("seed", type=int, choices=(*SEEDS, core.PILOT, *core.MATCH_SEEDS))
     parser.add_argument("--rm18", action="store_true", help="use the registered matched-temperature design")
     parser.add_argument("--checkpoint", type=Path, default=Path("common.json"))
+    parser.add_argument("--target", type=int, default=TARGET, help="stop early (RM-16 prefix replay); not with --rm18")
     args = parser.parse_args()
-    run(args.period, args.seed, args.work / f"{args.period}-{args.seed}", args.checkpoint, matched=args.rm18)
+    check(not (args.rm18 and args.target != TARGET), "target")
+    run(args.period, args.seed, args.work / f"{args.period}-{args.seed}", args.checkpoint, matched=args.rm18,
+        target=args.target)
 
 
 if __name__ == "__main__":

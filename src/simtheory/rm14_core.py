@@ -8,14 +8,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterator
 from fractions import Fraction
+from itertools import chain
 from pathlib import Path
 from struct import Struct
+from typing import BinaryIO
 
 from simtheory import ignited as rm10
 from simtheory import rm9_trace as tr
 from simtheory.contracts import reactive_bend as b
+from simtheory.bond_events import Graph
+from simtheory.contracts import reactive_subcycle as sub
 from simtheory.contracts.reactive_md import PEROXIDE as law
+from simtheory.contracts.reactive_md import blocks
 
 __all__ = [
     "CHECKPOINT", "LABEL", "ORIGIN", "PACKET", "PERIODS", "PLAN", "PREFIX", "REG", "SEEDS",
@@ -130,3 +136,44 @@ def schedule(work: Path, p: int, seed: int) -> tuple[int, dict[int, int]]:
         b_temp = sum(samples[p, PILOT][window], Fraction()) / n
         tape[t] = matched_target(pilot_target(p, t), a, b_temp)
     return end, tape
+
+
+def lift(
+    frame: b.State, counts: blocks.Ints, seen: list[tuple[b.State, b.Evaluation]]
+) -> Iterator[tuple[int, sub.Vecs, sub.Vecs, Graph]]:
+    """Invert active-ID compression, including certified free flight."""
+    active = tuple(i for i, c in enumerate(counts) if c == 8)
+    free = {i: blocks._free(frame.p[i], frame.species[i]) for i, c in enumerate(counts) if c == 1}
+    for k, (part, value) in enumerate(seen):
+        check(part.tick == frame.tick + k, "clock")
+        x = blocks._positions(frame, active, part.x, free, k)
+        u = list(frame.p)
+        for i, (a, c, d), (j, v, w) in zip(active, part.p, value.kick, strict=True):
+            u[i] = a + j, c + v, d + w
+        bonds = tuple((active[i], active[j]) for i, j in value.bonds)
+        yield part.tick, x, tuple(u), bonds
+
+
+class Movie:
+    def __init__(self, frames: BinaryIO, graphs: BinaryIO):
+        self.frames, self.graphs = frames, graphs
+        self.fhash, self.ghash = hashlib.sha256(), hashlib.sha256()
+        self.graph: Graph | None = None
+        self.last = -1
+        self.n = 0
+
+    def put(self, t: int, x: sub.Vecs, u: sub.Vecs, bonds: Graph) -> None:
+        if t < 0:
+            check(-t == self.last and self.graph == bonds, "bath edits")
+        else:
+            check(t == self.last + 1, "phase gap")
+            self.last = t
+        raw = PACKET.pack(t, *chain.from_iterable(x), *chain.from_iterable(u))
+        self.frames.write(raw)
+        self.fhash.update(raw)
+        self.n += 1
+        if bonds != self.graph:
+            row = (json.dumps([t, bonds], separators=(",", ":")) + "\n").encode()
+            self.graphs.write(row)
+            self.ghash.update(row)
+            self.graph = bonds

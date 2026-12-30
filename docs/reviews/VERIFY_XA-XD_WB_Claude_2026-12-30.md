@@ -27,3 +27,10 @@ RM-18 cells (~1 h), XD clean-room (needs RM-15 per-launch start digests; that is
 Grok UP (WA/WC): WHOLE 8, 4 scoring survivors (sent to YD). Gemini UQ: WHOLE 7.5; RM-15 is a diagnostic gate not a like-for-like
 k(T) comparison; H+HO2 miss is energy flow, not the crest (sent to YA); recommends QPU time for the gauge walk, not HeH.
 No score change.
+
+## Codex review fixes (PR 139)
+- P1 shared helpers: `Movie`/`lift` moved into src/simtheory/rm14_core.py, `PairTracker` + RM-11/RM-13 registration checks into new
+  src/simtheory/rm11_core.py (both verbatim; experiments re-export). rm16_replay no longer imports experiment scripts: its RM-14 prefix
+  replay runs `python -m experiments.reactive_md_rm14 ... --target 8192` as a subprocess (new opt-in flag; default run unchanged).
+  Re-ran cell 256-291401: t=8192 audit row equals runs/2026-12-29_rm14_results.json (396 s).
+- P2 hw3 replay: the self-check now ignores only software.python (the CPython patch release); rehearsal on 3.12.3 exits 0.

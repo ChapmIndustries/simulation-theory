@@ -1,0 +1,54 @@
+study	T	deadline_graph	fate	end_graph	n
+RM15	1000	HHO + O	H2O+O	HHO + O	5
+RM15	1000	HOOH chain	2OH	HO + HO	1
+RM15	1000	HOOH chain	H2O+O	HHO + O	2
+RM15	1000	HOOH chain	HOOH*	HOOH with extra edges	1
+RM15	1000	HOOH with extra edges	2OH	HO + HO	2
+RM15	1000	HOOH with extra edges	H2O+O	HHO + O	2
+RM15	1000	other H2O2 graph	H2O+O	HHO + O	1
+RM15	1500	H + HOO	H+HO2	H + HOO	1
+RM15	1500	HHO + O	H2O+O	HHO + O	42
+RM15	1500	HO + HO	2OH	HO + HO	2
+RM15	1500	HOOH chain	2OH	HO + HO	5
+RM15	1500	HOOH chain	H2O+O	HHO + O	11
+RM15	1500	HOOH chain	HOOH*	HOOH with extra edges	1
+RM15	1500	HOOH chain	escape	H + HOO	4
+RM15	1500	HOOH with extra edges	2OH	HO + HO	6
+RM15	1500	HOOH with extra edges	H2O+O	HHO + O	7
+RM15	1500	HOOH with extra edges	HOOH*	HOOH chain	1
+RM15	1500	HOOH with extra edges	escape	H + HOO	2
+RM15	1500	other H2O2 graph	2OH	HO + HO	3
+RM15	1500	other H2O2 graph	H2O+O	HHO + O	2
+RM15	2000	H + HOO	H+HO2	H + HOO	1
+RM15	2000	HHO + O	H2O+O	HHO + O	5
+RM15	2000	HOOH chain	2OH	HO + HO	4
+RM15	2000	HOOH chain	H2O+O	HHO + O	2
+RM15	2000	HOOH with extra edges	H+HO2	H + HOO	1
+RM17	1000	HHO + O	H2O+O	HHO + O	5
+RM17	1000	HOOH chain	2OH	HO + HO	1
+RM17	1000	HOOH chain	H2O+O	HHO + O	2
+RM17	1000	HOOH chain	HOOH*	HOOH with extra edges	1
+RM17	1000	HOOH with extra edges	2OH	HO + HO	2
+RM17	1000	HOOH with extra edges	H2O+O	HHO + O	2
+RM17	1000	other H2O2 graph	H2O+O	HHO + O	1
+RM17	1500	H + HOO	H+HO2	H + HOO	3
+RM17	1500	HHO + O	H2O+O	HHO + O	103
+RM17	1500	HO + HO	2OH	HO + HO	4
+RM17	1500	HOOH chain	2OH	HO + HO	21
+RM17	1500	HOOH chain	H2O+O	HHO + O	32
+RM17	1500	HOOH chain	HOOH*	HOOH chain	5
+RM17	1500	HOOH chain	HOOH*	HOOH with extra edges	1
+RM17	1500	HOOH chain	escape	H + HOO	14
+RM17	1500	HOOH with extra edges	2OH	HO + HO	14
+RM17	1500	HOOH with extra edges	H2O+O	HHO + O	23
+RM17	1500	HOOH with extra edges	HOOH*	HOOH chain	2
+RM17	1500	HOOH with extra edges	HOOH*	HOOH with extra edges	1
+RM17	1500	HOOH with extra edges	escape	H + HOO	6
+RM17	1500	other H2O2 graph	2OH	HO + HO	8
+RM17	1500	other H2O2 graph	H+HO2	H + HOO	1
+RM17	1500	other H2O2 graph	H2O+O	HHO + O	7
+RM17	2000	H + HOO	H+HO2	H + HOO	1
+RM17	2000	HHO + O	H2O+O	HHO + O	5
+RM17	2000	HOOH chain	2OH	HO + HO	4
+RM17	2000	HOOH chain	H2O+O	HHO + O	2
+RM17	2000	HOOH with extra edges	H+HO2	H + HOO	1

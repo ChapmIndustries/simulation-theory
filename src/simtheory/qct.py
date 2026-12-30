@@ -1,4 +1,4 @@
-"""Off-ledger canonical sampling for isolated ReactiveMD collisions, RM-15 and RM-17.
+"""Off-ledger canonical sampling for isolated ReactiveMD collisions, RM-15, RM-17 and RM-19.
 
 Each reagent is conditioned on inner connected arms (HH < 1.10, OH < 1.30,
 OO < 1.60 Å). In HOO the terminal H and O must also be outside the 1.80 Å
@@ -132,7 +132,7 @@ def sample(law: int, case: int, temp: int, seed: int, bmax: float) -> tuple[b.St
     approaches along +x. Speed is sampled from flux-weighted Maxwell, so
     the rate estimator multiplies probability by area and mean_speed once.
     """
-    if law not in (6, 8, 9, 10) or not 0 <= case < len(SP) or not isfinite(temp) or temp <= 0:
+    if law not in (6, 8, 9, 10, 11) or not 0 <= case < len(SP) or not isfinite(temp) or temp <= 0:
         raise ValueError("law, case or temperature")
     if not 0 < bmax <= RADIUS[case]:
         raise ValueError("impact disk outside launch sphere")
@@ -156,7 +156,9 @@ def sample(law: int, case: int, temp: int, seed: int, bmax: float) -> tuple[b.St
     px, py, pz = zip(*full[:-1], strict=True)
     full[-1] = -sum(px), -sum(py), -sum(pz)
     frame = b.State(BOX, sp, pos, tuple(full))
-    if law == 10:
+    if law == 11:
+        f = md.COUPLED.forces(frame)
+    elif law == 10:
         f = md.TRANSFER_SADDLE.forces(frame)
     else:
         f = frame.forces() if law == 6 else md.ATCT.forces(frame) if law == 8 else md.TRANSFER.forces(frame)

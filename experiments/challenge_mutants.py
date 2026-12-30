@@ -13,8 +13,7 @@ from pathlib import Path
 import pytest
 
 from simtheory import em_spot, sampled_challenge
-
-from experiments.sampled_challenge import check_plan
+from simtheory.challenge_bench import check_plan
 
 # Exact replacements with one designated baseline-passing behavioural test.
 EDITS = [
@@ -61,6 +60,8 @@ def main():
     check_plan()
     name, before, after, test = EDITS[n - 1]
     module = em_spot if n >= 16 else sampled_challenge
+    if module.__file__ is None:
+        raise RuntimeError("missing mutation target path")
     path = Path(module.__file__)
     rel = path.relative_to(Path.cwd()).as_posix()
     original = path.read_text()

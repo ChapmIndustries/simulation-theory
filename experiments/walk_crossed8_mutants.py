@@ -11,7 +11,7 @@ from types import ModuleType
 from simtheory.contracts import walk_crossed
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = {"law": Path(walk_crossed.__file__), "analysis": ROOT / "experiments/walk_crossed8.py"}
+FILES = {"law": Path(walk_crossed.__file__), "analysis": ROOT / "src/simtheory/walk_crossed8.py"}
 # A kill requires a different observable on the same input as a passing baseline.
 EDITS = (
     ("lost-Faraday-factor", "field", "[4 * e]", "[e]"),

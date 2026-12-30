@@ -44,96 +44,10 @@ from simtheory.rm15_core import (  # noqa: F401  (re-exported for campaign scrip
     check_digest,
     _integrate,
     one,
+    _controls,
+    paired19,
+    batch,
 )
-
-
-_cache9: dict[tuple[int, int, int], Row] = {}
-
-
-def _controls(regression: Path, residence: Path) -> None:
-    """Use only v0.9 rows from a checked full replay and the short observer."""
-    digest = hashlib.sha256(b"".join(sorted(regression.read_bytes().splitlines(True)))).hexdigest()
-    if digest != "39b7a18923ba26c7fde8fa7fbffefd1048cd94246f08e9149fabfcdb96c22c10":
-        raise ValueError("RM-15 regression digest")
-    if hashlib.sha256(residence.read_bytes()).hexdigest() != (
-        "56247cd46b40caa9e260b5102adef6b8df70aa4cdbc953c5924eb2f1b4655b70"
-    ):
-        raise ValueError("use the sorted RM-19 residence table")
-    _cache9.clear()
-    for path in (regression, residence):
-        before = len(_cache9)
-        with path.open() as f:
-            it = csv.reader(f, delimiter="\t")
-            if next(it)[:len(RAW)] != RAW:
-                raise ValueError("control header")
-            for record in it:
-                if record[0] != "9":
-                    continue
-                c, t, j = map(int, record[1:4])
-                if path == residence and c != 3:
-                    raise ValueError("wrong residence case")
-                row = tuple((float(x) if k in (4, 5, 18) else int(x)) for k, x in enumerate(record[:len(RAW)]))
-                key = c, t, j
-                if key in _cache9 and row[:-2] + row[-1:] != _cache9[key][:-2] + _cache9[key][-1:]:
-                    raise ValueError("inconsistent short replay")
-                _cache9[key] = row
-        print("control rows added", path, len(_cache9) - before)
-    if len(_cache9) != 18020:
-        raise ValueError("control overlap")
-
-
-def paired19(c: int, t: int, j: int) -> tuple[Row, Row]:
-    base = _cache9.get((c, t, j))
-    # There are too few O or H atoms in cases 0-2. In case 3 a new
-    # OH is required. In case 4 the two fragments must share an edge.
-    # 'contact' uses 2 A. A possible +1 OO halo in case 4 calls for
-    # a separate certificate even on paths with no broad contact.
-    if c < 3 or (c == 3 and base is not None and base[8] < 0):
-        base = base if base is not None else one(9, c, t, j)
-        shared = (*base[1:-2], 1, base[-1])
-        return (9, *shared), (11, *shared)
-    trial = one(11, c, t, j)
-    if trial[-2]:
-        if base is not None and base[1:-2] + base[-1:] != trial[1:-2] + trial[-1:]:
-            raise ArithmeticError("common certificate")
-        return (9, *trial[1:]), trial
-    base = base if base is not None else one(9, c, t, j)
-    return (*base[:-2], 0, base[-1]), trial
-
-
-def batch(job: Job, *, start_digest: bool = False) -> tuple[Job, list[OutputRow], float]:
-    law, c, t, i, n = job
-    start = time.process_time()
-    rows: list[OutputRow] = []
-
-    def run(code: int, index: int) -> OutputRow:
-        if not start_digest:
-            return one(code, c, t, index)
-        st, impact, energy = launch(code, c, t, index)
-        digest, _ = initial_state(st)
-        return (*_integrate(code, c, t, index, st, impact, energy), digest)
-
-    for j in range(i, i + n):
-        if law == 911:
-            for row in paired19(c, t, j):
-                if start_digest:
-                    # Paired controls may come from the checked RM-19 cache.
-                    st, _, _ = launch(int(row[0]), c, t, j)
-                    rows.append((*row, initial_state(st)[0]))
-                else:
-                    rows.append(row)
-        # A certified common path reuses the actual start as well as the result.
-        elif law == 910:
-            trial = run(10, j)
-            rows.append((9, *trial[1:]) if trial[COMMON] else run(9, j))
-            rows.append(trial)
-        elif law == 89:
-            base = run(8, j)
-            rows.append(base)
-            rows.append((9, *base[1:]) if base[COMMON] else run(9, j))
-        else:
-            rows.append(run(law, j))
-    return job, rows, time.process_time() - start
 
 
 def plan_jobs(plan: Path, coupled: bool = False) -> list[Job]:

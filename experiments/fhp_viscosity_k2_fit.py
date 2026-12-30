@@ -17,9 +17,9 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import fhp_boltzmann_dispersion as bd  # noqa: E402
-import fhp_green_kubo as gk  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from simtheory import fhp_boltzmann_dispersion as bd  # noqa: E402
+from simtheory import fhp_green_kubo as gk  # noqa: E402
 
 RUNS = gk.ROOT / "runs"
 

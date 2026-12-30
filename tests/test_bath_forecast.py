@@ -214,16 +214,25 @@ def test_oxygen_tag_reconstructs_both_forecasts() -> None:
                 assert abs(a / z[o][h] - bval) <= Decimal("1e-8")
 
 
-@pytest.mark.parametrize("kind", [1, 2])
-def test_first_shell_bin_uses_mayer_weight(monkeypatch: pytest.MonkeyPatch, kind: int) -> None:
-    """UH control. At zero energy the core weight is one and every shell weight is zero."""
-    monkeypatch.setattr(b, "pair_energy", lambda *_: 0)
+@pytest.mark.parametrize(("kind", "cut", "end"), [(1, 13, 18), (2, 16, 20)])
+@pytest.mark.parametrize("energy", [0, -b.U // 8])
+def test_first_shell_bin_uses_mayer_weight(
+    monkeypatch: pytest.MonkeyPatch, kind: int, cut: int, end: int, energy: int
+) -> None:
+    """Zero energy isolates the Mayer subtraction. A flat well reveals overlap and normalization."""
+    monkeypatch.setattr(b, "pair_energy", lambda *_: energy)
     monkeypatch.setattr(chem_mayer, "GRID", 10)
     pair = fc.RM7.grid.pair(kind)
-    # OH switches at 1.3 Å, OO at 1.6 Å. Each midpoint contributes 4πr² dr.
-    cut = 13 if kind == 1 else 16
-    assert pair.bound == pytest.approx(fsum(4 * pi * ((i + 0.5) / 10) ** 2 / 10 for i in range(cut)))
-    assert pair.shell_b2 == 0.0
+
+    def volume(n: int) -> float:
+        # First n midpoints at (2i+1)/20 Å. Sum of odd squares is n(4n²-1)/3.
+        return pi * n * (4 * n**2 - 1) / 3000
+
+    weight = exp(-energy / b.U / (KB_EV * 1500))
+    shell = volume(end) - volume(cut)
+    assert pair.bound == pytest.approx(weight * volume(cut), rel=1e-13)
+    assert pair.core == pytest.approx(4 * pi * (cut / 10) ** 3 / 3, rel=1e-13)
+    assert pair.shell_b2 == pytest.approx((1 - weight) * shell / 2, rel=1e-13, abs=0)
 
 
 def test_distinct_weight_and_pair_temperatures() -> None:

@@ -109,7 +109,7 @@ def real(d):
     em_ledger.audit_transition(genesis, fork)
     tree = spot.Tree(fork)
     bad = spot.successor(parent, tree)
-    nonces = {}
+    nonces: dict[bool, tuple[int, bytes]] = {}
     for j in range(4096):
         nonce = sha256(f"NC/real/{d}/{j}".encode("ascii")).digest()
         hit = min(spot.sample(bad, w.K, nonce)) < m
@@ -136,7 +136,8 @@ def real(d):
     offer, image = c.claim()
     header = da.decode(watcher.tip, offer).child.encode()
     proof = watcher.dispute(header, image)
-    require(proof is not None and lc.check_fraud(parent, bad, proof), "no proof")
+    if proof is None or not lc.check_fraud(parent, bad, proof):
+        raise ValueError("no proof")
     for _ in range(w.WINDOW-1):
         require(c.close() == "pending", "early close")
     require(c.slot == 6 and c.post(1, proof) == "proved" and c.post(0, proof) == "ignored",
@@ -170,7 +171,7 @@ def main():
         rows.extend(real(d) for d in DENOMS)
         passed = all(rows)
     else:
-        from experiments import watcher_crossover
+        from simtheory import watcher_crossover
         passed = watcher_crossover.run()
     emit(kind="result", phase=args.phase, passed=passed)
     if not passed:

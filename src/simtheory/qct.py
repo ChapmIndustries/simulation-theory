@@ -16,6 +16,7 @@ from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_md as md
 from simtheory.contracts import reactive_subcycle as sub
 from simtheory.contracts.reactive_md import argon
+from simtheory.contracts.reactive_md import nitrogen as air
 from simtheory.contracts.reactive_md.coordination import _well8
 
 KB = 8.617333262145e-5
@@ -204,3 +205,60 @@ def sample_argon(case: int, temp: int, seed: int, side: int) -> tuple[argon.Fram
     momenta[-1] = sub.vector(*(-sum(p[k] for p in momenta[:-1]) for k in range(3)))
     frame = argon.Frame(box, tuple(pos), tuple(momenta))
     return argon.Frame(box, frame.x, b.plus(frame.p, frame.forces().kick, -1)), impact, energy
+
+# Law 15 has its own frame, so case 5 remains the isolated Ar experiment.
+AIR_SPECIES = {6: (b.O, air.N, air.N), 7: (air.N, b.O, b.O)}
+AIR_RADIUS = 3
+
+
+def air_mu(case: int) -> float:
+    a, d, _ = AIR_SPECIES[case]
+    m, n = air.MASS[a], 2 * air.MASS[d]
+    return m * n / (1024 * (m + n))
+
+
+def sample_air(case: int, temp: int, seed: int) -> tuple[air.Frame, float, float, float, float]:
+    """RM-15 measure for A + B2. Expose b, E, relative K and radial gap for reweighting."""
+    if type(case) is not int or case not in AIR_SPECIES or type(temp) is not int or temp <= 0 or type(seed) is not int:
+        raise ValueError("air launch")
+    sp = AIR_SPECIES[case]
+    a, d, _ = sp
+    g = Random(seed)
+    kt = KB * temp
+    impact = AIR_RADIUS * sqrt(g.random())
+    energy = -kt * (log(1 - g.random()) + log(1 - g.random()))
+    az = tau * g.random()
+    dx = sqrt(AIR_RADIUS**2 - impact**2)
+    mid = BOX // 2
+    atom = mid - round(dx*b.Q), mid + round(impact*cos(az)*b.Q), mid + round(impact*sin(az)*b.Q)
+    kind = air.KINDS[d][d]
+    de, _, _, inner, _ = air.PARAM[kind]
+    while True:
+        r = inner / 100 * g.random() ** (1/3)
+        z, phi = g.uniform(-1, 1), tau*g.random()
+        rho = r * sqrt(1 - z*z)
+        u = round(rho*cos(phi)*b.Q), round(rho*sin(phi)*b.Q), round(r*z*b.Q)
+        sq = b.dot(u, u)
+        if not 0 < 10000*sq < (inner*b.Q)**2:
+            continue
+        rep, att, _, _ = air.radial(kind, isqrt(sq))
+        gap = (rep-att)/air.F + float(de) + 1e-6
+        if _accept(g, gap, kt):
+            break
+    origin = sub.vector(*(mid - b.nearest(v, 2) for v in u))
+    x = atom, sub.vector(*(v+w for v,w in zip(origin,u,strict=True))), origin
+    if any(i == 0 for i, _ in b.neighbours(BOX, x)):
+        raise ArithmeticError("nonisolated air launch")
+    # Relative-coordinate form of subtracting the internal COM velocity.
+    mass = air.MASS[d]
+    red = mass / 2048
+    vr = tuple(g.gauss(0, sqrt(kt / (AMU * red))) for _ in range(3))
+    internal = AMU * red * sum(v*v for v in vr) / 2
+    momentum = sqrt(2 * energy * air_mu(case) / AMU)
+    unit = 16 * b.Q * md.DT_FS
+    p0 = round(1024 * momentum * unit), 0, 0
+    p1 = sub.vector(*(round(unit*(mass*v/2 - (512*momentum if k == 0 else 0))) for k,v in enumerate(vr)))
+    p2 = sub.vector(*(-v-w for v,w in zip(p0,p1,strict=True)))
+    frame = air.Frame(BOX, sp, x, (p0, p1, p2))
+    p = b.plus(frame.p, frame.forces().kick, -1)
+    return air.Frame(BOX, sp, x, p), impact, energy, internal, gap

@@ -285,6 +285,65 @@ def test_saddle_targets() -> None:
         assert max(abs(x) for row in ev.kick for x in row) < 100  # < 4e-7 eV/Å
 
 
+@pytest.mark.parametrize("spectator", [False, True])
+def test_saddle_axial_curvature(spectator: bool) -> None:
+    # RM-17, both motifs. Vary only HH on the full-weight plateau. A
+    # symmetric difference cancels all constants and the mixed stretch.
+    sp = (O, H, H, H) if spectator else (O, H, H)
+    y = 11 * Q // 8
+
+    def energy(n: int) -> int:
+        points: tuple[Vector, ...] = (ZERO, (y, 0, 0), (y + n * Q // 8, 0, 0))
+        if spectator:
+            points += ((0, Q, 0),)
+        return md.TRANSFER_SADDLE.potential(sp, b.neighbours(BOX, points))
+
+    # 2 * 8 * (1/8)^2 eV. Rounding the square costs at most 1/2
+    # energy unit per sample, multiplied by 8 and weights 1, -2, 1.
+    assert abs(energy(6) - 2 * energy(7) + energy(8) - U // 4) <= 16
+
+
+def test_saddle_window_and_alignment() -> None:
+    # At fixed lengths the original radial and mixed terms cancel.
+    # The orientation cost in eV is |u-v|^2/5 times the HH window.
+    y = 11 * Q // 8
+
+    def energy(dx: int, dy: int) -> int:
+        points = (ZERO, (y, 0, 0), (y + dx * Q // 8, dy * Q // 8, 0))
+        return md.TRANSFER_SADDLE.potential((O, H, H), b.neighbours(BOX, points))
+
+    assert energy(0, 8) - energy(8, 0) == round(Fraction(2 * U, 5))
+    # At 5/8 Å the 0.50–0.68 quintic has argument 25/36. A 3-4-5
+    # triangle gives |u-v|^2 = 4/5. Allow the independently rounded
+    # directions, switch and two interpolated energies three U-ticks.
+    t = Fraction(25, 36)
+    weight = 10 * t**3 - 15 * t**4 + 6 * t**5
+    assert abs(energy(3, 4) - energy(5, 0) - weight * U * 4 / 25) <= 3
+
+
+def test_saddle_short_unit_vector() -> None:
+    # The patch closes before this floor, so test the RM-17 direction
+    # primitive directly. A 1/8 Å arm has half length under the 1/4 Å cap.
+    from simtheory.contracts.reactive_md.transfer import _unit
+
+    assert _unit((0, -Q // 8, 0), S // 8) == (0, -U // 2, 0)
+    assert _unit((0, -Q // 4, 0), S // 4) == (0, -U, 0)
+
+
+def test_saddle_screening() -> None:
+    # Each added arm alone shuts off the same otherwise active star.
+    def correction(*xs: int) -> int:
+        sp = (O, H, H) if len(xs) == 3 else (O, H, H, O)
+        graph = b.neighbours(BOX, tuple((x * Q // 8 % BOX, 0, 0) for x in xs))
+        return md.TRANSFER_SADDLE.potential(sp, graph) - TRANSFER.potential(sp, graph)
+
+    assert correction(0, 11, 19) != 0
+    assert correction(0, 11, 19, 17) == 0  # occupied alternative arm on central H
+    assert correction(0, 11, 19, -12) == 0  # OO distance 1.50 Å
+    assert correction(0, 11, 3) == 0  # fold HH back, distal H only 3/8 Å from O
+    assert correction(0, 11, 15) == 0  # HH at the 0.50 Å window onset
+
+
 def _chain(left: float, oo: float, right: float) -> State:
     # Each H is at the outside of an oxygen pair. Use a bent,
     # noncoplanar arrangement and the case 3 permanent atom order.

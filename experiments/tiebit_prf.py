@@ -23,26 +23,13 @@ import numpy as np
 from simtheory import fast
 from simtheory import ledger as L
 
-M1 = np.uint64(0xBF58476D1CE4E5B9)
-M2 = np.uint64(0x94D049BB133111EB)
-G = np.uint64(0x9E3779B97F4A7C15)
-
-
-def mix64(z: np.ndarray) -> np.ndarray:
-    z = (z ^ (z >> np.uint64(30))) * M1
-    z = (z ^ (z >> np.uint64(27))) * M2
-    return z ^ (z >> np.uint64(31))
-
-
-def prf_bits(key: int, tick: int, width: int, height: int) -> np.ndarray:
-    """Tie bits for a box, shape (height, width). Counter-based: any cell computable alone."""
-    q = np.arange(width, dtype=np.uint64)[None, :]
-    r = np.arange(height, dtype=np.uint64)[:, None]
-    with np.errstate(over="ignore"):
-        z = mix64(np.uint64(key) ^ (np.uint64(tick) * G))
-        z = mix64(z ^ (q * M1))
-        z = mix64(z ^ (r * M2))
-    return (z >> np.uint64(63)).astype(np.uint8)
+from simtheory.tiebit_prf import (  # noqa: E402
+    G as G,
+    M1 as M1,
+    M2 as M2,
+    mix64 as mix64,
+    prf_bits,
+)
 
 
 def main() -> None:

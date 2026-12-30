@@ -6,7 +6,7 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
-from experiments import walk_radiate9c as hb
+from simtheory import walk_radiate9c as hb
 from experiments import walk_radiate9c_mutants as mutants
 
 

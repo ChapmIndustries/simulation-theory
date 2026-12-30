@@ -31,8 +31,7 @@ from multiprocessing import Pool
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-sys.path.insert(0, os.path.dirname(__file__))
-from fhp_poiseuille import CX, DY, NU0, RHO, fit_nu, tcrit  # noqa: E402
+from simtheory.fhp_poiseuille import CX, DY, NU0, RHO, fit_nu, tcrit  # noqa: E402
 
 from simtheory import forced_ledger as F  # noqa: E402
 from simtheory import ledger as L  # noqa: E402

@@ -7,7 +7,7 @@ np = pytest.importorskip("numpy")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
 import fhp_excess_viscosity as cc
 import fhp_green_kubo as gk
-import fhp_tail_box as box
+from simtheory import fhp_tail_box as box
 from simtheory import fhp_closure as fc
 from simtheory.contracts import lattice_gas as lg
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from experiments import walk_radiate9f as run
+from simtheory import walk_radiate9f as run
 from simtheory import far_field as ff
 
 FAULTS = {

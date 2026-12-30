@@ -17,58 +17,12 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-from simtheory.contracts import schwinger as sw
 from simtheory.quantum import qblock as qb
-
-if TYPE_CHECKING:
-    from qiskit import QuantumCircuit
+from simtheory.quantum.qblock_fixtures import _prepare_basis as _prepare_basis, control_circuit, schwinger_prepared
 
 OUTDIR = Path(__file__).resolve().parents[1] / "experiments" / "frozen_circuits_regA"
 MANIFEST = OUTDIR / "manifest.json"
-
-
-def _prepare_basis(qc: QuantumCircuit, basis: int) -> None:
-    """Prepare the computational basis state whose bits are set in `basis` (qubit 0 = LSB)."""
-    for q in range(4):
-        if basis & (1 << q):
-            qc.x(q)
-
-
-def schwinger_prepared(basis: int, ticks: int = 2) -> QuantumCircuit:
-    """Four-site two-tick Schwinger circuit starting from a prepared basis state (not the vacuum)."""
-    from qiskit import QuantumCircuit
-    from qiskit.circuit.library import XXPlusYYGate
-
-    from simtheory.quantum import schwinger_circuit as sc
-
-    p = sw.Params()
-    al = sc.alpha(p)
-    qc = QuantumCircuit(4, 4, name=f"schwinger_n4_t{ticks}_basis{basis}")
-    _prepare_basis(qc, basis)
-    one, two = sw.diagonal_coefficients(p)
-    bonds = [0, 2, 1]  # even then odd
-    for k in range(ticks):
-        for b in bonds:
-            qc.append(XXPlusYYGate(2 * p.hop * al), [b, b + 1])
-        if k < ticks - 1:  # no final diagonal (does not affect Z probabilities)
-            for q, c in one.items():
-                qc.rz(2 * al * float(c), q)
-            for (q0, q1), c in two.items():
-                qc.rzz(2 * al * float(c), q0, q1)
-    qc.measure(range(4), range(4))
-    return qc
-
-
-def control_circuit() -> QuantumCircuit:
-    """Readout control: prepare the vacuum (basis 5) and measure with no evolution."""
-    from qiskit import QuantumCircuit
-
-    qc = QuantumCircuit(4, 4, name="control_vacuum_readout")
-    _prepare_basis(qc, qb.VACUUM)
-    qc.measure(range(4), range(4))
-    return qc
 
 
 def write_all() -> dict[str, str]:

@@ -5,6 +5,7 @@ could break one silently. Importing each script catches renamed or removed names
 only because an optional dependency outside the CI set is missing (the IBM runtime, Aer, matplotlib).
 """
 
+import ast
 import json
 import os
 import subprocess
@@ -43,3 +44,39 @@ def test_every_experiment_script_imports():
     broken = {name: status for name, status in results.items()
               if status != "ok" and not (status.startswith("missing:") and status[8:] in OPTIONAL)}
     assert not broken, json.dumps(broken, indent=1)
+
+
+def test_experiment_helpers_live_in_the_package() -> None:
+    """Check nested imports too, including script-mode fallbacks and literal dynamic imports."""
+    folder = ROOT / "experiments"
+    scripts = sorted(folder.rglob("*.py"))
+    siblings = {p.stem for p in scripts}
+    violations: list[str] = []
+    for path in scripts:
+        for node in ast.walk(ast.parse(path.read_bytes(), filename=str(path))):
+            names: list[str] = []
+            if isinstance(node, ast.Import):
+                names = [item.name for item in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module or "experiments"]
+            elif isinstance(node, ast.Call) and node.args:
+                call = node.func
+                target = call.attr if isinstance(call, ast.Attribute) else getattr(call, "id", "")
+                arg = node.args[0]
+                if target in {"import_module", "__import__"} and isinstance(arg, ast.Constant):
+                    if isinstance(arg.value, str):
+                        names = [arg.value]
+                elif target in {"spec_from_file_location", "run_path"}:
+                    # Include paths assembled with pathlib's division operator.
+                    for part in ast.walk(node.args[-1]):
+                        if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                            if part.value.endswith(".py") and Path(part.value).stem in siblings:
+                                names.append(Path(part.value).stem)
+            for name in names:
+                top = name.lstrip(".").partition(".")[0]
+                rest = name.lstrip(".").partition(".")[2]
+                if top == "experiments" and rest.startswith("_"):
+                    continue  # compiled native extensions (_qct, _rm18, ...) are built in experiments/
+                if top == "experiments" or top in siblings:
+                    violations.append(f"{path.name}:{node.lineno} imports {name}")
+    assert not violations, "\n".join(violations)

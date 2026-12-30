@@ -6,7 +6,8 @@ from hashlib import sha256
 from pathlib import Path
 from types import ModuleType
 
-from experiments import walk_crossed_differential as diff
+from impl import walk_crossed_ref as ref
+from simtheory import walk_crossed_differential as diff
 from simtheory.experiment_workers import worker_pool
 
 # label, 1-based table row, gauge, last included tick, from, to
@@ -61,7 +62,7 @@ def variant(source, name, old, new):
 def probe(module, row, gauge, end):
     """Return only a real value difference. A malformed slice or exception aborts."""
     case = module.CASES[row - 1]
-    base = diff.ref.CASES[row - 1]
+    base = ref.CASES[row - 1]
     if (case.L, case.e, case.b, case.w) != (base.L, base.e, base.b, base.w) or not 0 <= end <= 6 * base.w:
         raise ValueError("invalid prefix")
     walk, array = diff.production(base)[gauge]
@@ -78,7 +79,7 @@ def probe(module, row, gauge, end):
 
 def evaluate(source, edit):
     name, row, gauge, end, old, new = edit
-    clean = probe(diff.ref, row, gauge, end)
+    clean = probe(ref, row, gauge, end)
     if clean is not None:
         raise RuntimeError(f"unclean baseline {name} {clean}")
     module, digest = variant(source, name, old, new)
@@ -86,8 +87,8 @@ def evaluate(source, edit):
 
 
 def main():
-    diff.verify()
-    source = Path(diff.ref.__file__).read_bytes().decode("utf-8")
+    diff.verify(ref)
+    source = Path(ref.__file__).read_bytes().decode("utf-8")
     hashes = set()
     killed = 0
     with worker_pool(1, limit=len(EDITS)) as pool:

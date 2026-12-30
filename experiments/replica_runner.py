@@ -419,7 +419,7 @@ def main() -> None:
         if (args.trial_key is not None or args.replica is not None or args.law is not None
                 or args.size != 16 or args.blocks is not None or args.fault != "none"):
             parser.error("--sampled-challenge has a fixed EM plan")
-        from experiments.sampled_challenge import run
+        from simtheory.challenge_bench import run
 
         run(args.sampled_challenge)
         return
@@ -451,8 +451,8 @@ def main() -> None:
     elif args.replay:
         for path in args.replay:
             data = path.read_bytes()
-            job, root = replay(data)
-            print("replayed", path.name, job, root, sha256(data).hexdigest(), flush=True)
+            replayed, root = replay(data)
+            print("replayed", path.name, replayed, root, sha256(data).hexdigest(), flush=True)
     elif args.sweep:
         sweep(args.sweep)
     elif args.output is not None:

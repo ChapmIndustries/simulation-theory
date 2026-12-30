@@ -130,7 +130,7 @@ def native_check(starts: Launches, expected: Rows, actual: Rows, output: Path) -
     """Supplement only. Rerun each law without reuse, then compare at the same fine tick."""
     from collections import Counter
 
-    from experiments import reactive_md_rm15 as rm
+    from simtheory import rm15_core as rm
 
     if starts.keys() != expected.keys() or actual.keys() != expected.keys():
         raise ValueError("incomplete native comparison")

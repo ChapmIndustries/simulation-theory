@@ -8,14 +8,13 @@ import multiprocessing as mp
 import sys
 import time
 from collections import Counter
-from importlib import import_module
 from itertools import combinations
 from math import floor, sqrt
 from pathlib import Path
 from statistics import median
 
-from experiments import reactive_md_rm15 as rm
 from simtheory import qct
+from simtheory import rm15_core as rm
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_md as md
 from simtheory.contracts import reactive_subcycle as sub
@@ -165,10 +164,7 @@ def _follow(job: tuple[int, int]) -> tuple[tuple[object, ...], float]:
     before = time.process_time()
     t, i = job
     st, impact, energy = rm.launch(9, 3, t, i)
-    run = import_module("experiments._qct").run
-    *obs, x, p, end_tick, kind, split, at200, ex, ep = run(
-        9, 3, st.x, st.p, -2, rm.WAIT, rm.LIMIT, rm.tables(), _LONG
-    )
+    *obs, x, p, end_tick, kind, split, at200, ex, ep = rm.advance(9, 3, st, -2, horizon=_LONG)
     short = b.State(st.box, st.species, x, p, obs[0])
     end = b.State(st.box, st.species, ex, ep, end_tick)
     if not st.momentum() == short.momentum() == end.momentum():

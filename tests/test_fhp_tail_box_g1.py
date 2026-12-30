@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
-import fhp_tail_box as tb
+from simtheory import fhp_tail_box as tb
 
 
 @pytest.fixture

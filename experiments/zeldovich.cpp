@@ -1,0 +1,145 @@
+// RM-23 accelerator. Only for the two isolated atom + homonuclear diatom
+// launches. In a triad every edge shares an endpoint with every other,
+// so all norms coincide. The Python law handles general environments.
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+
+namespace {
+using L = int64_t;
+using I = __int128_t;
+constexpr L Q = L(1)<<32, F = L(1)<<40;
+constexpr int left[] = {0,0,1}, right[] = {1,2,2};
+constexpr I cut = I(4)*Q*Q;
+inline I sq(L d) { return I(d)*d; }
+inline L nearest(I a, L m) {
+    I u = a < 0 ? -a : a;
+    L q = L(u/m), r = L(u-I(q)*m);
+    q += (r*2>m || (r*2==m && (q&1)));
+    return a<0 ? -q : q;
+}
+inline L root(I a) {
+    if (!a) return 0;
+    auto h = uint64_t(a>>64);
+    int bits = h ? 128-__builtin_clzll(h) : 64-__builtin_clzll(uint64_t(a));
+    L x = L(1)<<((bits+1)/2);
+    for (;;) {
+        L y = (x+L(a/x))/2;
+        if (y>=x) return x;
+        x=y;
+    }
+}
+inline L mul(L a, L t) {
+    // floor, including negative products
+    I p=I(a)*t;
+    return L(p>=0 ? p/Q : -((-p+Q-1)/Q));
+}
+struct Value { L y, dy; };
+inline Value cubic(const L* p, L t) {
+    L x=p[0], u=p[1], y=p[4], v=p[5];
+    L c=2*(x-y)+u+v, d=3*(y-x)-2*u-v;
+    L val=x+mul(u+mul(d+mul(c,t),t),t);
+    return {std::max<L>(val,0),200*(u+mul(2*d+mul(3*c,t),t))};
+}
+struct Pair {
+    L d[3], r, a, dr, da;
+    I dist;
+    void read(const L* x, int e) {
+        dist=0;
+        for(int k=0;k<3;++k) {
+            d[k]=x[3*left[e]+k]-x[3*right[e]+k];
+            dist+=sq(d[k]);
+        }
+    }
+    void radial(const L* tab) {
+        if (dist>=cut) {r=a=dr=da=0;return;}
+        r=root(dist);
+        L k=(200*r)/Q, t=200*r%Q;
+        auto rep=cubic(tab+4*k,t), att=cubic(tab+4*k+2,t);
+        a=att.y; dr=rep.dy; da=att.dy;
+    }
+};
+struct Observer {
+    int since=-1, contact=-1, seen=0, started=0, pair=0, links=0;
+    // 0 escaped, 1 retained, 2 unresolved, 3 no contact by guard.
+    int update(int t, const Pair* f, int c, const L* x, const L* p, int limit, int wait) {
+        for (int e=0;e<3;e++) {
+            L on=e<2?150:(c==6?145:160);
+            if (10000*f[e].dist<sq(on*Q)) links|=1<<e;
+            else if (f[e].dist>=cut) links&=~(1<<e);
+            if (e<2 && contact<0 && f[e].dist<=cut) contact=t;
+        }
+        if (contact>=0) {
+            int current=links==1?1:links==2?2:0;
+            if (current) seen=1;
+            if (current!=pair || !current || f[2-current].dist<=cut || f[2].dist<=cut) since=-1;
+            pair=current;
+            if (current && since<0 && t-contact<=limit &&
+                100*f[2-current].dist>sq(22*Q) && 100*f[2].dist>sq(22*Q)) {
+                since=t; started=1;
+            }
+            if (since>=0 && t-since>=wait) return 1;
+            if (since<0 && t-contact>=limit) return 2;
+        }
+        if (links==4) {
+            I r2=0,dot=0;
+            for(int k=0;k<3;++k) {
+                L u=2*x[k]-x[k+3]-x[k+6];
+                r2+=sq(u); dot+=I(u)*p[k];
+            }
+            if (r2>sq(6*Q) && dot>0) return 0;
+        }
+        if (contact<0 && t>=10*limit) return 3;
+        return -1;
+    }
+};
+} // namespace
+
+// The caller supplies checked Q40 tables, x,p[9] and out[6].
+// modes: -1 returns J in p, 0 runs the observer, positive = exact steps.
+extern "C" int integrate(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wait,L* out) {
+    if ((c!=6 && c!=7) || mode < -1 || limit<=0 || limit>500000 || wait<=0 ||
+        wait>500000 || mode>500000) return -1;
+    Observer judge;
+    Pair f[3]{};
+    constexpr L bound=L(1)<<52;
+    for (int t=0;;++t) {
+        for(int k=0;k<9;++k) {
+            // Refuse trajectories that could see a periodic image.
+            if (x[k]<1024*Q || x[k]>=3072*Q || p[k]<=-bound || p[k]>=bound) return -2;
+        }
+        for (int e=0;e<3;e++) f[e].read(x,e);
+        int result=mode==0?judge.update(t,f,c,x,p,limit,wait):-1;
+        if (result>=0 || (t==mode && mode>0)) {
+            out[0]=t; out[1]=result; out[2]=judge.contact;
+            out[3]=judge.seen; out[4]=judge.started; out[5]=judge.pair;
+            return 0;
+        }
+        I sum=0;
+        for(int e=0;e<3;e++) {
+            f[e].radial(e<2?no:di);
+            sum+=sq(f[e].a);
+        }
+        L s=root(sum), j[9]{};
+        for(int e=0;e<3;e++) if(f[e].r) {
+            L response=f[e].a?nearest(I(f[e].a)*F,s):0;
+            L slope=f[e].dr-nearest(I(f[e].da)*response,F);
+            for(int k=0;k<3;k++) {
+                L z=nearest(-I(slope)*f[e].d[k],f[e].r<<12);
+                j[3*left[e]+k]+=z;
+                j[3*right[e]+k]-=z;
+            }
+        }
+        if(mode==-1) {std::copy_n(j,9,p); return 0;}
+        for(int i=0;i<3;i++) {
+            L mass=((i==0)==(c==6))?16383:14339;
+            I dr2=0;
+            for(int k=3*i;k<3*i+3;k++) {
+                p[k]+=2*j[k];
+                L move=nearest(p[k],128*mass);
+                dr2+=sq(move); x[k]+=move;
+            }
+            if (dr2>I(Q)*Q) return -3;
+        }
+    }
+}

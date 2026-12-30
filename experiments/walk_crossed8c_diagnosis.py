@@ -210,7 +210,7 @@ def bands(path):
     The separate Fourier A propagation above does not depend on this code.
     Frequencies are relative to the nominal launch gap, not level assignments.
     """
-    from experiments import walk_crossed8c as hc
+    from simtheory import walk_crossed8c as hc
 
     refs = published(path)
     hc.freeze()

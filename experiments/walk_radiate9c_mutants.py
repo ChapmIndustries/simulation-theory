@@ -5,7 +5,7 @@ from pathlib import Path
 from types import ModuleType
 
 
-from experiments import walk_radiate9c as hb
+from simtheory import walk_radiate9c as hb
 from simtheory.contracts.walk_waves import require
 
 # Label, expected failed audit, original expression, replacement.

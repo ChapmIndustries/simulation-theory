@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 LAW = "src/simtheory/contracts/grover_slab.py"
-OBS = "experiments/grover_slab.py"
+OBS = "src/simtheory/grover_slab.py"
 TEST = "tests/test_grover_slab.py"
 NORTH = "north_and_first_heat"
 MATCH = "scattering_by_linear_system"
@@ -56,7 +56,7 @@ def run(folder, name=""):
 def main():
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for path in ("pyproject.toml", TEST, OBS, "runs/2026-12-28_grover_slab_REGISTRATION.md"):
+        for path in ("pyproject.toml", TEST, "experiments/grover_slab.py", "runs/2026-12-28_grover_slab_REGISTRATION.md"):
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / path, root / path)
         # Only the relevant frozen dependencies, no quantum or hardware code.

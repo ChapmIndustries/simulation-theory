@@ -15,7 +15,7 @@ import numpy as np
 from simtheory.contracts.walk_crossed import Crossed
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "experiments/walk_crossed8b.py"
+SOURCE = ROOT / "src/simtheory/walk_crossed8b.py"
 F = 1 << 100
 # name, probe, unique source fragment, replacement
 EDITS = (

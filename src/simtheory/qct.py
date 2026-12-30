@@ -1,4 +1,4 @@
-"""Off-ledger canonical sampling for isolated ReactiveMD collisions, RM-15, RM-17 and RM-19.
+"""Off-ledger canonical sampling for ReactiveMD collisions, RM-15, RM-17, RM-19 and RM-20.
 
 Each reagent is conditioned on inner connected arms (HH < 1.10, OH < 1.30,
 OO < 1.60 Å). In HOO the terminal H and O must also be outside the 1.80 Å
@@ -14,6 +14,8 @@ from random import Random
 
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_md as md
+from simtheory.contracts import reactive_subcycle as sub
+from simtheory.contracts.reactive_md import argon
 from simtheory.contracts.reactive_md.coordination import _well8
 
 KB = 8.617333262145e-5
@@ -132,7 +134,7 @@ def sample(law: int, case: int, temp: int, seed: int, bmax: float) -> tuple[b.St
     approaches along +x. Speed is sampled from flux-weighted Maxwell, so
     the rate estimator multiplies probability by area and mean_speed once.
     """
-    if law not in (6, 8, 9, 10, 11) or not 0 <= case < len(SP) or not isfinite(temp) or temp <= 0:
+    if law not in (6, 8, 9, 10, 11, 12, 13, 14) or not 0 <= case < len(SP) or not isfinite(temp) or temp <= 0:
         raise ValueError("law, case or temperature")
     if not 0 < bmax <= RADIUS[case]:
         raise ValueError("impact disk outside launch sphere")
@@ -156,6 +158,13 @@ def sample(law: int, case: int, temp: int, seed: int, bmax: float) -> tuple[b.St
     px, py, pz = zip(*full[:-1], strict=True)
     full[-1] = -sum(px), -sum(py), -sum(pz)
     frame = b.State(BOX, sp, pos, tuple(full))
+    if law in (12, 13) and case == 4:
+        # The five-site term has longer OH support than neighbours().
+        # Every active role assignment must cross the initial split.
+        for a in range(n):
+            for c in range(n, len(sp)):
+                if sp[a] != sp[c] and 10000 * sum((pos[a][k] - pos[c][k])**2 for k in range(3)) <= (245*b.Q+100)**2:
+                    raise ArithmeticError("OH capture support at launch")
     if law == 11:
         f = md.COUPLED.forces(frame)
     elif law == 10:
@@ -163,3 +172,35 @@ def sample(law: int, case: int, temp: int, seed: int, bmax: float) -> tuple[b.St
     else:
         f = frame.forces() if law == 6 else md.ATCT.forces(frame) if law == 8 else md.TRANSFER.forces(frame)
     return b.State(BOX, sp, pos, b.plus(frame.p, f.kick, -1)), impact, energy
+
+
+def sample_argon(case: int, temp: int, seed: int, side: int) -> tuple[argon.Frame, float, float]:
+    """Case 5. Keep the case-2 draw and sample translation and Ar separately."""
+    if case != argon.CASE or type(side) is not int or side not in argon.SIDES:
+        raise ValueError("argon case or side")
+    bare, impact, energy = sample(9, 2, temp, seed, RADIUS[2])
+    box = side * b.Q
+    pos = [sub.vector(*(a - BOX // 2 + box // 2 for a in v)) for v in bare.x]
+    g = Random(seed + 2000000000000000000)
+    while len(pos) < len(argon.SPECIES):
+        point = sub.vector(*(g.randrange(box) for _ in range(3)))
+        if all(not argon.near(i, argon.delta(point, r, box)) for i, r in enumerate(pos)):
+            pos.append(point)
+
+    # Give HOO a single Maxwell COM velocity. Subtract the seven-body
+    # mass-weighted mean from that and the four independent Ar velocities.
+    masses = argon.MASSES
+    momenta = list(b.plus(bare.p, md.TRANSFER.forces(bare).kick)) + [b.ZERO] * 4
+    for k in range(3):
+        def velocity(mass: int) -> float:
+            return g.gauss(0, sqrt(KB * temp * 1024 / (AMU * mass)))
+
+        v = [velocity(sum(masses[:3]))] * 3 + [velocity(m) for m in masses[3:]]
+        mean = sum(m*u for m, u in zip(masses, v, strict=True)) / sum(masses)
+        for i, mass in enumerate(masses):
+            p = list(momenta[i])
+            p[k] += round(16 * mass * b.Q * md.DT_FS * (v[i] - mean))
+            momenta[i] = sub.vector(*p)
+    momenta[-1] = sub.vector(*(-sum(p[k] for p in momenta[:-1]) for k in range(3)))
+    frame = argon.Frame(box, tuple(pos), tuple(momenta))
+    return argon.Frame(box, frame.x, b.plus(frame.p, frame.forces().kick, -1)), impact, energy

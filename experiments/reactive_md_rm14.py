@@ -21,6 +21,7 @@ from typing import Any
 from simtheory import ignited as rm10
 from simtheory import rm14_core as core
 from simtheory import water_census as wc
+from simtheory.contracts.heat_bath import SpeciesRadialLaw
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_subcycle as sub
 from simtheory.contracts.reactive_md import PEROXIDE as law
@@ -61,9 +62,18 @@ def observe(
     return receipt, seen
 
 
-def run(period: int, seed: int, folder: Path, checkpoint: Path, *, matched: bool = False, target: int = TARGET) -> None:
+def run(period: int, seed: int, folder: Path, checkpoint: Path, *, matched: bool = False,
+        target: int = TARGET, equip: bool = False) -> None:
     tic = process_time()
-    if matched:
+    radial = SpeciesRadialLaw(seed, period) if equip else None
+    spacing = radial.stride if radial else period
+    tape: dict[int, int]
+    if radial:
+        core.check_equip()
+        check(not matched and period in PERIODS and seed in core.EQUIP_SEEDS and target == TARGET, "RM-22 cell")
+        limit, tape = core.EQUIP_END, {}
+        registration, stride, budget = core.EQUIP_REG, 2048, 0
+    elif matched:
         limit, tape = core.schedule(folder.parent, period, seed)
         registration, stride, budget = core.MATCH_REG, 2048, 900
     else:
@@ -72,7 +82,7 @@ def run(period: int, seed: int, folder: Path, checkpoint: Path, *, matched: bool
         limit, tape = target, dict.fromkeys(range(0, target, period), 1500)
         registration, stride, budget = REG, 4096, 985
     evaluate = law.forces
-    if matched:
+    if matched or radial:
         try:
             import_module("experiments._rm18")
         except ModuleNotFoundError as exc:
@@ -83,13 +93,20 @@ def run(period: int, seed: int, folder: Path, checkpoint: Path, *, matched: bool
         rm10.emit(native=evaluate is native_forces, period=period, seed=seed, reg=registration)
     gas = start(checkpoint)
     f = law.forces(gas)
-    begin = rm10.redraw(gas, f.kick, seed, 0)
+    entry = radial.contact(gas, f.kick) if radial else None
+    begin = entry.frame if entry else rm10.redraw(gas, f.kick, seed, 0)
     state = law.genesis(sub.Subcycle(8, begin), rm10.BAND)
     a0 = last = state.reference
     p0 = begin.momentum()
     peak = heat = coasts = 0
     recoil = b.ZERO
     trace = hashlib.sha256()
+    species_heat = [0, 0]
+    species_recoil = [b.ZERO, b.ZERO]
+    if entry:
+        check(sub.Subcycle(8, gas).numerator(f) == a0 + sum(entry.heat), "entry energy")
+        check(b.plus((p0,), b.plus(entry.recoil[:1], entry.recoil[1:]))[0] == gas.momentum(), "entry recoil")
+        trace.update(entry.digest)
     genesis = state.root()
     folder.mkdir(parents=True, exist_ok=False)
     with (
@@ -135,7 +152,7 @@ def run(period: int, seed: int, folder: Path, checkpoint: Path, *, matched: bool
                 if matched:
                     sample["target"] = tape[(t - 1) // period * period]
                 if t % stride == 0:
-                    check(movie.n == t + (t - 1) // period + 1, "movie size")
+                    check(movie.n == t + (t - 1) // spacing + 1, "movie size")
                     sample.update(
                         reg=registration,
                         period=period,
@@ -152,39 +169,61 @@ def run(period: int, seed: int, folder: Path, checkpoint: Path, *, matched: bool
                         peak=peak,
                         coasts=coasts,
                     )
+                    if radial and entry:
+                        sample.update(species_heat=species_heat, species_recoil=species_recoil,
+                                      entry_heat=entry.heat, entry_recoil=entry.recoil,
+                                      entry_digest=entry.digest.hex(), spacing=spacing)
                 print(json.dumps(sample, separators=(",", ":")), file=log, flush=True)
                 if t % 1024 == 0:
                     rm10.emit(period=period, seed=seed, t=t, cpu=process_time() - tic, trace=trace.hexdigest())
-                if t == limit or (t % 256 == 0 and process_time() - tic >= budget):
+                if t == limit or (budget and t % 256 == 0 and process_time() - tic >= budget):
                     rm10.emit(stopped=t, period=period, seed=seed, cpu=process_time() - tic)
                     return
-                if t % period == 0:
+            if t % spacing == 0:
+                if radial:
+                    # The lifted view carries the exact co-located J even for
+                    # certified free atoms, where it is zero. Reconstruct it
+                    # and reuse the last potential (inactive atoms are free).
+                    j = b.plus(previous[2], end.p, -1)
+                    f = b.Evaluation(views[-1][1].potential, j, previous[3])
+                    check(state.cycle.numerator(f) == last, "contact stencil")
+                    exchange = radial.contact(end, j)
+                    after = exchange.frame
+                    trace.update(exchange.digest)
+                    for e in (b.H, b.O):
+                        species_heat[e] += exchange.heat[e]
+                        species_recoil[e] = b.plus((species_recoil[e],), (exchange.recoil[e],))[0]
+                else:
                     after = rm10.redraw(end, f.kick, seed, k, kelvin=tape[t])
-                    cycle = sub.Subcycle(8, after)
-                    value = cycle.numerator(f)
-                    heat += last - value
-                    recoil = b.plus((recoil,), b.plus((end.momentum(),), (after.momentum(),), -1))[0]
-                    check(b.plus((after.momentum(),), (recoil,))[0] == p0, "redraw momentum")
-                    check(value + heat == last + a0 - state.reference, "redraw heat")
-                    state = law.State(cycle, a0 - heat, rm10.BAND)
-                    last = value
-                    trace.update(bytes.fromhex(state.root()))
-                    previous = (t, after.x, b.plus(after.p, f.kick), f.bonds)
-                    movie.put(-t, *previous[1:])
+                cycle = sub.Subcycle(8, after)
+                value = cycle.numerator(f)
+                heat += last - value
+                recoil = b.plus((recoil,), b.plus((end.momentum(),), (after.momentum(),), -1))[0]
+                check(b.plus((after.momentum(),), (recoil,))[0] == p0, "redraw momentum")
+                check(value + heat == last + a0 - state.reference, "redraw heat")
+                if radial:
+                    check(sum(species_heat) == heat, "species heat")
+                    check(b.plus(species_recoil[:1], species_recoil[1:])[0] == recoil, "species recoil")
+                state = law.State(cycle, a0 - heat, rm10.BAND)
+                last = value
+                trace.update(bytes.fromhex(state.root()))
+                previous = (t, after.x, b.plus(after.p, f.kick), f.bonds)
+                movie.put(-t, *previous[1:])
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
     parser.add_argument("period", type=int, choices=PERIODS)
-    parser.add_argument("seed", type=int, choices=(*SEEDS, core.PILOT, *core.MATCH_SEEDS))
+    parser.add_argument("seed", type=int, choices=(*SEEDS, core.PILOT, *core.MATCH_SEEDS, *core.EQUIP_SEEDS))
+    parser.add_argument("--rm22", action="store_true", help="use the species-resolved radial bath")
     parser.add_argument("--rm18", action="store_true", help="use the registered matched-temperature design")
     parser.add_argument("--checkpoint", type=Path, default=Path("common.json"))
     parser.add_argument("--target", type=int, default=TARGET, help="stop early (RM-16 prefix replay); not with --rm18")
     args = parser.parse_args()
     check(not (args.rm18 and args.target != TARGET), "target")
     run(args.period, args.seed, args.work / f"{args.period}-{args.seed}", args.checkpoint, matched=args.rm18,
-        target=args.target)
+        target=args.target, equip=args.rm22)
 
 
 if __name__ == "__main__":

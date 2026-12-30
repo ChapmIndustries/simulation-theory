@@ -177,3 +177,13 @@ class Movie:
             self.graphs.write(row)
             self.ghash.update(row)
             self.graph = bonds
+
+
+EQUIP_PLAN = Path("runs/2026-12-30_rm22_REGISTRATION.md")
+EQUIP_REG = "5fd4762d768e71668bbd7d251f6a8fce0331b684f51f3ade1d3f419b9cd831a7"
+EQUIP_SEEDS = (302201, 302202, 302203)
+EQUIP_END = 8192
+
+
+def check_equip() -> None:
+    check(hashlib.sha256(EQUIP_PLAN.read_bytes()).hexdigest() == EQUIP_REG, "RM-22 registration")

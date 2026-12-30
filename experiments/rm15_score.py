@@ -1,8 +1,9 @@
-"""Aggregate RM-15, RM-17 or RM-19, including all nonreactive launches.
+"""Aggregate RM-15, RM-17, RM-19 or RM-21, including all nonreactive launches.
 
 python -m experiments.rm15_score PRIMARY.tsv [SUPPLEMENT.tsv]
 python -m experiments.rm15_score --rm17 PAIRED.tsv PLAN.tsv
 python -m experiments.rm15_score --rm19 PAIRED.tsv runs/2026-12-30_rm17_plan.tsv
+python -m experiments.rm15_score --rm21 PAIRED.tsv runs/2026-12-30_rm21
 """
 
 from __future__ import annotations
@@ -11,10 +12,11 @@ import csv
 import hashlib
 import math
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 from random import Random
+from statistics import median, stdev
 from typing import NamedTuple
 
 from experiments.reactive_md_rm15 import CHANNELS, LIMIT, RAW, WAIT, WITH_DIGEST, check_digest
@@ -406,6 +408,224 @@ def rm19(path: Path, plan: Path) -> None:
     report19(rates, ROOT19)
 
 
+N21 = (128, 128, 128, 3300, 128)
+ARMS21 = ((9, 300), (9, 2000), (14, 300), (14, 2000))
+RAW21 = "law case index deadline seed start_sha256 b E tick kind contact split formation rupture links valid spin dE"
+
+
+class Window21(NamedTuple):
+    tick: int
+    kind: int
+    contact: int
+    split: int
+    formation: int
+    rupture: int
+    links: int
+    valid: int
+    spin: int
+    drift: float
+
+    def chain(self) -> bool:
+        # OO and opposite OH arms, using permanent H,H,O,O ordering.
+        return any(self.links & m == m for m in (1 << 13 | 1 << 2 | 1 << 8, 1 << 13 | 1 << 3 | 1 << 7))
+
+    def fate(self) -> str:
+        if self.kind == 0:
+            return "intact" if self.chain() else "unresolved"
+        return {1: "escape", 2: "return", 4: "2OH", 5: "H2_O2", 6: "H2O_O"}[self.kind]
+
+    def terminal_graph(self) -> bool:
+        """Require the final links implied by a confirmed partition or escape."""
+        hh, a, b, c, d, oo = (1 << k for k in (1, 2, 3, 7, 8, 13))
+        if self.kind == 1:
+            return self.links == c | oo
+        if self.kind == 2:
+            return self.links ^ oo in (a, b, a | b, c, d, c | d)
+        if self.kind == 4:
+            return self.links in (a | d, b | c)
+        if self.kind == 5:
+            return self.links == hh | oo
+        if self.kind == 6:
+            return self.links & ~hh in (a | c, b | d)
+        return self.kind == 0
+
+
+def _check21(w: Window21, c: int, deadline: int, law: int, seed: int) -> None:
+    end = math.floor(deadline / qct.DT)
+    if w.kind == 3:
+        raise ValueError("RM-21 precontact guard exhausted")
+    if not math.isfinite(w.drift) or w.tick < 0 or not -1 <= w.contact <= min(10 * LIMIT, w.tick):
+        raise ValueError("RM-21 invalid clock or energy")
+    if w.contact >= 0 and w.tick - w.contact > end + WAIT:
+        raise ValueError("RM-21 after deadline plus hold")
+    if c != 3:
+        if (w.split, w.formation, w.rupture, w.links, w.spin) != (-1, -1, -1, -1, 0):
+            raise ValueError("RM-21 tagged spectator")
+        if w.kind not in (0, 1, 2) or w.valid & ~sum(1 << ch for ch in CHANNELS[c]):
+            raise ValueError("RM-21 spectator status")
+        if (w.kind == 1) != bool(w.valid & 126) or (w.valid and w.contact < 0):
+            raise ValueError("RM-21 spectator bits")
+        if w.kind == 0 and w.tick % 16 or w.kind == 2 and (w.contact < 0 or w.tick - w.contact < end):
+            raise ValueError("RM-21 spectator stop")
+        return
+    spin = 0
+    if law == 14 and w.contact >= 0:
+        h = hashlib.blake2b(bytes(8), digest_size=32, key=seed.to_bytes(16, "little"), person=b"st-chem-v13")
+        spin = 3 if h.digest()[0] & 3 else 1
+    if w.spin != spin or w.valid or w.links & ~sum(1 << k for k in (1, 2, 3, 7, 8, 13)) or not w.terminal_graph():
+        raise ValueError("RM-21 spin or graph")
+    if w.kind in (2, 4, 5, 6):
+        if w.contact < 0 or not 0 <= w.split <= end or w.contact + w.split + WAIT != w.tick:
+            raise ValueError("RM-21 retained clock")
+    elif w.kind == 0:
+        if w.split != -1 or w.contact < 0 or w.tick - w.contact < end:
+            raise ValueError("RM-21 censor")
+    elif w.kind != 1 or w.tick % 16 or w.split != -1:
+        raise ValueError("RM-21 escape")
+    if w.formation == -1:
+        if w.rupture != -1 or w.chain():
+            raise ValueError("RM-21 missing formation")
+    else:
+        if not 0 <= w.contact <= w.formation <= w.tick:
+            raise ValueError("RM-21 formation order")
+        if w.rupture != -1 and not w.formation < w.rupture <= w.tick:
+            raise ValueError("RM-21 rupture order")
+        if w.rupture == -1 and not w.links & (1 << 13):
+            raise ValueError("RM-21 missing rupture")
+        if w.kind == 4 and not w.formation < w.rupture <= w.contact + w.split:
+            raise ValueError("RM-21 retained fission order")
+
+
+def read21(raw: Path) -> dict[tuple[int, int, int, int], Window21]:
+    """Independently check plan, sampling prefix and draw. Never filter a launch."""
+    data: dict[tuple[int, int, int, int], Window21] = {}
+    starts: dict[tuple[int, int], str] = {}
+    with raw.open() as f:
+        it = csv.reader(f, delimiter="\t")
+        if next(it, []) != RAW21.split():
+            raise ValueError("RM-21 header")
+        for row in it:
+            if len(row) != 18:
+                raise ValueError("RM-21 width")
+            law, c, i, d, seed = map(int, row[:5])
+            if (law, d) not in ARMS21 or c not in range(5) or i not in range(N21[c]):
+                raise ValueError("RM-21 unexpected key")
+            key = law, d, c, i
+            if key in data or seed != 2120261230000000 + 1000000 * c + i:
+                raise ValueError("RM-21 duplicate or seed")
+            check_digest(row[5])
+            g = Random(seed)
+            impact = qct.RADIUS[c] * math.sqrt(g.random())
+            energy = -qct.KB * 1500 * (math.log(1 - g.random()) + math.log(1 - g.random()))
+            if tuple(map(float, row[6:8])) != (impact, energy) or starts.setdefault((c, i), row[5]) != row[5]:
+                raise ValueError("RM-21 launch mismatch")
+            w = Window21._make((*map(int, row[8:-1]), float(row[-1])))
+            _check21(w, c, d, law, seed)
+            data[key] = w
+    if len(data) != 4 * sum(N21) or len(set(starts.values())) != sum(N21):
+        raise ValueError("RM-21 incomplete plan or repeated start")
+    for c, i in starts:
+        a, b, x, y = (data[law, d, c, i] for law, d in ARMS21)
+        if len({w.contact for w in (a, b, x, y)}) != 1:
+            raise ValueError("RM-21 first contact disagreement")
+        for early, late in ((a, b), (x, y)):
+            if early.tick > late.tick or (early.kind != (0 if c == 3 else 2) and early != late):
+                raise ValueError("RM-21 incompatible windows")
+    return data
+
+
+def gate21(h4: int, h5: int, spectators_ok: bool, *, extrapolate: bool = False) -> tuple[float, float, bool, bool, bool]:
+    """One decision uses the unrounded, in-range ratios. Zero denominator fails."""
+    if min(h4, h5) < 0 or h4 + h5 > N21[3]:
+        raise ValueError("RM-21 branch counts")
+    r4, r5 = (reference(ch, 1500) if extrapolate else reference19(ch, 1500)[0] for ch in (4, 5))
+    rate = scale(3, 1500) * h4 / N21[3] / r4
+    branch = h4 / h5 / (r4 / r5) if h5 else (math.inf if h4 else math.nan)
+    ok4, ok45 = 1 / 3 <= rate <= 3, 0.5 <= branch <= 2
+    return rate, branch, ok4, ok45, ok4 and ok45 and spectators_ok
+
+
+def _times21(g: list[Window21], law: int, d: int) -> list[list[object]]:
+    formed = [w for w in g if w.formation >= 0]
+    lost = [(w.rupture - w.formation) * qct.DT for w in formed if w.rupture >= 0]
+    split = [(w.contact + w.split - w.formation) * qct.DT for w in formed if w.kind == 4]
+    rows: list[list[object]] = []
+    for name, times in (("OO_loss", lost), ("retained_2OH", split)):
+        bins = Counter(next(u for u in (50, 100, 200, 300, 500, 1000, 2000, math.inf) if t <= u) for t in times)
+        rows.append([law, d, name, len(g) - len(formed), len(formed), len(formed) - len(times), len(times),
+                     median(times) if times else "NA", *(bins[u] for u in (50, 100, 200, 300, 500, 1000, 2000, math.inf))])
+    return rows
+
+
+def score21(raw: Path, output_base: Path) -> None:
+    data = read21(raw)
+    print("RM-21 rows", len(data), "sha256", hashlib.sha256(raw.read_bytes()).hexdigest())
+    tables: dict[str, list[list[object]]] = defaultdict(list)
+    spectators_ok = True
+    for d in (300, 2000):
+        for c in (0, 1, 2, 4):
+            pairs = [(data[9, d, c, i], data[14, d, c, i]) for i in range(N21[c])]
+            for ch in CHANNELS[c]:
+                mismatch = sum(bool((a.valid ^ b.valid) & (1 << ch)) for a, b in pairs)
+                spectators_ok &= mismatch == 0
+                tables["controls"].append([d, ch, N21[c], mismatch, sum(a != b for a, b in pairs)])
+
+    flags: dict[tuple[int, int], list[int]] = {}
+    for law, d in ARMS21:
+        for c, n in enumerate(N21):
+            group = [data[law, d, c, i] for i in range(n)]
+            factor = scale(c, 1500)
+            for ch in CHANNELS[c]:
+                hits = sum(w.kind == ch if c == 3 else bool(w.valid & (1 << ch)) for w in group)
+                lo, hi = wilson(hits, n)
+                k = factor * hits / n
+                ref, label = reference19(ch, 1500)
+                b05 = reference(ch, 1500)
+                tables["rates"].append([law, d, ch, n, hits, k, lo*factor, hi*factor, label, ref, k/ref,
+                                        b05, k/b05, max(abs(w.drift) for w in group)])
+        g = [data[law, d, 3, i] for i in range(N21[3])]
+        flags[law, d] = [int(w.kind == 4) for w in g]
+        tables["times"].extend(_times21(g, law, d))
+        for tag in ([-1, 0, 1, 3] if law == 14 else [-1]):
+            sub = [w for w in g if tag == -1 or w.spin == tag]
+            cnt = Counter(w.fate() for w in sub)
+            tables["fates"].append([law, d, "all" if tag == -1 else tag, len(sub), sum(w.contact >= 0 for w in sub),
+                                    cnt["2OH"], cnt["H2_O2"], cnt["H2O_O"], cnt["escape"] + cnt["return"],
+                                    cnt["escape"], cnt["return"], cnt["intact"], cnt["unresolved"],
+                                    sum(w.kind == 4 and w.formation < 0 for w in sub)])
+        h4, h5 = sum(flags[law, d]), sum(w.kind == 5 for w in g)
+        odds = h4 / h5 if h5 else (math.inf if h4 else math.nan)
+        interval = wilson(h4, h4 + h5) if h4 + h5 else (math.nan, math.nan)
+        for extrapolated in (False, True):
+            r, b, ok4, ok45, passed = gate21(h4, h5, spectators_ok, extrapolate=extrapolated)
+            role = "primary" if (law, d) == (14, 2000) and not extrapolated else "descriptive"
+            ref4, ref5 = (reference(ch, 1500) if extrapolated else reference19(ch, 1500)[0] for ch in (4, 5))
+            tables["gate"].append([law, d, role, "B05_extrap" if extrapolated else "TH86", h4, h5, r, odds,
+                                   *(p / (1 - p) if p != 1 else math.inf for p in interval), ref4/ref5, b,
+                                   int(ok4), int(ok45), int(spectators_ok), "PASS" if passed else "FAIL"])
+
+    a, b0, x, y = (flags[arm] for arm in ARMS21)
+    for contrast, v, u in (("spin_300", x, a), ("spin_2000", y, b0), ("time_9", b0, a), ("time_14", y, x)):
+        delta = [j - i for i, j in zip(u, v, strict=True)]
+        tables["pairs"].append([contrast, len(delta), delta.count(1), delta.count(-1), sum(delta)/len(delta),
+                                stdev(delta)/math.sqrt(len(delta))])
+    dd = [(s2 - s1) - (t2 - t1) for t1, t2, s1, s2 in zip(a, b0, x, y, strict=True)]
+    tables["pairs"].append(["interaction", len(dd), "-", "-", sum(dd)/len(dd), stdev(dd)/math.sqrt(len(dd))])
+
+    headers = {
+        "rates": "law fs ch n hits k k_lo k_hi reference ref ratio B05 ratio_B05 max_abs_dE",
+        "controls": "fs ch n event_mismatches record_mismatches",
+        "fates": "law fs spin n contacts twoOH H2_O2 water_O back escape confirmed_back intact unresolved direct_twoOH",
+        "times": "law fs endpoint no_formation formed missing_given_formed n median_fs le50 le100 le200 le300 le500 le1000 le2000 gt2000",
+        "gate": "law fs role reference h4 h5 ratio4 odds lo hi ref_odds ratio_odds rate_ok odds_ok spectators_ok criteria",
+        "pairs": "contrast n gains4 losses4 difference paired_SE",
+    }
+    for name, header in headers.items():
+        suffix = "_" + name + ".tsv"
+        write(suffix, header, tables[name], output_base)
+        print(Path(str(output_base) + suffix).read_text(), end="")
+
+
 def main(path: Path, supplement: Path | None = None) -> None:
     data = read(path, Path(str(ROOT) + "_plan.tsv"))
     lines = path.read_bytes().splitlines(True)
@@ -453,6 +673,9 @@ if __name__ == "__main__":
     elif sys.argv[1:2] == ["--rm19"]:
         _, _, raw, plan = sys.argv
         rm19(Path(raw), Path(plan))
+    elif sys.argv[1:2] == ["--rm21"]:
+        _, _, raw, base = sys.argv
+        score21(Path(raw), Path(base))
     elif sys.argv[1:] == ["--reference-audit"]:
         reference_audit()
     else:

@@ -1,8 +1,11 @@
-# HO2OH_SADDLE | Proposal only, 30 December 2026
+# HO2OH_SADDLE | RM-20 amendment, 30 December 2026
 
-This would extend TRANSFER by one opt-in local five-atom energy. It has
-no implementation, assigned law number, fitted parameters or trial here.
-RM-18 still uses PEROXIDE. RM-15 and RM-13 retain their registered scores.
+RM-20 extends TRANSFER with an opt-in local five-atom term. The name refers
+to the intended mechanism. Two constrained energies agree by construction,
+but the proposed TS geometry has a substantial force and a straight cut
+goes above the entrance asymptote. **The surrogate has no demonstrated
+submerged saddle.** RM-18 still uses PEROXIDE. RM-15 and RM-13 retain
+their registered scores.
 
 ## Energy datum and target
 
@@ -81,7 +84,96 @@ endpoint kicks, including angle and blocker contributions. Expand candidate
 lists by the perturbation halo. Use a new receipt domain. Preserve exact
 momentum, check the work bound, heat-corrected band and reverse replay.
 
-## Fitting and falsification plan
+## RM-20 implementation and deviations from the proposal
+
+The proposal gives two energy targets but no numerical structures,
+gradients or angular cuts. Without those data an energy-and-gradient
+fit to the triplet surface is underdetermined. The following is a
+predeclared two-point intervention to measure kinetic sensitivity.
+Independent validation on the surface, including the stationary-point
+checks below, remains open. The known RM-17 trajectories supply matched
+starts rather than a blind holdout.
+
+ZA leaves law 11 with COUPLED. In the frozen RM-20 registration only,
+read the original full and well-only IDs 11 and 12 as 12 and 13.
+Use law 12, ruleset 0x434D000C, receipt domain `st-chem-v12`. Its base
+is TRANSFER (9). The RM-17 changes on law 10 are absent. Law 13 is a
+QCT-only ablation omitting the TS basis. The two anchor geometries use
+the ledger's isolated bond lengths for the incoming OH and HOO, a trial
+1.80 Å H bond beyond the bare OH cutoff, and an intermediate transfer
+geometry with a contracting OO bond. Both take a linear transfer axis
+and cosines −0.250380004 at Od and Oa, with Ob and Hs on opposite
+transverse sides. These are model choices, independent of the drawing.
+
+| Anchor | x, y, OO, spectator OH (Å) | Bare energy above incoming (eV) | Residual (units of 2⁻⁵⁹ eV) | Corrected (eV) |
+|---|---|---:|---:|---:|
+| RC | 0.96966, 1.800, 1.331, 0.96966 | 0 | −146478677160299907 | −0.25410 |
+| TS proxy | 1.170, 1.300, 1.300, 0.96966 | −0.22317027 | +92401049373543087 | −0.06288 |
+
+Subtract the TRANSFER energy on each quantized geometry from the rounded
+target at the −11.611 eV datum. The two q centres differ by 0.70034 Å,
+so the off-diagonal weights vanish. Both amplitudes are fixed without
+trajectory data. The two rounded targets differ by 0.19122 eV. The
+separated product minimum remains −14.630 eV, hence −3.019 eV relative
+and +0.0416 eV above the tabulated surface result at shown precision.
+
+Each of the four radial factors is a rising quintic times a falling
+quintic. The rows below give their two transition intervals. The widths
+permit moderate internal stretching while excluding core overlaps.
+The support is a surrogate choice in the absence of a numerical PES cut.
+
+| Arm | Rise (Å) | Fall (Å) |
+|---|---:|---:|
+| Ht→Od | 0.65–0.85 | 1.32–1.65 |
+| Ht→Oa | 0.75–1.00 | 2.01–2.45 |
+| Od→Ob | 0.96–1.15 | 1.52–1.85 |
+| Oa→Hs | 0.60–0.80 | 1.10–1.45 |
+
+Use B above for q and R, centred at the anchor values with respective
+halfwidths 0.68 and 0.60 Å. Apply B to all three cosines with halfwidth
+0.55. Sum all distinct ordered role assignments, without occupancy
+blockers or torsional selection. This leaves open multiple contributions
+in crowded clusters. The cross section cannot establish long-range capture.
+
+Lengths start as isqrt of squared position differences shifted left
+128 bits, giving 96 fractional bits. The quintics use the existing
+taper at that precision. Project lengths and windows to 59 fractional
+bits. Normalize directions at 59 bits with a 0.25 Å denominator floor.
+Round scalar products and quotients to nearest, ties to even. Multiply
+the four windows in table order and then the three angular bumps in
+the geometry order. For each anchor multiply this common weight by the
+product of its q and R bumps. Sum both amplitude times weight products
+before the single energy rounding per tuple. Re-evaluate each tuple
+at ±1 along each component of the four independent edges. A directed
+edge contributes the minus-sample energy less the plus-sample energy
+to its destination kick and the opposite to its source.
+
+The largest Ht reach is max(1.65 + 1.85, 2.45 + 1.45) = 3.90 Å,
+plus at most two position units. Cells at least 4 Å wide cover every
+tuple in the Ht cell and its 26 neighbours. Require box width ≥12 Å,
+rebuild at every phase and disable free flight. This gives unique
+images and removes displacement padding. Use `HO2OH_SADDLE.graph(frame)`
+for independent energy checks. The old 2 Å graph can miss H bonds.
+At launch the case-4 fragment COM separation is 5.6 Å. Bounds on
+the offsets of Oa, Hs, Ht and either HOO oxygen are 0.078, 1.224,
+2.04 and 0.87 Å respectively from the inner-arm and mass limits.
+Even allowing for rounding, all cross OH pairs clear 2.45 Å plus
+the one-unit halo. Cases 0–3 cannot supply the five roles.
+
+### Diagnostic cut after registration
+
+Run `PYTHONPATH=src:.:tests python3 -c 'from test_ho2oh import scan; scan()'`.
+Interpolate the three changing lengths linearly in tenths from RC to
+the TS proxy, rounding to 10⁻⁵ Å, without angular or radial relaxation.
+The largest sampled energy on the cut relative to the incoming datum is
++0.08130 eV on TRANSFER, +0.02959 eV with the RC basis alone and
++0.12825 eV on law 12 at fraction 0.7. At the TS proxy, the largest
+absolute kick is 707547653, about 2.636 eV/Å after multiplying by
+2³²/(2·2⁵⁹). A positive rise on this cut does not determine the minimum
+barrier over all paths. No amplitudes or widths were revised after this
+diagnostic. A kinetic pass alone would leave the mechanism unresolved.
+
+## Original fitting and falsification plan for a full surface
 
 1. Obtain tabulated RC and TS geometries, gradients and constrained cuts
    from the same triplet surface (see Liu et al., PCCP 2019,

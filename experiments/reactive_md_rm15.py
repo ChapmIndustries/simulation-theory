@@ -1,9 +1,10 @@
-"""RM-15, RM-17 and RM-19. From repository root, compile once with
+"""RM-15, RM-17, RM-19, RM-20 and RM-21. From repository root, compile once with
 g++ -std=c++17 -O3 -march=native -fPIC -shared $(python3-config --includes) experiments/rm15.cpp -lgmpxx -lgmp -o experiments/_qct.so
 Run PYTHONPATH=src:. python -m experiments.reactive_md_rm15 --help
 
 --start-digest appends one SHA-256 to each raw trajectory row.
 --starts-only regenerates the launch manifest without the native stepper.
+--rm21 takes the SHA-pinned registration as the plan and writes four matched rows per launch.
 """
 
 from __future__ import annotations
@@ -44,6 +45,11 @@ def tables() -> tuple[Any, ...]:
 
 
 def force(law: int, state: b.State) -> b.Evaluation:
+    if law in (12, 13):
+        from simtheory.contracts.reactive_md import ho2oh
+        return ho2oh.forces(state, well_only=law == 13)
+    if law == 14:
+        raise ValueError("use SPIN_WEIGHTED.forces(frame, spin) with the recorded label")
     if law == 6:
         return state.forces()
     if law == 11:
@@ -54,7 +60,7 @@ def force(law: int, state: b.State) -> b.Evaluation:
 
 
 def advance(law: int, case: int, state: b.State, mode: int = 0) -> tuple[Any, ...]:
-    if state.species != qct.SP[case] or state.box != qct.BOX or law not in (6, 8, 9, 10, 11):
+    if state.species != qct.SP[case] or state.box != qct.BOX or law not in (6, 8, 9, 10, 11, 12, 13):
         raise ValueError("invalid trajectory")
     return tuple(import_module("experiments._qct").run(law, case, state.x, state.p, mode, WAIT, LIMIT, tables()))
 
@@ -164,7 +170,13 @@ def batch(job: Job, *, start_digest: bool = False) -> tuple[Job, list[OutputRow]
 
     for j in range(i, i + n):
         if law == 911:
-            rows.extend(paired19(c, t, j))
+            for row in paired19(c, t, j):
+                if start_digest:
+                    # Paired controls may come from the checked RM-19 cache.
+                    st, _, _ = launch(int(row[0]), c, t, j)
+                    rows.append((*row, initial_state(st)[0]))
+                else:
+                    rows.append(row)
         # A certified common path reuses the actual start as well as the result.
         elif law == 910:
             trial = run(10, j)
@@ -266,6 +278,74 @@ def campaign(
     )
 
 
+def pair21(key: tuple[int, int]) -> tuple[list[OutputRow], float]:
+    """Two laws, two windows, full start equality and endpoint momentum audits."""
+    start = time.process_time()
+    native = import_module("experiments._qct")
+    c, i = key
+    seed = 2120261230000000 + c * 1000000 + i
+    sample = qct.sample(9, c, 1500, seed, qct.RADIUS[c])
+    st, impact, energy = sample
+    if qct.sample(14, c, 1500, seed, qct.RADIUS[c]) != sample:
+        raise ArithmeticError("unpaired initial conditions")
+    digest, _ = initial_state(st)
+    base = sub.Subcycle(8, st).numerator(md.TRANSFER.forces(st))
+    rows: list[OutputRow] = []
+    controls: dict[int, tuple[Any, ...]] = {}
+    horizon = math.floor(2000 / qct.DT)
+    for law in (9, 14):
+        code = md.SPIN_WEIGHTED.draw(seed) if c == 3 and law == 14 else 0
+        args = (law, c, st.x, st.p)
+        if c == 3:
+            snapshots = native.run(*args, -3, WAIT, LIMIT, tables(), horizon, code)
+        for j, (deadline, limit) in enumerate(((300, LIMIT), (2000, horizon))):
+            if c == 3:
+                tick, kind, contact, split, formation, rupture, links, x, p = snapshots[j]
+                valid = 0
+            else:
+                record = native.run(*args, -4, WAIT, limit, tables())
+                if law == 9:
+                    controls[deadline] = record
+                elif record != controls[deadline]:
+                    raise ArithmeticError("different untagged evolution")
+                tick, kind, contact, valid = record[0], record[1], record[2], record[6]
+                x, p = record[-2:]
+                split = formation = rupture = links = -1
+            spin = code if contact >= 0 else 0
+            end = b.State(st.box, st.species, x, p, tick)
+            if end.momentum() != st.momentum():
+                raise ArithmeticError("momentum")
+            f = md.SPIN_WEIGHTED.forces(end, spin) if law == 14 else md.TRANSFER.forces(end)
+            defect = (sub.Subcycle(8, end).numerator(f) - base) / md.TRANSFER.DEN
+            rows.append((law, c, i, deadline, seed, digest, impact, energy, tick, kind, contact,
+                         split, formation, rupture, links, valid, spin, defect))
+    return rows, time.process_time() - start
+
+
+RAW21 = "law case index deadline seed start_sha256 b E tick kind contact split formation rupture links valid spin dE".split()
+REG21 = "7686f7e12e21a888c7a2a818878e64df9c30c7443c85c2defef0da892266a97e"
+
+
+def campaign21(registration: Path, output: Path, workers: int) -> None:
+    if hashlib.sha256(registration.read_bytes()).hexdigest() != REG21:
+        raise ValueError("wrong RM-21 freeze")
+    jobs = [(c, i) for c, n in enumerate((128, 128, 128, 3300, 128)) for i in range(n)]
+    tables()
+    cpu = 0.0
+    start = time.perf_counter()
+    with output.open("x", encoding="ascii", newline="") as f, mp.get_context("fork").Pool(workers) as pool:
+        writer = csv.writer(f, delimiter="\t", lineterminator="\n")
+        writer.writerow(RAW21)
+        for count, (rows, cost) in enumerate(pool.imap(pair21, jobs), 1):
+            cpu += cost
+            writer.writerows(rows)
+            f.flush()
+            if count % 200 == 0 or count == len(jobs):
+                print(count, len(jobs), "worker_cpu_s", round(cpu, 3), "wall_s", round(time.perf_counter()-start, 3),
+                      flush=True)
+    print("rows_sha256", hashlib.sha256(output.read_bytes()).hexdigest())
+
+
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("plan", type=Path)
@@ -275,6 +355,7 @@ if __name__ == "__main__":
     a.add_argument("--rm19", action="store_true", help="pair TRANSFER with COUPLED using the unchanged RM-17 plan")
     a.add_argument("--controls", nargs=2, type=Path, metavar=("REGRESSION", "RESIDENCE"))
     mode = a.add_mutually_exclusive_group()
+    mode.add_argument("--rm21", action="store_true", help="spin-weighted factorial on fresh seeds")
     mode.add_argument("--start-digest", action="store_true", help="append SHA-256 of the initial integer state")
     mode.add_argument("--starts-only", action="store_true", help="write sorted launches only, without integration")
     opts = a.parse_args()
@@ -284,7 +365,11 @@ if __name__ == "__main__":
         if not opts.rm19:
             a.error("controls require --rm19")
         _controls(*opts.controls)
-    if opts.starts_only:
+    if opts.rm21:
+        if opts.resume or opts.rm19:
+            a.error("--rm21 requires a fresh output and no --rm19")
+        campaign21(opts.plan, opts.output, opts.workers)
+    elif opts.starts_only:
         if opts.resume or opts.rm19:
             a.error("--starts-only requires a fresh output and no --rm19")
         starts_only(opts.plan, opts.output)

@@ -20,7 +20,7 @@ from typing import ClassVar, Generic, TypeVar
 from simtheory import reactive_fast
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_subcycle as sub
-from simtheory.contracts.reactive_md import coordination
+from simtheory.contracts.reactive_md import coordination, ho2oh
 
 BOUNDARY_RULESET = 0x434D0004
 N = 8
@@ -319,9 +319,15 @@ class CoupledReceipt(ScheduledReceipt):
     domain = b"st-chem-v11"
 
 
+@dataclass(frozen=True)
+class Ho2ohReceipt(ScheduledReceipt):
+    ruleset = 0x434D000C
+    domain = b"st-chem-v12"
+
+
 def _shape(r: ScheduledReceipt, expected: type[ScheduledReceipt]) -> None:
     # bool, float and Fraction can compare equal to an integer.
-    allowed = (AdaptiveReceipt, PeroxideReceipt, AtctReceipt, TransferReceipt, SaddleReceipt, CoupledReceipt)
+    allowed = (AdaptiveReceipt, PeroxideReceipt, AtctReceipt, TransferReceipt, SaddleReceipt, CoupledReceipt, Ho2ohReceipt)
     if type(r) is not expected or expected not in allowed or type(r.state) is not Boundary:
         raise ValueError("invalid receipt or child")
     if type(r.parent) is not str or len(r.parent) != 64 or any(c not in "0123456789abcdef" for c in r.parent):
@@ -528,7 +534,7 @@ class _CoordinatedLaw(Generic[_Receipt]):
         if type(state) is not Boundary:
             raise ValueError("state")
         frame = state.cycle.frame
-        counts = schedule(frame)
+        counts = self.schedule(frame)
         x, p, energies, bounds = _active_steps(state, counts, self.forces, check_genesis=True)
         if any(abs(a - state.reference) * state.band.denominator > DEN * state.band.numerator for a in energies):
             raise ValueError("energy band")
@@ -596,7 +602,23 @@ class CoupledLaw(_CoordinatedLaw[CoupledReceipt]):
     forces = staticmethod(coordination.coupled_forces)
 
 
+@dataclass(frozen=True)
+class Ho2ohLaw(_CoordinatedLaw[Ho2ohReceipt]):
+    RULESET = Ho2ohReceipt.ruleset
+    Receipt = Ho2ohReceipt
+    potential = staticmethod(ho2oh.potential)
+    forces = staticmethod(ho2oh.forces)
+    graph = staticmethod(ho2oh.graph)
+
+    @staticmethod
+    def schedule(frame: b.State) -> Ints:
+        # The TRANSFER free-flight certificate cannot see this longer OH support.
+        ho2oh.check(frame)
+        return (N,) * len(frame.x)
+
+
 COUPLED = CoupledLaw()
+HO2OH_SADDLE = Ho2ohLaw()
 TRANSFER_SADDLE = SaddleLaw()
 PEROXIDE = PeroxideLaw()
 ATCT = AtctLaw()

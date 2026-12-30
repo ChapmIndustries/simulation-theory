@@ -1,6 +1,7 @@
 // RM-15. CPython batch stepper, no thermostat or ledger commits.
 // Build as _qct using instructions in reactive_md_rm15.py.
 #include "rm15_fit.h"
+#include "rm15_ho2oh.h"
 
 namespace {
 constexpr int codes[][5]={{0,0,1,0},{1,0,0},{0,1,1},{0,0,1,1},{1,0,0,1,1}};
@@ -38,7 +39,7 @@ struct Judge {
             for(int j:{2,3}) add(1|(1<<j),bit(0,j)|bit(1,5-j),4);
             add(3,bit(0,1)|bit(2,3),5);
             if(long_case) {
-                // Descriptive only. 6 = water + O, 2 = returned H + HOO
+                // Case 3 only. 6 = water + O, 2 = returned H + HOO
                 // (including an exchange of which hydrogen is free).
                 for(int j:{2,3}) {
                     add(1<<(5-j),bit(0,j)|bit(1,j),6);
@@ -130,17 +131,64 @@ PyObject* array_py(const V* v,int n) {
     for(int i=0;i<n;i++) PyTuple_SET_ITEM(o,i,Py_BuildValue("(lll)",v[i][0],v[i][1],v[i][2]));
     return o;
 }
+// An independent, absorbing case-3 observer for each RM-21 deadline.
+// The hysteretic HOOH subgraph may coexist with extra edges. Follow the
+// first formation through the first OO break even if an OH changes first.
+struct Window {
+    int stop=-1,kind=-1,split=-1,formation=-1,rupture=-1;
+    void observe(Judge& j,int t,int guard,const V* x,const V* p,V* out_x,V* out_p) {
+        if(stop>=0) return;
+        bool done=j.update(t,x);
+        if(j.contact>=0 && formation<0) {
+            for(int o:{2,3}) {
+                int chain=bit(2,3)|bit(0,o)|bit(1,5-o);
+                if((j.links&chain)==chain) formation=t;
+            }
+        }
+        if(formation>=0 && rupture<0 && !(j.links&bit(2,3))) rupture=t;
+        if(done) {
+            kind=0;
+            for(int id:{2,4,5,6}) if(j.valid&(1<<id)) {
+                kind=id;
+                split=t-j.wait-j.contact;
+            }
+        } else if(t%16==0 && j.escaped(x,p)) kind=1;
+        else if(j.contact<0 && t>=guard) kind=3;
+        else return;
+        stop=t;
+        std::copy_n(x,j.n,out_x);
+        std::copy_n(p,j.n,out_p);
+    }
+    PyObject* record(const Judge& j,const V* x,const V* p) const {
+        return Py_BuildValue("(iiiiiiiNN)",stop,kind,j.contact,split,formation,rupture,j.links,
+            array_py(x,j.n),array_py(p,j.n));
+    }
+};
 // mode=-1 returns kicks, mode>0 returns exactly that many steps.
-// mode=0 runs the full product observer.
+// mode=0 runs the original product observer, -2 the RM-19 extension.
+// -3 uses two all-exit windows (horizon, multiplicity at args 8,9).
+// -4 is the RM-21 non-H|HOO control, retaining the 300 fs launch guard
+// multiplier for both deadlines. Fixed-spin probes also use arg 9.
 PyObject* run(PyObject*,PyObject* args) {
     try {
-        int law=number(item(args,0)), c=number(item(args,1));
-        int mode=number(item(args,4)), wait=number(item(args,5)), limit=number(item(args,6));
-        need(c>=0 && c<5 && (law==6 || law==8 || law==9 || law==10 || law==11));
-        bool follow=mode==-2;
-        need(mode>=-2 && mode<1000000 && wait>0 && wait<100000 && limit>0 && limit<100000);
-        int horizon=follow?number(item(args,8)):limit;
+        auto param=[&](int i) {
+            long value=number(item(args,i));
+            need(value>=INT_MIN && value<=INT_MAX);
+            return int(value);
+        };
+        int law=param(0), c=param(1);
+        int mode=param(4), wait=param(5), limit=param(6);
+        need(c>=0 && c<5 && (law==6 || law==8 || law==9 || law==10 || law==11 || law==12 || law==13 || law==14));
+        bool follow=mode==-2, paired=mode==-3, control=mode==-4;
+        need(mode>=-4 && mode<1000000 && wait>0 && wait<100000 && limit>0);
+        need(control ? ((law==9 || law==14) && c!=3 && limit<=201168) : limit<100000);
+        int horizon=(follow || paired)?param(8):limit;
+        const bool saddle20=law==12 || law==13;
         need(!follow || (law==9 && c==3 && horizon>=limit && horizon<1000000));
+        need(!paired || ((law==9 || law==11 || law==14) && c==3 && horizon>=limit && horizon<1000000));
+        int spin=(paired || (law==14 && length(args)>9))?param(9):0;
+        need(spin==0 || (law==14 && c==3 && (spin==1 || spin==3)));
+        if(law==14 && c==3) need(mode!=0 && (!paired || spin!=0));
         static const Old old(knots(item(args,7)));
         int n=sizes[c];
         V x[5],p[5],kick[5],mom{};
@@ -149,12 +197,13 @@ PyObject* run(PyObject*,PyObject* args) {
             check(p[i],1L<<52);
             for(int h=0;h<3;h++) mom[h]+=p[i][h];
         }
-        Judge obs(c,wait,limit);
-        Judge longer(c,wait,horizon,follow);
+        Judge obs(c,wait,limit,paired);
+        Judge longer(c,wait,horizon,follow || paired);
+        Window early,late;
         int short_tick=-1,end_tick=-1,split=-1,kind=-1,at200=-1;
         V sx[5],sp[5],ex[5],ep[5];
         int tick=0, status=0;
-        bool common=law==8 || law==10 || law==11;
+        bool common=law==8 || law==10 || law==11 || (saddle20 && c==4);
         for(;;tick++) {
             for(int i=0;i<n;i++) for(long a:x[i]) need(a>mid/2 && a<mid+mid/2);
             // If no mixed star is geometrically possible throughout this
@@ -163,7 +212,7 @@ PyObject* run(PyObject*,PyObject* args) {
             // For 10 vs 9, require no mixed star and no peroxide.
             // H|OO has only one hydrogen. In cases 3 and 4 an HOOH
             // must include at least one edge crossing the initial split.
-            if(common && law>=10 && c>=3) {
+            if(common && (law==10 || law==11) && c>=3) {
                 for(int i=0;i<cuts[c];i++) for(int j=cuts[c];j<n;j++) {
                     V delta;
                     for(int k=0;k<3;k++) delta[k]=x[i][k]-x[j][k];
@@ -183,7 +232,11 @@ PyObject* run(PyObject*,PyObject* args) {
                     if(hh && oh) common=false;
                 }
             }
-            if(follow) {
+            if(paired) {
+                early.observe(obs,tick,10*limit,x,p,sx,sp);
+                late.observe(longer,tick,10*limit,x,p,ex,ep);
+                if(early.stop>=0 && late.stop>=0) break;
+            } else if(follow) {
                 if(short_tick<0) {
                     if(obs.update(tick,x)) status=obs.valid&126?1:2;
                     else if(tick%16==0 && obs.escaped(x,p)) status=0;
@@ -218,13 +271,16 @@ PyObject* run(PyObject*,PyObject* args) {
                     }
                 }
                 if(short_tick>=0 && end_tick>=0) break;
-            } else if(mode==0) {
+            } else if(mode==0 || control) {
                 if(obs.update(tick,x)) {status=obs.valid&126?1:2;break;}
                 if(tick%16==0 && obs.escaped(x,p)) {status=0;break;}
-                if(obs.contact<0 && tick>=10*limit) {status=3;break;}
+                if(obs.contact<0 && tick>=(control?301750:10*limit)) {status=3;break;}
             } else if(tick==mode) break;
             if(law==6) old.eval(n,codes[c],x,kick);
-            else fit::Model().eval(n,codes[c],x,kick,law);
+            else {
+                fit::Model().eval(n,codes[c],x,kick,saddle20?9:law,paired && obs.contact<0 ? 0 : spin);
+                if(saddle20 && c==4 && ho2oh::add(law,x,kick)) common=false;
+            }
             if(mode==-1) return array_py(kick,n);
             for(int i=0;i<n;i++) {
                 check(kick[i],1L<<55);
@@ -237,8 +293,14 @@ PyObject* run(PyObject*,PyObject* args) {
                 need(square(d)<=I(Q)*Q);
             }
         }
+        // Include the final phase when certifying absence of the RM-20 halo.
+        if(saddle20 && common) {
+            V test[5]{};
+            if(ho2oh::add(law,x,test)) common=false;
+        }
         for(int i=0;i<n;i++) for(int h=0;h<3;h++) mom[h]-=p[i][h];
         need(mom==V{});
+        if(paired) return Py_BuildValue("(NN)",early.record(obs,sx,sp),late.record(longer,ex,ep));
         if(follow) return Py_BuildValue("(iiiiiiiiiiiiNNiiiiNN)",short_tick,status,obs.contact,obs.close,
             obs.seen,obs.separated,obs.valid,obs.best[4],obs.best[5],obs.runs[4],obs.runs[5],0,
             array_py(sx,n),array_py(sp,n),end_tick,kind,split,at200,array_py(ex,n),array_py(ep,n));
@@ -263,7 +325,9 @@ PyObject* trace(PyObject*,PyObject* args) {
         return Py_BuildValue("(iii)",obs.seen,obs.separated,obs.valid);
     } catch(const std::exception& ex) {PyErr_SetString(PyExc_ValueError,ex.what());return nullptr;}
 }
-PyMethodDef qct_api[]={{"run",run,METH_VARARGS,nullptr},{"trace",trace,METH_VARARGS,nullptr},{nullptr,nullptr,0,nullptr}};
+#include "rm15_argon.h"
+PyMethodDef qct_api[]={{"run",run,METH_VARARGS,nullptr},{"trace",trace,METH_VARARGS,nullptr},
+    {"argon",ar::run,METH_VARARGS,nullptr},{nullptr,nullptr,0,nullptr}};
 PyModuleDef qct_module={PyModuleDef_HEAD_INIT,"_qct",nullptr,-1,qct_api};
 }
 PyMODINIT_FUNC PyInit__qct(){return PyModule_Create(&qct_module);}

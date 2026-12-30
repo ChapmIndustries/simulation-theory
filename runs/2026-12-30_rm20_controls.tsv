@@ -1,0 +1,7 @@
+case	channel	observable	rerun_n	rerun_hits	rerun_capture	rerun_intact_escape	rerun_clock_started	rerun_outer	rerun_outer_hits	RM17_n	RM17_hits9	by_identity_hits12	by_identity_discordant
+0	1	retained	2800	29	1242	2756	29	531	0	12000	103	103	0
+1	2	retained	5000	23	3512	4974	23	949	0	18000	102	102	0
+2	3	retained	3000	1	1834	2593	1	619	0	6000	1	1	0
+2	7	residence	3000	450	1834	2593	1322	619	0	6000	935	935	0
+3	4	retained	1150	23	392	1010	25	223	0	3300	71	71	0
+3	5	retained	1150	30	392	1010	30	223	0	3300	71	71	0

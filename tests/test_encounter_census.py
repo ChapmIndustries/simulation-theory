@@ -7,6 +7,8 @@ import numpy as np
 import pytest
 
 from simtheory import encounter_census as c
+from simtheory import rm9_trace as tr
+from simtheory.bond_events import Graph
 from simtheory.contracts.reactive_bend import H, O, Q
 
 
@@ -90,3 +92,74 @@ def test_overcoordinated_component_not_counted_as_water() -> None:
     summary = dict(zip(c.SUMMARY_HEADER.split(), text.split(), strict=True))
     assert summary["final_other_H"] == summary["final_other_O"] == "2"
     assert summary["late_HO2"] == summary["late_H2O"] == "0"
+
+
+TRIPLE = ((0, 1), (1, 2))
+SPLIT = ((1, 2),)
+OPEN = tr.Timeline([(0, TRIPLE), (1, SPLIT)])
+
+
+def _separated() -> c.Chunk:
+    # One duplicate every 16 phases. The H nearest to the terminal O
+    # is across the periodic seam, beyond 2.5 angstrom by one lattice tick.
+    x = np.zeros((2049 + 127, 3, 3), dtype=np.int64)
+    x[:, 1, 0] = Q
+    x[:, 0, 0] = c.BOX - 5 * Q // 2 - 1
+    return x
+
+
+def test_fixed_followup_censoring() -> None:
+    x = _separated()
+    assert c._escape((0, 1, 2), 1, 2047, OPEN, OPEN, x, 16)["verdict"] == "censored"
+    event = c._escape((0, 1, 2), 1, 2048, OPEN, OPEN, x, 16)
+    assert event == dict(ids=(0, 1, 2), t=1, verdict="escape", interrupted_at=None, min_tail_r2=(5 * Q // 2 + 1)**2)
+
+
+@pytest.mark.parametrize(("tick", "verdict"), [(1920, "escape"), (1921, "near"), (2001, "near"), (2048, "near")])
+def test_strict_geometric_tail(tick: int, verdict: str) -> None:
+    x = _separated()
+    k = tick + (tick - 1) // 16
+    x[k, 0, 0] += 1
+    if tick % 16 == 0 and tick < 2048:
+        x[k + 1] = x[k]
+    assert c._escape((0, 1, 2), 1, 2048, OPEN, OPEN, x, 16)["verdict"] == verdict
+
+
+@pytest.mark.parametrize("graph", [TRIPLE, (), ((0, 3), (1, 2)), ((1, 2), (2, 3)), ((0, 2), (1, 2))])
+@pytest.mark.parametrize("which", ["strict", "buffered"])
+def test_one_bad_frame_invalidates_escape(graph: Graph, which: str) -> None:
+    # Final-frame changes count even if terminal geometry alone looks separated.
+    changed = tr.Timeline([(0, TRIPLE), (1, SPLIT), (2048, graph)])
+    a, b = (changed, OPEN) if which == "strict" else (OPEN, changed)
+    event = c._escape((0, 1, 2), 1, 2048, a, b, _separated(), 16)
+    assert event["verdict"] == "interrupted" and event["interrupted_at"] == 2048
+
+
+def test_first_disruption_uses_both_timelines_and_carry_in() -> None:
+    strict = tr.Timeline([(0, TRIPLE), (2, SPLIT)])
+    later = tr.Timeline([(0, TRIPLE), (1, SPLIT), (300, TRIPLE), (301, SPLIT)])
+    assert c._escape((0, 1, 2), 1, 2048, strict, later, _separated(), 16)["interrupted_at"] == 1
+    unaffected = tr.Timeline([(0, TRIPLE), (1, SPLIT), (20, ((1, 2), (3, 4))), (2049, TRIPLE)])
+    assert c._escape((0, 1, 2), 1, 2049, unaffected, OPEN, _separated(), 16)["verdict"] == "escape"
+    assert c._escape((0, 1, 2), 1, 2049, unaffected, later, _separated(), 16)["interrupted_at"] == 300
+
+
+@pytest.mark.parametrize("switch", [False, True])
+def test_buffered_late_sums_track_initial_ordered_ids_and_returns(tmp_path: Path, switch: bool) -> None:
+    grid = np.array(list(product(range(8), repeat=3))[:384], dtype=np.int64) * (3 * Q)
+    grid[:3] = [(22 * Q, 0, 0), (23 * Q, 0, 0), (0, 0, 0)]
+    times = [v for t in range(129) for v in ((t, -t) if 0 < t < 128 and t % 16 == 0 else (t,))]
+    packets = np.zeros(len(times), dtype=c.PACKET)
+    packets["t"] = times
+    packets["x"] = grid
+    packets["x"][np.isin(times, [1, 65]), 0, 0] = 18 * Q
+    if switch:
+        packets["x"][np.abs(times) >= 66, 0, 0] = Q
+    packets.tofile(tmp_path / "frames")
+    final = ((0, 2), (1, 2)) if switch else TRIPLE
+    rows = [(0, TRIPLE), (1, SPLIT), (2, TRIPLE), (65, SPLIT), (66, final)]
+    score = c.persistence(tmp_path, (H, O, O) + (H,) * 381, rows, 128, 16)
+    assert (score["strict_late"], score["buffered_late"], score["initial_late"]) == (63, 31, 0 if switch else 31)
+    assert (score["strict_splits"], score["buffered_splits"], score["censored"]) == (2, 2, 2)
+    assert score["eligible"] == score["escapes"] == 0
+    assert [e["t"] for e in score["events"]] == [1, 65]

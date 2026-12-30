@@ -19,8 +19,8 @@ from math import sqrt
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from experiments import reactive_md_rm10 as base
-from experiments import reactive_md_rm14 as run
+from simtheory import ignited as base
+from simtheory import rm14_core as run
 from simtheory import bond_events as be
 from simtheory import ho2_contacts as contacts
 from simtheory import rm9_trace as tr
@@ -29,20 +29,14 @@ from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_subcycle as sub
 from simtheory.ho2_energy import energy
 from simtheory.ho2_episodes import Change, Spell, Triple, spells
+from simtheory.rm14_core import LABEL, PREFIX, THRESHOLD, cell, history, line
 
 check = run.check
 Row = dict[str, Any]
-PREFIX = "2026-12-29_rm14_"
 CELLS = tuple(product(run.PERIODS, run.SEEDS))
 ZERO = (b.ZERO,) * 384
-LABEL = ("H", "OH", "HO2")
 BINS = (1, 2, 5, 17, 65, 257, 1025, 2049, 4097, 8193, 16385, 16386)
-THRESHOLD = -5.213
 CAP = 2048
-
-
-def line(*values: object) -> str:
-    return "\t".join(map(str, values)) + "\n"
 
 
 def atoms(ids: tuple[int, ...]) -> str:
@@ -57,10 +51,6 @@ def sides(event: Change | None) -> str:
     )
 
 
-def cell(work: Path, p: int, s: int) -> Path:
-    return work / f"{p}-{s}"
-
-
 def audit(folder: Path) -> list[Row]:
     return [json.loads(row) for row in (folder / "audit").read_bytes().splitlines()]
 
@@ -70,20 +60,6 @@ def common(work: Path) -> int:
     end = 4096 * (tail // 4096)
     check(end in (8192, 12288, run.TARGET), "incomplete experiment")
     return int(end)
-
-
-def history(folder: Path, end: int, digest: str) -> list[tr.Sample]:
-    rows: list[tr.Sample] = []
-    h = hashlib.sha256()
-    with (folder / "graphs").open("rb") as f:
-        for data in f:
-            t, graph = json.loads(data)
-            if t > end:
-                break
-            h.update(data)
-            rows.append((t, tuple((i, j) for i, j in graph)))
-    check(h.hexdigest() == digest, "graph digest")
-    return rows
 
 
 def packets(folder: Path, end: int, period: int, gas: b.State, digest: str) -> Iterator[tuple[b.State, b.State | None]]:

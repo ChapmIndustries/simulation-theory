@@ -8,8 +8,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import fmean, median
 
-from experiments.rm14_analysis import LABEL, PREFIX, THRESHOLD, check, line
-from experiments.reactive_md_rm14 import PERIODS
+from simtheory.rm14_core import LABEL, PERIODS, PREFIX, THRESHOLD, check, line
 
 
 def load(root: Path, name: str) -> list[dict[str, str]]:
@@ -172,9 +171,9 @@ def follow_exits(root: Path, work: Path) -> tuple[str, str]:
     from mmap import ACCESS_READ, mmap
     from struct import Struct
 
-    from experiments import reactive_md_rm10 as base
-    from experiments import reactive_md_rm14 as run
-    from experiments.rm14_analysis import cell, history
+    from simtheory import ignited as base
+    from simtheory import rm14_core as run
+    from simtheory.rm14_core import cell, history
     from simtheory import ho2_contacts as near
     from simtheory import rm9_trace as tr
     from simtheory.contracts import reactive_bend as b

@@ -14,41 +14,20 @@ import json
 from collections.abc import Iterator
 from itertools import chain
 from pathlib import Path
-from struct import Struct
 from time import process_time
 from typing import Any, BinaryIO
 
-from experiments import reactive_md_rm10 as rm10
+from simtheory import ignited as rm10
 from simtheory import water_census as wc
 from simtheory.bond_events import Graph
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_subcycle as sub
 from simtheory.contracts.reactive_md import PEROXIDE as law
 from simtheory.contracts.reactive_md import blocks
+from simtheory.rm14_core import PACKET, PERIODS, REG, SEEDS, TARGET, check, start
+from simtheory.rm14_core import validate as validate
 
-REG = "7c68a9b740d2cdc42c048a835a5ee98dd887e99f22060b7e57f5090ecf6856a1"
-PLAN = Path("runs/2026-12-29_rm14_REGISTRATION.md")
-CHECKPOINT = "43b87b3d5f19e7a257b282bace6cef1dd48180486a0b3ea84761911519e80765"
-ORIGIN = "6ca3f0f6578c9d4b34ad71b7bef069ffe40a099048276a78e09fb845dbe64b78"
-PERIODS = (256, 1024, 4096)
-SEEDS = (291401, 291402, 291403)
-TARGET = 16384
-PACKET = Struct("<i2304q")
 Row = dict[str, Any]
-check = rm10.check
-
-
-def validate() -> None:
-    rm10.check_plan()
-    check(hashlib.sha256(PLAN.read_bytes()).hexdigest() == REG, "registration")
-
-
-def start(checkpoint: Path) -> b.State:
-    validate()
-    raw = checkpoint.read_bytes()
-    check(hashlib.sha256(raw).hexdigest() == CHECKPOINT, "checkpoint digest")
-    check(json.loads(raw)["root"] == ORIGIN, "checkpoint root")
-    return rm10.initial("ignited", checkpoint)
 
 
 def observe(state: blocks.Boundary) -> tuple[blocks.PeroxideReceipt, list[tuple[b.State, b.Evaluation]]]:

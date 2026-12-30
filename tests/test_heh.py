@@ -9,6 +9,7 @@ import pytest
 
 pytest.importorskip("numpy")
 import numpy as np
+from pathlib import Path
 
 from simtheory.quantum import h2_curve as m
 from simtheory.quantum import h2_draft as tc
@@ -377,3 +378,68 @@ def test_wc_model_inputs() -> None:
     bad[2,1] = np.nan
     with pytest.raises(ValueError):
         vc.wc_predict(bad)
+
+
+def test_wc_compile_and_ideal_channels_without_aer(capsys: pytest.CaptureFixture[str]) -> None:
+    """Native-free path (qiskit core only, as in CI): compile, ideal populations, shot floor."""
+    pytest.importorskip("qiskit")
+    from types import SimpleNamespace
+
+    from qiskit.providers.fake_provider import GenericBackendV2
+
+    from simtheory.quantum import h2_draft as tc
+
+    backend = GenericBackendV2(num_qubits=max(tc.PAIR) + 1, basis_gates=["cz", "rz", "sx", "x", "id"], seed=1)
+    isa = vc.compile_wc(backend.target, verbose=True)
+    assert len(isa) == len(vc.wc_plan()) == 14
+    assert len(vc.compile_vc(backend.target)) == len(vc.plan())
+    clean = SimpleNamespace(_default_quantum_errors=[], _default_readout_error=None,
+                            _local_readout_errors={}, _local_quantum_errors={})
+    probs = vc.channel_probs(isa, clean, mask=0)
+    assert probs.shape == (14, 4) and np.allclose(probs.sum(axis=1), 1)
+    with pytest.raises(ValueError):
+        vc.channel_probs(isa, clean, mask=8)
+    hits, lo, hi = vc.wc_predict(probs)
+    assert 0 <= lo <= hi <= 1 and 0 <= hits <= 4096
+    points = vc.wc_points(probs)
+    assert len(points) == 2
+    vc.ideal_limits()
+    out = capsys.readouterr().out
+    assert "combined ideal lower bound on shots (science only) 523474" in out
+
+
+def test_wc_replay_verifies_synthetic_evidence(tmp_path: Path) -> None:
+    """Replay checks words, counts, scores and block-covariance SEMs; a one-count edit is caught."""
+    pytest.importorskip("qiskit")
+    from types import SimpleNamespace
+
+    from qiskit.providers.fake_provider import GenericBackendV2
+
+    from simtheory.quantum import h2_draft as tc
+
+    backend = GenericBackendV2(num_qubits=max(tc.PAIR) + 1, basis_gates=["cz", "rz", "sx", "x", "id"], seed=1)
+    clean = SimpleNamespace(_default_quantum_errors=[], _default_readout_error=None,
+                            _local_readout_errors={}, _local_quantum_errors={})
+    pop = 0.95 * vc.channel_probs(vc.compile_wc(backend.target), clean, mask=0) + 0.0125
+    rng = np.random.default_rng(5)
+    codes = np.array([[48, 48], [48, 49], [49, 48], [49, 49]], dtype=np.uint8)
+    with (tmp_path/"memory.txt").open("wb") as mem, (tmp_path/"counts.txt").open("wb") as cnt, (
+            tmp_path/"scores.txt").open("wb") as sc:
+        for i in range(512):
+            hist = []
+            for s, p in zip(vc.wc_plan(), pop, strict=True):
+                w = rng.choice(4, size=s.shots, p=p)
+                prefix = f"{i} {s.name} ".encode()
+                mem.write(prefix + codes[w].tobytes() + b"\n")
+                n = np.bincount(w, minlength=4)
+                cnt.write(prefix + (" ".join(map(str, n)) + "\n").encode())
+                hist.append(tc.Histogram(s.name, dict(zip(tc.WORDS, map(int, n), strict=True))))
+            job = vc.wc_score(tuple(hist))
+            sc.write(f"{i} {job!r} {vc.wc_failures(job)}\n".encode())
+    vc.wc_replay(tmp_path)
+    lines = (tmp_path/"counts.txt").read_bytes().split(b"\n")
+    head, last = lines[0].rsplit(b" ", 1)
+    lines[0] = head + b" " + str(int(last) + 1).encode()
+    (tmp_path/"counts.txt").write_bytes(b"\n".join(lines))
+    with pytest.raises(ValueError, match="counts mismatch"):
+        vc.wc_replay(tmp_path)

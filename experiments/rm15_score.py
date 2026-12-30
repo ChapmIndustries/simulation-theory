@@ -17,7 +17,7 @@ from pathlib import Path
 from random import Random
 from typing import NamedTuple
 
-from experiments.reactive_md_rm15 import CHANNELS, LIMIT, RAW, WAIT
+from experiments.reactive_md_rm15 import CHANNELS, LIMIT, RAW, WAIT, WITH_DIGEST, check_digest
 from simtheory import kinetics_reference as kinetics
 from simtheory import qct
 
@@ -141,11 +141,18 @@ def read(path: Path, plan: Path, *, coupled: bool = False) -> dict[tuple[int, in
     if not __debug__:
         raise RuntimeError("coverage checks require assertions")
     rows: dict[tuple[int, int, int], dict[int, Observation]] = defaultdict(dict)
+    digests: dict[tuple[int, int, int, int], str] = {}
     with path.open() as f:
         it = csv.reader(f, delimiter="\t")
-        assert next(it) == RAW
+        header = next(it)
+        assert header in (RAW, WITH_DIGEST)
         for row in it:
+            assert len(row) == len(header)
             law, c, t, i = map(int, row[:4])
+            if header == WITH_DIGEST:
+                digest = row.pop()
+                check_digest(digest)
+                digests[law, c, t, i] = digest
             g = rows[law, c, t]
             assert i not in g
             ob = Observation._make((float(row[4]), float(row[5]), *map(int, row[6:-1]), float(row[-1])))
@@ -181,6 +188,8 @@ def read(path: Path, plan: Path, *, coupled: bool = False) -> dict[tuple[int, in
                 assert (ob.impact, ob.energy) == (twin.impact, twin.energy), "unmatched launches"
                 if coupled:
                     assert ob.common == twin.common, "inconsistent shared-path flag"
+                if digests:
+                    assert digests[law, c, t, i] == digests[9 if law == 11 else law - 1, c, t, i], "unmatched starts"
                 if twin.common:
                     assert ob == twin
     return {k: [v[i] for i in sorted(v)] for k, v in rows.items()}

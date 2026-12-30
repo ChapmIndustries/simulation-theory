@@ -278,6 +278,8 @@ if __name__ == "__main__":
     mode.add_argument("--start-digest", action="store_true", help="append SHA-256 of the initial integer state")
     mode.add_argument("--starts-only", action="store_true", help="write sorted launches only, without integration")
     opts = a.parse_args()
+    if opts.rm19 and opts.start_digest:
+        a.error("--rm19 rows carry no launch digest; run --starts-only on the plan instead")
     if opts.controls:
         if not opts.rm19:
             a.error("controls require --rm19")

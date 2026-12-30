@@ -62,6 +62,15 @@ def test_well(peroxide: bool, depth: int) -> None:
     assert f.potential < v.forces(cluster(peroxide, bend=4)).potential
 
 
+@pytest.mark.parametrize("n,energy", [(3, -4079085424856947319), (4, -6578193151258313174)])
+def test_orthogonal_arms(n: int, energy: int) -> None:
+    # Pre-fold 914ea88. Zero bend and twist cosines probe the slopes away from the wells.
+    d = 3 * Q // 2
+    x = ((0, Q, 0), ZERO, (d, 0, 0), (d, 0, Q))
+    s = frame((H, O, O, H)[:n], x[:n])
+    assert v.forces(s).potential == energy
+
+
 def test_torsion_has_two_mirrored_wells() -> None:
     f, g = (v.forces(cluster(True, phi)) for phi in (113.7, -113.7))
     assert g.potential == f.potential

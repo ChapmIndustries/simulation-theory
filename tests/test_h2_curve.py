@@ -39,6 +39,13 @@ def test_sector_and_ry(r: float, expected: float) -> None:
     assert abs(h.expectation(0.42) - (h.i + h.z * cos(0.42) + h.x * sin(0.42))) < 1e-11
 
 
+def test_codata_2022_units() -> None:
+    # NIST allascii.txt, Bohr radius in metres and Hartree energy in eV.
+    # Pin the published central values at the project's binary64 conversion boundary.
+    assert m.BOHR_A == 529177210544 / 10**12
+    assert m.EH_EV == 27211386245981 / 10**12
+
+
 def test_integral_checks() -> None:
     h = m.hamiltonian(0.74144)
     assert abs(h.i + 0.32876395190581) < 1e-10

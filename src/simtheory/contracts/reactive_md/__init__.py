@@ -1,8 +1,8 @@
 """ReactiveMD laws. BOND_ORDER uses the original integer array API.
 
-SYNCHRONIZED, ADAPTIVE and PEROXIDE share the same committed boundary
-and integer accounting. They do not require NumPy. See blocks for receipts
-and coordination for the extra forces in the peroxide law.
+SYNCHRONIZED, ADAPTIVE, PEROXIDE, ATCT and TRANSFER share the same committed
+boundary and integer accounting. They do not require NumPy. See blocks for
+receipts, coordination for the wells and transfer for the barrier correction.
 
 ReactiveMD v0.1.1. See docs/contracts/CONTRACT_ReactiveMD_v0.1.1.md.
 
@@ -32,8 +32,10 @@ from typing import TYPE_CHECKING
 
 from simtheory.contracts.reactive_md.blocks import (
     ADAPTIVE as ADAPTIVE,
+    ATCT as ATCT,
     PEROXIDE as PEROXIDE,
     SYNCHRONIZED as SYNCHRONIZED,
+    TRANSFER as TRANSFER,
 )
 
 if TYPE_CHECKING:

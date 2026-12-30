@@ -247,7 +247,20 @@ def test_oxygen_derivative_by_enumeration() -> None:
         "pairs_A3": {"HH": {"I_b": 2, "J": 3}, "OH": {"I_b": 3, "J": 4}, "OO": {"I_b": 4, "J": 5}},
         "K_H2O_A6": [7], "K_HO2_A6": [11], "K_H2O2_A9": [13],
     }
-    assert fc.oxygen_counts(toy, 0) == pytest.approx([n / 121 for n in (82, 66, 12, 16, 60, 14, 22, 13, 0, 0)])
+    # The 60-digit Decimal recurrence rounds to the same floats as these exact ratios.
+    assert fc.oxygen_counts(toy, 0) == [n / 121 for n in (82, 66, 12, 16, 60, 14, 22, 13, 0, 0)]
+
+
+@pytest.mark.parametrize("atom,key,total", [(0, "H_share", 256), (1, "O_share", 128)])
+def test_registered_atom_tolerance(atom: int, key: str, total: int) -> None:
+    # RM-9 allows 1e-8 atom. Both residuals survive exact addition to 128 and 256.
+    row = [0.0] * 10
+    row[5] = 128.0
+    row[atom] = 2.0**-27
+    assert fc.shares(row)[key][atom] == row[atom] / total
+    row[atom] = 2.0**-26
+    with pytest.raises(ValueError, match="inconsistent atom total"):
+        fc.shares(row)
 
 
 def test_shares_have_different_denominators() -> None:

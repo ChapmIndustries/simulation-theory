@@ -9,6 +9,7 @@ from random import Random
 
 import pytest
 
+from experiments import rm9
 from simtheory import mixture_shell as mix
 from simtheory import water_census as wc
 from simtheory.contracts import heat_bath as h
@@ -16,23 +17,32 @@ from simtheory.contracts import reactive_bend as b
 from simtheory.reactive_fast import forces
 from simtheory.contracts.heat_bath import RM9
 
-native = pytest.importorskip("simtheory._rm9")
-from experiments import rm9
+native = rm9._rm9
+needs_native = pytest.mark.skipif(native is None, reason="requires simtheory._rm9")
 
 
-def test_product() -> None:
-    r, p = (RM9.initial(side).gas for side in "RP")
+def test_initial_ledgers() -> None:
+    # Tick zero in runs/2026-12-29_rm9_receipts.json. No native force evaluation needed.
+    start, product = (RM9.initial(side) for side in "RP")
+    assert start.root().hex() == "aab26072dc87d0cf642f0d8557d6e9080d2cf047d1d1373fc15811cc574b5392"
+    assert product.root().hex() == "d3a142a9521b6aa1f54a6170364eeff3080adceea39d8defb3aed2f6e10e911b"
+    r, p = start.gas, product.gas
     assert r == mix.genesis()
     assert r.species == p.species and r.p == p.p and r.momentum() == p.momentum() == b.ZERO
     assert p.root().hex() == "f1ec001fb2efd87e9eec48d456f0f9466d8864ede9c392eaf2edea4423a16939"
+    with pytest.raises(ValueError):
+        RM9.initial("A")
+
+
+@needs_native
+def test_product() -> None:
+    p = RM9.initial("P").gas
     f = rm9.force(p.species, p.x)
     assert f.potential == -5327650273006865502 * 128
     c, waters, _ = wc.census(p.species, f.bonds)
     assert len(waters) == c[5] == 128
     assert c[6:] == (0, 0, 0, 0)
     assert f == forces(p)
-    with pytest.raises(ValueError):
-        RM9.initial("A")
 
 
 def test_plan(tmp_path: Path) -> None:
@@ -48,6 +58,7 @@ def compare(s: b.State) -> None:
     assert rm9.force(s.species, s.x, 1) == ref
 
 
+@needs_native
 @pytest.mark.parametrize("side", ["R", "P"])
 def test_core(side: str) -> None:
     s = RM9.initial(side).gas
@@ -67,6 +78,7 @@ def tiny(kinds: tuple[int, ...], xyz: list[b.Vector]) -> b.State:
     return b.State(mix.BOX, kinds+(b.H,)*n, tuple(xyz+rest[:n]), (b.ZERO,)*mix.N)
 
 
+@needs_native
 @pytest.mark.parametrize("kind", range(3))
 def test_cutoffs(kind: int) -> None:
     species = ((0, 0), (0, 1), (1, 1))[kind]
@@ -76,6 +88,7 @@ def test_cutoffs(kind: int) -> None:
             compare(tiny(species, [b.ZERO, (mix.BOX-d, 0, 0)]))
 
 
+@needs_native
 def test_screens() -> None:
     # Probe well inside the onset taper too. At a few lattice units
     # from its zero the pair contribution can already round to zero.
@@ -91,6 +104,7 @@ def test_mask() -> None:
         assert RM9.mask(t) == tuple(i for i in range(384) if h._draw(RM9.law, t, i, 1, b.ZERO) is not None)
 
 
+@needs_native
 @pytest.mark.parametrize("side", ["R", "P"])
 def test_step(side: str) -> None:
     s = RM9.initial(side).gas
@@ -111,6 +125,7 @@ def test_step(side: str) -> None:
         s = child.gas
 
 
+@needs_native
 def test_bad_step() -> None:
     s = RM9.initial("P").gas
     f = forces(s)

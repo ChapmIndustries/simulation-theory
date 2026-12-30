@@ -1,10 +1,12 @@
-"""Offline H2 in the even singlet or spin-parity encoding. Energies in Eh unless marked."""
+"""Offline H2 and HeH+ in minimal bases. Energies in Eh unless marked."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import product
+from functools import lru_cache
 from math import atan2, cos, erf, exp, fsum, hypot, isfinite, pi, sin, sqrt
 from typing import NamedTuple
 
@@ -26,10 +28,13 @@ class _Pair(NamedTuple):
     kinetic: float
 
 
-def _products(a: float, b: float) -> tuple[_Pair, ...]:
+Shell = tuple[tuple[float, float], ...]
+
+
+def _products(a: float, b: float, left: Shell = BASIS, right: Shell = BASIS) -> tuple[_Pair, ...]:
     """Weighted primitive products for AOs at a,b on one axis, in bohr."""
     rows: list[_Pair] = []
-    for (alpha, ca), (beta, cb) in product(BASIS, repeat=2):
+    for (alpha, ca), (beta, cb) in product(left, right):
         p = alpha + beta
         mu = alpha * beta / p
         t = mu * (a - b) ** 2
@@ -168,7 +173,7 @@ class Minimum(NamedTuple):
     bracket_a: float
 
 
-def minimum() -> Minimum:
+def _minimum(energy: Callable[[float], float], limit: float) -> Minimum:
     """Coarse global scan followed by a local bracket, independent of the 12-point table."""
     scan = [(energy(k / 100), k) for k in range(40, 301)]
     _, best = min(scan)
@@ -184,7 +189,139 @@ def minimum() -> Minimum:
             lo = a
     r = (lo + hi) / 2
     e = energy(r)
-    return Minimum(r, e, (2 * atom_energy() - e) * EH_EV, hi - lo)
+    return Minimum(r, e, (limit - e) * EH_EV, hi - lo)
+
+
+def minimum() -> Minimum:
+    return _minimum(energy, 2 * atom_energy())
+
+
+# VC: the heteronuclear case has no g/u inversion symmetry.
+HE: Shell = ((6.36242139, 0.15432897), (1.15892300, 0.53532814), (0.31364979, 0.44463454))
+HEH_GRID = (0.4, 0.5, 0.6, 0.7, 0.7743, 0.8, 0.9, 1.0, 1.2, 1.4, 1.7, 2.0, 3.0)
+TERMS = ("II", "ZI", "IZ", "ZZ", "XX", "IX", "ZX", "XI", "XZ")
+
+
+def helium() -> float:
+    """Same-basis He(1s²) + H+, without ghosts."""
+    a = _products(0, 0, HE, HE)
+    return 2 * _h(a, (0, 0)) / _s(a) + _eri(a, a) / _s(a)**2
+
+
+def heh_ao(r_a: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """Normalized S, h, (ij|kl), nuclear energy in a.u. He at 0, H at R."""
+    if isinstance(r_a, (bool, np.bool_)) or not isfinite(r_a) or not 0.05 <= r_a <= 20.0:
+        raise ValueError("HeH+ requires 0.05 to 20 angstrom")
+    r = r_a / BOHR_A
+    pairs = (_products(0, 0, HE, HE), _products(0, r, HE, BASIS), _products(r, r))
+    aa, bb = _s(pairs[0]), _s(pairs[2])
+    norms = np.array([aa, sqrt(aa * bb), bb])
+    ij = np.array([[0, 1], [1, 2]])
+    s = (np.array([_s(a) for a in pairs]) / norms)[ij]
+    h = (np.array([_h(a, (0, 0, r)) for a in pairs]) / norms)[ij]
+    eri = np.empty((3, 3))
+    for i, a in enumerate(pairs):
+        for j in range(i + 1):
+            eri[i, j] = eri[j, i] = _eri(a, pairs[j]) / (norms[i] * norms[j])
+    return s, h, eri[ij[:, :, None, None], ij], 2 / r
+
+
+def heh_lowdin(r_a: float) -> np.ndarray:
+    """One opposite-spin pair. Row (beta i, alpha j), column (beta k, alpha l)."""
+    s, h, eri, nuc = heh_ao(r_a)
+    lam, v = np.linalg.eigh(s)
+    c = (v / np.sqrt(lam)) @ v.T
+    t = c.T @ h @ c
+    g = np.einsum("pqrs,pi,qk,rj,sl->ijkl", eri, c, c, c, c)
+    return np.kron(t, np.eye(2)) + np.kron(np.eye(2), t) + g.reshape(4, 4) + nuc * np.eye(4)
+
+
+def heh_energy(r_a: float) -> float:
+    return float(np.linalg.eigvalsh(heh_lowdin(r_a))[0])
+
+
+@lru_cache(maxsize=1)
+def heh_minimum() -> Minimum:
+    return _minimum(heh_energy, helium())
+
+
+def radii() -> tuple[float, float]:
+    return round(heh_minimum().r_a, 6), 1.20
+
+
+def rotation(a: float) -> np.ndarray:
+    return np.array([[cos(a), -sin(a)], [sin(a), cos(a)]])
+
+
+def _rhf_angle(h: np.ndarray) -> float:
+    """Closed-shell energy is pi-periodic. Bracket the best of 128 directions."""
+    def slope(a: float) -> float:
+        u, v = rotation(a).T
+        return float(np.kron(u, v) @ h @ np.kron(u, u))
+
+    step = pi / 128
+    a = np.arange(128) * step
+    p = np.stack([np.cos(a)**2, np.cos(a)*np.sin(a), np.cos(a)*np.sin(a), np.sin(a)**2], axis=1)
+    mid = int(np.argmin(np.sum((p @ h)*p, axis=1))) * step
+    lo, hi = mid - step, mid + step
+    if not slope(lo) <= 0 <= slope(hi):
+        raise ValueError("unbracketed RHF")
+    for _ in range(50):
+        if slope(mid) < 0:
+            lo = mid
+        else:
+            hi = mid
+        mid = (lo + hi) / 2
+    return mid
+
+
+def pauli(term: str) -> np.ndarray:
+    ops = {"I": np.eye(2), "X": np.array([[0., 1.], [1., 0.]]), "Z": np.diag([1., -1.])}
+    return np.kron(ops[term[0]], ops[term[1]])
+
+
+@dataclass(frozen=True)
+class HeH:
+    """Real RHF-orbital, two-spin model. Arrays are constructed on demand."""
+    orbital: float
+    coeff: tuple[float, ...]
+    roots: tuple[float, ...]
+    state: tuple[float, ...]
+    theta: float
+    phi: float
+
+    def matrix(self) -> np.ndarray:
+        return np.einsum("i,ijk->jk", self.coeff, [pauli(t) for t in TERMS])
+
+    def concurrence(self) -> float:
+        a, b, c, d = self.state
+        return 2 * abs(a*d - b*c)
+
+    def prepared(self) -> np.ndarray:
+        u = rotation(self.phi)
+        return np.kron(u, u) @ paired_state(self.theta)
+
+
+@lru_cache(maxsize=32)
+def heh(r_a: float) -> HeH:
+    h = heh_lowdin(r_a)
+    orbital = _rhf_angle(h)
+    u = rotation(orbital)
+    b = np.kron(u, u)
+    k = b.T @ h @ b
+    coeff = tuple(float(np.sum(pauli(t)*k) / 4) for t in TERMS)
+    roots, states = np.linalg.eigh(k)
+    psi = states[:, 0]
+    if psi[0] < 0:
+        psi = -psi
+    m = psi.reshape(2, 2)
+    d, w = np.linalg.eigh((m + m.T) / 2)
+    i = int(np.argmax(abs(d)))
+    if d[i] < 0:
+        psi, d = -psi, -d
+    v = w[:, i] if w[0, i] >= 0 else -w[:, i]
+    return HeH(orbital, coeff, tuple(map(float, roots)), tuple(map(float, psi)),
+               2 * atan2(d[1-i], d[i]), atan2(v[1], v[0]))
 
 
 def ledger_pair(r_a: float) -> Fraction:

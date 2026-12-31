@@ -48,6 +48,9 @@ struct Box {
     std::vector<Edge> edges;
     I potential=0;
     std::vector<L> wire;
+    // Optional passive observer, outside the state and the legacy wire.
+    bool watch=false,contacted=false;
+    std::vector<L> observations;
     Box(int count,L length,const int* species,const L* pos,const L* mom,const L** rows,Gate g,Notice e)
         : n(count),side(length),sp(species,species+n),x(n),p(n),j(n),gate(g),notice(e),
           halo_ids(n),partner(n,-1),instant(n,-1) {
@@ -132,6 +135,11 @@ struct Box {
             int code=gate(tick,a,b,c,d.data(),momenta);
             require(code>=0 && code<=7,"surface callback");
             marks.emplace(ids,Mark{tick,code,false});
+            if(watch && (code&1)){
+                observations.insert(observations.end(),{tick,2,a,b,c});
+                for(int id:ids) for(L z:x[id]) observations.push_back(z);
+                for(L z:momenta) observations.push_back(z);
+            }
         }
     }
     static void connect(std::vector<int>& graph,int a,int b) {
@@ -153,6 +161,10 @@ struct Box {
             if(r>halo || (!blocked.empty() && blocked.count(key))) continue;
             edges.push_back({a,b,d});
             if(r>=cutoff) continue;
+            if(watch && n==3 && a==0 && !contacted){
+                observations.insert(observations.end(),{tick,3,a,b});
+                contacted=true;
+            }
             L lo=sp[a]!=sp[b]?150:sp[a]==1?160:145;
             auto it=age.find(key);
             int t=it==age.end()?0:it->second;
@@ -161,8 +173,14 @@ struct Box {
                 t=tick==0?33:t+1;
             }
             next.emplace(key,t);
-            if(t==33) connect(partner,a,b);
+            if(t==33) {
+                connect(partner,a,b);
+                if(watch && (it==age.end() || it->second!=33))
+                    observations.insert(observations.end(),{tick,1,a,b});
+            }
         }
+        if(watch) for(const auto& [key,t]:age) if(t==33 && !next.count(key))
+            observations.insert(observations.end(),{tick,0,key.first,key.second});
         age.swap(next);
         potential=forces(edges,sp.data(),n,table,j.data(),strict);
         std::fill(instant.begin(),instant.end(),-1);
@@ -225,8 +243,15 @@ extern "C" void* air_init(int n,L side,const int* s,const L* x,const L* p,const 
     catch(const std::exception& ex){error=ex.what();return nullptr;}
 }
 extern "C" void air_free(Box* box){delete box;}
+// Enable before the first step, then read once after every block.
+extern "C" int air_observe(Box* box,const L** data){
+    box->watch=true;
+    *data=box->observations.data();
+    return int(box->observations.size());
+}
 extern "C" int air_run(Box* box,int steps,const L* p,void* stats,const L** data){
     try {
+        box->observations.clear();
         if(p) for(int i=0;i<box->n;i++) for(int k=0;k<3;k++) box->p[i][k]=p[3*i+k];
         require(steps>=0 && steps<=8,"length");
         if(steps) box->rebuild();

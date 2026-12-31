@@ -157,6 +157,16 @@ class Engine:
             self.lib.air_free(self.handle)
             self.handle = None
 
+    def observe(self) -> bytes:
+        """Enable a passive stream and return this block's sparse integer records."""
+        if not self.handle:
+            raise ValueError("closed box")
+        fn = self.lib.air_observe
+        fn.argtypes, fn.restype = [P, ct.POINTER(LP)], INT
+        data = LP()
+        size = fn(self.handle, ct.byref(data))
+        return ct.string_at(data, 8 * size) if size else b""
+
     def _decide(self, tick: int, i: int, j: int, k: int, d: Any, p: Any) -> int:
         try:
             sp = self.sp[i], self.sp[j], self.sp[k]
@@ -255,3 +265,102 @@ def audit(row: Row, origin: Row, account: Row) -> int:
 def commit(parent: bytes, tick: int, snap: Snapshot, events: list[Row], account: Row, exchange: Row) -> bytes:
     meta = canonical((tick, snap.rows, events, account, exchange))
     return sha256(DOMAIN + parent + pack("<Q", len(meta)) + meta + snap.wire).digest()
+
+
+def oxygen_stretch(rng: Any, temp: int) -> Vector:
+    """Half a classical thermal bond. Rejection on the Q32 half-vector lattice."""
+    from math import isqrt
+
+    air.surface_bins(air.NOO, temp)
+    radius = 4 * Q // 5
+    while True:
+        x, y, z = (rng.randrange(-radius, radius + 1) for _ in range(3))
+        d2 = 4 * (x * x + y * y + z * z)
+        if not 0 < 25 * d2 < 64 * Q * Q:
+            continue
+        rep, att, _, _ = air.radial(2, isqrt(d2))
+        # O2 well depth 5.213 eV plus 1 micro-eV envelope slack.
+        gap = (rep - att) * 1_000_000 + 5_213_001 * air.F
+        check(gap >= 0, "stretch envelope")
+        scaled = (gap * bath.KB_DEN << 144) // (air.F * 1_000_000 * bath.KB_NUM * temp)
+        if bath._accepted(scaled, rng.getrandbits(128)):
+            return x, y, z
+
+
+def observations(raw: bytes) -> Iterator[Row]:
+    """Sparse wire. Release=0, gain=1, admitted x/R=2, isolated touch=3."""
+    check(len(raw) % 8 == 0, "observation alignment")
+    words = tuple(v for (v,) in iter_unpack("<q", raw))
+    start = previous = 0
+    while start < len(words):
+        check(start + 4 <= len(words), "short observation")
+        tick, kind = words[start : start + 2]
+        check(tick > 0 and tick >= previous and 0 <= kind <= 3, "observation order or kind")
+        end = start + (23 if kind == 2 else 4)
+        check(end <= len(words), "short admission")
+        yield words[start:end]
+        start, previous = end, tick
+
+
+@dataclass(frozen=True)
+class Census:
+    """Right-continuous buffered graph summary from this phase until the next change."""
+
+    tick: int
+    free_n: frozenset[int]
+    free_o: frozenset[int]
+    n2: int
+    o2: frozenset[b.Edge]
+    no: frozenset[b.Edge]
+    no_links: frozenset[b.Edge]
+
+
+def census_changes(sp: air.Species, initial: tuple[b.Edge, ...], records: tuple[Row, ...]) -> Iterator[Census]:
+    """Apply all simultaneous deltas before observing. Orient unlike edges N first."""
+    from itertools import groupby
+
+    edges = set(initial)
+    check(len(edges) == len(initial) and set(sp) <= {air.N, b.O}, "initial graph")
+
+    def summary(tick: int) -> Census:
+        degree = [0] * len(sp)
+        for a, c in edges:
+            check(0 <= a < c < len(sp), "graph id")
+            degree[a] += 1
+            degree[c] += 1
+        singles = {i for i, d in enumerate(degree) if not d}
+        pairs = {(a, c) for a, c in edges if degree[a] == degree[c] == 1}
+
+        def unlike(group: set[b.Edge]) -> frozenset[b.Edge]:
+            return frozenset((a, c) if sp[a] == air.N else (c, a) for a, c in group if sp[a] != sp[c])
+
+        return Census(
+            tick,
+            frozenset(i for i in singles if sp[i] == air.N),
+            frozenset(i for i in singles if sp[i] == b.O),
+            sum(sp[a] == sp[c] == air.N for a, c in pairs),
+            frozenset((a, c) for a, c in pairs if sp[a] == sp[c] == b.O),
+            unlike(pairs),
+            unlike(edges),
+        )
+
+    yield summary(0)
+    for tick, changes in groupby((r for r in records if r[1] < 2), key=lambda r: r[0]):
+        seen: set[b.Edge] = set()
+        for _, added, a, c in changes:
+            edge = a, c
+            check(edge not in seen and (edge in edges) != bool(added), "graph transition")
+            seen.add(edge)
+            if added:
+                edges.add(edge)
+            else:
+                edges.remove(edge)
+        yield summary(tick)
+
+
+def low_conversion(n: int, o2: int, min_n: int, min_o2: int, max_no: int) -> bool:
+    """Strict bound, including transient disappearance into other channels."""
+    if any(type(x) is not int or x < 0 for x in (n, o2, min_n, min_o2, max_no)) or not n * o2:
+        raise ValueError("physical counts")
+    check(min_n <= n and min_o2 <= o2, "include genesis in minima")
+    return 10 * min_n > 9 * n and 10 * min_o2 > 9 * o2 and 10 * max_no < min(n, o2)

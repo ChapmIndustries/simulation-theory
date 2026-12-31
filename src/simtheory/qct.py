@@ -214,21 +214,27 @@ def sample_argon(case: int, temp: int, seed: int, side: int) -> tuple[argon.Fram
 
 # Law 15 has its own frame, so case 5 remains the isolated Ar experiment.
 AIR_SPECIES = {6: (b.O, air.N, air.N), 7: (air.N, b.O, b.O)}
+REVERSE_AIR = {6: (air.N, air.N, b.O), 7: (b.O, b.O, air.N)}
 AIR_RADIUS = 3
 
 
-def air_mu(case: int) -> float:
-    a, d, _ = AIR_SPECIES[case]
-    m, n = air.MASS[a], 2 * air.MASS[d]
+def air_mu(case: int, *, reverse: bool = False) -> float:
+    a, d, e = (REVERSE_AIR if reverse else AIR_SPECIES)[case]
+    m, n = air.MASS[a], air.MASS[d] + air.MASS[e]
     return m * n / (1024 * (m + n))
 
 
-def sample_air(case: int, temp: int, seed: int) -> tuple[air.Frame, float, float, float, float]:
-    """RM-15 measure for A + B2. Expose b, E, relative K and radial gap for reweighting."""
+def sample_air(
+    case: int, temp: int, seed: int, *, reverse: bool = False,
+) -> tuple[air.Frame, float, float, float, float]:
+    """RM-23 measure for atom + diatom, including a mass-centered NO target."""
     if type(case) is not int or case not in AIR_SPECIES or type(temp) is not int or temp <= 0 or type(seed) is not int:
         raise ValueError("air launch")
-    sp = AIR_SPECIES[case]
-    a, d, _ = sp
+    if type(reverse) is not bool:
+        raise ValueError("air direction")
+    sp = (REVERSE_AIR if reverse else AIR_SPECIES)[case]
+    _, d, e = sp
+    m, n = air.MASS[d], air.MASS[e]
     g = Random(seed)
     kt = KB * temp
     impact = AIR_RADIUS * sqrt(g.random())
@@ -237,7 +243,7 @@ def sample_air(case: int, temp: int, seed: int) -> tuple[air.Frame, float, float
     dx = sqrt(AIR_RADIUS**2 - impact**2)
     mid = BOX // 2
     atom = mid - round(dx*b.Q), mid + round(impact*cos(az)*b.Q), mid + round(impact*sin(az)*b.Q)
-    kind = air.KINDS[d][d]
+    kind = air.KINDS[d][e]
     de, _, _, inner, _ = air.PARAM[kind]
     while True:
         r = inner / 100 * g.random() ** (1/3)
@@ -251,19 +257,21 @@ def sample_air(case: int, temp: int, seed: int) -> tuple[air.Frame, float, float
         gap = (rep-att)/air.F + float(de) + 1e-6
         if _accept(g, gap, kt):
             break
-    origin = sub.vector(*(mid - b.nearest(v, 2) for v in u))
+    origin = sub.vector(*(mid - b.nearest(m * v, m + n) for v in u))
     x = atom, sub.vector(*(v+w for v,w in zip(origin,u,strict=True))), origin
     if any(i == 0 for i, _ in b.neighbours(BOX, x)):
         raise ArithmeticError("nonisolated air launch")
     # Relative-coordinate form of subtracting the internal COM velocity.
-    mass = air.MASS[d]
-    red = mass / 2048
+    red = m * n / (1024 * (m + n))
     vr = tuple(g.gauss(0, sqrt(kt / (AMU * red))) for _ in range(3))
     internal = AMU * red * sum(v*v for v in vr) / 2
-    momentum = sqrt(2 * energy * air_mu(case) / AMU)
+    momentum = sqrt(2 * energy * air_mu(case, reverse=reverse) / AMU)
     unit = 16 * b.Q * md.DT_FS
     p0 = round(1024 * momentum * unit), 0, 0
-    p1 = sub.vector(*(round(unit*(mass*v/2 - (512*momentum if k == 0 else 0))) for k,v in enumerate(vr)))
+    p1 = sub.vector(*(
+        round(unit * (1024 * red * v - (1024 * m / (m+n) * momentum if k == 0 else 0)))
+        for k, v in enumerate(vr)
+    ))
     p2 = sub.vector(*(-v-w for v,w in zip(p0,p1,strict=True)))
     frame = air.Frame(BOX, sp, x, (p0, p1, p2))
     p = b.plus(frame.p, frame.forces().kick, -1)

@@ -233,7 +233,7 @@ def test_impulse_corruption(monkeypatch):
 
 
 def test_registered_experiment_and_hash_guard(monkeypatch, capsys):
-    from experiments import walk_backreaction as run
+    from simtheory import walk_backreaction as run
 
     assert run.main() == 0
     # Supplemental regression fixture from the first run, not a preregistered prediction.

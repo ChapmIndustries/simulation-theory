@@ -1,20 +1,23 @@
 """Executable worked examples, negative controls and registered scoring checks."""
 
 import hashlib
+import json
 import socket
 import struct
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from fractions import Fraction
 from math import comb
+from typing import Any
 
 import pytest
 
-from experiments import challenge_detection as trials
 from experiments import replica_runner as rr
-from experiments import sampled_challenge as bench
+from simtheory import challenge_bench as bench
+from simtheory import challenge_detection as trials
 from simtheory import em_spot as spot
 from simtheory import sampled_challenge as lc
+from simtheory import watcher_crossover
 from simtheory.contracts.lattice_em import EMState
 from simtheory.em_cone import EMCone
 
@@ -127,6 +130,7 @@ def test_paths_sizes_and_no_side_effects():
         assert not lc.check_fraud(gate.tip, child, flip(wire, at))
         assert session.post(flip(wire, at)) == 0
         assert session.pending == pending
+    malformed: Any  # Intentionally include non-bytes in the rejection cases.
     for malformed in (None, b"", bytearray(wire), wire[:start], wire[:-1], wire + b"x",
                       wire + bytes(lc.MAX_FRAUD)):
         assert not lc.check_fraud(gate.tip, child, malformed)
@@ -288,6 +292,7 @@ def test_remote_watcher_sends_only_evidence():
             frame = rr.receive(stream)
             state = rr.restore(image, frame[84:], len(image))
             proof = checkpoint.dispute(frame[:84], state)
+            assert proof is not None
             sock.sendall(rr.frame(proof))
 
     gate, old, _, bad, tree, child, _ = fixture()
@@ -405,7 +410,7 @@ def test_scoring_plan_and_pairing(tmp_path, monkeypatch):
 
 
 def test_runner_only_by_flag(monkeypatch):
-    invoked = []
+    invoked: list[str] = []
     monkeypatch.setattr(bench, "run", invoked.append)
     monkeypatch.setattr(rr.sys, "argv", ["rr", "--sampled-challenge", "detection"])
     rr.main()
@@ -415,6 +420,58 @@ def test_runner_only_by_flag(monkeypatch):
         with pytest.raises(SystemExit):
             rr.main()
     assert invoked == ["detection"]
+
+
+def test_small_challenge_sweep(monkeypatch, capsys):
+    """Use one small grid and a unit-step clock to check the score without timing noise."""
+    monkeypatch.setattr(bench, "K", (8,))
+    monkeypatch.setattr(bench, "FORECAST", {16: ("0.01",)})
+    monkeypatch.setattr(bench, "cpu", iter(range(1000)).__next__)
+    bench.run("cost")
+    plan, *rows, summary, verdict = map(json.loads, capsys.readouterr().out.splitlines())
+    assert plan["plan"] == bench.PIN and plan["mode"] == "cost"
+    assert [row["observation"]["height"] for row in rows] == list(range(1, 6))
+    assert all(len(row["observation"]["draws"]["8"]) == 5 for row in rows)
+    # Sample verification has two timed segments. Full verification has one.
+    assert summary["scores"][0]["ratio"] == 2
+    assert verdict == {"mode": "cost", "verdict": "FAIL"}
+
+
+def test_small_detection_trials(monkeypatch, capsys):
+    """Check matched sample outcomes and last-tick delivery across the same three forks."""
+    monkeypatch.setattr(trials, "SIDES", (16,))
+    monkeypatch.setattr(trials, "COUNT", 12)
+    bench.run("detection")
+    plan, *rows, verdict = map(json.loads, capsys.readouterr().out.splitlines())
+    assert plan["plan"] == bench.PIN and plan["mode"] == "detection"
+    assert [r["owner"] for r in rows] == [0, 97, 194]
+    for row in rows:
+        hist = [a["hist"] for a in row["arms"]]
+        sampled = hist[0][0]
+        missed = 12 - sampled
+        assert missed > 0
+        assert all(sum(h) == 12 and h[0] == sampled for h in hist)
+        assert hist[0] == [sampled, 0, 0, 0, missed]
+        assert hist[-1] == [sampled, 0, 0, missed, 0]
+    passed = all(a["ok"] for row in rows for a in row["arms"])
+    assert verdict == {"mode": "detection", "verdict": "PASS" if passed else "FAIL"}
+
+
+def test_watcher_crossover(monkeypatch, capsys):
+    """Check nine real samples on a small grid and first-crossing selection on synthetic data."""
+    fewer, faster = watcher_crossover.measure(16, 64)
+    row = json.loads(capsys.readouterr().out)
+    assert row["changed"] > 0
+    assert len(row["sample_ns"]) == len(row["sample_B"]) == 9
+    assert fewer == (sorted(row["sample_B"])[4] < row["full_B"])
+    assert faster == (10 * sorted(row["sample_ns"])[4] <= row["full_ns"])
+
+    monkeypatch.setattr(watcher_crossover, "measure", lambda s, a: (s >= 128, s >= 64 and a > 0))
+    assert watcher_crossover.run()
+    rows = list(map(json.loads, capsys.readouterr().out.splitlines()))
+    assert [r["a"] for r in rows] == [0, 1, 4, 16, 64, 256, 1024]
+    assert all(r["first_fewer_bytes"] == 128 for r in rows)
+    assert [r["first_10x_cpu"] for r in rows] == [None] + [64] * 6
 
 
 def test_size_bound_checked_before_any_replay(monkeypatch):

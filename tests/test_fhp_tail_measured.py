@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
 import fhp_boltzmann_dispersion as bd  # noqa: E402
 import fhp_green_kubo as gk  # noqa: E402
 import fhp_staggered as st  # noqa: E402
-import fhp_tail_box as tb  # noqa: E402
+from simtheory import fhp_tail_box as tb
 import fhp_tail_box3 as t3  # noqa: E402
 import fhp_tail_measured as fm  # noqa: E402
 

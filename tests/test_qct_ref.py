@@ -65,6 +65,21 @@ def test_launch_and_stagger() -> None:
             f = g
 
 
+def test_departure_at_h2_oh_shell() -> None:
+    # Intact H2 and OH, with equal transverse mass centroids. Shift the
+    # OH centroid one coordinate tick past the registered 4 Å shell.
+    h, o = q.MASS[q.H], q.MASS[q.O]
+    dy = q.Q // (h + o)
+
+    def frame(gap: int) -> q.Positions:
+        return ((0, -3 * q.Q // 8, 0), (0, 3 * q.Q // 8, 0), (gap, -h * dy, 0), (gap, o * dy, 0))
+
+    outward = ((-1, 0, 0), (-1, 0, 0), (1, 0, 0), (1, 0, 0))
+    obs = q.Observer(0)
+    assert obs.observe(1, frame(4 * q.Q), outward) is None
+    assert obs.observe(2, frame(4 * q.Q + 1), outward) == 0
+
+
 def test_diatomic_thermal_components() -> None:
     # Reconstruct translation from the actual integer launch, including the J lift.
     a = q.launch(8, 1, 1500, 4)

@@ -8,7 +8,7 @@ np = pytest.importorskip("numpy")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
 import fhp_density as cf
 import fhp_green_kubo as gk
-import fhp_tail_box as box
+from simtheory import fhp_tail_box as box
 import fhp_triplet_closure as ce
 from simtheory import fhp_closure as fc
 from simtheory.fhp_obs import rng_for, sample

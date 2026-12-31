@@ -23,7 +23,7 @@ from simtheory import fast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
 import fhp_green_kubo as gk  # noqa: E402
-import fhp_tail_box as tb  # noqa: E402
+from simtheory import fhp_tail_box as tb
 
 pytestmark = pytest.mark.skipif(shutil.which("cc") is None and shutil.which("gcc") is None, reason="no C compiler")
 

@@ -9,8 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
-from experiments import grover_slab as ka
-from experiments import walker_magnetized_plasma as old
+from simtheory import grover_slab as ka
+from simtheory import walker_magnetized_plasma as old
 from simtheory import stable_echo as se
 from simtheory.contracts import walker_magnetized_plasma as law
 
@@ -25,8 +25,9 @@ JOBS = [(m, i) for m in GUIDES for i in (0, 1)] + CONTROLS
 
 
 def freeze():
+    # The control jobs live in the shared module. Check that exact source.
     pins = ((PLAN, PIN),
-            (Path(old.__file__), "ed32681cda3ee94759e4f5895f736eea8b5ff56cc8e33e2f1451f66a9f5e4847"),
+            (Path(old.__file__), "f96914ccfa265d5a3c8fed19cc0e61ebbce348b45688a66fbb827502e6773f0b"),
             (Path(law.__file__), "bdc201b19f613c85249e03899937a94b443d81412b5802c93834315044663e8c"))
     for path, pin in pins:
         se.check(sha256(path.read_bytes()).hexdigest() == pin, f"changed {path.name}")

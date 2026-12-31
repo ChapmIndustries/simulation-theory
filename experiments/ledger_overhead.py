@@ -6,8 +6,6 @@ import argparse
 import hashlib
 import json
 import platform
-from collections.abc import Callable
-from importlib import import_module
 from pathlib import Path
 from statistics import median
 from time import perf_counter_ns
@@ -19,9 +17,7 @@ from numpy.typing import NDArray
 from simtheory import fast
 from simtheory import ledger as L
 
-# Resolve the same sibling for both script and package entry points.
-_prf = import_module(".tiebit_prf", __package__) if __package__ else import_module("tiebit_prf")
-prf_bits: Callable[[int, int, int, int], NDArray[np.uint8]] = _prf.prf_bits
+from simtheory.tiebit_prf import prf_bits
 
 SEED = bytes(32)
 KEY = int.from_bytes(hashlib.blake2b(SEED, digest_size=8, person=b"st-tiekey").digest(), "little")

@@ -41,6 +41,7 @@ from simtheory.contracts.reactive_md.blocks import (
     TRANSFER as TRANSFER,
     TRANSFER_SADDLE as TRANSFER_SADDLE,
 )
+from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH as ZELDOVICH
 from simtheory.contracts.reactive_md.spin import SPIN_WEIGHTED as SPIN_WEIGHTED
 
 if TYPE_CHECKING:

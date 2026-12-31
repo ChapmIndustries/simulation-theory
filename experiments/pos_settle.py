@@ -176,7 +176,7 @@ import time
 from fractions import Fraction
 
 from simtheory import pos_bench as X
-import pos_procs as PP
+from simtheory import pos_procs as PP
 
 from simtheory import ledger as L
 from simtheory import pos as P

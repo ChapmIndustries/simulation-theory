@@ -15,8 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import fhp_residual_stress as s  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from simtheory import fhp_residual_stress as s  # noqa: E402
 
 f = s.f
 WIDTHS = (64, 128)

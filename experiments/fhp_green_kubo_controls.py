@@ -34,9 +34,9 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import fhp_green_kubo as gk  # noqa: E402
-import fhp_green_kubo_followup as fu  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from simtheory import fhp_green_kubo as gk  # noqa: E402
+from simtheory import fhp_green_kubo_followup as fu  # noqa: E402
 from simtheory.fhp_obs import CVEC, KHAT, D, rng_for, s_field  # noqa: E402
 
 C1_L, C1_M = 512, 4

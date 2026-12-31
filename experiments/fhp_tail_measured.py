@@ -156,36 +156,45 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import fhp_green_kubo as gk  # noqa: E402
-import fhp_staggered as st  # noqa: E402
-import fhp_tail_box as tb  # noqa: E402
-import fhp_tail_box3 as t3  # noqa: E402
-from simtheory.fhp_obs import CVEC, D  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from simtheory import fhp_green_kubo as gk  # noqa: E402
+from simtheory import fhp_tail_box as tb  # noqa: E402
+from simtheory import fhp_tail_box3 as t3  # noqa: E402
+from simtheory.fhp_obs import CVEC as CVEC, D  # noqa: E402
 
 from simtheory import fast  # noqa: E402
+
+from simtheory.fhp_tail_measured import (  # noqa: E402
+    CHI,
+    CHI_S,
+    G_VERTEX as G_VERTEX,
+    KAPPA3 as KAPPA3,
+    KERNEL_FILES,
+    KMAX,
+    RHO as RHO,
+    TEMPLATES,
+    V_VERTEX as V_VERTEX,
+    W_J,
+    W_P,
+    W_TH,
+    _pair as _pair,
+    expected_vertex,
+    half_plane,
+    jack_se,
+    load_kernels,
+    template_from_groups,
+)
 
 SEEDS = {128: tuple(range(70000, 70064)), 64: tuple(range(71000, 71064)), 192: tuple(range(72000, 72032))}
 GROUPS = 8
 T_MEAS = 25_000
-KMAX = 0.7
 SHELL = 0.3
 MAXLAG = tb.MAXLAG
 RAW = Path(os.environ.get("ST_TAIL_MEAS_RAW", str(gk.ROOT / "runs" / "fhp_tail_measured.raw")))
 OUT = gk.ROOT / "runs" / "2026-12-13_fhp_tail_measured.json"
-TEMPLATES = gk.ROOT / "runs" / "2026-12-13_fhp_tail_measured_templates.json.gz"
-KERNEL_FILES = {"box3": Path(os.environ.get("ST_TAIL_KERNELS3", "/mnt/project-files/data/fhp_tail_box3_per_seed_kernels.npz")),
-                "box1": Path(os.environ.get("ST_TAIL_KERNELS1", "/mnt/project-files/data/fhp_tail_box_per_seed_kernels.npz"))}
 
-CHI, CHI_S, RHO = 3 * D * (1 - D), 4 * D * (1 - D), 6 * D
-KAPPA3 = D * (1 - D) * (1 - 2 * D)
-G_VERTEX, V_VERTEX = (1 - 2 * D) / (2 * (1 - D)), st.vertex(D)
 
 # Per-channel weights: momentum, the two stresses, the three staggered momenta.
-_C = np.array(CVEC)
-W_P = _C.T                                                    # (2, 6)
-W_J = np.stack([_C[:, 0] * _C[:, 1], (_C[:, 0] ** 2 - _C[:, 1] ** 2) / 2])   # J_xy, J_n
-W_TH = np.array([w for _, w in gk.STAGGERED], dtype=float)    # (3, 6)
 
 
 def _table(w: np.ndarray) -> np.ndarray:
@@ -197,25 +206,6 @@ def _table(w: np.ndarray) -> np.ndarray:
 T_P = [_table(W_P[a]) for a in range(2)]
 T_J = [_table(W_J[c]) for c in range(2)]
 T_TH = [_table(W_TH[a]) for a in range(3)]
-
-
-def half_plane(L: int, kmax: float = KMAX) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Indices (m2, m1) into rfft2 output of one wave vector from each pair (k, -k), k != 0, |k| <= kmax, and the
-    Cartesian vectors. Axis 0 of the cell array is r (index m2), axis 1 is q (index m1)."""
-    rows, cols, ks = [], [], []
-    for m1 in range(L // 2 + 1):
-        for m2 in range(L):
-            if m1 == 0 and not 0 < m2 < L / 2:
-                continue
-            if 2 * m1 == L and m2 > L / 2:
-                continue
-            images = [2 * math.pi / L * (a * tb.G_Q + b * tb.G_R) for a in (m1, m1 - L) for b in (m2, m2 - L)]
-            k = min(images, key=lambda v: float(v @ v))
-            if float(k @ k) <= kmax * kmax:
-                rows.append(m2)
-                cols.append(m1)
-                ks.append(k)
-    return np.array(rows), np.array(cols), np.array(ks)
 
 
 def sigma(L: int, tick: int) -> list[np.ndarray]:
@@ -292,13 +282,6 @@ def _job(job: tuple[int, int]) -> tuple[int, int]:
     return L, s
 
 
-def expected_vertex() -> np.ndarray:
-    """Exact product-measure values of the eight static sums per mode and per cell: kappa_3 sum_i j_c,i b_i."""
-    out = [KAPPA3 * float(W_J[0] @ (W_P[0] * W_P[1])), KAPPA3 * float(W_J[1] @ ((W_P[0] ** 2 - W_P[1] ** 2) / 2))]
-    out += [KAPPA3 * float(W_J[c] @ W_TH[a] ** 2) for c in range(2) for a in range(3)]
-    return np.array(out)
-
-
 def load_groups(L: int) -> tuple[np.ndarray, np.ndarray]:
     """Group means of the propagators, (GROUPS, 7, modes, lags), normalised to 1 at lag 0 in theory; per-seed
     static sums per mode and cell (seeds, shells, 8)."""
@@ -317,30 +300,6 @@ def load_groups(L: int) -> tuple[np.ndarray, np.ndarray]:
     return np.array(groups), np.array(ratios)
 
 
-def _pair(xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
-    """Noise-unbiased estimate of sum over modes of Re(X Y*): average over pairs of different groups.
-    xs, ys: (groups, modes, lags). Returns (lags,)."""
-    n = len(xs)
-    full = (xs.sum(axis=0) * ys.sum(axis=0).conj()).real.sum(axis=0)
-    same = (xs * ys.conj()).real.sum(axis=(0, 1))
-    return (full - same) / (n * (n - 1))
-
-
-def template_from_groups(g: np.ndarray, L: int, part: str = "all") -> np.ndarray:
-    """meas_L(t) from group propagators (groups, 7, modes, lags). Each stored wave vector stands for k and -k."""
-    xx, yy, xy, yx = g[:, 0], g[:, 1], g[:, 2], g[:, 3]
-    o_xy = _pair(xx, yy) + _pair(xy, yx)
-    o_n = 0.5 * (_pair(xx, xx) + _pair(yy, yy) - _pair(xy, xy) - _pair(yx, yx))
-    stag = sum(_pair(g[:, 4 + a], g[:, 4 + a]) for a in range(3))
-    n = L * L
-    pre_o, pre_s = G_VERTEX ** 2 * CHI / RHO ** 2 / n, V_VERTEX ** 2 * CHI_S ** 2 / (2 * CHI) / n
-    if part == "ord":
-        return pre_o * (o_xy + o_n)
-    if part == "stag":
-        return pre_s * stag
-    return pre_o * (o_xy + o_n) + pre_s * stag   # twice the half plane, half for the mean of two stresses
-
-
 def measured_templates() -> dict:
     """meas_L and its delete-one-group jackknife replicas (GROUPS, lags) for each box."""
     out = {}
@@ -357,11 +316,6 @@ def measured_templates() -> dict:
 def outer_shell(L: int, lo: float = 0.5) -> np.ndarray:
     """Amendment 1, A6: mask of the stored wave vectors with lo < |k| <= KMAX."""
     return (half_plane(L)[2] ** 2).sum(axis=1) > lo * lo
-
-
-def jack_se(full: float, reps: np.ndarray) -> float:
-    n = len(reps)
-    return float(math.sqrt((n - 1) / n * ((reps - reps.mean()) ** 2).sum()))
 
 
 def inputs_report(mt: dict) -> tuple[list[str], dict]:
@@ -414,12 +368,6 @@ def inputs_report(mt: dict) -> tuple[list[str], dict]:
 # ---------------------------------------------------------------- stage 2 (registered)
 
 T7 = 2.365  # Student t, 97.5%, 7 degrees of freedom
-
-
-def load_kernels(which: str = "box3") -> dict[int, np.ndarray]:
-    """Per-seed stress kernels of the earlier tests, mean of the two stresses: {L: (seeds, lags)}."""
-    z = np.load(KERNEL_FILES[which])
-    return {int(k[2:]): z[k].mean(axis=1) for k in z.files if k.startswith("c_")}
 
 
 def ratio_with_template_error(c_big: np.ndarray, c_small: np.ndarray, mt: dict, big: int, small: int,

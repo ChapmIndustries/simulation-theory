@@ -364,7 +364,7 @@ def match_wa(digest):
     from contextlib import redirect_stdout
     from io import StringIO
 
-    from experiments import walk_backreaction as wa
+    from simtheory import walk_backreaction as wa
 
     output = StringIO()
     with redirect_stdout(output):

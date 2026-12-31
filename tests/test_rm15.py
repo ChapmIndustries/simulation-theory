@@ -7,13 +7,14 @@ import math
 from pathlib import Path
 from random import Random
 from decimal import Decimal, localcontext
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from experiments import reactive_md_rm15 as rm
 from experiments import rm15_score as score
 from simtheory import qct
+from simtheory import rm15_core as rm
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_subcycle as sub
 
@@ -227,6 +228,57 @@ def test_matched_laws() -> None:
             assert u[:-2] == v[:-2] and u[-1] == v[-1]
             if c == 2:
                 assert u[1:] == z[1:] and z[-2] == 1
+
+
+def test_rm19_control_reuse(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Case 0 has too few atoms for COUPLED. Both rows must reuse the archived observation."""
+    regression = Path("runs/2026-12-29_rm15_primary_raw.tsv")
+    residence = Path("runs/2026-12-30_rm19_residence.tsv")
+    monkeypatch.setattr(rm, "_cache9", {})
+    with pytest.raises(ValueError, match="regression digest"):
+        rm._controls(residence, regression)
+    with pytest.raises(ValueError, match="residence table"):
+        rm._controls(regression, regression)
+    rm._controls(regression, residence)
+    with regression.open() as stream:
+        first = next(r for r in csv.reader(stream, delimiter="\t") if r[:2] == ["9", "0"])
+    c, t, i = map(int, first[1:4])
+    _, (control, trial), _ = rm.batch((911, c, t, i, 1))
+    assert control[0] == 9 and trial[0] == 11 and control[1:] == trial[1:]
+    assert control[rm.COMMON] == 1
+    assert [str(x) for x in control[:-2]] == first[:-2]
+    assert control[-1] == float(first[-1])
+
+
+def test_batch_certificates_and_digests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A zero-step observation isolates pairing and serialization from native dynamics."""
+    calls: list[int] = []
+
+    def observe(law: int, case: int, x: Frame, p: Frame, mode: int, wait: int, limit: int, tables: tuple) -> tuple:
+        assert (case, mode, wait, limit) == (1, 0, rm.WAIT, rm.LIMIT)
+        assert tables == tuple(b.table(i) for i in range(3))
+        calls.append(law)
+        return 0, 0, -1, -1, 0, 0, 0, 0, 0, 0, 0, certificate, x, p
+
+    def load(name: str) -> SimpleNamespace:
+        assert name == "experiments._qct"
+        return SimpleNamespace(run=observe)
+
+    monkeypatch.setattr(rm, "import_module", load)
+    key = (1, 1500, 9000014)
+    for law, order in [(89, (8, 9)), (910, (10, 9)), (6, (6,))]:
+        for certificate in (0, 1):
+            calls.clear()
+            _, rows, _ = rm.batch((law, *key, 1), start_digest=True)
+            assert calls == list(order[:1] if certificate else order)
+            assert [r[0] for r in rows] == sorted(order)
+            for row in rows:
+                frame, impact, energy = rm.launch(int(row[0]), *key)
+                assert row[1:6] == (*key, impact, energy)
+                assert row[-3:] == (certificate, 0.0, rm.initial_state(frame)[0])
+                rm.check_digest(str(row[-1]))
+    with pytest.raises(ValueError, match="invalid start_sha256"):
+        rm.check_digest("a" * 63)
 
 
 def test_rm19_references() -> None:

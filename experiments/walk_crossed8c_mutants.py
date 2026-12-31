@@ -5,7 +5,7 @@ from types import ModuleType
 
 import numpy as np
 
-SOURCE = Path(__file__).with_name("walk_crossed8c.py")
+SOURCE = Path(__file__).resolve().parents[1] / "src/simtheory/walk_crossed8c.py"
 # The spectral reference is from the premeasurement forecast receipt, not
 # the integer observations. Each mutation must change a numerical result.
 REFERENCE = np.array([

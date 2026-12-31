@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
 import fhp_green_kubo as gk  # noqa: E402
-import fhp_tail_box as tb  # noqa: E402
+from simtheory import fhp_tail_box as tb
 import fhp_tail_fourpoint as fp  # noqa: E402
 import fhp_tail_measured as fm  # noqa: E402
 

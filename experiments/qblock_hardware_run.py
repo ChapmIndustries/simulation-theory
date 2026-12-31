@@ -59,7 +59,7 @@ def _dry_bundle() -> tuple[hw.Event, dict[int, Any], hw.HardwareRegistry]:
     from qiskit import qpy, transpile
     from qiskit_ibm_runtime.fake_provider import FakeFez
 
-    from experiments.qblock_freeze_circuits import schwinger_prepared
+    from simtheory.quantum.qblock_fixtures import schwinger_prepared
 
     def dump(qc: Any) -> bytes:
         stream = io.BytesIO()

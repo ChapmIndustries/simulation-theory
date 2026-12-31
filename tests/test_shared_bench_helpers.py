@@ -1,11 +1,17 @@
 """The shared helpers moved out of experiment scripts (simtheory.fhp_obs, simtheory.pos_bench) behave as before."""
 
 import hashlib
+from pathlib import Path
 
 import numpy as np
+import pytest
 
+from simtheory import fhp_green_kubo as gk
 from simtheory import fhp_obs as F
+from simtheory import fhp_poiseuille as flow
+from simtheory import ledger
 from simtheory import pos_bench as B
+from simtheory import pos_procs as workers
 from simtheory.contracts import lattice_gas as lg
 
 
@@ -49,3 +55,37 @@ def test_pos_bench_world():
     assert bench.n == B.TILE * B.TILE and len(bench.truth) == bench.n
     tick = bench.new_tick()
     assert tick is not None
+
+
+def test_channel_profile_and_small_box() -> None:
+    y = np.arange(1, 13) * flow.DY
+    top = 13 * flow.DY
+    # Constant body force has an exact parabolic solution with velocity zero at the walls.
+    nu, lo, hi = flow.fit_nu(y * (top - y) / 1.4, np.ones_like(y))
+    assert (nu, lo, hi) == pytest.approx((0.7, 0, top), abs=1e-11)
+    with pytest.raises(ValueError, match="zero forcing"):
+        flow.fit_nu(y, np.zeros_like(y))
+    with pytest.raises(ValueError, match="tabulated"):
+        flow.tcrit(1)
+    assert flow.tcrit(8) == 2.365
+    row = flow.run(12, 0.05, 31, ticks=80, width=32)
+    assert row["ledger_checks"] == "exact" and row["flips"] > 0
+    assert row["config"] == f"{flow.CONFIG} OVERRIDE T=80 W=32"
+
+
+def test_bench_paths_and_accounting(monkeypatch: pytest.MonkeyPatch) -> None:
+    root = Path(__file__).resolve().parents[1]
+    assert gk.KERNEL_SRC == root / "experiments/c/fhp_kernel.c"
+    assert Path(workers.HERE) == root / "experiments/pos_procs.py"
+    assert [workers.height_for(n) for n in (0, 1, 3, 4, 7, 8)] == [1, 1, 2, 3, 3, 4]
+    assert workers.ci([1, 3], z=1) == (2, 1, 3)
+    assert workers.ci([5]) == (5, 5, 5)
+    original = ledger.H
+    monkeypatch.setattr(ledger, "H", original)
+    meter = workers.Meter()
+    assert ledger.H(b"sample", b"payload") == original(b"sample", b"payload")
+    assert meter.n == 1
+    (world, parent, tick), (_, child, next_tick) = workers.chain_layers(2)
+    assert world is not None and parent != child and (tick, next_tick) == (1, 2)
+    bench = B.Bench()
+    assert workers.find_bad_cell(bench) in bench.halo

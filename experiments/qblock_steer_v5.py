@@ -15,7 +15,6 @@ sample.
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import sys
 from collections.abc import Callable
@@ -27,11 +26,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from simtheory.ledger import H  # noqa: E402
 from simtheory.quantum import qblock as qb  # noqa: E402
 from simtheory.quantum import qblock_chain5 as c5  # noqa: E402
-
-_spec = importlib.util.spec_from_file_location("demo", ROOT / "experiments" / "quantum_block_demo.py")
-assert _spec and _spec.loader
-demo = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(demo)
+from simtheory.quantum import qblock_fixtures as demo  # noqa: E402
 
 OUT = ROOT / "runs" / "2026-12-15_qblock_steer_v5.json"
 TRIALS = 200

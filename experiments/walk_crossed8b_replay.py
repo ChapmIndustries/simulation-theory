@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
+from simtheory import walk_crossed8b
 from simtheory.contracts.walk_crossed import D, Crossed, shape
 from simtheory.contracts.walk_waves import require
 
@@ -95,7 +96,7 @@ def replay(gd, exe, n, e, b, scale, stop):
 
 def main():
     # Private copy for the replay only. Keep the original modules and files untouched.
-    spec = importlib.util.spec_from_file_location("experiments._gd_replay", SOURCE.with_name("walk_crossed8b.py"))
+    spec = importlib.util.spec_from_file_location("simtheory._gd_replay", walk_crossed8b.__file__)
     assert spec and spec.loader
     gd = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gd)

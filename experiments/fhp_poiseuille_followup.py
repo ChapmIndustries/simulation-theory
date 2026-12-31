@@ -28,8 +28,8 @@ from multiprocessing import Pool
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(__file__))
-import fhp_poiseuille as fp  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+from simtheory import fhp_poiseuille as fp  # noqa: E402
 
 SEEDS = range(300, 316)
 OUT = "runs/2026-12-12_fhp_poiseuille_followup.json"

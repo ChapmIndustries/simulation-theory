@@ -87,7 +87,8 @@ def find_for_target(weights: dict[int, int], r: int, target: int, bases: list[in
 
 
 def main() -> None:
-    import quantum_block_demo as demo
+    from simtheory.quantum import qblock_fixtures as demo
+
     genesis, manifest = demo.setup()
     chain = qb.Chain.start(genesis, manifest)
     r = get_r(genesis, chain.tip)

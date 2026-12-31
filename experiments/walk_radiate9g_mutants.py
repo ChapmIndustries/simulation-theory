@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from experiments import walk_radiate9g as trial
+from simtheory import walk_radiate9g as trial
 from simtheory import far_receiver as receiver
 from simtheory import far_spectrum as sp
 

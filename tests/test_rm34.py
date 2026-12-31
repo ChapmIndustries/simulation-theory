@@ -146,14 +146,15 @@ def test_mirror_and_table_pins() -> None:
         parts = [s for s in sheets if int(s["case"]) == c and int(s["T"]) == t]
         assert math.isclose(sum(float(s["contribution"]) for s in parts), k)
         if c > 0:
-            assert k / z.reference(c, t) == float(r["ratio"])
+            assert math.isclose(k / z.reference(c, t), float(r["ratio"]), rel_tol=1e-12)
             assert z.forward_test(float(r["ratio"])) == r["verdict"]
     for r in rows("slopes"):
         c = int(r["case"])
         slope = float(r["slope_K"])
         ref = float(r["reference_K"])
-        assert z.signed_slope([float(rates[c, t]["k"]) for t in z.TEMPS]) == slope
-        assert z.signed_slope([z.reference(c, t) for t in z.TEMPS]) == ref
+        # float sum() differs in the last ulp before Python 3.12 (compensated sum)
+        assert math.isclose(z.signed_slope([float(rates[c, t]["k"]) for t in z.TEMPS]), slope, rel_tol=1e-12)
+        assert math.isclose(z.signed_slope([z.reference(c, t) for t in z.TEMPS]), ref, rel_tol=1e-12)
         assert (abs(slope/ref-1) <= 0.25) == (r["verdict"] == "PASS")
     for r in rows("balance"):
         c, t = int(r["case"]), int(r["T"])

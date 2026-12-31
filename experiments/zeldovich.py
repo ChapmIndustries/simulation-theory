@@ -145,26 +145,34 @@ def jackknife(values: Sequence[float | None]) -> float | None:
     return math.sqrt(29 / 30 * math.fsum((x - mean) ** 2 for x in a))
 
 
-def read(path: Path) -> dict[int, list[dict[str, str]]]:
-    raw: dict[int, list[dict[str, str]]] = {c: [] for c in COUNTS}
+def read(path: Path, *, reverse: bool = False) -> dict[int, list[dict[str, str]]]:
+    counts = REVERSE_N if reverse else COUNTS
+    raw: dict[int, list[dict[str, str]]] = {c: [] for c in counts}
     with path.open(encoding="ascii") as f:
         reader = csv.DictReader(f, delimiter="\t")
-        if reader.fieldnames != RAW:
+        if reader.fieldnames != (REVERSE_FIELDS if reverse else RAW):
             raise ValueError("header")
-        for c, n in COUNTS.items():
+        for c, n in counts.items():
             for i in range(n):
                 r = next(reader, None)
-                if r is None or None in r or (int(r["case"]), int(r["index"])) != (c, i):
+                if r is None or None in r or None in r.values() or (int(r["case"]), int(r["index"])) != (c, i):
                     raise ValueError("trajectory key")
                 if len(bytes.fromhex(r["root"])) != 32 or not all(
                     math.isfinite(float(r[k])) for k in ("b", "E", "K", "gap", "dE")
                 ):
                     raise ValueError("corrupt trajectory")
                 t, fate, contact, seen, started, pair = (int(r[k]) for k in RAW[6:12])
+                if reverse:
+                    allowed = (3,) if c == 6 else (0, 2, 6)
+                    mask, literal = int(r["mask"]), int(r["literal"])
+                    if mask not in allowed or literal not in allowed or mask & literal != mask:
+                        raise ValueError("reverse admission")
+                    if (fate == 1 and pair != 1) or (fate == 4 and pair != 2):
+                        raise ValueError("reverse product")
                 if (
                     not 0 <= float(r["b"]) <= 3
                     or min(float(r[k]) for k in ("E", "K", "gap")) < 0
-                    or fate not in range(4)
+                    or fate not in range(5 if reverse else 4)
                     or not -1 <= contact <= t
                     or seen not in (0, 1)
                     or started not in (0, 1)
@@ -172,7 +180,7 @@ def read(path: Path) -> dict[int, list[dict[str, str]]]:
                     or pair not in (0, 1, 2)
                     or not 0 <= t <= 10 * LIMIT + LIMIT + WAIT
                     or (
-                        fate == 1
+                        fate in (1, 4)
                         and (contact < 0 or not started or not pair or not WAIT <= t - contact <= LIMIT + WAIT)
                     )
                     or (fate == 2 and (contact < 0 or not LIMIT <= t - contact <= LIMIT + WAIT))
@@ -701,13 +709,309 @@ def rm28(path: Path, prefix: Path) -> None:
     save(Path(f"{prefix}_gate.tsv"), "case raw_2000 raw_2500 raw_3000 raw_slope verdict".split(), gate_rows(gates))
 
 
+RM30 = Path("runs/2026-12-31_rm30")
+RM30_PIN = "4d221bc8566129e74c5ee37c53234075fca973ec48daf8d28ccad968a999ec86"
+FWD28_PIN = "ea1d4f43737fbc4039ada8b1075e8bee40a48f561ea6484d99d4bcf5ee29f041"
+FWD23_PIN = "a1fd8f3a9f135735223e01d558eb63e55f2073889a19c5cf12ee3fa38ba5baed"
+REVERSE_N = {6: 30000, 7: 150000}
+REVERSE_TP = {6: 3000, 7: 9000}
+RM30_T = (2500, 3000)
+REVERSE_FIELDS = [*RAW, "mask", "literal"]
+TS_FORWARD = (air.DOUBLE, air.QUARTET)
+NO_OFFSET = Fraction(air.PARAM[4][0]) - Fraction(air.PARAM[2][0])
+TS_REVERSE = (
+    (Fraction("3.043363958"), air.DOUBLE[1] + NO_OFFSET),
+    (Fraction("2.877211753"), air.QUARTET[1] + NO_OFFSET),
+)
+
+
+def rm30_pins() -> None:
+    check_pin()
+    for base, pin in ((RM30, RM30_PIN), (BA, BA_PIN), (BAB, BAB_PIN), (RM28, RM28_PIN)):
+        require(Path(f"{base}_REGISTRATION.md"), pin)
+    require(Path(f"{RM28}_rates.tsv"), FWD28_PIN)
+    require(Path(f"{PREFIX}_rates.tsv"), FWD23_PIN)
+
+
+def reverse_launch(c: int, i: int) -> tuple[air.Frame, float, float, float, float]:
+    if type(c) is not int or c not in REVERSE_N or type(i) is not int or not 0 <= i < REVERSE_N[c]:
+        raise ValueError("reverse index")
+    seed = 30020261231 * 10000000 + c * 1000000 + i
+    return qct.sample_air(c, REVERSE_TP[c], seed, reverse=True)
+
+
+def reverse_entry(c: int, f: air.Frame) -> tuple[Fraction, Fraction]:
+    """Incident E and b² for a centered, isolated NO launch in the RM-23 box."""
+    if (type(f) is not air.Frame or f.tick or f.box != qct.BOX or c not in REVERSE_N
+            or f.species != qct.REVERSE_AIR[c] or f.momentum() != b.ZERO):
+        raise ValueError("reverse preparation")
+    x, y, z = f.x
+    m, n, r = (air.MASS[j] for j in f.species)
+    total = n + r
+    # Only centered, non-wrapping launches are prepared here.
+    cells = f.box // (7 * b.Q)
+    for site in (y, z):
+        if any(abs(a * cells // f.box - d * cells // f.box) > 1 for a, d in zip(x, site, strict=True)):
+            raise ValueError("nonlocal launch")
+    def diff(a: b.Vector, h: b.Vector) -> b.Vector:
+        return a[0]-h[0], a[1]-h[1], a[2]-h[2]
+
+    u, v = diff(x, y), diff(x, z)
+    d = tuple(n * a + r * h for a, h in zip(u, v, strict=True))
+    p = f.p[0]
+    size, psq, dot = sum(a * a for a in d), b.dot(p, p), sum(a * h for a, h in zip(d, p, strict=True))
+    arm = diff(y, z)
+    if (not ((3*b.Q-2) * total)**2 <= size <= ((3*b.Q+2) * total)**2 or dot >= 0
+            or min(b.dot(u, u), b.dot(v, v)) <= (2*b.Q)**2
+            or not 0 < 10000*b.dot(arm, arm) < (150*b.Q)**2):
+        raise ValueError("reverse geometry")
+    energy = Fraction(psq * (m + total), 1024 * b.U * m * total)
+    impact_sq = Fraction(size * psq - dot * dot, (total * b.Q)**2 * psq)
+    return energy, impact_sq
+
+
+def reverse_masks(c: int, f: air.Frame) -> tuple[int, int]:
+    energy, b2 = reverse_entry(c, f)
+    if c == 6:
+        return 3, 3
+
+    def mask(barriers: tuple[tuple[Fraction, Fraction], ...]) -> int:
+        return sum(s for s, ts in zip((2, 4), barriers, strict=True) if air._opens(energy, b2, ts))
+
+    return mask(TS_REVERSE), mask(TS_FORWARD)
+
+
+def reverse_one(key: tuple[int, int]) -> Row:
+    c, i = key
+    start, impact, energy, kinetic, gap = reverse_launch(c, i)
+    mask, literal = reverse_masks(c, start)
+    obs, end = native(c, start, reverse=True)
+    err = float(end.energy() - start.energy())
+    return c, i, impact, energy, kinetic, gap, *obs, err, start.root(), mask, literal
+
+
+def reverse_campaign(path: Path, workers: int) -> None:
+    rm30_pins()
+    keys = ((c, i) for c, n in REVERSE_N.items() for i in range(n))
+    for kind in (2, 4, 5):
+        _knots(kind)
+    _library()
+    digest = hashlib.sha256()
+    with path.open("x", encoding="ascii", newline="") as f, mp.get_context("fork").Pool(workers) as pool:
+        out = csv.writer(f, delimiter="\t", lineterminator="\n")
+        out.writerow(REVERSE_FIELDS)
+        for n, row in enumerate(pool.imap(reverse_one, keys, chunksize=64), 1):
+            out.writerow(row)
+            digest.update(f"{row[0]} {row[1]} {row[-3]} {row[-2]} {row[-1]}\n".encode("ascii"))
+            if n % 10000 == 0:
+                f.flush()
+                print(n, "completed", flush=True)
+    print("starts + masks", digest.hexdigest())
+    print("raw", path.stat().st_size, hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+# Pin the complete ordered scratch stream after production, like RM-28.
+REVERSE_PIN = "b3db3269ba8e8bccd28e50818339cd7cf4c0eda7d07fe42066f654afa8e48884"
+# NIST-JANAF gas Gibbs formation energies (kJ/mol), N-005, N-002, O-001.
+JANAF_G = {2500: (58.720, 312.770, 88.012), 3000: (52.439, 278.946, 54.327)}
+
+
+@cache
+def nitric_oxide(t: int) -> Fraction:
+    """Two spin-orbit ladders. RM-24's forward convention needs only O, N and D."""
+    if t not in RM30_T:
+        raise ValueError("reverse temperature")
+    with localcontext(Context(prec=60, rounding=ROUND_HALF_EVEN, traps=[], flags=[], Emin=-999999, Emax=999999)):
+        q = 2 + 2 * (Decimal("-177.1") / t).exp()
+        return Fraction(q.quantize(Decimal("1e-12")))
+
+
+def electronic_denominator(c: int, t: int) -> Fraction:
+    if c not in REVERSE_N:
+        raise ValueError("reverse channel")
+    return nitric_oxide(t) * (4 if c == 6 else oxygen(t))
+
+
+class Equilibrium(NamedTuple):
+    QO: float
+    QNO: float
+    translation: float
+    rotor: float
+    vibration: float
+    electronic: float
+    delta_De_eV: float
+    well: float
+    Kmodel: float
+    delta_G_kJ_mol: float
+    Kjanaf: float
+
+
+def equilibrium(c: int, t: int) -> Equilibrium:
+    """Forward A + B2 -> AB + B. The two sides have equal total molecule count."""
+    denom = electronic_denominator(c, t)
+    a, atom, _ = qct.AIR_SPECIES[c]
+    ma, mb = air.MASS[a], air.MASS[atom]
+    de, re, nu = map(float, air.PARAM[air.KINDS[atom][atom]][:3])
+    no_de, no_re, no_nu = map(float, air.PARAM[4][:3])
+    tr = ((ma + mb) * mb / (ma * 2 * mb))**1.5
+    rotor = 2 * (ma * mb / (ma + mb)) * no_re**2 / ((mb / 2) * re**2)
+    vib = nu / no_nu
+    elec = float(denom / (oxygen(t) if c == 6 else 12))
+    well = math.exp((no_de - de) / (qct.KB * t))
+    model = tr * rotor * vib * elec * well
+    no, n, o = JANAF_G[t]
+    dg = no + (n - o if c == 6 else o - n)
+    janaf = math.exp(-1000 * dg / (8.31446261815324 * t))
+    return Equilibrium(float(oxygen(t)), float(nitric_oxide(t)), tr, rotor, vib, elec, no_de-de, well, model, dg, janaf)
+
+
+class ReverseRate(NamedTuple):
+    kr: float
+    se_r: float
+    ess_r: float
+    hits: int
+    largest: float
+    mass_check: float
+    k_triplet: float
+    k_doublet: float
+    k_quartet: float
+    k_literal: float
+    k_open: float
+    k_all_timeouts: float
+
+
+def reverse_rate(c: int, t: int, data: list[dict[str, str]]) -> ReverseRate:
+    """Sum multiplicities per launch before squaring or deleting a group."""
+    denom = electronic_denominator(c, t)
+    if len(data) < 30 or len(data) % 30:
+        raise ValueError("unequal groups")
+    mass: list[float] = []
+    thermal: list[float] = []
+    groups = [Fraction(0) for _ in range(30)]
+    square = largest = literal = opened = timed = Fraction(0)
+    parts = {j: Fraction(0) for j in (2, 3, 4)}
+    hits = 0
+    for i, r in enumerate(data):
+        h, g = weights(REVERSE_TP[c], t, float(r["gap"]), float(r["E"]) + float(r["K"]))
+        mass.append(h)
+        thermal.append(h * g)
+        fate, mask = int(r["fate"]), int(r["mask"])
+        if fate in (2, 3):
+            timed += Fraction(h * g) * mask
+        if fate != 1:
+            continue
+        w = Fraction(h * g)
+        literal += w * int(r["literal"])
+        opened += w * (3 if c == 6 else 6)
+        if not mask:
+            continue
+        hits += 1
+        y = w * mask
+        groups[i % 30] += y
+        square += y * y
+        largest = max(largest, y)
+        if c == 6:
+            parts[3] += y
+        else:
+            parts[2] += w * (mask & 2)
+            parts[4] += w * (mask & 4)
+    total = sum(groups, Fraction(0))
+    normalizer = math.fsum(mass)
+    mu = qct.air_mu(c, reverse=True)
+    flux = math.pi * qct.AIR_RADIUS**2 * 1e-9 * math.sqrt(8 * qct.KB * t / (math.pi * qct.AMU * mu))
+
+    def rate(value: Fraction, omit: float = 0.0) -> float:
+        return flux * float(value / denom) / (normalizer - omit)
+
+    leave = [rate(total - y, math.fsum(mass[j::30])) for j, y in enumerate(groups)]
+    se = jackknife(leave)
+    if se is None or sum(parts.values(), Fraction(0)) != total:
+        raise ArithmeticError("reverse accounting")
+    return ReverseRate(
+        rate(total), se, float(total**2 / square) if total else 0.0, hits,
+        float(largest / total) if total else 0.0, math.fsum(thermal) / normalizer,
+        rate(parts[3]), rate(parts[2]), rate(parts[4]), rate(literal), rate(opened), rate(total + timed),
+    )
+
+
+class Comparison(NamedTuple):
+    ratio: float | str
+    se_ratio: float | str
+    over_model: float | str
+    se_over_model: float | str
+    over_janaf: float | str
+    se_over_janaf: float | str
+    verdict: str
+
+
+def compare_rates(kf: float, se_f: float, kr: float, se_r: float, eq: Equilibrium) -> Comparison:
+    if not (math.isfinite(kf) and math.isfinite(kr) and kf > 0 and kr > 0):
+        return Comparison("NA", "NA", "NA", "NA", "NA", "NA", "FAIL")
+    ratio = kf / kr
+    se = ratio * math.hypot(se_f / kf, se_r / kr)
+    scaled = ratio / eq.Kmodel
+    return Comparison(ratio, se, scaled, se / eq.Kmodel, ratio / eq.Kjanaf, se / eq.Kjanaf,
+                      "PASS" if 0.5 <= scaled <= 2.0 else "FAIL")
+
+
+def forward_table(prefix: Path) -> dict[tuple[int, int], dict[str, str]]:
+    with Path(f"{prefix}_rates.tsv").open(encoding="ascii") as f:
+        return {(int(r["case"]), int(r["T"])): r for r in csv.DictReader(f, delimiter="\t")}
+
+
+def rm30(path: Path, prefix: Path) -> None:
+    rm30_pins()
+    require(path, REVERSE_PIN)
+    samples = read(path, reverse=True)
+    primary, bare = forward_table(RM28), forward_table(PREFIX)
+    rates: list[Row] = []
+    controls: list[Row] = []
+    thermo: list[Row] = []
+    fates: list[Row] = []
+    decisions: list[str] = []
+    for c, data in samples.items():
+        for mask in ((3,) if c == 6 else (0, 2, 6)):
+            subset = [r for r in data if int(r["mask"]) == mask]
+            counts = Counter(int(r["fate"]) for r in subset)
+            errors = [abs(float(r["dE"])) for r in subset]
+            fates.append((c, mask, len(subset), *(counts[j] for j in range(5)),
+                          sum(int(r["ticks"]) for r in subset), max(errors, default=0.0)))
+        for t in RM30_T:
+            eq = equilibrium(c, t)
+            thermo.append((c, t, *eq))
+            result = reverse_rate(c, t, data)
+            fwd = primary[c, t]
+            kf, se_f = float(fwd["k_raw"]), float(fwd["se_raw"])
+            comp = compare_rates(kf, se_f, result.kr, result.se_r, eq)
+            decisions.append(comp.verdict)
+            rates.append((c, t, REVERSE_TP[c], len(data), kf, se_f, float(fwd["ess_raw"]),
+                          *result, eq.Kmodel, eq.Kjanaf, *comp))
+            kf_open = float(bare[c, t]["k"]) * float(factor(c, t, both=c == 7))
+            for name, f, rev in (
+                ("same_saddle", kf, result.kr),
+                ("literal_forward_cut", kf, result.k_literal),
+                ("open_reverse", kf, result.k_open),
+                ("open_both", kf_open, result.k_open),
+            ):
+                controls.append((c, t, name, f, rev, f / rev / eq.Kmodel if rev else "NA",
+                                 f / rev / eq.Kjanaf if rev else "NA"))
+    fields = ["case", "T", "Tp", "n", "kf", "se_f", "ess_f", *ReverseRate._fields, "Kmodel", "Kjanaf", *Comparison._fields]
+    save(Path(f"{prefix}_rates.tsv"), fields, rates)
+    save(Path(f"{prefix}_thermo.tsv"), ["case", "T", *Equilibrium._fields], thermo)
+    save(Path(f"{prefix}_controls.tsv"), "case T rule kf kr over_model over_janaf".split(), controls)
+    save(Path(f"{prefix}_fates.tsv"), "case mask n escaped hit unresolved guard identity ticks max_abs_dE_eV".split(), fates)
+    print("RM-30", "PASS" if decisions == ["PASS"] * 4 else "FAIL", decisions.count("PASS"), "/ 4")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("statics", "run", "score", "electronic", "entry", "rm28"))
-    parser.add_argument("--raw", type=Path, default=Path("rm23.tsv"))
+    parser.add_argument("mode", choices=("statics", "run", "score", "electronic", "entry", "rm28", "rm30-run", "rm30"))
+    parser.add_argument("--raw", type=Path)
     parser.add_argument("--prefix", type=Path)
     parser.add_argument("--workers", type=int, default=3)
     args = parser.parse_args()
+    if args.raw is None:
+        args.raw = Path("rm30.tsv" if args.mode.startswith("rm30") else "rm23.tsv")
     check_pin()
     if args.mode == "statics":
         statics(args.prefix or PREFIX)
@@ -719,5 +1023,9 @@ if __name__ == "__main__":
         electronic(args.raw, args.prefix or BA, args.workers)
     elif args.mode == "entry":
         restricted(args.raw, args.prefix or BAB)
+    elif args.mode == "rm30-run":
+        reverse_campaign(args.raw, args.workers)
+    elif args.mode == "rm30":
+        rm30(args.raw, args.prefix or RM30)
     else:
         rm28(args.raw, args.prefix or RM28)

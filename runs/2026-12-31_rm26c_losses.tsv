@@ -1,0 +1,32 @@
+box	tick	N	O	link_intact	release	both_free	N_plus_O2	other_O	restored	at_cut	link_at_cut
+0_1	58081	335	1012	True						False	True
+0_3	44328	214	454	True					46695	False	True
+0_3	61191	414	683	True						False	True
+0_3	65065	214	454	True						False	True
+0_5	38040	408	1016	True					43516	True	True
+0_6	63626	307	998	True						False	True
+3000_0	26212	340	1097	True	28596					False	False
+3000_1	8234	277	421	True	18088					False	False
+3000_1	12876	106	732	True					16441	True	True
+3000_1	13734	186	420	False	13734	13734				False	False
+3000_1	29816	332	1015	True	31064					False	False
+3000_3	27826	264	868	False	27826	27826				False	False
+3000_4	7451	99	389	True	10209	23947				False	False
+3000_4	16520	348	1265	False	16520	16520				False	False
+3000_4	22621	99	388	True	23947					False	False
+3000_4	22857	361	909	True	24185					False	False
+3000_4	27116	243	926	False	27116	27116				False	False
+3000_4	29734	374	1204	True						False	True
+3000_5	15622	11	980	False	15622	15622				False	False
+3000_5	30541	325	480	True						False	True
+3000_6	24140	352	529	True	25579					False	False
+2500_3	8724	306	945	True	18954		18954	944		False	False
+2500_3	10683	374	884	True	11729					False	False
+2500_3	16997	126	884	False	16997	16997				False	False
+2500_4	9684	120	580	True	16442		17653	581		False	False
+2500_4	26194	113	980	True	27819					False	False
+2500_8	20005	260	976	True	22137					False	False
+2500_8	27662	195	976	False	27662	27662				False	False
+2500_9	29130	133	632	False	29130	29130				False	False
+2500_11	14492	148	915	True	16889					False	False
+2500_11	24247	189	1239	True	30758		30758	1238		False	False

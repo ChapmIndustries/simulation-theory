@@ -1,0 +1,2 @@
+T1	T2	slope_K	ref_slope_K	relative_error	median_min_fs	median_max_fs	rates_ok	slope_ok	residence_ok	verdict
+1000	2000	-3443.2848488183804	-2143.975616923451	0.606027989142621	100	1000	1	0	0	FAIL

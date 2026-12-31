@@ -1,4 +1,4 @@
-"""Registered RM-26 and RM-26b runs. Only analysis and the clock use floats."""
+"""Registered RM-26, RM-26b and RM-26c runs. Only analysis and the clock use floats."""
 
 from __future__ import annotations
 
@@ -38,9 +38,14 @@ def require_pins() -> None:
         h.check(hashlib.sha256(path.read_bytes()).hexdigest() == pin, str(path))
 
 
-def geometry(replica: int | None = None) -> air.Frame:
+def geometry(replica: int | None = None, ensemble_temp: int | None = None) -> air.Frame:
     """Rejection on a periodic Cartesian grid. Axes from uniform integer balls."""
-    if replica is None:
+    if ensemble_temp is not None:
+        if replica is None:
+            raise ValueError("missing replica")
+        rng, sp = Random(eb_seed(ensemble_temp, replica) - 10000), EB_SP
+        kinds = (0,) * EB_N + (2,) * EB_O2
+    elif replica is None:
         rng, sp = Random(30261230), SP
         kinds = (5,) * N2 + (2,) * O2 + (0,) * O
     else:
@@ -50,7 +55,7 @@ def geometry(replica: int | None = None) -> air.Frame:
     cells: dict[tuple[int, ...], list[tuple[b.Vector, int]]] = {}
     positions: list[b.Vector] = []
     width = 8 * b.Q
-    limits = (2 * b.Q, 3 * b.Q, 7 * b.Q // 2)
+    limits = (2 * b.Q, 3 * b.Q, 7 * b.Q // 2 if ensemble_temp is None else 29 * b.Q // 8)
     for kind in kinds:
         while True:
             x = (rng.randrange(SIDE), rng.randrange(SIDE), rng.randrange(SIDE))
@@ -67,6 +72,13 @@ def geometry(replica: int | None = None) -> air.Frame:
         if not kind:
             positions.append(x)
             continue
+        if ensemble_temp is not None:
+            dx = h.oxygen_stretch(rng, ensemble_temp)
+            for sign in (-1, 1):
+                positions.append(
+                    ((x[0] + sign * dx[0]) % SIDE, (x[1] + sign * dx[1]) % SIDE, (x[2] + sign * dx[2]) % SIDE)
+                )
+            continue
         while True:
             d = tuple(rng.randrange(-b.Q, b.Q + 1) for _ in range(3))
             r2 = sum(u * u for u in d)
@@ -74,9 +86,11 @@ def geometry(replica: int | None = None) -> air.Frame:
                 break
         length = round(b.Q * Fraction(air.PARAM[kind][1]))
         r = math.isqrt(r2 << 64)
-        dx = tuple(b.nearest(u * length * b.Q, 2 * r) for u in d)
+        axis = tuple(b.nearest(u * length * b.Q, 2 * r) for u in d)
         for sign in (-1, 1):
-            positions.append(((x[0] + sign * dx[0]) % SIDE, (x[1] + sign * dx[1]) % SIDE, (x[2] + sign * dx[2]) % SIDE))
+            positions.append(
+                ((x[0] + sign * axis[0]) % SIDE, (x[1] + sign * axis[1]) % SIDE, (x[2] + sign * axis[2]) % SIDE)
+            )
     return air.Frame(SIDE, sp, tuple(positions), (b.ZERO,) * len(sp))
 
 
@@ -139,20 +153,31 @@ def save(path: Path, rows: list[Record]) -> None:
 
 
 def run(
-    temp: int, raw: Path, tape: Path | None = None, *, replica: int | None = None
+    temp: int,
+    raw: Path,
+    tape: Path | None = None,
+    *,
+    replica: int | None = None,
+    monitor: Path | None = None,
+    ensemble: bool = False,
 ) -> tuple[list[Record], list[Record], Record]:
     require_pins()
-    if temp not in TEMPS or (replica is not None and temp != DD_TEMP):
+    if temp not in TEMPS or (replica is not None and not ensemble and temp != DD_TEMP):
         raise ValueError("registered targets only")
     t0 = time.process_time()
-    if replica is None:
+    if ensemble:
+        if replica is None or tape is not None or monitor is None:
+            raise ValueError("ensemble needs replica and monitor, uses no tape")
+        seed, pin, steps, interval = eb_seed(temp, replica), EB_PIN, EB_STEPS, EB_STEPS // 8
+        n2, o2, n, o = 0, EB_O2, EB_N, 0
+    elif replica is None:
         seed, pin, steps, interval = 30260000 + temp, PIN, STEPS, 256
         n2, o2, n, o = N2, O2, 0, O
     else:
         seed, pin, steps, interval = dd_seed(replica), DD_PIN, DD_STEPS, 2048
         n2, o2, n, o = DD_N2, DD_O2, DD_N, DD_O
     rule = bath.SpeciesRadialLaw(seed, 4096, temp, temp)
-    initial = geometry(replica)
+    initial = geometry(replica, temp if ensemble else None)
     sp = initial.species
     cached = tape.read_bytes() if tape else None
     width = len(sp) * 24
@@ -161,6 +186,9 @@ def run(
         h.check(len(cached) == width * (steps // 16) and hashlib.sha256(cached).hexdigest() == expected, "bath tape")
     engine = h.Engine(initial, temp, seed)
     snap = engine.run(0)
+    observations = bytearray()
+    if monitor is not None:
+        h.check(not engine.observe(), "initial observer")
     h.check(snap.end[9:] == (0, n, 0, n, o), "entry census")
     chain = hashlib.sha256(
         h.DOMAIN + bytes.fromhex(pin) + bytes.fromhex(initial.root()) + h.canonical((temp, seed))
@@ -181,7 +209,7 @@ def run(
         for tick in range(0, steps, 8):
             change: h.Row = ()
             new_p = None
-            if tick % 16 == 0:
+            if tick == 0 or (not ensemble and tick % 16 == 0):
                 k = tick // 16
                 d = cached[k * width : (k + 1) * width] if cached is not None else h.draw_row(rule, sp, tick, temp)
                 dh.update(d)
@@ -192,6 +220,8 @@ def run(
                     initial_exchange = change
             prev = snap.end
             snap = engine.run(8, new_p)
+            if monitor is not None:
+                observations.extend(engine.observe())
             if change:
                 h.check_contact(prev, snap.rows[0], change)
             else:
@@ -254,8 +284,13 @@ def run(
                 )
                 bin_sum = [0] * 14
             if end % (steps // 8) == 0:
-                print(temp if replica is None else seed, end, chain.hex(), round(time.process_time() - t0, 3), flush=True)
+                print(
+                    temp if replica is None else seed, end, chain.hex(), round(time.process_time() - t0, 3), flush=True
+                )
     engine.close()
+    if monitor is not None:
+        with monitor.open("xb") as dst:
+            dst.write(observations)
     nlate = Fraction(late_n, steps // 2)
     predictions = [forecast(temp, source, snap.end[9], nlate) for source in ("k", "ref")] if replica is None else []
     entries = [e for e in events if e[1] == 0]
@@ -263,7 +298,7 @@ def run(
     evidence = dict(
         T=temp,
         blocks=steps // 8,
-        contacts=steps // 16,
+        contacts=1 if ensemble else steps // 16,
         initial=initial.root(),
         final=chain.hex(),
         raw_sha256=wire_hash.hexdigest(),
@@ -299,7 +334,7 @@ def run(
     if replica is not None:
         for point in history:
             point["replica"] = replica
-        evidence.update(dd_endpoint(snap, entries), replica=replica, seed=seed, late_N=float(nlate))
+        evidence.update(dd_endpoint(snap, entries, sp), replica=replica, seed=seed, late_N=float(nlate))
     else:
         print(h.canonical(evidence).decode(), flush=True)
     return history, predictions, evidence
@@ -309,7 +344,6 @@ TAPES: dict[int, str] = {
     2500: "dfb9c47cf2866faecbfbe783c5308358332592111cea72915723e5e492653c5d",
     3000: "855e05e7ee34515b076ebd5ae4567fd6a7f6244a97fd993f17b2553ebe8e6bdc",
 }
-
 
 
 DD_REG = Path("runs/2026-12-31_rm26b_REGISTRATION.md")
@@ -361,11 +395,10 @@ def dd_tape(i: int, directory: Path) -> None:
     print(i, len(raw), hashlib.sha256(raw).hexdigest(), time.process_time(), flush=True)
 
 
-
-def dd_endpoint(snap: h.Snapshot, entries: list[h.Row]) -> Record:
+def dd_endpoint(snap: h.Snapshot, entries: list[h.Row], sp: air.Species = DD_SP) -> Record:
     """Post-run ID co-occurrence, independent of which edges remain marked."""
-    pairs = h.isolated_pairs(snap, DD_SP)
-    products = [(a, c) for a, c in pairs if DD_SP[a] != DD_SP[c]]
+    pairs = h.isolated_pairs(snap, sp)
+    products = [(a, c) for a, c in pairs if sp[a] != sp[c]]
     # One record per terminal pair, possibly no corresponding admission.
     matches = [
         [a, c, [[e[0], e[5], e[6]] for e in entries if e[8] and e[2] in (a, c) and a + c - e[2] in e[3:5]]]
@@ -376,8 +409,8 @@ def dd_endpoint(snap: h.Snapshot, entries: list[h.Row]) -> Record:
         strict_NO=snap.end[11],
         N=snap.end[10],
         O=snap.end[13],
-        N2=sum(DD_SP[a] == DD_SP[c] == air.N for a, c in pairs),
-        O2=sum(DD_SP[a] == DD_SP[c] == b.O for a, c in pairs),
+        N2=sum(sp[a] == sp[c] == air.N for a, c in pairs),
+        O2=sum(sp[a] == sp[c] == b.O for a, c in pairs),
         complex_atoms=snap.n - 2 * len(pairs) - snap.end[10] - snap.end[13],
         admitted6=sum(e[8] for e in entries if e[5] == 6),
         admitted7=sum(e[8] for e in entries if e[5] == 7),
@@ -452,15 +485,575 @@ def dd_arm(root: Path, cache: Path | None, jobs: int) -> None:
     print(h.canonical(score).decode(), flush=True)
 
 
+EB_REG = Path("runs/2026-12-31_rm26c_REGISTRATION.md")
+EB_PIN = "5c4c2f6577afbce6a22d40d79a58646552d899aa0fced81de6fe3161d595bb13"
+EB_N, EB_O2, EB_STEPS = 384, 512, 32768
+EB_BOXES = {3000: 8, 2500: 12}
+EB_SP = (air.N,) * EB_N + (b.O,) * (2 * EB_O2)
+EB_NAME = "2026-12-31_rm26c"
+
+
+def eb_seed(temp: int, replica: int) -> int:
+    require_pins()
+    h.check(hashlib.sha256(EB_REG.read_bytes()).hexdigest() == EB_PIN, "RM-26c registration")
+    if (
+        type(temp) is not int
+        or temp not in EB_BOXES
+        or type(replica) is not int
+        or replica not in range(EB_BOXES[temp])
+    ):
+        raise ValueError("RM-26c arm")
+    return 31272000 + temp + replica
+
+
+def eb_box(task: tuple[Path, Path | None, int, int]) -> None:
+    """Zero target code selects the historical DD control, with unchanged commitment."""
+    root, cache, target, i = task
+    eb_seed(DD_TEMP, 0)
+    tag = f"{target}_{i}"
+    tape = cache / f"{i}.tape" if not target and cache else None
+    rows, _, audit = run(
+        target or DD_TEMP,
+        root / f"{tag}.jsonl",
+        tape,
+        replica=i,
+        monitor=root / f"{tag}.obs",
+        ensemble=bool(target),
+    )
+    if not target:
+        for kind, data in (("audit", [audit]), ("series", rows)):
+            with Path(f"runs/2026-12-31_rm26b_{kind}.tsv").open() as source:
+                expected = [r for r in csv.DictReader(source, delimiter="\t") if int(r["replica"]) == i]
+            h.check(expected == [{k: "" if v is None else str(v) for k, v in row.items()} for row in data], "historical " + kind)
+    save(root / f"{tag}_series.tsv", rows)
+    save(root / f"{tag}_audit.tsv", [audit])
+    print("complete", tag, audit["raw_sha256"], flush=True)
+
+
+def eb_arm(root: Path, cache: Path | None, jobs: int, stage: str) -> None:
+    from concurrent.futures import ProcessPoolExecutor
+
+    eb_seed(DD_TEMP, 0)
+    tasks: list[tuple[Path, Path | None, int, int]] = []
+    if stage in ("all", "reproduce"):
+        tasks.extend((root, cache, 0, i) for i in range(DD_BOXES))
+    if stage in ("all", "simulate"):
+        tasks.extend((root, cache, t, i) for t, n in EB_BOXES.items() for i in range(n))
+    if tasks:
+        with ProcessPoolExecutor(max_workers=jobs) as pool:
+            list(pool.map(eb_box, tasks))
+    if stage in ("all", "analyze"):
+        eb_analyze(root, cache)
+
+
+def eb_score(temp: int, counts: tuple[int, ...], small: tuple[bool, ...]) -> Record:
+    """Net zero-intercept Poisson rate on the entire initial window."""
+    from statistics import variance
+
+    eb_seed(temp, 0)
+    boxes = EB_BOXES[temp]
+    if (
+        len(counts) != boxes
+        or len(small) != boxes
+        or any(type(x) is not bool for x in small)
+        or any(type(c) is not int or not 0 <= c <= EB_N for c in counts)
+    ):
+        raise ValueError("one physical count and conversion flag per box")
+    with TABLE.open() as f:
+        (row,) = (
+            r
+            for r in csv.DictReader(f, delimiter="\t")
+            if r["model"] == "entry" and int(r["T"]) == temp and r["case"] == "7"
+        )
+    model, ref = Fraction(row["k"]), Fraction(row["ref"])
+    h.check(math.isclose(float(ref), 9.7e-15 * temp**1.01 * math.exp(-3120 / temp), rel_tol=1e-14), "Baulch")
+    duration = EB_STEPS * TICK
+    exposure = boxes * duration * EB_N * EB_O2 / V
+    mu = model * exposure
+    count = sum(counts)
+    k = count / exposure
+    lo, hi = h.poisson_2sigma(count)
+    model_ok = Fraction(1, 2) <= k / model <= 2
+    ref_ok = Fraction(1, 3) <= k / ref <= 3
+    conv = all(small) and 10 * max(counts) < min(EB_N, EB_O2)
+    ok = mu >= 40 and model_ok and ref_ok and conv
+    return dict(
+        T=temp,
+        boxes=boxes,
+        steps=EB_STEPS,
+        seconds=float(duration),
+        V=float(V),
+        X=float(exposure),
+        model=float(model),
+        model_se=float(row["se"]),
+        ref=float(ref),
+        expected=float(mu),
+        observed=count,
+        box_counts=h.canonical(counts).decode(),
+        rate=float(count / (boxes * duration * V)),
+        k=float(k),
+        count_lo=lo,
+        count_hi=hi,
+        k_lo=lo / float(exposure),
+        k_hi=hi / float(exposure),
+        box_se=math.sqrt(boxes * variance(counts)) / float(exposure),
+        over_model=float(k / model),
+        model_lo=lo / float(mu),
+        model_hi=hi / float(mu),
+        over_ref=float(k / ref),
+        ref_lo=lo / float(exposure * ref),
+        ref_hi=hi / float(exposure * ref),
+        exposure_ok=mu >= 40,
+        conversion_ok=conv,
+        model_ok=model_ok,
+        ref_ok=ref_ok,
+        decision="PASS" if ok else "FAIL",
+    )
+
+
+def eb_read(path: Path) -> list[Record]:
+    with path.open() as f:
+        return list(csv.DictReader(f, delimiter="\t"))
+
+
+def eb_graph(target: int, records: tuple[h.Row, ...]) -> list[h.Census]:
+    first, start, count = (0, EB_N, EB_O2) if target else (2 * DD_N2, 2 * DD_N2 + DD_N, DD_O2)
+    ids = (*range(0, first, 2), *range(start, start + 2 * count, 2))
+    return list(h.census_changes(EB_SP if target else DD_SP, tuple((i, i + 1) for i in ids), records))
+
+
+def eb_inventory(states: list[h.Census], steps: int) -> Record:
+    """Integrate constant graph intervals at all positive phases, inclusive of the cut."""
+    first, last = states[0], states[-1]
+    n0, o20 = len(first.free_n), len(first.o2)
+    low_n = min(len(s.free_n) for s in states)
+    low_o2 = min(len(s.o2) for s in states)
+    high_no = max(len(s.no) for s in states)
+    h.check(first.tick == 0 and last.tick <= steps, "observation range")
+    sums = [0] * 5
+    for s, stop in zip(states, [v.tick for v in states[1:]] + [steps + 1], strict=True):
+        n, o2 = len(s.free_n), len(s.o2)
+        width = stop - max(1, s.tick)
+        for j, value in enumerate((n, o2, len(s.no), n * o2, len(s.free_o))):
+            sums[j] += width * value
+    return dict(
+        min_N=low_n,
+        min_O2=low_o2,
+        max_NO=high_no,
+        low_conversion=h.low_conversion(n0, o20, low_n, low_o2, high_no),
+        N_sum=sums[0],
+        O2_sum=sums[1],
+        NO_sum=sums[2],
+        pair_exposure_sum=sums[3],
+        O_sum=sums[4],
+        exposure_fraction=sums[3] / (steps * n0 * o20),
+        first_NO=next((s.tick for s in states if s.no), None),
+        gains=sum(len(v.no - u.no) for u, v in zip(states, states[1:])),
+        losses=sum(len(u.no - v.no) for u, v in zip(states, states[1:])),
+    )
+
+
+def eb_losses(states: list[h.Census], box: str) -> list[Record]:
+    """Distinguish loss of isolated status, actual bond release and possible reverse products."""
+    losses: list[Record] = []
+    for j, (old, now) in enumerate(zip(states, states[1:]), 1):
+        for n, o in sorted(old.no - now.no):
+            pair = n, o
+            future = states[j:]
+            release = next((s.tick for s in future if pair not in s.no_links), None)
+            recovered = next((s.tick for s in future if pair in s.no), None)
+            # Follow permanent IDs through the cut, even across a later recovery.
+            # Any later O2 and free N is an intentionally loose upper bound.
+            reverse = next(((s.tick, sum(oo) - o) for s in future if n in s.free_n for oo in s.o2 if o in oo), None)
+            both = next((s.tick for s in future if n in s.free_n and o in s.free_o), None)
+            losses.append(
+                dict(
+                    box=box,
+                    tick=now.tick,
+                    N=n,
+                    O=o,
+                    link_intact=pair in now.no_links,
+                    release=release,
+                    both_free=both,
+                    N_plus_O2=reverse[0] if reverse else None,
+                    other_O=reverse[1] if reverse else None,
+                    restored=recovered,
+                    at_cut=pair in states[-1].no,
+                    link_at_cut=pair in states[-1].no_links,
+                )
+            )
+    return losses
+
+
+def eb_breaks(states: list[h.Census], box: str, events: list[Record]) -> list[Record]:
+    """All saturated NO link releases, including pairs never counted as isolated."""
+    rows: list[Record] = []
+    starts: dict[b.Edge, int] = {}
+    isolated: set[b.Edge] = set()
+    for a, (old, now) in enumerate(zip(states, states[1:]), 1):
+        isolated.update(old.no)
+        for pair in now.no_links - old.no_links:
+            starts[pair] = now.tick
+        for n, o in sorted(old.no_links - now.no_links):
+            born = starts.pop((n, o))
+            match = next(
+                (
+                    e
+                    for e in reversed(events)
+                    if e["case"] == 7 and e["admitted"] and e["tick"] <= born and e["i"] == n and o in (e["j"], e["k"])
+                ),
+                None,
+            )
+            other = match["j"] + match["k"] - o if match else None
+            future = states[a:]
+            recovery = next((s.tick for s in future if (n, o) in s.no_links), None)
+            both = next((s.tick for s in future if n in s.free_n and o in s.free_o), None)
+            reversals = [(s.tick, sum(oo) - o) for s in future if n in s.free_n for oo in s.o2 if o in oo]
+            rows.append(
+                dict(
+                    box=box,
+                    N=n,
+                    O=o,
+                    formed=born,
+                    released=now.tick,
+                    ever_isolated=(n, o) in isolated,
+                    free_at_release=both == now.tick,
+                    first_free=both,
+                    link_restored=recovery,
+                    original_O=other,
+                    N_plus_O2=reversals[0][0] if reversals else None,
+                    original_target_restored=next((t for t, p in reversals if p == other), None),
+                )
+            )
+            isolated.discard((n, o))
+    h.check(set(starts) == set(states[-1].no_links), "link balance")
+    return rows
+
+
+def eb_entries(path: Path, states: list[h.Census], seed: int, temp: int, steps: int) -> list[Record]:
+    """Link each notice to its live entrance, including closed geometric contacts."""
+    import json
+
+    live: dict[h.Row, Record] = {}
+    events: list[Record] = []
+    previous = 0
+    with path.open("rb") as stream:
+        for line in stream:
+            end, _, _, block, _, _, _ = json.loads(line)
+            h.check(end == previous + 8, "trace order")
+            for event in block:
+                tick, kind, i, j, k = event[:5]
+                ids = (i, j, k)
+                h.check(previous < tick <= end, "event clock")
+                if kind:
+                    row = live[ids]
+                    if kind == 1:
+                        h.check(row["touch"] is None, "duplicate touch")
+                        row["touch"] = tick
+                    else:
+                        h.check(kind == 2, "notice")
+                        row["exit"] = tick
+                        del live[ids]
+                    continue
+                case, sheet, retry, admitted, num, den, bnum, bden = event[5:]
+                sp = air.NOO if case == 7 else air.ONN
+                h.check(ids not in live and air.crossing_draw(seed, tick, ids, sp, temp) == (sheet, retry), "label")
+                energy, impact = Fraction(num, den), Fraction(bnum, bden)
+                open2 = case == 7 and air._opens(energy, impact, air.DOUBLE)
+                open4 = case == 7 and air._opens(energy, impact, air.QUARTET)
+                h.check(admitted == ((sheet == 2 and open2) or (sheet == 4 and open4) or sheet == 3), "entry")
+                row = dict(
+                    box=path.stem,
+                    tick=tick,
+                    i=i,
+                    j=j,
+                    k=k,
+                    case=case,
+                    sheet=sheet,
+                    E=float(energy),
+                    b2=float(impact),
+                    open2=int(open2),
+                    open4=int(open4),
+                    admitted=admitted,
+                    touch=None,
+                    exit=None,
+                    matched=0,
+                )
+                live[ids] = row
+                events.append(row)
+            previous = end
+    h.check(previous == steps, "trace extent")
+    # One attribution at most per terminal product. Most recent compatible admission.
+    for pair in sorted(states[-1].no):
+        for row in reversed(events):
+            if row["admitted"] and row["i"] in pair and sum(pair) - row["i"] in (row["j"], row["k"]):
+                row["matched"] += 1
+                break
+    return events
+
+
+def eb_flux(
+    temp: int, boxes: int, steps: int, n: int, o2: int, data: list[Record], inventories: list[Record], label: str
+) -> list[Record]:
+    """Convert each RM-24b sheet rate to a yield per ideal disk entry or admission."""
+    rates = {r["model"]: float(r["k"]) for r in eb_read(TABLE) if int(r["T"]) == temp and r["case"] == "7"}
+    exposure = float(boxes * steps * TICK * n * o2 / V)
+    disk = math.pi * 9 * math.sqrt(8 * qct.KB * temp / (math.pi * qct.AMU * qct.air_mu(7))) * 1e-9
+    ideal = disk * exposure
+    depletion = sum(r["exposure_fraction"] for r in inventories) / boxes
+    rows: list[Record] = []
+    arrivals = [r for r in data if r["case"] == 7]
+    for name, sheet, weight, saddle in (
+        ("doublet", 2, 1 / 6, air.DOUBLE),
+        ("quartet", 4, 1 / 3, air.QUARTET),
+        ("inactive", 0, 1 / 2, None),
+        ("entry", -1, 1.0, None),
+    ):
+        flux = [r for r in arrivals if sheet < 0 or r["sheet"] == sheet]
+        admitted = [r for r in flux if r["admitted"]]
+        touch = [r for r in admitted if r["touch"] is not None]
+        hits = sum(r["matched"] for r in admitted)
+        ideal_a = (
+            ideal * weight * float(saddle[0]) / 9 * math.exp(-float(saddle[1]) / (qct.KB * temp)) if saddle else 0.0
+        )
+        if sheet < 0:
+            ideal_a = sum(r["ideal_admitted"] for r in rows)
+        expected = rates.get(name, 0.0) * exposure
+        rows.append(
+            dict(
+                arm=label,
+                T=temp,
+                sheet=name,
+                ideal_entries=ideal * weight,
+                depletion=depletion,
+                entries=len(flux),
+                entry_ratio=len(flux) / (ideal * weight * depletion),
+                mean_E_eV=sum(r["E"] for r in flux) / len(flux) if flux else None,
+                flux_K=sum(r["E"] for r in flux) / (2 * qct.KB * len(flux)) if flux else None,
+                mean_b2=sum(r["b2"] for r in flux) / len(flux) if flux else None,
+                ideal_admitted=ideal_a,
+                admitted=len(admitted),
+                touched=len(touch),
+                closed_touch=sum(not r["admitted"] and r["touch"] is not None for r in flux),
+                expected=expected,
+                matched=hits,
+                model_per_entry=expected / (ideal * weight),
+                observed_per_entry=hits / len(flux) if flux else None,
+                model_per_admission=expected / ideal_a if ideal_a else None,
+                observed_per_admission=hits / len(admitted) if admitted else None,
+                weighted_admissions=sum(r["open2"] + 2 * r["open4"] for r in flux) / 6 if sheet < 0 else None,
+            )
+        )
+    return rows
+
+
+class _ReleasedTriad(h.Engine):
+    """An already admitted triad on its common open surface. No second draw."""
+
+    original_code: int
+
+    def _decide(self, tick: int, i: int, j: int, k: int, d: Any, p: Any) -> int:
+        self.events.append((tick, 0, i, j, k))
+        return self.original_code  # stay on the original sheet through any inward return
+
+
+def eb_branch(rec: h.Row, replica: int, mode: str, tape: bytes | None) -> Record:
+    """Follow the actual admitted triad under a matched DD bath, radial control or free flight."""
+    tick, kind, i, j, k = rec[:5]
+    if kind != 2 or tick + 8192 > DD_STEPS or mode not in ("DD", "radial", "free"):
+        raise ValueError("branch")
+
+    def triples(start: int) -> h.Vecs:
+        return tuple((rec[u], rec[u + 1], rec[u + 2]) for u in range(start, start + 9, 3))
+
+    frame = air.Frame(SIDE, air.NOO, triples(5), triples(14))
+    law = bath.SpeciesRadialLaw(dd_seed(replica), 4096, DD_TEMP, DD_TEMP)
+    engine = _ReleasedTriad(frame, DD_TEMP, law.seed)
+    sheet, _ = air.crossing_draw(law.seed, tick, (i, j, k), air.NOO, DD_TEMP)
+    engine.original_code = {2: 3, 4: 7}[sheet]
+    chain = hashlib.sha256(bytes.fromhex(EB_PIN) + h.canonical((replica, rec, mode))).digest()
+    exchange: h.Row = (0,) * 8
+    touched = peak = redraws = blocks = returns = 0
+    try:
+        snap = engine.run(0)
+        engine.observe()
+        origin = snap.end
+        now = tick
+        while now < tick + 8192:
+            length = min(8 - now % 8, tick + 8192 - now)
+            prev = snap.end
+            change: h.Row = ()
+            new_p = None
+            if mode != "free" and now % 16 == 0:
+                if tape is not None:
+                    off = (now // 16) * DD_WIDTH
+                    d = b"".join(tape[off + 24 * a : off + 24 * (a + 1)] for a in (i, j, k))
+                else:
+                    d = b"".join(
+                        h.Axes.pack(*law.synced_mass(now, a, air.MASS[DD_SP[a]], DD_TEMP, b.ZERO)) for a in (i, j, k)
+                    )
+                full = mode == "DD" and now % 4096 == 0
+                redraws += full
+                new_p, change = h.contact(snap, air.NOO, d, full)
+                exchange = tuple(x + y for x, y in zip(exchange, change, strict=True))
+            snap = engine.run(length, new_p)
+            if change:
+                h.check_contact(prev, snap.rows[0], change)
+            else:
+                h.check(prev == snap.rows[0], "branch boundary")
+            for row in snap.rows:
+                peak = max(peak, abs(h.audit(row, origin, exchange)))
+            for obs in h.observations(engine.observe()):
+                if obs[1] == 3:
+                    touched = obs[0]
+            returns += sum(e[1] == 0 for e in engine.events)
+            blocks += 1
+            now += length
+            chain = h.commit(chain, now, snap, engine.events, exchange, change)
+        return dict(
+            mode=mode,
+            contact_phase=touched or None,
+            NO=snap.end[9],
+            redraws=redraws,
+            recrossings=returns,
+            blocks=blocks,
+            peak_numerator=peak,
+            final=chain.hex(),
+        )
+    finally:
+        engine.close()
+
+
+def eb_diagnose(
+    root: Path, target: int, replica: int, cache: Path | None
+) -> tuple[Record, list[Record], list[Record], list[Record], list[Record]]:
+    import json
+
+    tag = f"{target}_{replica}"
+    temp, steps = (target, EB_STEPS) if target else (DD_TEMP, DD_STEPS)
+    (audit,) = eb_read(root / f"{tag}_audit.tsv")
+    obs = (root / f"{tag}.obs").read_bytes()
+    raw = root / f"{tag}.jsonl"
+    h.check(hashlib.sha256(raw.read_bytes()).hexdigest() == audit["raw_sha256"], "trace hash")
+    records = tuple(h.observations(obs))
+    states = eb_graph(target, records)
+    inv = eb_inventory(states, steps)
+    losses = eb_losses(states, tag)
+    actual = states[-1]
+    h.check(
+        (len(actual.no), len(actual.o2), actual.n2, len(actual.free_n), len(actual.free_o))
+        == tuple(int(audit[col]) for col in ("NO", "O2", "N2", "N", "O")),
+        "final observer",
+    )
+    totals = json.loads(audit["occupancy_sums"])
+    h.check([inv["NO_sum"], inv["N_sum"], inv["O_sum"]] == [totals[0], totals[1], totals[4]], "occupancy integral")
+    h.check(len(losses) == inv["losses"] and inv["gains"] - len(losses) == len(actual.no), "NO balance")
+    events = eb_entries(raw, states, int(audit["seed"]), temp, steps)
+    h.check(sum(r["matched"] for r in events) == int(audit["NO_with_admission"]), "pair attribution")
+    snaps = {(r[0], *r[2:5]): r for r in records if r[1] == 2}
+    h.check(len(snaps) == sum(e["admitted"] for e in events), "captured admissions")
+    branches: list[Record] = []
+    tape = (cache / f"{replica}.tape").read_bytes() if not target and cache else None
+    if tape is not None:
+        h.check(hashlib.sha256(tape).hexdigest() == DD_TAPES[replica], "diagnostic tape")
+    for event in events:
+        if not event["admitted"]:
+            continue
+        t, i, j, k = (event[key] for key in ("tick", "i", "j", "k"))
+        rec = snaps.pop((t, i, j, k))
+        if target or t + 8192 > steps or event["case"] != 7:
+            continue
+        ref = next(s for s in reversed(states) if s.tick <= t + 8192)
+        for mode in ("DD", "radial", "free"):
+            branch = eb_branch(rec, replica, mode, tape)
+            branches.append(
+                dict(
+                    box=tag,
+                    tick=t,
+                    i=i,
+                    j=j,
+                    k=k,
+                    sheet=event["sheet"],
+                    parent_touch=int(event["touch"] is not None and event["touch"] <= t + 8192),
+                    parent_NO=int(bool({(i, j), (i, k)} & ref.no)),
+                    **branch,
+                )
+            )
+    breaks = eb_breaks(states, tag, events)
+    return (
+        dict(
+            box=tag,
+            **audit,
+            link_breaks=len(breaks),
+            final_NO_links=len(actual.no_links),
+            obs_bytes=len(obs),
+            obs_sha256=hashlib.sha256(obs).hexdigest(),
+            **inv,
+        ),
+        events,
+        losses,
+        branches,
+        breaks,
+    )
+
+
+def eb_analyze(root: Path, cache: Path | None) -> None:
+    eb_seed(DD_TEMP, 0)
+    tables: dict[str, list[Record]] = {
+        k: [] for k in ("rates", "audit", "series", "flux", "entries", "losses", "branches", "breaks")
+    }
+    for target, boxes in ((0, DD_BOXES), *EB_BOXES.items()):
+        summaries: list[Record] = []
+        events: list[Record] = []
+        for i in range(boxes):
+            audit, entry, losses, branches, breaks = eb_diagnose(root, target, i, cache)
+            summaries.append(audit)
+            events.extend(entry)
+            tables["losses"].extend(losses)
+            tables["breaks"].extend(breaks)
+            tables["branches"].extend(branches)
+            if target:
+                tables["series"].extend(eb_read(root / f"{target}_{i}_series.tsv"))
+        tables["entries"].extend(events)
+        tables["audit"].extend(summaries)
+        tables["flux"].extend(
+            eb_flux(
+                target or DD_TEMP,
+                boxes,
+                EB_STEPS if target else DD_STEPS,
+                EB_N if target else DD_N,
+                EB_O2 if target else DD_O2,
+                events,
+                summaries,
+                "RM-26c" if target else "RM-26b",
+            )
+        )
+        if target:
+            score = eb_score(
+                target, tuple(int(a["NO"]) for a in summaries), tuple(a["low_conversion"] for a in summaries)
+            )
+            tables["rates"].append(score)
+            print(h.canonical(score).decode(), flush=True)
+    for name, rows in tables.items():
+        save(root / f"{EB_NAME}_{name}.tsv", rows)
+    print("RM-26c", "PASS" if all(s["decision"] == "PASS" for s in tables["rates"]) else "FAIL")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
     parser.add_argument("--cache", type=Path)
     parser.add_argument("--jobs", type=int, default=1)
-    parser.add_argument("--rm26b", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--rm26b", action="store_true")
+    mode.add_argument("--rm26c", action="store_true")
+    parser.add_argument("--stage", choices=("all", "reproduce", "simulate", "analyze"), default="all")
     args = parser.parse_args()
     root = args.directory
     root.mkdir(parents=True, exist_ok=True)
+    if args.rm26c:
+        eb_arm(root, args.cache, args.jobs, args.stage)
+        return
     if args.rm26b:
         dd_arm(root, args.cache, args.jobs)
         return

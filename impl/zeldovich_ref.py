@@ -1,7 +1,7 @@
-"""Independent ZELDOVICH (15) oracle for the BE differential.
+"""Law 15 with the 2026-12-30 erratum (CB).
 
-Physics sources only: PROPOSAL_NITROGEN_ZELDOVICH.md and the RM-23
-registration. No project imports. A frame is already staggered. This
+Copy of the frozen BE oracle with three production-informed changes.
+No project imports. A frame is already staggered. This
 module does not sample starts, classify products or issue receipts.
 Lengths are Q32 Å, pair values Q40 eV, V Q59 eV. J is a half kick.
 """
@@ -116,10 +116,11 @@ def _edges(box: int, s: Species, x: Vectors, sites: list[int]) -> list[_Edge]:
     edges: list[_Edge] = []
     for i, j in combinations(sorted(sites), 2):
         d = image(x[i], x[j], box)
-        r = isqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2)
-        k = kind(s[i], s[j])
-        if r * 200 < _DATA[k][4] * Q:
-            edges.append(_Edge(i, j, d, r, radial(k, r)))
+        squared = d[0] ** 2 + d[1] ** 2 + d[2] ** 2
+        # Null rows still participate in the equal-norm test.
+        if squared <= (2 * Q + 1) ** 2:
+            r = isqrt(squared)
+            edges.append(_Edge(i, j, d, r, radial(kind(s[i], s[j]), r)))
     return edges
 
 
@@ -144,17 +145,15 @@ def _local(edges: list[_Edge], own: set[int], impulses: list[list[int]]) -> int:
         b = 0
         if pair.att:
             scale = F * pair.att
-            if all(z[q] == z[p] for q in touching[p]):
-                b = nearest(scale, norms[p])
-            else:
-                b = nearest(2 * scale, norms[p]) - sum(
-                    nearest(scale * squares[q], norms[q] * z[q]) for q in touching[p] if squares[q]
-                )
-        # Keep the radial response as a rational through Cartesian projection.
-        numer = 200 * (b * pair.da - F * pair.dr)
-        denom = r * F * (1 << 12)
+            direct = nearest(scale, norms[p])
+            b = direct
+            if any(z[q] != z[p] for q in touching[p]):
+                # Each touching group contains p, so z[q] is positive.
+                b = 2 * direct - sum(nearest(scale * squares[q], norms[q] * z[q]) for q in touching[p])
+        # Derivatives are per interval. Convert before rounding the product.
+        slope = 200 * pair.dr - nearest(200 * pair.da * b, F)
         for axis, dx in enumerate(d):
-            impulse = nearest(numer * dx, denom)
+            impulse = nearest(-slope * dx, 4096 * r)
             if i in own:
                 impulses[i][axis] += impulse
             if j in own:

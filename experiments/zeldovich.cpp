@@ -1,5 +1,5 @@
-// RM-23 accelerator. Only for the two isolated atom + homonuclear diatom
-// launches. In a triad every edge shares an endpoint with every other,
+// RM-23/30 accelerator for isolated atom + diatom launches.
+// In a triad every edge shares an endpoint with every other,
 // so all norms coincide. The Python law handles general environments.
 #include <algorithm>
 #include <cstdint>
@@ -61,10 +61,12 @@ struct Pair {
 };
 struct Observer {
     int since=-1, contact=-1, seen=0, started=0, pair=0, links=0;
-    // 0 escaped, 1 retained, 2 unresolved, 3 no contact by guard.
-    int update(int t, const Pair* f, int c, const L* x, const L* p, int limit, int wait) {
+    // 0 escaped, 1 retained, 2 unresolved, 3 no contact by guard,
+    // 4 retained identity exchange (NO in the reverse ensemble).
+    int update(int t, const Pair* f, int like, int inner, const L* mass,
+               const L* x, const L* p, int limit, int wait) {
         for (int e=0;e<3;e++) {
-            L on=e<2?150:(c==6?145:160);
+            L on=e==like?inner:150;
             if (10000*f[e].dist<sq(on*Q)) links|=1<<e;
             else if (f[e].dist>=cut) links&=~(1<<e);
             if (e<2 && contact<0 && f[e].dist<=cut) contact=t;
@@ -78,16 +80,16 @@ struct Observer {
                 100*f[2-current].dist>sq(22*Q) && 100*f[2].dist>sq(22*Q)) {
                 since=t; started=1;
             }
-            if (since>=0 && t-since>=wait) return 1;
+            if (since>=0 && t-since>=wait) return like==0 && pair==2 ? 4 : 1;
             if (since<0 && t-contact>=limit) return 2;
         }
         if (links==4) {
             I r2=0,dot=0;
             for(int k=0;k<3;++k) {
-                L u=2*x[k]-x[k+3]-x[k+6];
+                L u=mass[1]*(x[k]-x[k+3])+mass[2]*(x[k]-x[k+6]);
                 r2+=sq(u); dot+=I(u)*p[k];
             }
-            if (r2>sq(6*Q) && dot>0) return 0;
+            if (r2>sq(3*Q*(mass[1]+mass[2])) && dot>0) return 0;
         }
         if (contact<0 && t>=10*limit) return 3;
         return -1;
@@ -98,8 +100,13 @@ struct Observer {
 // The caller supplies checked Q40 tables, x,p[9] and out[6].
 // modes: -1 returns J in p, 0 runs the observer, positive = exact steps.
 extern "C" int integrate(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wait,L* out) {
-    if ((c!=6 && c!=7) || mode < -1 || limit<=0 || limit>500000 || wait<=0 ||
+    if ((c!=6 && c!=7 && c!=-6 && c!=-7) || mode < -1 || limit<=0 || limit>500000 || wait<=0 ||
         wait>500000 || mode>500000) return -1;
+    // Positive: ONN or NOO, like pair 1-2. Negative: NNO or OON, like pair 0-1.
+    const bool n2 = c==6 || c==-6;
+    const int like = c>0 ? 2 : 0, inner = n2 ? 145 : 160;
+    const L same = n2 ? 14339 : 16383, other = n2 ? 16383 : 14339;
+    const L mass[] = {c>0 ? other : same, same, c>0 ? same : other};
     Observer judge;
     Pair f[3]{};
     constexpr L bound=L(1)<<52;
@@ -109,7 +116,7 @@ extern "C" int integrate(int c,L* x,L* p,const L* no,const L* di,int mode,int li
             if (x[k]<1024*Q || x[k]>=3072*Q || p[k]<=-bound || p[k]>=bound) return -2;
         }
         for (int e=0;e<3;e++) f[e].read(x,e);
-        int result=mode==0?judge.update(t,f,c,x,p,limit,wait):-1;
+        int result=mode==0?judge.update(t,f,like,inner,mass,x,p,limit,wait):-1;
         if (result>=0 || (t==mode && mode>0)) {
             out[0]=t; out[1]=result; out[2]=judge.contact;
             out[3]=judge.seen; out[4]=judge.started; out[5]=judge.pair;
@@ -117,7 +124,7 @@ extern "C" int integrate(int c,L* x,L* p,const L* no,const L* di,int mode,int li
         }
         I sum=0;
         for(int e=0;e<3;e++) {
-            f[e].radial(e<2?no:di);
+            f[e].radial(e==like?di:no);
             sum+=sq(f[e].a);
         }
         L s=root(sum), j[9]{};
@@ -132,11 +139,10 @@ extern "C" int integrate(int c,L* x,L* p,const L* no,const L* di,int mode,int li
         }
         if(mode==-1) {std::copy_n(j,9,p); return 0;}
         for(int i=0;i<3;i++) {
-            L mass=((i==0)==(c==6))?16383:14339;
             I dr2=0;
             for(int k=3*i;k<3*i+3;k++) {
                 p[k]+=2*j[k];
-                L move=nearest(p[k],128*mass);
+                L move=nearest(p[k],128*mass[i]);
                 dr2+=sq(move); x[k]+=move;
             }
             if (dr2>I(Q)*Q) return -3;

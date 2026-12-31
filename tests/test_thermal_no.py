@@ -455,3 +455,229 @@ def test_dd_bulk_sampler_and_capacity() -> None:
     assert buf.raw == bytes(len(buf))
     assert draw(3000, 123, 32, 3, 2, 18, buf) == 0
     assert buf.raw == b"".join(h.draw_row(law, sp, t, 3000) for t in (0, 16))
+
+
+def test_eb_exposure_and_dual_gate() -> None:
+    def score(t: int, c: int) -> dict[str, Any]:
+        n = r.EB_BOXES[t]
+        return r.eb_score(
+            t, (c,) + (0,) * (n - 1) if c < 30 else tuple(c // n + int(i < c % n) for i in range(n)), (True,) * n
+        )
+
+    for t, mu, floor, ceiling in ((3000, 44.475595843910305, 23, 65), (2500, 43.513880130799954, 22, 66)):
+        assert score(t, 0)["expected"] == pytest.approx(mu, rel=1e-13)
+        assert score(t, 0)["k_lo"] == 0
+        assert score(t, floor - 1)["decision"] == "FAIL"
+        assert score(t, floor)["decision"] == score(t, ceiling)["decision"] == "PASS"
+        assert score(t, ceiling + 1)["model_ok"] and not score(t, ceiling + 1)["ref_ok"]
+    assert r.eb_score(3000, (5,) * 8, (True,) * 7 + (False,))["decision"] == "FAIL"
+    assert r.eb_score(3000, (39,) + (0,) * 7, (True,) * 8)["decision"] == "FAIL"
+    for row in ((True,) * 8, (2,) * 7, (-1,) * 8, (385,) * 8):
+        with pytest.raises(ValueError):
+            r.eb_score(3000, row, (True,) * 8)
+    for temp, i in ((3000, -1), (3000, 8), (2500, 12), (2000, 0), (3000, False)):
+        with pytest.raises(ValueError):
+            r.eb_seed(temp, i)
+
+
+def test_eb_conversion_has_three_strict_checks() -> None:
+    assert h.low_conversion(100, 200, 91, 181, 9)
+    for n, o, c in ((90, 181, 9), (91, 180, 9), (91, 181, 10)):
+        assert not h.low_conversion(100, 200, n, o, c)
+    with pytest.raises(ValueError):
+        h.low_conversion(0, 200, 0, 181, 0)
+    with pytest.raises(ArithmeticError):
+        h.low_conversion(100, 200, 101, 181, 0)
+
+
+def test_eb_passive_wire_and_simultaneous_graph() -> None:
+    from struct import pack
+
+    # IDs 0 and 1 are O, ID 2 is N. The same NO reappears after transient complexation.
+    items = (
+        (1, 2, 2, 0, 1, *range(18)),
+        (2, 1, 0, 2),
+        (2, 0, 0, 1),
+        (4, 1, 0, 1),
+        (5, 0, 0, 1),
+        (6, 0, 0, 2),
+        (7, 1, 0, 1),
+        (7, 3, 0, 2),
+    )
+    wire = b"".join(pack("<q", v) for e in items for v in e)
+    assert tuple(h.observations(wire)) == items
+    graph = list(h.census_changes((b.O, b.O, a.N), ((0, 1),), items))
+    assert [s.tick for s in graph] == [0, 2, 4, 5, 6, 7]
+    assert graph[1].no == graph[2].no_links == {(2, 0)}
+    assert not graph[2].no and not graph[2].o2 and graph[-1].o2 == {(0, 1)}
+    inv = r.eb_inventory(graph, 8)
+    assert (inv["N_sum"], inv["O2_sum"], inv["NO_sum"], inv["pair_exposure_sum"]) == (4, 3, 3, 3)
+    assert (inv["gains"], inv["losses"], inv["first_NO"]) == (2, 2, 2)
+    loss, second = r.eb_losses(graph, "test")
+    assert loss["link_intact"] and loss["restored"] == 5 and loss["release"] == 6
+    assert not second["link_intact"] and second["both_free"] == 6
+    assert second["N_plus_O2"] == 7 and second["other_O"] == 1
+    (broken,) = r.eb_breaks(graph, "test", [dict(case=7, admitted=1, tick=1, i=2, j=0, k=1)])
+    assert broken["formed"] == 2 and broken["released"] == 6 and broken["free_at_release"]
+    assert broken["original_target_restored"] == 7 and broken["ever_isolated"]
+    for raw in (b"0", wire[:8], wire[:32], pack("<4q", 1, 4, 3, 0), wire + wire):
+        with pytest.raises(ArithmeticError):
+            list(h.observations(raw))
+    for event in ((1, 1, 0, 1), (1, 0, 0, 2), (1, 1, 1, 3)):
+        with pytest.raises(ArithmeticError):
+            list(h.census_changes((b.O, b.O, a.N), ((0, 1),), (event,)))
+
+
+def test_eb_stretch_and_initial_state() -> None:
+    for t in r.TEMPS:
+        g = Random(t)
+        axes = [h.oxygen_stretch(g, t) for _ in range(256)]
+        radii = [2 * b.dot(v, v) ** 0.5 / Q for v in axes]
+        assert 1.17 < sum(radii) / len(axes) < 1.32 and max(radii) < 1.6
+        assert min(radii) < 1.2 < max(radii)
+    f = r.geometry(0, 3000)
+    assert f.root() == "f8c83df54ffb85afdf26722d270518567ba945057c4129f2631035c19f29b416"
+    assert f.species == r.EB_SP
+    (graph,) = r.eb_graph(3000, ())
+    assert len(graph.o2) == 512 and len(graph.free_n) == 384 and not graph.no
+    assert {tuple(k) for k in b.neighbours(f.box, f.x)} == graph.o2
+
+
+def test_eb_observer_without_native() -> None:
+    import ctypes as ct
+    from types import SimpleNamespace
+
+    words = (h.L * 4)(1, 0, 1, 2)
+
+    class Observe:
+        argtypes: Any
+        restype: Any
+
+        def __call__(self, handle: Any, out: Any) -> int:
+            if handle == 2:
+                return 0
+            ct.cast(out, ct.POINTER(h.LP))[0] = ct.cast(words, h.LP)
+            return 4
+
+    proxy: Any = SimpleNamespace(lib=SimpleNamespace(air_observe=Observe()), handle=1)
+    assert h.Engine.observe(proxy) == bytes(words)
+    proxy.handle = 2
+    assert h.Engine.observe(proxy) == b""
+    proxy.handle = None
+    with pytest.raises(ValueError):
+        h.Engine.observe(proxy)
+
+
+@NATIVE
+def test_eb_observer_seam_and_transparency() -> None:
+    f = embedded(6, 100)
+    seed = next(s for s in range(100) if all(a.crossing_draw(s, t, (0, 1, 2), a.ONN, 2500)[0] == 3 for t in (1, 2)))
+    plain = h.Engine(f, 2500, seed)
+    watched = h.Engine(f, 2500, seed)
+    observations: list[h.Row] = []
+    try:
+        assert not watched.observe()
+        for _ in range(1000):
+            assert plain.run() == watched.run()
+            assert plain.events == watched.events
+            observations.extend(h.observations(watched.observe()))
+    finally:
+        plain.close()
+        watched.close()
+    (admitted,) = [rec for rec in observations if rec[1] == 2]
+    assert admitted[2:5] == (0, 1, 2)
+    for _ in range(admitted[0]):
+        f = f.step()
+    assert admitted[5:] == tuple(v for block in (f.x, f.p) for xyz in block for v in xyz)
+    assert sum(obs[1] == 3 for obs in observations) == 1
+
+
+@NATIVE
+def test_eb_ledger_first_block() -> None:
+    f = r.geometry(0, 3000)
+    seed = r.eb_seed(3000, 0)
+    law = bath.SpeciesRadialLaw(seed, 4096, 3000, 3000)
+    engine = h.Engine(f, 3000, seed)
+    try:
+        origin = engine.run(0)
+        thermal = h.draw_row(law, f.species, 0, 3000)
+        p, exchange = h.contact(origin, f.species, thermal, True)
+        snap = engine.run(8, p)
+        h.check_contact(origin.end, snap.rows[0], exchange)
+        f = replace(f, p=tuple(h.iter_unpack("<qqq", p)))
+        for j, row in enumerate(snap.rows):
+            if j:
+                f = f.step()
+            assert h.total_p(row) == f.momentum()
+            assert row[0] == a._numerator(f)
+        assert f.x == tuple(snap.vectors(0))
+    finally:
+        engine.close()
+
+
+def test_eb_saved_tables() -> None:
+    """Recompute the registered decisions and conditional denominators without the native engine."""
+    import json
+
+    def table(name: str) -> list[dict[str, Any]]:
+        return r.eb_read(Path("runs") / f"{r.EB_NAME}_{name}.tsv")
+
+    rows, rates, flux = table("audit"), table("rates"), table("flux")
+    series, entries, losses, breaks = table("series"), table("entries"), table("losses"), table("breaks")
+    assert len(rows) == 28 and len(series) == 180 and len(rates) == 2 and len(flux) == 12
+    assert len({row["initial"] for row in rows}) == len({row["final"] for row in rows}) == 28
+    for row in rows:
+        tag = row["box"]
+        assert int(row["peak_numerator"]) * 10 <= int(row["denominator"]) == a.DEN
+        assert len(bytes.fromhex(row["obs_sha256"])) == len(bytes.fromhex(row["raw_sha256"])) == 32
+        assert int(row["gains"]) - int(row["losses"]) == int(row["NO"])
+        assert int(row["losses"]) == sum(v["box"] == tag for v in losses)
+        assert int(row["link_breaks"]) == sum(v["box"] == tag for v in breaks)
+        assert int(row["NO_with_admission"]) == sum(int(v["matched"]) for v in entries if v["box"] == tag)
+        if tag.startswith("0_"):
+            assert row["bath_sha256"] == r.DD_TAPES[int(row["replica"])]
+            continue
+        assert int(row["contacts"]) == 1 and json.loads(row["occupancy_sums"])[0] == int(row["NO_sum"])
+        assert int(row["n6"]) == 0
+        assert 8 * int(row["blocks"]) == r.EB_STEPS
+        assert [int(v["tick"]) for v in series if (v["T"], v["replica"]) == (row["T"], row["replica"])] == list(
+            range(0, r.EB_STEPS + 1, r.EB_STEPS // 8)
+        )
+    for score in rates:
+        t = int(score["T"])
+        boxes = [row for row in rows if row["box"].startswith(f"{t}_")]
+        counts = tuple(int(v["NO"]) for v in boxes)
+        small = tuple(
+            h.low_conversion(r.EB_N, r.EB_O2, int(v["min_N"]), int(v["min_O2"]), int(v["max_NO"])) for v in boxes
+        )
+        expected = r.eb_score(t, counts, small)
+        assert expected["decision"] == "PASS" and all(small)
+        assert sum(counts) == {2500: 29, 3000: 51}[t]
+        for key, value in expected.items():
+            if isinstance(value, float):
+                assert float(score[key]) == pytest.approx(value, rel=1e-12, abs=0)
+            else:
+                assert str(value) == score[key]
+    branches = table("branches")
+    admitted = {
+        (e["box"], e["tick"], e["i"], e["j"], e["k"])
+        for e in entries
+        if e["box"].startswith("0_")
+        and e["case"] == "7"
+        and e["admitted"] == "1"
+        and int(e["tick"]) <= r.DD_STEPS - 8192
+    }
+    assert len(branches) == 3 * len(admitted)
+    for mode in ("DD", "radial", "free"):
+        assert {(e["box"], e["tick"], e["i"], e["j"], e["k"]) for e in branches if e["mode"] == mode} == admitted
+    assert all(10 * int(e["peak_numerator"]) <= a.DEN for e in branches)
+def test_drift_at_one_angstrom_wraps_and_reverses() -> None:
+    # An isolated nitrogen atom has no kick. Only its initial momentum drives drift.
+    unit = 128 * a.MASS[a.N]
+    f = a.Frame(14 * Q, (a.N,), ((13 * Q, 0, 0),), ((unit * Q, 0, 0),))
+    child = f.step()
+    assert child == replace(f, x=(b.ZERO,), tick=1)
+    assert child.undo() == f
+    # One extra transverse coordinate unit takes the squared norm to Q² + 1.
+    with pytest.raises(ValueError, match="excess drift"):
+        replace(f, p=((unit * Q, unit, 0),)).step()

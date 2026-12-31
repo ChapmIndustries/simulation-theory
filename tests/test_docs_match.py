@@ -15,7 +15,16 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = sorted((ROOT / "docs").rglob("*.md")) + sorted((ROOT / "runs").glob("*.md")) + [ROOT / "README.md"]
 PATH_RE = re.compile(r"`((?:src|experiments|tests|docs|runs|impl)/[\w./-]+\.(?:py|md|json|jsonl))`")
 ARCHIVE = ROOT / "docs/ARCHIVE.md"
+ZELDOVICH = "8ca7460f88b832d4475a3c7854bc6b3858e4d163"
+# Three paths now hold replacements. Check the retired bytes at the snapshot
+# and reject those exact versions in the live tree. All other paths must vanish.
+REPLACED = {
+    "impl/zeldovich_ref.py": "8f56c7796bea7c03bd81374696a448217a00e0764aca665b8de4a50de065d34d",
+    "experiments/zeldovich_differential.py": "600093d6a7c43127f5179f0ba8df754ef7d26ea11492b83532fed844a16dc2e6",
+    "tests/test_zeldovich_ref.py": "e28f9e3f8c055d9deea4ec69bdfc210e7c37897566d89ba31a9f944160f48bf6",
+}
 SNAPSHOTS = {
+    ZELDOVICH: 4,
     "4df834e3325c83b444f16a06d3c370119848b2b9": 39,
     "0315e2546d1b20243378f26db353bfbd2b9b391d": 4,
     "619e31e92b0d99883e39e80b979e3bb9572bd4d0": 2,
@@ -97,13 +106,20 @@ def test_archived_files_are_retired_and_kept_in_the_snapshot(snapshot, count):
     """A retired file is gone from the live tree and present, unchanged, in the snapshot commit."""
     listed = {p for p, sha in _archive_table_paths().items() if sha == snapshot}
     assert len(listed) == count
-    still_live = sorted(p for p in listed if (ROOT / p).exists())
+    replaced = REPLACED if snapshot == ZELDOVICH else {}
+    assert replaced.keys() <= listed
+    for path, retired_hash in replaced.items():
+        assert sha256((ROOT / path).read_bytes()).hexdigest() != retired_hash
+    still_live = sorted(p for p in listed - replaced.keys() if (ROOT / p).exists())
     assert not still_live, f"listed as retired but still in the tree: {still_live}"
     have = subprocess.run(["git", "cat-file", "-e", f"{snapshot}^{{commit}}"], cwd=ROOT, capture_output=True)
     if have.returncode != 0:
         if os.environ.get("GITHUB_ACTIONS"):
             pytest.fail("snapshot commit not fetched: the CI checkout needs fetch-depth: 0")
         pytest.skip("snapshot commit not in this clone (shallow checkout)")
+    for path, retired_hash in replaced.items():
+        original = subprocess.check_output(["git", "show", f"{snapshot}:{path}"], cwd=ROOT)
+        assert sha256(original).hexdigest() == retired_hash
     absent = [p for p in sorted(listed)
               if subprocess.run(["git", "cat-file", "-e", f"{snapshot}:{p}"], cwd=ROOT, capture_output=True).returncode]
     assert not absent, f"not in the snapshot commit: {absent}"

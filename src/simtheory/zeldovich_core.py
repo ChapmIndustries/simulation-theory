@@ -52,12 +52,15 @@ def _knots(kind: int) -> Any:
     return (ct.c_int64 * len(flat))(*flat)
 
 
-def native(case: int, frame: air.Frame, mode: int = 0) -> tuple[tuple[int, ...], air.Frame]:
+def native(
+    case: int, frame: air.Frame, mode: int = 0, *, reverse: bool = False,
+) -> tuple[tuple[int, ...], air.Frame]:
     if (
         type(case) is not int
         or case not in COUNTS
         or type(frame) is not air.Frame
-        or frame.species != qct.AIR_SPECIES[case]
+        or type(reverse) is not bool
+        or frame.species != (qct.REVERSE_AIR if reverse else qct.AIR_SPECIES)[case]
         or frame.box != qct.BOX
         or type(mode) is not int
         or not -1 <= mode <= 500000
@@ -66,7 +69,8 @@ def native(case: int, frame: air.Frame, mode: int = 0) -> tuple[tuple[int, ...],
         raise ValueError("native input")
     x, p = ((ct.c_int64 * 9)(*(v for row in data for v in row)) for data in (frame.x, frame.p))
     out = (ct.c_int64 * 6)()
-    err = _library()(case, x, p, _knots(4), _knots(5 if case == 6 else 2), mode, LIMIT, WAIT, out)
+    channel = -case if reverse else case
+    err = _library()(channel, x, p, _knots(4), _knots(5 if case == 6 else 2), mode, LIMIT, WAIT, out)
     if err:
         raise ArithmeticError(f"native error {err}")
     pos, mom = (tuple((v[k], v[k + 1], v[k + 2]) for k in (0, 3, 6)) for v in (x, p))

@@ -160,8 +160,38 @@ def _constant_draw(law: ConstantLaw, t: int, i: int, e: int, kick: b.Vector) -> 
 
 @lru_cache(maxsize=32)
 def _parameters(e: int, kelvin: int) -> tuple[int, int]:
-    scale = b.MASS[e] * b.U * KB_NUM * kelvin
+    return _mass_parameters(b.MASS[e], kelvin)
+
+
+@lru_cache(maxsize=32)
+def _mass_parameters(mass: int, kelvin: int) -> tuple[int, int]:
+    scale = mass * b.U * KB_NUM * kelvin
     return isqrt(200 * scale // KB_DEN), 16 * scale
+
+
+def _probability(x: int) -> int:
+    """RA02's integer threshold, with x already scaled by 2**144."""
+    w = (1 << 224) - x
+    for _ in range(80):
+        w = (w * w) >> 224
+    return w >> 96
+
+
+@lru_cache(maxsize=32768)
+def _grid(k: int) -> int:
+    return _probability(k << 135)
+
+
+def _accepted(x: int, u: int) -> bool:
+    # Integer squaring and truncation preserve order for nonnegative w.
+    # Bracket the exact threshold on a 1/512 grid. Never interpolate.
+    k = x >> 135
+    if 0 <= k < (1 << 89):
+        if u >= _grid(k):
+            return False
+        if u < _grid(k + 1):
+            return True
+    return u < _probability(x)
 
 
 def _axis(prefix: bytes, axis: int, k: int, radius: int, denominator: int) -> int:
@@ -177,10 +207,8 @@ def _axis(prefix: bytes, axis: int, k: int, radius: int, denominator: int) -> in
             continue
         d = 2 * (u % n - radius) + odd
         # Fixed-point (1 - x / 2**80)**(2**80) in Q224.
-        w = (1 << 224) - ((d * d * KB_DEN) << 144) // denominator
-        for _ in range(80):
-            w = (w * w) >> 224
-        if int.from_bytes(raw[16:], "little") < w >> 96:
+        x = ((d * d * KB_DEN) << 144) // denominator
+        if _accepted(x, int.from_bytes(raw[16:], "little")):
             return (d - k) // 2
     raise ArithmeticError("collision rejection limit")
 
@@ -384,6 +412,26 @@ class SpeciesRadialLaw:
         if type(i) is not int or not 0 <= i < LIMIT or type(e) is not int or e not in (b.H, b.O):
             raise ValueError("species draw identity")
         radius, den = _parameters(e, (self.hydrogen, self.oxygen)[e])
+        return self._sync_draw(tick, i, radius, den, u)
+
+    def synced_mass(self, tick: int, i: int, mass: int, kelvin: int, u: b.Vector) -> b.Vector:
+        """RM-22 contact for a caller supplying ledger mass and species target.
+
+        The caller owns the species table, permanent ID and cross-energy accounts.
+        The RA02 stream, staggering and direction schedule are unchanged.
+        """
+        if type(tick) is not int or not 0 <= tick < LIMIT or tick % self.stride:
+            raise ValueError("off contact clock")
+        if type(i) is not int or not 0 <= i < LIMIT:
+            raise ValueError("species draw identity")
+        if type(mass) is not int or not 0 < mass < LIMIT or type(kelvin) is not int or not 1 <= kelvin <= 10**6:
+            raise ValueError("species mass or target")
+        if type(u) is not tuple or len(u) != 3 or any(type(v) is not int for v in u):
+            raise TypeError("integer synchronized momentum required")
+        radius, den = _mass_parameters(mass, kelvin)
+        return self._sync_draw(tick, i, radius, den, u)
+
+    def _sync_draw(self, tick: int, i: int, radius: int, den: int, u: b.Vector) -> b.Vector:
         prefix = pack("<QQQ", self.seed, tick // 8, i)
         d = (16 * _axis(prefix, 0, 0, radius, den), 16 * _axis(prefix, 1, 0, radius, den),
              16 * _axis(prefix, 2, 0, radius, den))

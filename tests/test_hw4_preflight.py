@@ -1,10 +1,13 @@
-"""BC checks. The service constructor is always a local stub in live-path tests."""
+"""BC and CE checks. Every provider call uses a local stub."""
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace as NS
 from typing import Any
 from unittest.mock import Mock
@@ -192,3 +195,308 @@ def test_pinned_fake_fez(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.serial == 11_602_260_992_000
     assert result.worst4 == 13_632_710_656_000
     assert pf.seconds(result.quick) == "14.9024s"
+
+
+# CE. All provider operations are in-memory stubs. No SDK is needed here.
+CE_ID = "a" * 20
+CE_PROBE = ["--calibration"]
+
+
+class Samples(list[Any]):
+    metadata: dict[str, Any]
+
+
+def test_probe_integer_boundaries() -> None:
+    e = pf.estimate([260_000_000]*12)
+    assert pf.payload(e) == 4_200_000_000
+    assert pf.BELL_FIXED + pf.payload(e) == 1_969_200_000_000
+    assert 2 * pf.PS + pf.payload(e) == 2_004_200_000_000
+    r: dict[str, Any] = dict(meter_ps=50_000_000_000, drift_ps=47_600_000_000, full_subjobs=1)
+    assert pf.timing_vote(e, 2*pf.PS, r) == (True, 15*pf.PS)
+    r["drift_ps"] += 1
+    assert pf.timing_vote(e, 2*pf.PS, r) == (False, 15*pf.PS+1)
+    r.update(meter_ps=0, drift_ps=0)
+    assert pf.timing_vote(e, pf.PS, r) == (True, e.quick)
+    assert not pf.timing_vote(e, 2*pf.PS+1, r)[0]
+    serial = pf.estimate([352_000_000]*12)
+    assert serial.serial > serial.quick and pf.payload(serial) == 12*352_000_000
+    assert pf.timing_vote(serial, 2*pf.PS, r) == (True, serial.serial)
+    assert not pf.timing_vote(serial, 2*pf.PS, dict(r, drift_ps=30_000_000_000))[0]
+    for key, bad in [("meter_ps", None), ("drift_ps", -1), ("meter_ps", True),
+                     ("full_subjobs", True), ("full_subjobs", 2), ("full_subjobs", None)]:
+        with pytest.raises(pf.Hold):
+            pf.timing_vote(e, pf.PS, dict(r, **{key: bad}))
+
+
+@pytest.fixture
+def probe(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
+    circuit_list = [object() for _ in range(12)]
+    data = dict(usage_consumed_seconds=578, usage_allocation_seconds=600)
+    session = NS(base_url="https://unit.invalid", verify=True, mount=Mock(),
+                 get_adapter=lambda _: NS(max_retries=NS(total=0)))
+    client = NS(_instance="test", cloud_usage=lambda: data, _session=session)
+    service = NS(instances=lambda: [dict(crn="test", plan="open")], active_instance=lambda: "test",
+                 _api_clients={"test": client}, job=Mock())
+    backend = NS(service=service, _instance="test", _api_client=client, name=pf.DEVICE,
+                 processor_type=dict(family="Heron", revision="2"), default_rep_delay=0.00025)
+    result = replace(pf.estimate([260_000_000]*12), calibration=datetime.now(UTC).isoformat())
+    check = pf.Checked(result, backend, circuit_list, "test-snapshot")
+    monkeypatch.setattr(pf, "JOURNAL", tmp_path / "attempt")
+    monkeypatch.setattr(pf, "checked", Mock(return_value=check))
+    monkeypatch.setattr(pf.hw, "software", lambda: {"version": "stub"})
+    monkeypatch.setattr(pf, "source_id", lambda: "test-source")
+    monkeypatch.setattr(pf, "check_pub", lambda item, tc: pf.require(item is tc, "wrong circuit"))
+    monkeypatch.setitem(sys.modules, "requests.adapters", NS(HTTPAdapter=Mock()))
+    span = NS(pub_idxs=list(range(12)), size=12, mask=lambda i: NS(tolist=lambda: [True]))
+    bits = NS(shape=(), num_bits=3, num_shots=1, get_bitstrings=lambda: ["101"])
+    out = Samples(NS(data=NS(keys=lambda: ["c"], c=bits)) for _ in range(12))
+    out.metadata = dict(execution=dict(execution_spans=[span]))
+    usage = dict(status="complete", qpu_charge_time_seconds=2)
+    job = NS(result=lambda: out, job_id=lambda: CE_ID, backend=lambda: backend, private=False, instance="test",
+             status=lambda: "DONE", usage=lambda: 2, metrics=lambda: {"usage": usage}, primitive_id="sampler",
+             inputs=dict(support_qiskit=True, version=2, options=pf.OPTIONS, pubs=list(circuit_list)))
+    service.job.return_value = job
+    run = Mock(return_value=job)
+
+    def sampler(mode: Any, options: Any) -> Any:
+        assert mode is backend and options == dict(pf.OPTIONS, max_execution_time=2,
+                                                  environment={"private": False, "job_tags": job.tags})
+        return NS(_backend=mode, _service=service, mode=None, run=run,
+                  options=NS(max_execution_time=2, environment=NS(**options["environment"])))
+
+    factory = Mock(side_effect=sampler)
+    monkeypatch.setitem(sys.modules, "qiskit_ibm_runtime.server_side", NS(SamplerV2=factory))
+    approval = tmp_path / "review.json"
+    evidence = tmp_path / "review.json.evidence"
+    evidence.write_bytes(b"unit fixture only")
+    review = dict(plan=pf.plan_id(check, 22), evidence=pf.digest(evidence.read_bytes()), probe_subjobs=1,
+                  probe_overhead_ps=1_995_800_000_000, full_subjobs=1, meter_ps=50_000_000_000,
+                  drift_ps=47_600_000_000, project_s=22, physical_ok=True, approved=True, witnessed=True)
+
+    def args() -> list[str]:
+        approval.write_bytes(pf.encode(review))
+        sha = pf.digest(approval.read_bytes())
+        job.tags = ["ce-" + sha]
+        return [*CE_PROBE, "--submit", str(approval), sha]
+
+    return NS(checked=pf.checked, args=args, run=run, service=service, data=data, check=check, job=job, factory=factory,
+              review=review, evidence=evidence, span=span, bits=bits, usage=usage, out=out, session=session)
+
+
+def test_read_only_and_exact_cli(probe: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    for args in (["--submit"], ["--fake-fez", "--submit"], ["--live", "--submit"],
+                 [*CE_PROBE, "--submit"], [*CE_PROBE, "--live", "--submit"],
+                 [*probe.args(), "--submit"], [*CE_PROBE, "--collect", "bad", "a"*64]):
+        assert pf.main(args) == 1
+    probe.checked.assert_not_called()
+    assert pf.main(CE_PROBE) == 1
+    probe.checked.assert_called_once_with(False)
+    assert pf.main([*CE_PROBE, "--live"]) == 1
+    text = capsys.readouterr().out
+    assert "empirical=1.9692s baseline=2.0042s" in text and "plan=" + probe.review["plan"] in text
+    assert not pf.JOURNAL.exists()
+    probe.factory.assert_not_called()
+    probe.service.job.assert_not_called()
+
+
+def test_registered_attempt_and_collect(probe: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    args = probe.args()
+
+    def submit(circuits: list[Any], shots: int) -> Any:
+        assert circuits == probe.check.circuits and len(circuits) == 12 and shots == 1
+        assert (pf.JOURNAL / "intent.json").is_file()
+        assert not (pf.JOURNAL / "receipt.json").exists()
+        return probe.job
+
+    probe.run.side_effect = submit
+    assert pf.main(args) == 0
+    assert "SUBMITTED probe job=" + CE_ID in capsys.readouterr().out
+    assert probe.session.max_redirects == 0
+    assert pf.main(args) == 1
+    assert pf.main([*CE_PROBE, "--collect", "b"*20, args[-1]]) == 1
+    probe.service.job.assert_not_called()
+    collect = [*CE_PROBE, "--collect", CE_ID, args[-1]]
+    probe.data["usage_consumed_seconds"] = 580
+    probe.usage["status"] = "pending"
+    assert pf.main(collect) == 1
+    probe.usage["status"] = "complete"
+    assert pf.main(collect) == 0
+    out = capsys.readouterr().out
+    assert "GO hw4 timing only" in out and "charge=2s projected=15s launch=HOLD" in out
+    probe.run.assert_called_once_with(probe.check.circuits, shots=1)
+    probe.factory.assert_called_once()
+
+
+@pytest.mark.parametrize(("field", "bad"), [
+    ("approved", False), ("physical_ok", 1), ("witnessed", False), ("project_s", 21),
+    ("probe_subjobs", True), ("probe_subjobs", 2), ("probe_overhead_ps", 1_995_800_000_001),
+    ("probe_overhead_ps", 0), ("probe_overhead_ps", None), ("meter_ps", -1),
+    ("plan", "b"*64), ("evidence", "f"*64), ("unknown", 0),
+])
+def test_reject_bad_review(probe: Any, field: str, bad: Any) -> None:
+    probe.review[field] = bad
+    assert pf.main(probe.args()) == 1
+    assert not pf.JOURNAL.exists()
+    probe.factory.assert_not_called()
+
+
+def test_missing_proof_or_wrong_pins(probe: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    args = probe.args()
+    assert pf.main([*args[:-1], "b"*64]) == 1
+    probe.evidence.unlink()
+    assert pf.main(args) == 1
+    monkeypatch.setattr(pf, "CE_REG", "0"*64)
+    assert pf.main(CE_PROBE) == 1
+    probe.factory.assert_not_called()
+
+
+def test_account_and_device_checks(probe: Any) -> None:
+    b = probe.check.backend
+    assert pf.allocation(b, 22) == pf.digest(b"test")
+    for usage in ({}, {"usage_consumed_seconds": 578.000001, "usage_allocation_seconds": 600},
+                  {"usage_limit_seconds": None}, {"usage_remaining_seconds": False},
+                  {"usage_remaining_ru": 1, "usage_remaining_seconds": 21},
+                  {"usage_limit_reached": True, "usage_remaining_ru": 1},
+                  {"usage_consumed_ru": 9.7, "usage_allocation_ru": 10}):
+        probe.data.clear()
+        probe.data.update(usage)
+        with pytest.raises(pf.Hold):
+            pf.allocation(b, 22)
+    probe.data.update(usage_consumed_ru=9.5, usage_allocation_ru=10)
+    assert pf.allocation(b, 22)
+    with pytest.raises(pf.Hold, match="stale"):
+        pf.plan_id(replace(probe.check, result=replace(probe.check.result, calibration="2000-01-01T00:00:00+00:00")), 22)
+    b.processor_type["revision"] = 3
+    with pytest.raises(pf.Hold, match="Heron"):
+        pf.plan_id(probe.check, 22)
+    probe.service.instances = lambda: [dict(crn="test", plan="paid")]
+    with pytest.raises(pf.Hold, match="Open"):
+        pf.allocation(b, 22)
+
+
+@pytest.mark.parametrize("bad", [False, 0, -1, "2", None, float("nan"), float("inf"), 1.999])
+def test_bad_final_charge(probe: Any, bad: Any) -> None:
+    probe.job.usage = lambda: bad
+    with pytest.raises(pf.Hold):
+        pf.final_usage(probe.job)
+    probe.job.usage = lambda: 1.9990000000001
+    probe.usage["qpu_charge_time_seconds"] = 1.9990000000001
+    assert pf.final_usage(probe.job) == 1_999_000_000_001
+
+
+@pytest.mark.parametrize("change", [
+    "split", "gap", "missing", "two shots", "options", "order", "private", "billing", "job tag", "device",
+    "status", "reserve", "plan", "drift", "uncertainty", "full split", "receipt",
+])
+def test_failed_collection_never_resubmits(probe: Any, change: str, monkeypatch: pytest.MonkeyPatch,
+                                          capsys: pytest.CaptureFixture[str]) -> None:
+    if change == "uncertainty":
+        probe.review["meter_ps"] = None
+    if change == "full split":
+        probe.review["full_subjobs"] = 2
+    args = probe.args()
+    assert pf.main(args) == 0
+    capsys.readouterr()
+    match change:
+        case "split":
+            probe.out.metadata["execution"]["execution_spans"].append(probe.span)
+        case "gap":
+            probe.span.mask = lambda i: NS(tolist=lambda: [i != 4])
+        case "missing":
+            probe.out.pop()
+        case "two shots":
+            probe.bits.num_shots = 2
+        case "options":
+            probe.job.inputs["options"] = {}
+        case "order":
+            probe.job.inputs["pubs"].reverse()
+        case "private":
+            probe.job.private = True
+        case "billing":
+            probe.job.instance = "other"
+        case "job tag":
+            probe.job.tags = []
+        case "device":
+            probe.job.backend = lambda: NS(name="other")
+        case "status":
+            probe.job.status = lambda: "CANCELLED"
+        case "reserve":
+            probe.data["usage_consumed_seconds"] = 581
+        case "plan":
+            monkeypatch.setattr(pf, "source_id", lambda: "changed")
+        case "drift":
+            monkeypatch.setattr(pf, "checked", lambda live: replace(probe.check, snapshot="changed"))
+        case "receipt":
+            (pf.JOURNAL / "receipt.json").write_text("{}")
+    assert pf.main([*CE_PROBE, "--collect", CE_ID, args[-1]]) == 1
+    assert capsys.readouterr().out.startswith("HOLD")
+    probe.run.assert_called_once()
+    probe.factory.assert_called_once()
+
+
+def test_ambiguous_send_is_terminal(probe: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    args = probe.args()
+    probe.run.side_effect = RuntimeError("test-canary-no-echo")
+    assert pf.main(args) == pf.main(args) == 1
+    out, err = capsys.readouterr()
+    assert "never retry" in out and "test-canary" not in out and not err
+    assert (pf.JOURNAL / "intent.json").is_file()
+    assert not (pf.JOURNAL / "receipt.json").exists()
+    probe.run.assert_called_once()
+
+
+def test_real_pub_shape_and_identity() -> None:
+    qiskit = pytest.importorskip("qiskit")
+    circuit = qiskit.QuantumCircuit(3, 3)
+    circuit.x(2)
+    circuit.measure([0, 1, 2], [0, 1, 2])
+    pf.check_pub((circuit, None, 1), circuit)
+    with pytest.raises(pf.Hold):
+        pf.check_pub((circuit, None, 2), circuit)
+    other = circuit.copy()
+    other.x(1)
+    with pytest.raises(pf.Hold):
+        pf.check_pub((circuit, None, 1), other)
+
+
+def test_pinned_sampler_wire_contract() -> None:
+    """Exercise the actual SDK serializer, job options and span masks locally."""
+    pytest.importorskip("qiskit_ibm_runtime")
+    from qiskit import QuantumCircuit
+    from qiskit.primitives import BitArray, DataBin, PrimitiveResult, SamplerPubResult
+    from qiskit_ibm_runtime import IBMBackend
+    from qiskit_ibm_runtime.execution_span import DoubleSliceSpan, ExecutionSpans
+    from qiskit_ibm_runtime.fake_provider import FakeFez
+    from qiskit_ibm_runtime.json import RuntimeDecoder, RuntimeEncoder
+
+    fake = FakeFez()
+    service = Mock()
+    session = Mock(verify=True, base_url="https://unit.invalid")
+    session.get_adapter.return_value.max_retries.total = 0
+    client = Mock(_session=session)
+    backend = IBMBackend(fake.configuration(), service, client, instance="fixture")
+    backend._properties = fake.properties()
+    backend._target = fake.target
+    circuits: list[Any] = []
+    for i in range(12):
+        qc = QuantumCircuit(fake.num_qubits, 3)
+        qc.x(2 + i % 3)
+        qc.measure([2, 3, 4], [0, 1, 2])
+        circuits.append(qc)
+    with pytest.warns(DeprecationWarning):
+        primitive = pf.sender_for(backend, "a"*64)
+    primitive.run(circuits, shots=1)
+    service._run.assert_called_once()
+    kw = service._run.call_args.kwargs
+    assert kw["program_id"] == "sampler" and kw["dry_run"] is False
+    assert kw["options"]["max_execution_time"] == 2 and kw["options"]["backend"] is backend
+    assert kw["options"]["job_tags"] == ["ce-" + "a"*64]
+    assert kw["options"]["instance"] == "fixture" and kw["options"]["private"] is False
+    inputs = json.loads(json.dumps(kw["inputs"], cls=RuntimeEncoder), cls=RuntimeDecoder)
+    start = datetime(2026, 12, 30, tzinfo=UTC)
+    span = DoubleSliceSpan(start, start + timedelta(seconds=1),
+                           {i: ((1,), slice(0, 1), slice(0, 1)) for i in range(12)})
+    results = [SamplerPubResult(DataBin(c=BitArray.from_samples(["101"]))) for _ in range(12)]
+    out = PrimitiveResult(results, {"execution": {"execution_spans": ExecutionSpans([span])}})
+    pf.check_samples(inputs, out, circuits)
+

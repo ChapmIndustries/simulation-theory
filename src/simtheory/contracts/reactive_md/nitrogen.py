@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 from fractions import Fraction
@@ -9,7 +10,7 @@ from functools import cache
 from hashlib import blake2b
 from itertools import product
 from math import isqrt, lcm
-from typing import ClassVar
+from typing import ClassVar, Self
 
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_subcycle as sub
@@ -40,12 +41,17 @@ def table(kind: int) -> tuple[KindRow, ...]:
     if type(kind) is not int or not 0 <= kind < len(PARAM):
         raise ValueError("pair kind")
     i, j = next((i, j) for i in range(3) for j in range(i, 3) if KINDS[i][j] == kind)
-    d, r, nu, low, high = PARAM[kind]
+    return _knots(PARAM[kind], i, j)
+
+
+def _knots(params: tuple[str, str, str, int, int], i: int, j: int) -> tuple[KindRow, ...]:
+    """Common law 15 and 18 fixed-point Morse construction."""
+    d, r, nu, low, high = params
     with localcontext(
         Context(prec=70, rounding=ROUND_HALF_EVEN, Emin=-999999, Emax=999999, clamp=0, capitals=1, flags=[], traps=[])
     ):
         de, re = Decimal(d), Decimal(r)
-        mass = tuple(Decimal(v) for v in ("1.00794", "15.9994", "14.003074"))
+        mass = tuple(Decimal(v) for v in ("1.00794", "15.9994", "14.003074", "12"))
         mu = mass[i] * mass[j] / (mass[i] + mass[j])
         a = (
             2
@@ -137,12 +143,17 @@ def _evaluate(sp: Species, edges: dict[b.Edge, b.Vector], owners: set[int]) -> b
     return b.Evaluation(energy << 19, tuple(sub.vector(*v) for v in kicks), tuple(sorted(links)))
 
 
-def _local(sp: Species, x: sub.Vecs, box: int) -> b.Evaluation:
+def _local(
+    sp: Species, x: sub.Vecs, box: int,
+    evaluate: Callable[[Species, dict[b.Edge, b.Vector], set[int]], b.Evaluation] | None = None,
+) -> b.Evaluation:
+    if evaluate is None:
+        evaluate = _evaluate
     # Three edges of support from a kick owner. At width >= 7 Å all
     # contributions are local even across periodic seams.
     n = box // (7 * Q)
     if n <= 3:
-        return _evaluate(sp, b.neighbours(box, x), set(range(len(sp))))
+        return evaluate(sp, b.neighbours(box, x), set(range(len(sp))))
     cells: dict[b.Vector, list[int]] = {}
     for i, xyz in enumerate(x):
         key = sub.vector(*(a * n // box for a in xyz))
@@ -156,7 +167,7 @@ def _local(sp: Species, x: sub.Vecs, box: int) -> b.Evaluation:
         own = set(home)
         owners = {i for i, site in enumerate(ids) if site in own}
         edges = b.neighbours(box, tuple(x[i] for i in ids))
-        f = _evaluate(tuple(sp[i] for i in ids), edges, owners)
+        f = evaluate(tuple(sp[i] for i in ids), edges, owners)
         energy += f.potential
         for i in owners:
             kicks[ids[i]] = f.kick[i]
@@ -164,7 +175,7 @@ def _local(sp: Species, x: sub.Vecs, box: int) -> b.Evaluation:
     return b.Evaluation(energy, tuple(kicks), tuple(sorted(links)))
 
 
-def _drift(p: sub.Vecs, sp: Species) -> sub.Vecs:
+def _drift(p: sub.Vecs, sp: Species, MASS: tuple[int, ...] = MASS) -> sub.Vecs:
     delta = tuple(sub.vector(*(b.nearest(v, 128 * MASS[e]) for v in row)) for row, e in zip(p, sp, strict=True))
     if any(b.dot(d, d) > Q * Q for d in delta):
         raise ValueError("excess drift")
@@ -180,13 +191,15 @@ class Frame:
     x: sub.Vecs
     p: sub.Vecs
     tick: int = 0
+    masses: ClassVar[tuple[int, ...]] = MASS
+    identity: ClassVar[tuple[bytes, int, int]] = (DOMAIN, RULESET, LAW)
 
     def __post_init__(self) -> None:
         if type(self.box) is not int or not 7 * Q <= self.box < 2**63 or self.box % 2:
             raise ValueError("box")
         if type(self.tick) is not int or not 0 <= self.tick < 2**64:
             raise ValueError("tick")
-        if type(self.species) is not tuple or any(type(e) is not int or e not in (b.H, b.O, N) for e in self.species):
+        if type(self.species) is not tuple or any(type(e) is not int or not 0 <= e < len(self.masses) for e in self.species):
             raise ValueError("element")
         for rows, lo, hi in ((self.x, 0, self.box), (self.p, -(2**63), 2**63)):
             if type(rows) is not tuple or len(rows) != len(self.species):
@@ -196,8 +209,9 @@ class Frame:
                     raise ValueError("coordinate")
 
     def root(self) -> str:
-        h = blake2b(digest_size=32, person=DOMAIN)
-        for v in (RULESET, LAW, self.box, self.tick, len(self.species)):
+        domain, ruleset, law = self.identity
+        h = blake2b(digest_size=32, person=domain)
+        for v in (ruleset, law, self.box, self.tick, len(self.species)):
             h.update(v.to_bytes(8, "little"))
         h.update(bytes(self.species))
         for rows in (self.x, self.p):
@@ -216,18 +230,18 @@ class Frame:
         f = self.forces()
         after = b.plus(self.p, sub.scale(f.kick, 2))
         return Fraction(f.potential, b.U) + sum(
-            Fraction(b.dot(u, v), 1024 * b.U * MASS[e]) for e, u, v in zip(self.species, self.p, after, strict=True)
+            Fraction(b.dot(u, v), 1024 * b.U * self.masses[e]) for e, u, v in zip(self.species, self.p, after, strict=True)
         )
 
-    def step(self) -> Frame:
+    def step(self) -> Self:
         p = b.plus(self.p, sub.scale(self.forces().kick, 2))
-        x = sub.wrap(self.x, _drift(p, self.species), self.box, 1)
-        return Frame(self.box, self.species, x, p, self.tick + 1)
+        x = sub.wrap(self.x, _drift(p, self.species, self.masses), self.box, 1)
+        return type(self)(self.box, self.species, x, p, self.tick + 1)
 
-    def undo(self) -> Frame:
-        x = sub.wrap(self.x, _drift(self.p, self.species), self.box, -1)
-        kick = _local(self.species, x, self.box).kick
-        return Frame(self.box, self.species, x, b.plus(self.p, sub.scale(kick, 2), -1), self.tick - 1)
+    def undo(self) -> Self:
+        x = sub.wrap(self.x, _drift(self.p, self.species, self.masses), self.box, -1)
+        kick = type(self)(self.box, self.species, x, self.p, self.tick - 1).forces().kick
+        return type(self)(self.box, self.species, x, b.plus(self.p, sub.scale(kick, 2), -1), self.tick - 1)
 
 
 def forces(frame: Frame) -> b.Evaluation:
@@ -454,6 +468,76 @@ def channels(frame: Frame) -> tuple[int, ...]:
     if frame.species == ONN:
         return (3,)
     return tuple(s for s, ts in ((2, DOUBLE), (4, QUARTET)) if _opens(e, b2, ts))
+
+
+# RM-26. The launch validator above remains specific to isolated preparations.
+# A box crossing has finite overshoot, a moving COM and permanent site IDs.
+_TRIPLETS = {2500: 8616258095683, 3000: 8677483978624}
+
+
+def surface_bins(species: Species, temperature: int) -> tuple[int, int, int]:
+    """Denominator, end of first bin, end of reactive bins."""
+    if type(temperature) is not int or temperature not in _TRIPLETS:
+        raise ValueError("air temperature")
+    if species == ONN:
+        return _TRIPLETS[temperature], 3 * 10**12, 3 * 10**12
+    if species == NOO:
+        return 12, 2, 6
+    raise ValueError("air channel")
+
+
+def surface_label(species: Species, temperature: int, word: int) -> int | None:
+    """Zero is an inactive surface. None requires another uniform u128 word."""
+    if type(word) is not int or not 0 <= word < 1 << 128:
+        raise ValueError("surface word")
+    n, first, stop = surface_bins(species, temperature)
+    if word >= (1 << 128) - (1 << 128) % n:
+        return None
+    r = word % n
+    if r < first:
+        return 3 if species == ONN else 2
+    return 4 if r < stop else 0
+
+
+def crossing_draw(
+    seed: int, tick: int, ids: tuple[int, int, int], species: Species, temperature: int
+) -> tuple[int, int]:
+    """One mark per crossing. The block records this mark and its retry counter."""
+    if type(ids) is not tuple or len(ids) != 3 or len(set(ids)) != 3 or ids[1] >= ids[2]:
+        raise ValueError("ordered triad")
+    fields = (seed, tick, *ids, temperature)
+    if any(type(x) is not int or not 0 <= x < 2**64 for x in fields):
+        raise ValueError("crossing address")
+    msg = b"".join(x.to_bytes(8, "little") for x in fields[1:]) + bytes(species)
+    for attempt in range(1 << 64):
+        h = blake2b(
+            msg + attempt.to_bytes(8, "little"), key=seed.to_bytes(8, "little"), person=b"st-rm26-sheet", digest_size=16
+        )
+        label = surface_label(species, temperature, int.from_bytes(h.digest(), "little"))
+        if label is not None:
+            return label, attempt
+    raise ArithmeticError("surface counter exhausted")
+
+
+def moving_entry(species: Species, d: b.Vector, p: sub.Vecs) -> tuple[Fraction, Fraction, tuple[int, ...]]:
+    """Twice displacement to midpoint and three lab R vectors at the first inward crossing."""
+    if (
+        species not in (ONN, NOO)
+        or len(p) != 3
+        or any(len(row) != 3 or any(type(x) is not int for x in row) for row in (d, *p))
+    ):
+        raise ValueError("moving triad")
+    m, n = MASS[species[0]], MASS[species[1]]
+    total = m + 2 * n
+    # total times the COM-frame incident momentum. No floating boost or rounding.
+    rel = sub.vector(*(2 * n * x - m * (y + z) for x, y, z in zip(*p, strict=True)))
+    psq, dot, size = b.dot(rel, rel), b.dot(d, rel), b.dot(d, d)
+    if not psq or not 0 < size <= (6 * Q + 4) ** 2:
+        raise ValueError("crossing geometry")
+    energy = Fraction(psq, 1024 * b.U * m * 2 * n * total)
+    impact = Fraction(size * psq - dot * dot, 4 * Q * Q * psq)
+    opened = (3,) if species == ONN else tuple(s for s, ts in ((2, DOUBLE), (4, QUARTET)) if _opens(energy, impact, ts))
+    return energy, impact, opened
 
 
 @dataclass(frozen=True, slots=True)

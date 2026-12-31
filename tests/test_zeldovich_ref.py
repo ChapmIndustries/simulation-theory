@@ -8,6 +8,7 @@ import pytest
 
 from experiments import zeldovich_differential as audit
 from impl import zeldovich_ref as ref
+from impl import zeldovich_ref_v2 as amended
 from impl.zeldovich_ref import Q
 from simtheory.contracts.reactive_md import nitrogen as prod
 
@@ -115,9 +116,18 @@ def test_one_bit_at_a_time(sp: ref.Species, points: tuple[int, ...], bit: int, l
     assert audit.diagnostic(g, audit.ALL ^ bit)[0][0] == left
     assert audit.diagnostic(g, audit.ALL)[0][0] == right
     assert line(sp, points)[1:] == (left, right)
+    assert amended.evaluate(g.box, g.s, g.x) == audit.production(g)
     if bit == audit.HALO:
         moved = (*points[:-1], -2 * Q - 2)
         assert line(sp, moved) == (line(sp, points)[0], left, left)
+        # The axial move changes the floor radius. The transverse move
+        # changes the squared distance by just one and leaves isqrt intact.
+        x, _, _ = g.x[-1]
+        for last in ((x - 1, 0, 0), (x, 1, 0)):
+            outside = g._replace(x=(*g.x[:-1], last))
+            v, j = amended.evaluate(g.box, g.s, outside.x)
+            assert (v, j) == audit.production(outside)
+            assert v == audit.production(g)[0] and j[0][0] == left and j[-1] == Z
 
 
 def clock_frame(t: int, a: int, b: int) -> ref.Frame:
@@ -180,4 +190,9 @@ def test_case6_exchange_one_tick() -> None:
         0,
     ]
     assert audit.same(audit.staged_step(f), expected)
+    corrected = amended.Frame(f.box, f.s, f.x, f.p, f.tick)
+    assert corrected.cross() == live.energy()
+    step = corrected.step()
+    assert (step.tick, step.x, step.p) == (expected.tick, expected.x, expected.p)
+    assert step.undo() == corrected
     assert blind.undo() == f and expected.undo() == live

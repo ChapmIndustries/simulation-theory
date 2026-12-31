@@ -1,4 +1,4 @@
-"""Check quiz v0.2, six extensions and all 192 choices on tab 16."""
+"""Check quiz v0.2, six extensions and all 192 choices on tab 17."""
 from collections import Counter
 import hashlib
 import json
@@ -141,7 +141,7 @@ def test_teacher_key_matches_quiz():
 def test_quiz_text_is_always_escaped():
     """Every quiz field the lesson prints goes through esc(), so text with < or & cannot become markup."""
     src = HTML.read_text(encoding="utf-8")
-    lesson = src[src.index('["16. Quiz"'):src.index("function renderLesson")]
+    lesson = src[src.index('["17. Quiz"'):src.index("function renderLesson")]
     assert "const esc = (s) =>" in src
     for field in ("q.group", "q.q", "q.why", "q.miscon", "q.section"):
         uses = re.findall(r"(\w*)\(?\$\{([^}]*\b" + re.escape(field) + r"\b[^}]*)\}", lesson)

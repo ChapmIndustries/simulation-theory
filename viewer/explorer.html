@@ -5478,6 +5478,7 @@ const molLab = (() => {
       const mol = Object.entries(fr.census).filter(([f]) => M.isMolecule(f)).reduce((n, [, c]) => n + c, 0), lone = fr.list.filter(g => g.atoms.length === 1).length;
       $("molNews").textContent = `End of the run: ${mol} molecules, ${lone} ${lone === 1 ? "atom" : "atoms"} still alone.`;
     }
+    else $("molNews").textContent = "";
     const now = $("molNow");
     if (now) { const x = 40 + (600 - 48) * t / (F - 1); now.setAttribute("x1", x); now.setAttribute("x2", x); }
     $("molHeat").textContent = `In this run the surroundings have taken ${m.removedEv[t].toFixed(1)} eV so far (${m.removedEv[F - 1].toFixed(1)} eV by the end). The target is ${m.startK.toLocaleString()} K for the first ${m.holdPs} ps, then falls to ${m.endK} K.`;

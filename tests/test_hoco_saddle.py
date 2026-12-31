@@ -16,6 +16,7 @@ from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_md as md
 from simtheory.contracts import reactive_subcycle as sub
 from simtheory.contracts.reactive_md import carbon as c
+from simtheory.contracts.reactive_md import hoco_saddle as hs
 
 Q = b.Q
 TS1 = (1.12942951, 2.1297158, .96742378, 123.378632, 92.963726, 180.)
@@ -23,14 +24,14 @@ TS2 = (1.16518619, 1.20788115, 1.33120463, 156.956951, 115.078945, 0.)
 NATIVE = pytest.mark.skipif(not Path(ex.__file__).with_name("_carbon_db.so").is_file(), reason="optional accelerator")
 
 
-def cluster(r: float, s: float, h: float, a: float, d: float, phi: float, *, seam: bool = False) -> c.HocoFrame:
+def cluster(r: float, s: float, h: float, a: float, d: float, phi: float, *, seam: bool = False) -> hs.HocoFrame:
     a, d, phi = map(math.radians, (a, d, phi))
     sites = ((0., 0., 0.), (r*math.cos(a), r*math.sin(a), 0.), (s, 0., 0.),
              (s-h*math.cos(d), h*math.sin(d)*math.cos(phi), h*math.sin(d)*math.sin(phi)))
     side = qct.BOX
     delta = 0 if seam else side//2
     pos = tuple(sub.vector(*((delta+round(z*Q)) % side for z in point)) for point in sites)
-    return c.HocoFrame(side, ex.SP, pos, (b.ZERO,)*4)
+    return hs.HocoFrame(side, ex.SP, pos, (b.ZERO,)*4)
 
 
 def electronic(f: c.Frame) -> float:
@@ -96,7 +97,7 @@ def test_exact_domains_and_undo() -> None:
     assert law.undo(receipt) == parent
     assert receipt.counts == (8,)*4 and receipt.state.frame.momentum() == b.ZERO
     assert len(receipt.energies) == 9 and parent.reference == f.energy()*law.DEN
-    assert type(receipt.state.frame) is c.HocoFrame
+    assert type(receipt.state.frame) is hs.HocoFrame
     with pytest.raises(ValueError):
         md.CARBON.verify(parent, receipt)
     with pytest.raises(ValueError):
@@ -129,9 +130,9 @@ def test_no_patch_outside_support_and_cutoff() -> None:
             assert ex.db_seed(t, i) == 271202612310000000+1000*t+i
         with pytest.raises(ValueError):
             ex.db_seed(t, count)
-    assert c._window(c.F//4, 0, 2) == (0, 0)
-    assert c._window(3*c.F//8, 1, 1) == (c.F//2, 6*c.F)
-    assert c._window(2*c.F, 0, 1) == (0, 0)
+    assert hs._window(c.F//4, 0, 2) == (0, 0)
+    assert hs._window(3*c.F//8, 1, 1) == (c.F//2, 6*c.F)
+    assert hs._window(2*c.F, 0, 1) == (0, 0)
 
 
 def test_extra_species_and_multi_owner() -> None:

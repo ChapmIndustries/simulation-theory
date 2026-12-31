@@ -12,6 +12,7 @@ from scipy.optimize import minimize, root
 from simtheory import qct
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts.reactive_md import carbon as c
+from simtheory.contracts.reactive_md import hoco_saddle as hs
 
 SP = (3, 1, 1, 0)
 KCAL = 96.48533212331 / 4.184
@@ -91,10 +92,10 @@ def audit(prefix: Path) -> None:
         stat.append((cls.identity[2], label, *x, energy*KCAL, max(abs(grad)), n, *modes, *([None]*(6-n))))
 
     for i, ts in enumerate(TS):
-        if calibrate(i) != c.SADDLES[i]:
+        if calibrate(i) != hs.SADDLES[i]:
             raise ArithmeticError("calibration mismatch")
         x = np.array(ts)
-        for cls in (c.Frame, c.HocoFrame):
+        for cls in (c.Frame, hs.HocoFrame):
             record(x, f"TS{i+1}", cls)
             # Local constrained relaxation from the literature geometry.
             # Independent starts at each offset. No claim of a global MEP.
@@ -139,7 +140,7 @@ def audit(prefix: Path) -> None:
     for j, (a, d) in enumerate(zip(knots, knots[1:])):
         for k in range(101 if j == len(knots)-2 else 100):
             y = np.array(a) + k/100*(np.array(d)-np.array(a))
-            path.append((100*j+k, *y, *(value(line(y), cls)[0]*KCAL for cls in (c.Frame, c.HocoFrame))))
+            path.append((100*j+k, *y, *(value(line(y), cls)[0]*KCAL for cls in (c.Frame, hs.HocoFrame))))
     for name, header, rows in (
         ("stationary", "law label r s h OCO_rad COH_rad torsion_rad kcal_mol max_abs_grad n eig1 eig2 eig3 eig4 eig5 eig6", stat),
         ("profiles", "law TS offset_A fixed_kcal_mol relaxed_kcal_mol solver_ok max_abs_grad r s h OCO_rad COH_rad torsion_rad", profile),

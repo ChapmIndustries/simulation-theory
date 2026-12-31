@@ -22,6 +22,7 @@ from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_md as md
 from simtheory.contracts import reactive_subcycle as sub
 from simtheory.contracts.reactive_md import carbon as c
+from simtheory.contracts.reactive_md import hoco_saddle as hs
 
 PREFIX = Path("runs/2026-12-30_rm27")
 PIN = "376e464943349cf7c9cafddf575245ddbfcefb057eaa29e124212de69a650637"
@@ -88,7 +89,7 @@ def launch(temp: int, i: int, *, saddle: bool = False) -> tuple[c.Frame, float, 
         p.extend((first, (momentum - first[0], -first[1], -first[2])))
     if any(l < 2 <= r for l, r in b.neighbours(qct.BOX, tuple(x))):
         raise ArithmeticError("launch overlap")
-    cls = c.HocoFrame if saddle else c.Frame
+    cls = hs.HocoFrame if saddle else c.Frame
     full = cls(qct.BOX, SP, tuple(x), tuple(p))
     return cls(qct.BOX, SP, full.x, b.plus(full.p, full.forces().kick, -1)), impact, energy
 
@@ -403,17 +404,17 @@ def _observer() -> Any:
 
 @cache
 def _coeff() -> Any:
-    return (ct.c_int64 * 34)(*(k for row in c.COEFFICIENTS for k in row))
+    return (ct.c_int64 * 34)(*(k for row in hs.COEFFICIENTS for k in row))
 
 
 def observe(frame: c.Frame, mode: int = 0) -> tuple[tuple[int, ...], c.Frame, c.Frame | None]:
     cls = type(frame)
-    if (cls not in (c.Frame, c.HocoFrame) or frame.species != SP or frame.box != qct.BOX
+    if (cls not in (c.Frame, hs.HocoFrame) or frame.species != SP or frame.box != qct.BOX
             or frame.momentum() != b.ZERO or type(mode) is not int or not -1 <= mode <= 600000):
         raise ValueError("observer input")
     x, p = ((ct.c_int64 * 12)(*(v for row in data for v in row)) for data in (frame.x, frame.p))
     out, last = (ct.c_int64 * 11)(), (ct.c_int64 * 25)()
-    args = _coeff() if cls is c.HocoFrame else None
+    args = _coeff() if cls is hs.HocoFrame else None
     error = _observer()(x, p, _tables(), mode, LIMIT, WAIT, out, args, last)
     if error:
         raise ArithmeticError(f"observer error {error}")

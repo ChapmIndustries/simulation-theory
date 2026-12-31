@@ -135,7 +135,7 @@ def sample(law: int, case: int, temp: int, seed: int, bmax: float) -> tuple[b.St
     approaches along +x. Speed is sampled from flux-weighted Maxwell, so
     the rate estimator multiplies probability by area and mean_speed once.
     """
-    if law not in (6, 8, 9, 10, 11, 12, 13, 14) or not 0 <= case < len(SP) or not isfinite(temp) or temp <= 0:
+    if law not in (6, 8, 9, 10, 11, 12, 13, 14, 17) or not 0 <= case < len(SP) or not isfinite(temp) or temp <= 0:
         raise ValueError("law, case or temperature")
     if not 0 < bmax <= RADIUS[case]:
         raise ValueError("impact disk outside launch sphere")
@@ -166,6 +166,12 @@ def sample(law: int, case: int, temp: int, seed: int, bmax: float) -> tuple[b.St
             for c in range(n, len(sp)):
                 if sp[a] != sp[c] and 10000 * sum((pos[a][k] - pos[c][k])**2 for k in range(3)) <= (245*b.Q+100)**2:
                     raise ArithmeticError("OH capture support at launch")
+    if law == 17 and case == 3:
+        # The launch sphere must clear the midpoint attraction including
+        # both independent one-quantum derivative probes.
+        d = tuple(2*h-a-c for h, a, c in zip(pos[0], pos[2], pos[3], strict=True))
+        if sum(x*x for x in d) <= (8*b.Q+1)**2:
+            raise ArithmeticError("singlet capture support at launch")
     if law == 11:
         f = md.COUPLED.forces(frame)
     elif law == 10:

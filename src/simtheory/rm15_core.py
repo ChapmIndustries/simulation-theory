@@ -50,6 +50,8 @@ def force(law: int, state: b.State) -> b.Evaluation:
         return ho2oh.forces(state, well_only=law == 13)
     if law == 14:
         raise ValueError("use SPIN_WEIGHTED.forces(frame, spin) with the recorded label")
+    if law == 17:
+        raise ValueError("use SINGLET_CAPTURE.forces(frame, spin) with the recorded label")
     if law == 6:
         return state.forces()
     if law == 11:
@@ -59,9 +61,16 @@ def force(law: int, state: b.State) -> b.Evaluation:
     return (md.ATCT if law == 8 else md.TRANSFER).forces(state)
 
 
-def advance(law: int, case: int, state: b.State, mode: int = 0) -> tuple[Any, ...]:
+def advance(
+    law: int, case: int, state: b.State, mode: int = 0, *, horizon: int | None = None
+) -> tuple[Any, ...]:
     if state.species != qct.SP[case] or state.box != qct.BOX or law not in (6, 8, 9, 10, 11, 12, 13):
         raise ValueError("invalid trajectory")
+    # RM-19's long observer takes a ninth argument. Preserve the RM-15 call below.
+    if mode == -2 or horizon is not None:
+        if (law, case, mode) != (9, 3, -2) or type(horizon) is not int or not LIMIT <= horizon < 1000000:
+            raise ValueError("invalid residence horizon")
+        return tuple(import_module("experiments._qct").run(law, case, state.x, state.p, mode, WAIT, LIMIT, tables(), horizon))
     return tuple(import_module("experiments._qct").run(law, case, state.x, state.p, mode, WAIT, LIMIT, tables()))
 
 

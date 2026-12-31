@@ -164,6 +164,85 @@ struct Window {
             array_py(x,j.n),array_py(p,j.n));
     }
 };
+// RM-25: one scalar on the isolated H | HOO stencil. Coordinates are
+// unwrapped in this driver. Each probe varies just ONE graph edge.
+namespace capture {
+using fit::P;
+using fit::mul;
+using fit::round_div;
+struct Gate {
+    V d;
+    I s, value;
+    int low, high;
+    bool varying;
+    Gate(const V& a,const V& b,int l,int h):low(l),high(h) {
+        for(int k=0;k<3;k++) d[k]=a[k]-b[k];
+        s=square(d);
+        // Both unit probes stay on the same plateau outside this halo.
+        I inner=l*Q-100, outer=h*Q+100;
+        varying=10000*s>inner*inner && 10000*s<outer*outer;
+        value=weight(s);
+    }
+    I weight(I sq) const {
+        I inner=low*Q, outer=high*Q;
+        if(10000*sq<=inner*inner) return P;
+        if(10000*sq>=outer*outer) return 0;
+        return fit::fall(fit::root(sq),low,high);
+    }
+};
+I gate(I oo,I a,I b) {
+    return mul(oo,P-mul(P-a,P-b));
+}
+// s = |d02+d03|^2, so s/2048 is (R/4)^2 at scale P. Reject
+// distant pairs before cubing. All fixed-point products fit signed
+// 128 bits (largest possible numerator is below 15 P^2).
+struct Radial {
+    I w=0, depth=0;
+    explicit Radial(I s) {
+        if(s>=I(8*Q)*(8*Q)) return;
+        w=s<=I(7*Q)*(7*Q) ? P : fit::fall(fit::root(s)/2,350,400);
+        I u=round_div(s,2048);
+        depth=round_div(fit::at(147,10)*P,4096*mul(mul(u,u),u)+64*P);
+    }
+    I energy(I g) const {return -mul(mul(g,w),depth);}
+};
+void add(const V* x,V* kick) {
+    V d;
+    for(int k=0;k<3;k++) d[k]=(x[0][k]-x[2][k])+(x[0][k]-x[3][k]);
+    I s=square(d);
+    if(s>=I(8*Q+1)*(8*Q+1)) return;
+    Gate oo(x[2],x[3],160,200);
+    if(!oo.value && !oo.varying) return;
+    Gate a(x[1],x[2],125,168), b(x[1],x[3],125,168);
+    I g=gate(oo.value,a.value,b.value);
+    auto apply=[&](int i,int j,int k,I diff) {
+        I u=kick[i][k]+diff, v=kick[j][k]-diff;
+        need(u>=LONG_MIN && u<=LONG_MAX && v>=LONG_MIN && v<=LONG_MAX);
+        kick[i][k]=long(u); kick[j][k]=long(v);
+    };
+    // A probe of either incoming arm changes the sum by the same unit.
+    if(g) for(int k=0;k<3;k++) if(d[k]) {
+        I diff=Radial(s+1-2*d[k]).energy(g)-Radial(s+1+2*d[k]).energy(g);
+        apply(0,2,k,diff);
+        apply(0,3,k,diff);
+    }
+    if(!oo.varying && !a.varying && !b.varying) return;
+    Radial radial(s);
+    if(!radial.w) return;
+    auto probe=[&](Gate& e,int i,int j) {
+        if(!e.varying) return;
+        I saved=e.value;
+        for(int k=0;k<3;k++) if(e.d[k]) {
+            e.value=e.weight(e.s+1-2*e.d[k]);
+            I left=radial.energy(gate(oo.value,a.value,b.value));
+            e.value=e.weight(e.s+1+2*e.d[k]);
+            apply(i,j,k,left-radial.energy(gate(oo.value,a.value,b.value)));
+        }
+        e.value=saved;
+    };
+    probe(oo,2,3); probe(a,1,2); probe(b,1,3);
+}
+} // namespace capture
 // mode=-1 returns kicks, mode>0 returns exactly that many steps.
 // mode=0 runs the original product observer, -2 the RM-19 extension.
 // -3 uses two all-exit windows (horizon, multiplicity at args 8,9).
@@ -178,17 +257,18 @@ PyObject* run(PyObject*,PyObject* args) {
         };
         int law=param(0), c=param(1);
         int mode=param(4), wait=param(5), limit=param(6);
-        need(c>=0 && c<5 && (law==6 || law==8 || law==9 || law==10 || law==11 || law==12 || law==13 || law==14));
+        const bool tagged=law==14 || law==17;
+        need(c>=0 && c<5 && (law==6 || law==8 || law==9 || law==10 || law==11 || law==12 || law==13 || tagged));
         bool follow=mode==-2, paired=mode==-3, control=mode==-4;
         need(mode>=-4 && mode<1000000 && wait>0 && wait<100000 && limit>0);
-        need(control ? ((law==9 || law==14) && c!=3 && limit<=201168) : limit<100000);
+        need(control ? ((law==9 || tagged) && c!=3 && limit<=201168) : limit<100000);
         int horizon=(follow || paired)?param(8):limit;
         const bool saddle20=law==12 || law==13;
         need(!follow || (law==9 && c==3 && horizon>=limit && horizon<1000000));
-        need(!paired || ((law==9 || law==11 || law==14) && c==3 && horizon>=limit && horizon<1000000));
-        int spin=(paired || (law==14 && length(args)>9))?param(9):0;
-        need(spin==0 || (law==14 && c==3 && (spin==1 || spin==3)));
-        if(law==14 && c==3) need(mode!=0 && (!paired || spin!=0));
+        need(!paired || ((law==9 || law==11 || tagged) && c==3 && horizon>=limit && horizon<1000000));
+        int spin=(paired || (tagged && length(args)>9))?param(9):0;
+        need(spin==0 || (tagged && c==3 && (spin==1 || spin==3)));
+        if(tagged && c==3) need(mode!=0 && (!paired || spin!=0));
         static const Old old(knots(item(args,7)));
         int n=sizes[c];
         V x[5],p[5],kick[5],mom{};
@@ -278,7 +358,11 @@ PyObject* run(PyObject*,PyObject* args) {
             } else if(tick==mode) break;
             if(law==6) old.eval(n,codes[c],x,kick);
             else {
-                fit::Model().eval(n,codes[c],x,kick,saddle20?9:law,paired && obs.contact<0 ? 0 : spin);
+                // RM-25 prepares the label at launch. The observer's 2 Å
+                // contact still sets both clocks, independent of the tail.
+                int label=paired && law!=17 && obs.contact<0 ? 0 : spin;
+                fit::Model().eval(n,codes[c],x,kick,saddle20?9:law,label);
+                if(law==17 && spin==1) capture::add(x,kick);
                 if(saddle20 && c==4 && ho2oh::add(law,x,kick)) common=false;
             }
             if(mode==-1) return array_py(kick,n);

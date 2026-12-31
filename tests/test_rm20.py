@@ -17,7 +17,8 @@ Q = b.Q
 
 
 def test_elastic_pair() -> None:
-    for i, twice in enumerate((6, 7, 7, 8)):
+    # Frame.forces uses i < a. Check the pair API also at the final Ar index.
+    for i, twice in enumerate((6, 7, 7, 8, 8, 8, 8)):
         r = twice*Q//2
         assert ar.repulsion(i, 0) == 16*b.U
         assert ar.repulsion(i, (r//2)**2) == 81*b.U//16

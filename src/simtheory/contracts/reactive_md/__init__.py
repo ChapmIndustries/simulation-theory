@@ -3,7 +3,7 @@
 SYNCHRONIZED, ADAPTIVE, PEROXIDE, ATCT, TRANSFER, TRANSFER_SADDLE, COUPLED and HO2OH_SADDLE share the same committed
 boundary and integer accounting. They do not require NumPy. See blocks for
 receipts, coordination for the wells and transfer for the barrier correction.
-SPIN_WEIGHTED wraps the same boundary with an isolated encounter record.
+SPIN_WEIGHTED and SINGLET_CAPTURE add an isolated encounter record.
 
 ReactiveMD v0.1.1. See docs/contracts/CONTRACT_ReactiveMD_v0.1.1.md.
 
@@ -42,6 +42,8 @@ from simtheory.contracts.reactive_md.blocks import (
     TRANSFER_SADDLE as TRANSFER_SADDLE,
 )
 from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH as ZELDOVICH
+from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH_ENTRY as ZELDOVICH_ENTRY
+from simtheory.contracts.reactive_md.spin import SINGLET_CAPTURE as SINGLET_CAPTURE
 from simtheory.contracts.reactive_md.spin import SPIN_WEIGHTED as SPIN_WEIGHTED
 
 if TYPE_CHECKING:

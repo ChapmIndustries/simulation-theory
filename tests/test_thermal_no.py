@@ -671,3 +671,13 @@ def test_eb_saved_tables() -> None:
     for mode in ("DD", "radial", "free"):
         assert {(e["box"], e["tick"], e["i"], e["j"], e["k"]) for e in branches if e["mode"] == mode} == admitted
     assert all(10 * int(e["peak_numerator"]) <= a.DEN for e in branches)
+def test_drift_at_one_angstrom_wraps_and_reverses() -> None:
+    # An isolated nitrogen atom has no kick. Only its initial momentum drives drift.
+    unit = 128 * a.MASS[a.N]
+    f = a.Frame(14 * Q, (a.N,), ((13 * Q, 0, 0),), ((unit * Q, 0, 0),))
+    child = f.step()
+    assert child == replace(f, x=(b.ZERO,), tick=1)
+    assert child.undo() == f
+    # One extra transverse coordinate unit takes the squared norm to Q² + 1.
+    with pytest.raises(ValueError, match="excess drift"):
+        replace(f, p=((unit * Q, unit, 0),)).step()

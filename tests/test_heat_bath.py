@@ -548,3 +548,25 @@ def test_closed_parent_still_binds_law_and_domain() -> None:
         h.verify(fixed, h.advance(scheduled))
     with pytest.raises(ValueError):
         h.verify(scheduled, h.advance(fixed))
+
+
+def test_upper_grid_equality_rejects_without_exact_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unambiguous rejection needs no extra 80-square calculation."""
+    x = 3 << 134  # Halfway between grid points 1 and 2.
+    probability = h._probability
+    upper, lower = h._grid(1), h._grid(2)
+    exact = probability(x)
+    assert lower < exact < upper < h.WORD
+    calls: list[int] = []
+
+    def counted(value: int) -> int:
+        calls.append(value)
+        return probability(value)
+
+    monkeypatch.setattr(h, "_probability", counted)
+    assert not h._accepted(x, upper)
+    assert x not in calls
+    # The same off-grid point does require exact work inside the bracket.
+    calls.clear()
+    assert h._accepted(x, exact - 1)
+    assert calls == [x]

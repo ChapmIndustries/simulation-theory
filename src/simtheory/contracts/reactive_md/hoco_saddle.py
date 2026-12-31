@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import isqrt
+from collections.abc import Callable
 from typing import ClassVar
 
 from simtheory.contracts import reactive_bend as b
@@ -41,6 +42,8 @@ SADDLES = (
 COEFFICIENTS = tuple(tuple(b.nearest(v * F, 10**8) for v in row) for row in SADDLES)
 HALO = b.nearest(252 * Q, 100) + 1
 _ANGLES = ((0, 1), (1, 2), (0, 2))
+# (vectors, (C, terminal O, attached O, H), kicks) -> energy; kicks are updated in place.
+Motif = Callable[[sub.Vecs, tuple[int, ...], list[list[int]]], int]
 _FALL = ((150, 200), (150, 174), (130, 180))
 
 
@@ -108,7 +111,10 @@ def _chain(vectors: sub.Vecs, sites: tuple[b.Edge, ...], kicks: list[list[int]])
     return energy
 
 
-def _corrected(sp: air.Species, edges: dict[b.Edge, b.Vector], owners: set[int]) -> b.Evaluation:
+def _corrected(
+    sp: air.Species, edges: dict[b.Edge, b.Vector], owners: set[int], motif: Motif | None = None
+) -> b.Evaluation:
+    """Law 19 energy. ``motif`` lets HOCO_PATH (law 20) add its four-site term per chain."""
     # Legacy pair terms have compact support <= 2 Å. The longer list
     # only makes additional chains visible to the saddle terms.
     old = _evaluate(sp, edges, owners)
@@ -131,6 +137,8 @@ def _corrected(sp: air.Species, edges: dict[b.Edge, b.Vector], owners: set[int])
                     if terminal != attached:
                         sites = ((terminal, center), (attached, center), (hydrogen, attached))
                         term = _chain((u, v, w), sites, kicks)
+                        if motif is not None:
+                            term += motif((u, v, w), (center, terminal, attached, hydrogen), kicks)
                         if center in owners:
                             energy += term
     return b.Evaluation(old.potential + (energy << 19), tuple(sub.vector(*v) for v in kicks), old.bonds)

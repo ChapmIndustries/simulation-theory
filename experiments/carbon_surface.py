@@ -1,4 +1,4 @@
-"""Static calibration on CARBON, then audit HOCO_SADDLE. No trajectory input."""
+"""Static calibration and HOCO reaction paths. No trajectory input."""
 from __future__ import annotations
 
 import csv
@@ -7,11 +7,13 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.optimize import minimize, root
+from scipy.integrate import solve_ivp
+from scipy.optimize import least_squares, minimize, root
 
 from simtheory import qct
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts.reactive_md import carbon as c
+from simtheory.contracts.reactive_md import hoco_path as hp
 from simtheory.contracts.reactive_md import hoco_saddle as hs
 
 SP = (3, 1, 1, 0)
@@ -152,5 +154,280 @@ def audit(prefix: Path) -> None:
             writer.writerows(rows)
 
 
+# RM-27c: Nguyen et al. SI, doi:10.1021/jz300443a. Geometries are
+# starts, never substituted for relaxed structures in the site table.
+STARTS = {
+    "trans": (1.17630, 1.33928, .96068, 127.094, 107.827, 180.),
+    "torsion": (1.17501, 1.35964, .96340, 129.447, 108.845, 86.747),
+    "cis": (1.18149, 1.32641, .97021, 130.285, 108.100, 0.),
+}
+M = np.sqrt(np.repeat([c.MASS[j]/1024 for j in SP], 3))
+BOUNDS = ((.90, 1.50), (1., 2.6), (.75, 2.), (1.4, math.pi), (.9, math.pi), (0., math.pi))
+
+
+def _start(label: str) -> np.ndarray:
+    x = np.array(STARTS[label])
+    x[3:] = np.radians(x[3:])
+    return x
+
+
+def _cart(p: np.ndarray, cls: type[c.Frame]) -> tuple[int, np.ndarray]:
+    """Absolute integer ledger potential and Cartesian gradient in eV/Å."""
+    pos = tuple((round(x*c.Q)+10*c.Q, round(y*c.Q)+10*c.Q, round(z*c.Q)+10*c.Q)
+                for x, y, z in p.reshape(4, 3))
+    f = cls(20*c.Q, SP, pos, (b.ZERO,)*4).forces()
+    return f.potential, -np.array(f.kick).reshape(12)/2**28
+
+
+def _internals(p: np.ndarray) -> np.ndarray:
+    """Signed dihedral. A collapsed plane has no dihedral."""
+    o, a, d, f = p.reshape(4, 3)
+    r, s, h = [np.linalg.norm(v) for v in (a-o, d-o, f-d)]
+    u, v, w = (a-o)/r, (d-o)/s, (f-d)/h
+    x, z = u-(u@v)*v, w-(w@v)*v
+    alpha = math.atan2(np.linalg.norm(x), u@v)
+    beta = math.atan2(np.linalg.norm(z), -w@v)
+    phi = math.atan2(v@np.cross(x, z), x@z) if np.linalg.norm(x)*np.linalg.norm(z) > 1e-6 else np.nan
+    return np.array([r, s, h, alpha, beta, phi])
+
+
+def _geometry(p: np.ndarray) -> list[object]:
+    x = _internals(p)
+    return [*x[:3], *np.degrees(x[3:5]), abs(math.degrees(x[5])) if math.isfinite(x[5]) else None]
+
+
+def _modes(p: np.ndarray, cls: type[c.Frame], step: float) -> tuple[np.ndarray, np.ndarray]:
+    """Eliminate rigid translations and rotations before diagonalizing."""
+    rotations = np.cross(np.eye(3)[:, None, :], p.reshape(1, 4, 3)).reshape(3, -1)
+    rigid = np.vstack((np.tile(np.eye(3), (1, 4)), rotations))*M
+    _, sig, vh = np.linalg.svd(rigid)
+    proj = vh[sum(sig > 1e-7):]
+    h = np.array([(_cart(p+d, cls)[1]-_cart(p-d, cls)[1])/(2*step) for d in np.eye(12)*step])
+    e, v = np.linalg.eigh(proj @ ((h+h.T)/2/np.outer(M, M)) @ proj.T)
+    freq = np.sign(e)*np.sqrt(abs(e)/qct.AMU)/(math.tau*2.99792458e-5)
+    return freq, v.T @ proj
+
+
+def _assign(p: np.ndarray, modes: np.ndarray) -> list[object]:
+    """For each angle, frequency index of maximal normal-coordinate response.
+
+    At linear OCO, use the two independent components of the vector bend.
+    The COH bend persists there but the torsion is undefined.
+    """
+    def bend(y: np.ndarray) -> np.ndarray:
+        o, a, d, _ = y.reshape(4, 3)
+        return (a-o)/np.linalg.norm(a-o)+(d-o)/np.linalg.norm(d-o)
+
+    delta = modes/M*1.e-5
+    diff = np.array([_internals(p+d)-_internals(p-d) for d in delta])[:, 3:]
+    diff[:, 2] = (diff[:, 2]+math.pi) % math.tau-math.pi
+    coh = 1+np.argmax(abs(diff[:, 1]))
+    if not math.isfinite(_internals(p)[5]):
+        idx = np.argsort([np.linalg.norm(bend(p+d)-bend(p-d)) for d in delta])[-2:]
+        return [*sorted(idx+1), coh, None]
+    return [1+np.argmax(abs(diff[:, 0])), None, coh, 1+np.argmax(abs(diff[:, 2]))]
+
+
+def _relax(x: np.ndarray, cls: type[c.Frame], fixed: int = -1) -> tuple[np.ndarray, float]:
+    """Box-limited internal relaxation with one optional fixed coordinate."""
+    keep = np.arange(6) != fixed
+    bounds = np.array(BOUNDS)[keep]
+
+    def objective(y: np.ndarray) -> tuple[float, np.ndarray]:
+        z = x.copy()
+        z[keep] = y
+        e, g = value(z, cls)
+        return e, g[keep]
+
+    z = x.copy()
+    for tol in (2.e-6, 2.e-5):
+        opt = minimize(objective, z[keep], jac=True, method="L-BFGS-B", bounds=bounds,
+                       options={"gtol": tol, "ftol": 1.e-14, "maxls": 50})
+        z[keep] = opt.x
+        projected = max(abs(opt.x-np.clip(opt.x-opt.jac, *bounds.T)))
+        if projected < 3.e-5:
+            break
+    if projected > 1.e-4:
+        # On the quantized energy surface a line search can stall before
+        # the kick residual is small. Polish the projected KKT equations
+        # directly with a finite difference step above the rounding scale.
+        def residual(y: np.ndarray) -> np.ndarray:
+            return y-np.clip(y-objective(y)[1], *bounds.T)
+
+        y = root(residual, z[keep], options={"eps": 1.e-10}).x
+        y = np.clip(y, *bounds.T)
+        projected = max(abs(residual(y)))
+        if projected > 1.e-4 or objective(y)[0] > opt.fun+1.e-7:
+            raise ArithmeticError(f"poor relaxation {z} {projected}")
+        z[keep] = y
+    return z, float(projected)
+
+
+def _descent(p: np.ndarray, cls: type[c.Frame], step: np.ndarray) -> np.ndarray:
+    """Unnormalized mass-weighted gradient flow. Integration time is fictitious."""
+    def fun(t: float, y: np.ndarray) -> np.ndarray:
+        return -_cart(y/M, cls)[1]/M
+
+    def jac(t: float, y: np.ndarray) -> np.ndarray:
+        return np.array([(fun(t, y+d)-fun(t, y-d))/2e-4 for d in np.eye(12)*1.e-4]).T
+
+    def done(t: float, y: np.ndarray) -> float:
+        return float(np.linalg.norm(fun(t, y))-2.e-5)
+
+    setattr(done, "terminal", True)  # noqa: B010
+    sol = solve_ivp(fun, (0., 3000.), p*M+step, method="BDF", jac=jac, events=done, rtol=5e-7, atol=1e-7)
+    if sol.status != 1:
+        raise ArithmeticError(f"unresolved gradient descent {sol.message}")
+    return np.vstack((p, sol.y.T/M))
+
+
+def reaction_path(prefix: Path, cls: type[c.Frame]) -> None:
+    """Map saddle connections, minima and alternative constrained valleys."""
+    sites: list[list[object]] = []
+    paths: list[list[object]] = []
+    scans: list[list[object]] = []
+    sep, _ = _relax(np.array([1.128323, 2.60, .96966, *TS[0][3:]]), cls, 1)
+    zero, _ = _cart(points(sep), cls)
+    print("law", cls.identity[2], "separated potential in ledger units", zero, flush=True)
+
+    def describe(p: np.ndarray) -> list[object]:
+        energy, grad = _cart(p, cls)
+        return [energy, (energy-zero)*KCAL/b.U, max(abs(grad)), *_geometry(p)]
+
+    def site(name: str, p: np.ndarray, index: int) -> np.ndarray:
+        row = describe(p)
+        omega, modes = _modes(p, cls, 1.e-4)
+        check, _ = _modes(p, cls, 2.e-4)
+        if max(abs(_cart(p, cls)[1])) > 1.e-4 or sum(omega < -5) != index:
+            raise ArithmeticError(f"{name} stationarity or index {row} {omega}")
+        print(name, row, omega, flush=True)
+        sites.append([name, *row, *omega, max(abs(check-omega)), *_assign(p, modes)])
+        return modes[0]
+
+    relaxed: dict[str, np.ndarray] = {}
+    endpoints: dict[str, np.ndarray] = {}
+    for label in ("trans", "cis", "torsion"):
+        z, _ = _relax(_start(label), cls)
+        relaxed[label] = z
+        site("relax_"+label, points(z).ravel(), 0)
+
+    def trace(label: str, z: np.ndarray, axis: int) -> None:
+        p = points(z).ravel()
+        vec = site(label, p, 1)
+        if _internals(p+1.e-4*vec/M)[axis] < z[axis]:
+            vec = -vec
+        for direction in (-1, 1):
+            name = label+("_minus" if direction < 0 else "_plus")
+            chain = _descent(p, cls, direction*.005*vec)
+            dist = np.r_[0., np.cumsum(np.linalg.norm(np.diff(chain, axis=0)*M, axis=1))]
+            energies = np.array([_cart(y, cls)[0] for y in chain], dtype=object)
+            rise = max(np.diff(energies))*KCAL/b.U
+            if rise > 1.e-4:
+                raise ArithmeticError(f"uphill step {name} {rise}")
+            endpoints[name] = _internals(chain[-1])
+            print(name, len(chain), "largest uphill step", rise, describe(chain[-1]), flush=True)
+            for i, y in enumerate(chain):
+                paths.append([name, i, dist[i], *describe(y)])
+
+    trace("TS1", np.array(TS[0]), 1)
+    trace("TS2", np.array(TS[1]), 2)
+    if cls.identity[2] == 20:
+        tor = root(lambda z: value(z, cls)[1], _start("torsion"), options={"eps": 1.e-10})
+        trace("torTS", tor.x, 5)
+
+    # Each row is a constrained extremum, not a claimed stationary point.
+    # Propagate two distinct starts per axis. The branches may exchange
+    # planes, hit bounds or jump wells and cannot be spliced into an IRC.
+    branches = [
+        ("outer", np.array(TS[0]), 1, 2.60),
+        ("approach", np.array(TS[0]), 1, 1.20),
+        ("return", relaxed["trans"].copy(), 1, 2.60),
+        ("exit", relaxed["cis"].copy(), 2, 2.),
+        ("capture", np.array(TS[1]), 2, .90),
+        ("rotate", _start("cis"), 5, math.pi),
+        ("reverse", _start("trans"), 5, 0.),
+    ]
+    if cls.identity[2] == 19:
+        # Rotation about the linear OCO axis changes no distances. Also
+        # relax the COH bend between the two limiting IRC orientations.
+        linear = relaxed["trans"].copy()
+        linear[4] = endpoints["TS1_minus"][4]
+        branches.append(("flat_bend", linear, 4, endpoints["TS2_minus"][4]))
+    for label, start, axis, end in branches:
+        for i, target in enumerate(np.linspace(start[axis], end, 37)):
+            start[axis] = target
+            start, pg = _relax(start, cls, axis)
+            active = [str(j) for j, (a, d) in enumerate(BOUNDS)
+                      if j != axis and min(abs(start[j]-a), abs(start[j]-d)) < 1.e-6]
+            scans.append([label, i, axis, target, pg, ",".join(active), *describe(points(start).ravel())])
+
+    coords = "U_integer kcal_mol max_abs_force_eV_A r_A s_A h_A OCO_deg COH_deg abs_phi_deg"
+    for name, columns, data in (
+        ("sites", f"label {coords} w1 w2 w3 w4 w5 w6 max_step_shift_cm-1 OCO1 OCO2 COH phi", sites),
+        ("irc", f"branch i arc_A_sqrt_amu {coords}", paths),
+        ("scans", f"scan i axis target_A_or_rad projected_grad active_bounds {coords}", scans),
+    ):
+        path = Path(f"{prefix}_{cls.identity[2]}_{name}.tsv")
+        with path.open("w", newline="", encoding="ascii") as stream:
+            w = csv.writer(stream, delimiter="\t", lineterminator="\n")
+            w.writerow(columns.split())
+            w.writerows(data)
+
+
+def path_parameters() -> tuple[int, ...]:
+    """Reconstruct RM-27c from geometry, frequency and energy inputs only.
+
+    Q40 constants are pinned, so optimizer drift cannot change the contract.
+    The labels for frequencies are not imposed on the in-plane eigenvectors.
+    """
+    geometries = (
+        (1.17630346, 1.33927676, .96068227, 127.09441841, 107.82710893, 180.),
+        (1.18149153, 1.32640570, .97020803, 130.28467334, 108.100365, 0.),
+    )
+    targets = ((534.88, 620.58, 1087.63, 1256.98, 1897.24, 3823.81),
+               (575.80, 604.37, 1081.68, 1310.47, 1857.53, 3655.11))
+
+    def coords(p: np.ndarray) -> np.ndarray:
+        u, v, w = p[1]-p[0], p[2]-p[0], p[3]-p[2]
+        r, s, h = map(np.linalg.norm, (u, v, w))
+        u, v, w = u/r, v/s, w/h
+        return np.array([r, s, h, u@v, v@w, np.arctan2(np.cross(v, u)@w, u@w-(u@v)*(v@w))])
+
+    params: list[float] = []
+    torsion: list[float] = []
+    scale = qct.AMU*(math.tau*2.99792458e-5)**2
+    for geom, nu in zip(geometries, targets, strict=True):
+        p = points(np.array([*geom[:3], *np.deg2rad(geom[3:])]))
+        jac = np.array([((coords(p+h)-coords(p-h)+np.pi) % (2*np.pi)-np.pi)/2.e-5
+                        for h in np.eye(12).reshape(12, 4, 3)*1.e-5]).T
+        metric = (jac/np.repeat([c.MASS[s]/1024 for s in SP], 3)) @ jac.T
+
+        def residual(k: np.ndarray, g: np.ndarray = metric, ref: tuple[float, ...] = nu) -> np.ndarray:
+            omega = np.sqrt(np.linalg.eigvalsh(np.sqrt(np.outer(k, k))*g[:5, :5]/scale))
+            return np.log(omega/ref[1:])
+
+        fit = least_squares(residual, [85, 35, 50, 6, 6], bounds=(.01, 200), gtol=1.e-14)
+        if not fit.success:
+            raise ArithmeticError("Wilson GF calibration")
+        torsion.append(nu[0]**2*scale/metric[5, 5])
+        params.extend([*coords(p)[:5], *fit.x])
+    # z=cos(phi). d²E/dphi² is E'(-1) at trans and -E'(+1) at cis.
+    design = np.array([[1, -1, 1, -1, 1], [1, 1, 1, 1, 1], [0, 1, -2, 3, -4],
+                       [0, 1, 2, 3, 4], [1, 0, 0, 0, 0]])
+    params.extend(np.linalg.solve(design, [-29.59/KCAL, -27.82/KCAL, torsion[0], -torsion[1], -20.29/KCAL]))
+    for ts in TS:
+        params.extend(coords(points(np.array(ts)))[:5])
+    params.append(ASYM)
+    return tuple(round(float(v)*1.e8) for v in params)
+
+
 if __name__ == "__main__":
-    audit(Path(sys.argv[1]))
+    if len(sys.argv) == 2:
+        audit(Path(sys.argv[1]))
+    elif len(sys.argv) == 3 and sys.argv[2] in ("19", "20"):
+        if sys.argv[2] == "20":
+            delta = max(abs(x-y) for x, y in zip(path_parameters(), hp.PATH_PARAMS, strict=True))
+            print("maximum parameter difference from registration in native units", delta*1.e-8)
+        reaction_path(Path(sys.argv[1]), hs.HocoFrame if sys.argv[2] == "19" else hp.PathFrame)
+    else:
+        raise SystemExit("usage: python -m experiments.carbon_surface PREFIX [19|20]")

@@ -88,7 +88,9 @@ struct Pair {
         // even if the seed was below it. The final comparison restores
         // the omitted bit of the length exactly.
         const uint64_t d=uint64_t(dist>>2);
-        uint64_t u=r ? r/2 : Q;
+        // A cached nonzero root comes from a distance >= Q/8, as
+        // checked by the driver. Also guard the divisor independently.
+        uint64_t u=r>1 ? r/2 : Q;
         u=(u+d/u)/2;
         for (;;) {
             uint64_t v=(u+d/u)/2;
@@ -295,6 +297,134 @@ L saddle(const Pair* f, int term, const L* coeff, L* kick) {
     return energy;
 }
 
+// RM-27c, isolated tetramer. This port mirrors carbon._basin and
+// carbon._motif. On the full plateau the old force cancels exactly.
+constexpr L divide(L x,L y) { return n(I(x)*F,y); }
+
+struct Switch {
+    L w,d;
+    Switch(L x,int lo,int hi) {
+        L l=hundredths(lo), r=hundredths(hi);
+        d=0;
+        if (x<=l) w=0;
+        else if (x>=r) w=F;
+        else {
+            L t=divide(x-l,r-l);
+            w=mul(mul(t,t),3*F-2*t);
+            d=n(I(6)*t*(F-t),r-l);
+        }
+    }
+};
+
+L basin(const L* x,const L* a,L* grad) {
+    L c=x[3],d=x[4],g=x[5];
+    L m=F-mul(c,c),q=F-mul(d,d),p=mul(m,q);
+    L den,slope;
+    if (p<hundredths(4)) {
+        den=hundredths(10)+n(5*p,2);
+        slope=5*F/2;
+    } else {
+        den=root(I(p)*F);
+        slope=divide(F/2,den);
+    }
+    L z=std::clamp(divide(g-mul(c,d),den),-F,F);
+    L v=a[24],dz=0;
+    for (int k=23;k>=20;k--) {
+        dz=v+mul(z,dz);
+        v=a[k]+mul(z,v);
+    }
+    v+=a[35];
+    Switch alpha(x[1],138,204), beta(x[2],99,132);
+    L mix=n(F+z,2);
+    for (int i=0;i<5;i++) {
+        L rest=a[i]+mul(mix,a[i+10]-a[i]);
+        L stiffness=a[i+5]+mul(mix,a[i+15]-a[i+5]);
+        L rs=(i==0 || i>=3) ? a[i+25]-rest : 0;
+        rest+=mul(alpha.w,rs);
+        L rh=i!=2 ? a[i+30]-rest : 0;
+        L y=x[i]-rest-mul(beta.w,rh);
+        L half=n(mul(y,y),2),cost=mul(stiffness,half),weight=F;
+        if (y>0 && (i==1 || i==2)) {
+            L depth=(4+i)*F/4,scale=divide(depth,depth+cost);
+            cost=mul(cost,scale);
+            weight=mul(scale,scale);
+        }
+        v+=cost;
+        L gy=mul(mul(stiffness,y),weight);
+        grad[i]+=gy;
+        grad[2]-=mul(gy,mul(beta.d,rh));
+        L gr=i==2 ? gy : mul(gy,F-beta.w);
+        grad[1]-=mul(gr,mul(alpha.d,rs));
+        if (i==0 || i>=3) gr=mul(gr,F-alpha.w);
+        dz+=n(mul(mul(half,weight),a[i+15]-a[i+5])-mul(gr,a[i+10]-a[i]),2);
+    }
+    grad[5]=divide(dz,den);
+    L dp=mul(mul(grad[5],z),slope);
+    grad[3]+=mul(dp,mul(2*c,q))-mul(grad[5],d);
+    grad[4]+=mul(dp,mul(2*d,m))-mul(grad[5],c);
+    return v;
+}
+
+L path_change(const Pair* f, const L* a, L legacy, L* kick) {
+    // The active H-O edge is shorter than 1.32 A, the other longer
+    // than 1.33 A. Hence at most one active instance per four atoms.
+    int t=f[5].dist<sq((132*Q+99)/100) ? 0 : 1;
+    if (f[5-t].dist>=sq((132*Q+99)/100) || f[t].dist>=sq((165*Q+99)/100) ||
+        f[1-t].dist>=sq((204*Q+99)/100)) return 0;
+    const int edges[]={t,1-t,5-t,2,3,4+t};
+    constexpr int rises[][2]={{80,95},{85,100},{55,70},{128,161},{158,198},{133,165}};
+    constexpr int falls[][2]={{142,165},{165,204},{110,132}};
+    L r[6],w[6],dw[6];
+    for (int i=0;i<6;i++) {
+        auto& e=f[edges[i]];
+        r[i]=e.dist<sq(2*Q) ? e.r : root(e.dist);
+        Switch rise(r[i]<<8,rises[i][0],rises[i][1]);
+        w[i]=rise.w; dw[i]=rise.d;
+        if (i<3 && w[i]==F) {
+            Switch down(r[i]<<8,falls[i][0],falls[i][1]);
+            w[i]=F-down.w; dw[i]=-down.d;
+        }
+        if (!w[i]) return 0;
+    }
+    L x[6]={r[0]<<8,r[1]<<8,r[2]<<8},unit[6][3];
+    for (int j=0;j<6;j++) {
+        I dot=0;
+        int next=(j+1)%3;
+        for (int k=0;k<3;k++) {
+            L component=f[edges[j]].d[k];
+            unit[j][k]=n(I(component)*(j==4 && t ? F : -F),r[j]);
+            if (j<3) dot+=I(component)*f[edges[next]].d[k];
+        }
+        if (j<3) x[3+j]=std::clamp(n(dot*F,I(r[j])*r[next]),-F,F);
+    }
+    L grad[6]{}, value=basin(x,a,grad)-legacy;
+    L radial[6]={grad[0],grad[1],grad[2]},weight=F;
+    for (int j=0;j<6;j++) if (w[j]!=F || dw[j]) {
+        for (L& u : radial) u=mul(u,w[j]);
+        radial[j]+=mul(value,dw[j]);
+        value=mul(value,w[j]);
+        weight=mul(weight,w[j]);
+    }
+    for (int i=3;i<12;i++) {
+        L drop=mul(kick[i],weight);
+        kick[i]-=drop;
+        kick[i%3]+=drop;
+    }
+    const int head[]={1+t,2-t,3,3,2-t,3},tail[]={0,0,2-t,0,1+t,1+t};
+    for (int j=0;j<6;j++) for (int k=0;k<3;k++) {
+        L g=mul(radial[j],unit[j][k]);
+        if (j<3) for (int h : {j,(j+2)%3}) {
+            int other=h==j ? (j+1)%3 : h;
+            L dc=unit[other][k]-mul(x[3+h],unit[j][k]);
+            g+=divide(mul(mul(grad[3+h],weight),dc),x[j]);
+        }
+        L impulse=n(-I(g),4096);
+        kick[3*head[j]+k]+=impulse;
+        kick[3*tail[j]+k]-=impulse;
+    }
+    return value;
+}
+
 struct Observer {
     int links=0, contact=-1, since=-1;
     int occupied=0, longest=0, spells=0, first=0, running=0;
@@ -379,14 +509,25 @@ bool drift_ok(L* x, L* p, const L* kick) {
 
 // x,p[12], tables[6][401][4] (zero padded), out[11]. Mode -1 returns J
 // in p, 0 runs the stopping rule, positive values force a fixed tick count.
-// coeff[2][17] selects law 19, null selects law 18. Optional last[25]
+// coeff[2][17] selects law 19, null selects law 18. Law 20 appends
+// 36 entries to those 34 and requires the carbon_ea entry. Optional last[25]
 // records tick, coordinates and pre-kick staggered momenta at HOCO exit.
-extern "C" int carbon_db(int64_t* x, int64_t* p, const int64_t* tables,
-                         int mode, int limit, int wait, int64_t* out,
-                         const int64_t* coeff, int64_t* last) {
+template<bool ea>
+static int run_carbon(int64_t* x, int64_t* p, const int64_t* tables,
+                      int mode, int limit, int wait, int64_t* out,
+                      const int64_t* coeff, int64_t* last) {
     if (!x || !p || !tables || !out || mode < -1 || mode>600000 ||
         limit<1 || limit>600000 || wait<1 || wait>600000 || !safe(tables) ||
         (coeff && !safe_saddles(coeff))) return -1;
+    if constexpr (ea) {
+        if (!coeff) return -1;
+        // Keep lengths/cosines/tilt bounded and stiffnesses positive.
+        for (int i=0;i<36;i++) {
+            L k=coeff[34+i];
+            bool stiff=i<20 && i%10>=5;
+            if (stiff ? (k<=0 || k>100*F) : magnitude(k)>(i==35 ? 20 : 3)*F) return -1;
+        }
+    }
     if (last) last[0]=-1;
     Observer judge;
     Pair f[6]{};
@@ -412,6 +553,7 @@ extern "C" int carbon_db(int64_t* x, int64_t* p, const int64_t* tables,
         if (coeff) {
             v+=saddle(f,0,coeff,kick);
             v+=saddle(f,1,coeff,kick);
+            if constexpr (ea) v+=path_change(f,coeff+34,v,kick);
 #else
         L v;
         if (f[1].dist>=sq((252*Q+99)/100) && f[2].dist>=sq(2*Q) &&
@@ -422,6 +564,7 @@ extern "C" int carbon_db(int64_t* x, int64_t* p, const int64_t* tables,
             if (coeff) {
                 v+=saddle(f,0,coeff,kick);
                 v+=saddle(f,1,coeff,kick);
+                if constexpr (ea) v+=path_change(f,coeff+34,v,kick);
             }
 #endif
         }
@@ -454,6 +597,18 @@ extern "C" int carbon_db(int64_t* x, int64_t* p, const int64_t* tables,
             !drift_ok<mass[2]>(x+6,p+6,kick+6) || !drift_ok<mass[3]>(x+9,p+9,kick+9)) return -5;
 #endif
     }
+}
+
+extern "C" int carbon_db(int64_t* x, int64_t* p, const int64_t* tables,
+                         int mode, int limit, int wait, int64_t* out,
+                         const int64_t* coeff, int64_t* last) {
+    return run_carbon<false>(x,p,tables,mode,limit,wait,out,coeff,last);
+}
+
+extern "C" int carbon_ea(int64_t* x, int64_t* p, const int64_t* tables,
+                         int mode, int limit, int wait, int64_t* out,
+                         const int64_t* coeff, int64_t* last) {
+    return run_carbon<true>(x,p,tables,mode,limit,wait,out,coeff,last);
 }
 
 extern "C" int carbon(int64_t* x, int64_t* p, const int64_t* tables,

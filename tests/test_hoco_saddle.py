@@ -179,4 +179,107 @@ def test_exit_is_first_off_sample(legacy: bool) -> None:
             assert math.dist(*f.x[2:]) < 1.8*Q
         if tick < 25:
             f = f.step()
+
+
+
+# EA / RM-27c. The terminal oxygen is first in the input geometry.
+TRANS = (1.17630346, 1.33927676, .96068227, 127.09441841, 107.82710893, 180.)
+CIS = (1.18149153, 1.32640570, .97020803, 130.28467334, 108.10036500, 0.)
+
+
+def basin(*args: float, seam: bool = False) -> c.PathFrame:
+    f = cluster(*args, seam=seam)
+    return c.PathFrame(f.box, f.species, f.x, f.p)
+
+
+@pytest.mark.parametrize("site,target", [(TRANS, -29.59), (CIS, -27.82), (TS1, -.58), (TS2, 2.41)])
+def test_path_statics(site: tuple[float, ...], target: float) -> None:
+    f = basin(*site)
+    assert abs(electronic(f)-target) < 1.e-6
+    assert max(abs(x) for v in f.forces().kick for x in v) < 50
+    if site in (TS1, TS2):
+        assert f.forces() == cluster(*site).forces()
+        return
+    assert electronic(cluster(*site)) > 30.
+    for k, step in enumerate((.002, .002, .002, 1., 1., 1.)):
+        for shift in (step, -step):
+            z = list(site)
+            z[k] += shift
+            assert electronic(basin(*z)) > target+1.e-4
+
+
+@pytest.mark.parametrize("site", [
+    (1.18, 1.36, .98, 127., 107., 135.), (1.22, 1.24, 1.17, 139., 119., 26.),
+    (1.18, 1.78, 1.05, 158., 92., 164.), (1.55, 1.68, 1.19, 174., 109., 90.),
+    (1.17, 1.24, .97, 102., 82., 51.), (1.18, 1.19, .95, 105., 91., 10.),
+    (1.17, 1.35, .96, 101., 85., 32.), (1.15, 1.38, 1.1, 128., 94., 68.),
+])
+def test_path_chain_rule(site: tuple[float, ...]) -> None:
+    f = basin(*site, seam=True)
+    ev = f.forces()
+    assert ev == basin(*site).forces()
+    assert ev.potential == md.HOCO_PATH.potential(f.species, md.HOCO_PATH.neighbours(f.box, f.x))
+    assert all(sum(p[k] for p in ev.kick) == 0 for k in range(3))
+    perm = (1, 2, 3, 0)
+    rev = replace(f, x=tuple(f.x[i] for i in perm), species=tuple(f.species[i] for i in perm))
+    assert rev.forces().potential == ev.potential
+    assert rev.forces().kick == tuple(ev.kick[i] for i in perm)
+    for i, force in enumerate(ev.kick):
+        for k in range(3):
+            estimates: list[float] = []
+            for h in (2**18, 2**17):
+                energies: list[int] = []
+                for step in (-h, h):
+                    x = list(f.x)
+                    x[i] = sub.vector(*((t+step*(j == k)) % f.box for j, t in enumerate(x[i])))
+                    energies.append(replace(f, x=tuple(x)).forces().potential)
+                estimates.append((energies[0]-energies[1])*Q/(2*h*b.U))
+            # Cubic switches are C1. At their joins the central difference
+            # has a linear step error, removed by a two-scale extrapolation.
+            numerical = 2*estimates[1]-estimates[0]
+            assert force[k]/2**28 == pytest.approx(numerical, abs=5e-4)
+
+
+def test_path_domains_and_locality() -> None:
+    law = md.HOCO_PATH
+    assert (law.ID, law.RULESET, law.DOMAIN) == (20, 0x434D0013, b"st-chem-v19")
+    f = basin(1.18, 1.32, 1.07, 131., 109., 159., seam=True)
+    parent = law.genesis(f, Fraction(1, 100))
+    receipt = law.audit_block(parent)
+    assert type(receipt) is c.PathReceipt
+    assert law.verify(parent, receipt) == receipt.state
+    assert law.undo(receipt) == parent
+    assert receipt.state.frame.momentum() == b.ZERO
+    assert law.start(f, 0).frame.p == sub.scale(f.forces().kick, 7)
+    with pytest.raises(ValueError):
+        md.HOCO_SADDLE.verify(parent, receipt)
+    with pytest.raises(ValueError):
+        law.potential((False,), {})
+    with pytest.raises(ValueError):
+        law.genesis(cluster(*TRANS), 0)
+    far = tuple(sub.vector(*((t+50*Q) % f.box for t in p)) for p in f.x)
+    pair = replace(f, x=f.x+far, p=f.p*2, species=f.species*2)
+    assert pair.forces().potential == 2*f.forces().potential
+    assert pair.forces().kick == f.forces().kick*2
+    linear = cluster(1.10650205, 1.62817646, .94196726, 180., 108., 0.)
+    assert abs(electronic(linear)+18.30351366) < 1.e-6
+    assert electronic(c.PathFrame(linear.box, linear.species, linear.x, linear.p)) > -18.
+
+
+@NATIVE
+def test_path_native() -> None:
+    rng = Random(124527)
+    for _ in range(240):
+        f = basin(rng.uniform(.9, 1.66), rng.uniform(1., 2.08), rng.uniform(.65, 1.33),
+                  rng.uniform(87, 179), rng.uniform(75, 153), rng.uniform(-180, 180))
+        if min(math.dist(u, v) for u, v in combinations(f.x, 2)) < Q/8:
+            continue
+        for g in (f, replace(f, x=(f.x[0], f.x[2], f.x[1], f.x[3]))):
+            assert ex.observe(g, -1)[1].p == g.forces().kick
+    for s, h in ((1.32, .98), (1.45, 1.14), (1.87, .96)):
+        f = basin(1.17, s, h, 130., 111., 40.)
+        _, end, _ = ex.observe(f, 100)
+        for _ in range(100):
+            end = end.undo()
+        assert end == f
     assert f == end

@@ -1,4 +1,4 @@
-"""RM-27 and RM-27b campaigns. See runs/2026-12-30_rm27.md and runs/2026-12-31_rm27b.md."""
+"""CO + OH campaigns. See runs/2026-12-30_rm27.md and runs/2026-12-31_rm27{b,c}.md."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import hashlib
 import math
 import multiprocessing as mp
 from collections import Counter
+from fractions import Fraction
 from functools import cache
 from itertools import combinations
 from pathlib import Path
@@ -62,9 +63,11 @@ def _arm(g: Random, kind: int, kt: float) -> b.Vector:
             return v
 
 
-def launch(temp: int, i: int, *, saddle: bool = False) -> tuple[c.Frame, float, float]:
+def launch(temp: int, i: int, *, saddle: bool = False, path: bool = False) -> tuple[c.Frame, float, float]:
     """Two independent internal canonical pairs and flux-weighted relative motion."""
-    g = Random(db_seed(temp, i) if saddle else seed(temp, i))
+    if path and saddle:
+        raise ValueError("multiple carbon laws")
+    g = Random(ea_seed(temp, i) if path else db_seed(temp, i) if saddle else seed(temp, i))
     kt = qct.KB * temp
     impact = RADIUS * math.sqrt(g.random())
     energy = -kt * (math.log(1 - g.random()) + math.log(1 - g.random()))
@@ -88,7 +91,7 @@ def launch(temp: int, i: int, *, saddle: bool = False) -> tuple[c.Frame, float, 
         p.extend((first, (momentum - first[0], -first[1], -first[2])))
     if any(l < 2 <= r for l, r in b.neighbours(qct.BOX, tuple(x))):
         raise ArithmeticError("launch overlap")
-    cls = c.HocoFrame if saddle else c.Frame
+    cls = c.PathFrame if path else c.HocoFrame if saddle else c.Frame
     full = cls(qct.BOX, SP, tuple(x), tuple(p))
     return cls(qct.BOX, SP, full.x, b.plus(full.p, full.forces().kick, -1)), impact, energy
 
@@ -283,16 +286,18 @@ def survival(events: list[tuple[int, bool]]) -> tuple[list[float | None], list[f
     return quantiles, tails
 
 
-def read_raw(path: Path, *, saddle: bool = False) -> dict[int, list[dict[str, str]]]:
+def read_raw(path: Path, *, saddle: bool = False, ea: bool = False) -> dict[int, list[dict[str, str]]]:
+    if ea and saddle:
+        raise ValueError("multiple carbon laws")
     groups: dict[int, list[dict[str, str]]] = {t: [] for t in PLAN}
     roots: set[str] = set()
     with path.open(encoding="ascii", newline="") as f:
         reader = csv.DictReader(f, delimiter="\t")
         if reader.fieldnames != (RAW+EXTRA if saddle else RAW):
             raise ValueError("header")
-        plan = DB_PLAN if saddle else PLAN
+        plan = EA_PLAN if ea else DB_PLAN if saddle else PLAN
         for row, (temp, i) in zip(reader, ((t, j) for t, n in plan.items() for j in range(n)), strict=True):
-            expected = db_seed(temp, i) if saddle else seed(temp, i)
+            expected = ea_seed(temp, i) if ea else db_seed(temp, i) if saddle else seed(temp, i)
             if (int(row["T"]), int(row["index"]), int(row["seed"])) != (temp, i, expected):
                 raise ValueError("trajectory order")
             root = row["start_root"]
@@ -393,8 +398,9 @@ def db_seed(temp: int, i: int) -> int:
 
 
 @cache
-def _observer() -> Any:
-    fn = ct.CDLL(str(Path(__file__).resolve().with_name("_carbon_db.so"))).carbon_db
+def _observer(ea: bool = False) -> Any:
+    library = ct.CDLL(str(Path(__file__).resolve().with_name("_carbon_db.so")))
+    fn = library.carbon_ea if ea else library.carbon_db
     ptr = ct.POINTER(ct.c_int64)
     fn.argtypes = [ptr, ptr, ptr, ct.c_int, ct.c_int, ct.c_int, ptr, ptr, ptr]
     fn.restype = ct.c_int
@@ -402,19 +408,25 @@ def _observer() -> Any:
 
 
 @cache
-def _coeff() -> Any:
-    return (ct.c_int64 * 34)(*(k for row in c.COEFFICIENTS for k in row))
+def _coeff(ea: bool = False) -> Any:
+    values = tuple(k for row in c.COEFFICIENTS for k in row)
+    if ea:
+        values += c.PATH_COEFF
+    if len(values) != (70 if ea else 34) or any(type(v) is not int or abs(v) > 100*c.F for v in values):
+        raise ArithmeticError("native coefficients")
+    return (ct.c_int64 * len(values))(*values)
 
 
 def observe(frame: c.Frame, mode: int = 0) -> tuple[tuple[int, ...], c.Frame, c.Frame | None]:
     cls = type(frame)
-    if (cls not in (c.Frame, c.HocoFrame) or frame.species != SP or frame.box != qct.BOX
+    if (cls not in (c.Frame, c.HocoFrame, c.PathFrame) or frame.species != SP or frame.box != qct.BOX
             or frame.momentum() != b.ZERO or type(mode) is not int or not -1 <= mode <= 600000):
         raise ValueError("observer input")
     x, p = ((ct.c_int64 * 12)(*(v for row in data for v in row)) for data in (frame.x, frame.p))
     out, last = (ct.c_int64 * 11)(), (ct.c_int64 * 25)()
-    args = _coeff() if cls is c.HocoFrame else None
-    error = _observer()(x, p, _tables(), mode, LIMIT, WAIT, out, args, last)
+    ea = cls is c.PathFrame
+    args = _coeff(ea) if cls is not c.Frame else None
+    error = _observer(ea)(x, p, _tables(), mode, LIMIT, WAIT, out, args, last)
     if error:
         raise ArithmeticError(f"observer error {error}")
 
@@ -450,34 +462,40 @@ def detailed(job: tuple[int, int, bool]) -> tuple[object, ...]:
 
 
 def db_run(folder: Path, workers: int) -> None:
-    """Restart only on complete, verified 1000-launch shard boundaries."""
     check_db()
+    _run_batches(folder, workers, ea=False)
+
+
+def _run_batches(folder: Path, workers: int, *, ea: bool) -> None:
+    """Restart only on complete, verified 1000-launch shard boundaries."""
+    plan = EA_PLAN if ea else DB_PLAN
+    label = "ea-" if ea else ""
     _tables()
     folder.mkdir(parents=True, exist_ok=True)
     with mp.get_context("fork").Pool(workers) as pool:
-        for t, count in DB_PLAN.items():
+        for t, count in plan.items():
             for first in range(0, count, 1000):
-                name = folder / f"{t}-{first:05d}.tsv"
+                name = folder / f"{label}{t}-{first:05d}.tsv"
                 mark = name.with_suffix(".sha256")
                 if mark.exists():
                     if mark.read_text().strip() != hashlib.sha256(name.read_bytes()).hexdigest():
                         raise ValueError("shard hash")
                     continue
-                batch = [(t, i, True) for i in range(first, first+1000)]
+                batch = [(t, i, True) for i in range(first, min(first+1000, count))]
                 tmp = name.with_suffix(".partial")
                 with tmp.open("w", encoding="ascii", newline="") as stream:
                     writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-                    writer.writerows(pool.imap(detailed, batch, chunksize=4))
+                    writer.writerows(pool.imap(_ea_row if ea else detailed, batch, chunksize=4))
                 tmp.replace(name)
                 digest = hashlib.sha256(name.read_bytes()).hexdigest()
                 mark.write_text(digest+"\n")
                 print(name, digest, flush=True)
-    raw = folder / "rm27b.tsv"
+    raw = folder / ("rm27c.tsv" if ea else "rm27b.tsv")
     with raw.open("wb") as out:
-        out.write(("\t".join(RAW+EXTRA)+"\n").encode("ascii"))
-        for t, count in DB_PLAN.items():
+        out.write(("\t".join(RAW if ea else RAW+EXTRA)+"\n").encode("ascii"))
+        for t, count in plan.items():
             for first in range(0, count, 1000):
-                out.write((folder/f"{t}-{first:05d}.tsv").read_bytes())
+                out.write((folder/f"{label}{t}-{first:05d}.tsv").read_bytes())
     print("raw SHA-256", hashlib.sha256(raw.read_bytes()).hexdigest())
 
 
@@ -618,14 +636,134 @@ def mode_sensitivity(path: Path, prefix: Path, saddle: bool, workers: int) -> No
          "T sample products sym_low antisym_low bend_pair_low any_low any_fraction diagnostic_k ratio", rows)
 
 
+EA = Path("runs/2026-12-31_rm27c")
+EA_PIN = "0a4ce3ee5e8de96bd98e7dfb04687aec12e533fff6d72c3e29be31a5b3347873"
+EA_PLAN = {1000: 24000, 1500: 16000, 2000: 12000}
+EA_BAND = (100, 1000)
+
+
+def check_ea() -> None:
+    check_db()
+    if hashlib.sha256(Path(f"{EA}_REGISTRATION.md").read_bytes()).hexdigest() != EA_PIN:
+        raise ValueError("RM-27c registration")
+
+
+def ea_seed(temp: int, i: int) -> int:
+    if type(temp) is not int or temp not in EA_PLAN or type(i) is not int or not 0 <= i < EA_PLAN[temp]:
+        raise ValueError("RM-27c index")
+    return 27220261231 * 10**7 + 1000 * temp + i
+
+
+def _ea_row(job: tuple[int, int, bool]) -> tuple[object, ...]:
+    t, i, _ = job
+    start, impact, energy = launch(t, i, path=True)
+    stats, end, _ = observe(start)
+    change = end.energy() - start.energy()
+    if not abs(change) <= Fraction(stats[10]+12, c.F) <= Fraction(1, 10):
+        raise ArithmeticError("RM-27c energy audit")
+    return (t, i, ea_seed(t, i), impact, energy, start.root(), *stats, float(change), end.root())
+
+
+def ea_run(folder: Path, workers: int) -> None:
+    check_ea()
+    _run_batches(folder, workers, ea=True)
+
+
+def ea_gate(rates: dict[int, Fraction], medians: dict[int, float | None]) -> tuple[object, ...]:
+    """Endpoint secant of ln(k) vs 1/T. Use exact inclusive gates on the supplied rate scales."""
+    if rates.keys() != EA_PLAN.keys() or medians.keys() != EA_PLAN.keys() or any(v < 0 for v in rates.values()):
+        raise ValueError("RM-27c inputs")
+    ref = {t: Fraction(evaluated(t)) for t in EA_PLAN}
+    rates_ok = all(ref[t] <= 3*k and k <= 3*ref[t] for t, k in rates.items())
+    residence_ok = all(v is not None and EA_BAND[0] <= v <= EA_BAND[1] for v in medians.values())
+    a, d = 1000, 2000
+    dx = 1/d - 1/a
+    q = ref[d]/ref[a]
+    reference = math.log(q) / dx
+    slope = error = None
+    slope_ok = False
+    if rates[a] and rates[d]:
+        ratio = rates[d]/rates[a]
+        slope = math.log(ratio) / dx
+        error = abs(slope/reference - 1)
+        # q>1. Squaring cancels the half-integer exponents at both cutoffs.
+        slope_ok = q <= ratio**2 <= q**3
+    verdict = "PASS" if rates_ok and slope_ok and residence_ok else "FAIL"
+    return (a, d, slope, reference, error, *EA_BAND, int(rates_ok), int(slope_ok), int(residence_ok), verdict)
+
+
+def first_median(events: list[tuple[int, bool]]) -> float | None:
+    """First tick with KM survival at or below one half, with exact tie handling."""
+    remaining = len(events)
+    survival_prob = Fraction(1)
+    counts = Counter(events)
+    for tick in sorted({t for t, _ in events}):
+        exits = counts[tick, False]
+        survival_prob *= Fraction(remaining-exits, remaining)
+        if 2*survival_prob <= 1:
+            return tick*qct.DT
+        remaining -= exits + counts[tick, True]
+    return None
+
+
+def ea_score(path: Path, prefix: Path) -> None:
+    check_ea()
+    groups = read_raw(path, ea=True)
+    print("input SHA-256", hashlib.sha256(path.read_bytes()).hexdigest())
+    rates: dict[int, Fraction] = {}
+    medians: dict[int, float | None] = {}
+    outcomes: list[tuple[object, ...]] = []
+    for t, rows in groups.items():
+        counts = Counter(int(r["status"]) for r in rows)
+        n, k = len(rows), counts[1]
+        events = [first_spell(r) for r in rows if int(r["spells"])]
+        q50 = first_median(events)
+        medians[t] = q50
+        # Diagnostic bounds on the empirical lower median of the finite
+        # sample. Complete every censor at its observation time or at infinity.
+        rank = (len(events)-1)//2
+        exits = sorted(tick for tick, censored in events if not censored)
+        earliest = sorted(tick for tick, _ in events)[rank]*qct.DT if events else None
+        latest = exits[rank]*qct.DT if events and rank < len(exits) else None
+        residents = sum(r["status"] == "2" and int(r["running"]) > 0 for r in rows)
+        scale, ref = flux(t)*electronic(t), Fraction(evaluated(t))
+        rates[t] = Fraction(scale)*k/n
+        ratio = rates[t]/ref
+        lo, hi = interval(k, n)
+        outcomes.append((
+            t, n, sum(int(r["ticks"]) for r in rows), counts[0], k, counts[2], counts[3],
+            sum(int(r["contact"]) >= 0 for r in rows), len(events), residents,
+            residents/len(events) if events else None, sum(flag for _, flag in events), q50,
+            int(q50 is not None and EA_BAND[0] <= q50 <= EA_BAND[1]), scale,
+            float(rates[t]), scale*lo, scale*hi, float(ref), float(ratio), int(1 <= 3*ratio and ratio <= 3),
+            math.sqrt((n-k)/(n*k)) if k else None, (k+counts[2]+counts[3])*scale/n/float(ref),
+            max(int(r["drift_Q40"])+12 for r in rows)/c.F, max(abs(float(r["delta_eV"])) for r in rows),
+            earliest, latest, sum(r["status"] == "1" and int(r["spells"]) > 0 for r in rows),
+        ))
+    decision = ea_gate(rates, medians)
+    _tsv(Path(f"{prefix}_outcomes.tsv"),
+         "T N steps return hit timeout guard contact ever_HOCO residents residents_per_ever first_censored "
+         "first_KM_median_fs residence_ok weighted_flux k_raw lo95 hi95 k_ref ratio rate_ok MC_rel_sigma "
+         "all_unresolved_ratio max_drift_bound_eV max_endpoint_eV empirical_min_fs empirical_max_fs hits_via_HOCO", outcomes)
+    _tsv(Path(f"{prefix}_gate.tsv"),
+         "T1 T2 slope_K ref_slope_K relative_error median_min_fs median_max_fs rates_ok slope_ok residence_ok verdict",
+         [decision])
+    print("RM-27c", decision)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("statics", "run", "score", "db-run", "diagnose", "db-score", "modes", "db-modes"))
+    parser.add_argument("action", choices=("statics", "run", "score", "db-run", "diagnose", "db-score", "modes",
+                                           "db-modes", "ea-run", "ea-score"))
     parser.add_argument("--raw", type=Path, default=Path("rm27.tsv"))
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--prefix", type=Path, default=PREFIX)
     args = parser.parse_args()
-    if args.action == "db-run":
+    if args.action == "ea-run":
+        ea_run(args.raw, args.workers)
+    elif args.action == "ea-score":
+        ea_score(args.raw, args.prefix if args.prefix != PREFIX else EA)
+    elif args.action == "db-run":
         db_run(args.raw, args.workers)
     elif args.action in ("modes", "db-modes"):
         mode_sensitivity(args.raw, args.prefix, args.action == "db-modes", args.workers)

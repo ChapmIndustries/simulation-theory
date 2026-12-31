@@ -48,6 +48,7 @@ from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH as ZELDOVICH
 from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH_ENTRY as ZELDOVICH_ENTRY
 from simtheory.contracts.reactive_md.spin import SINGLET_CAPTURE as SINGLET_CAPTURE
 from simtheory.contracts.reactive_md.spin import SPIN_WEIGHTED as SPIN_WEIGHTED
+from simtheory.contracts.reactive_md.zeldovich_saddle import ZELDOVICH_SADDLE as ZELDOVICH_SADDLE
 
 if TYPE_CHECKING:
     import numpy as np

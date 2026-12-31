@@ -1,4 +1,4 @@
-"""Shared Zeldovich (law 15) campaign helpers: RM-23 sampling and the native _air kernel.
+"""Shared Zeldovich (laws 15 and 21) sampling and optional native _air kernel.
 
 Moved from experiments/zeldovich.py so other experiments import them from the package.
 Compile experiments/zeldovich.cpp as experiments/_air.so.
@@ -16,6 +16,7 @@ from typing import Any
 from simtheory import qct
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts.reactive_md import nitrogen as air
+from simtheory.contracts.reactive_md import zeldovich_saddle as saddle
 
 PIN = "aec9259a206a9cf6d8be761be16fbadbae5c01650d4c0ed5ba546c089de65b81"
 PREFIX = Path("runs/2026-12-30_rm23")
@@ -36,8 +37,9 @@ def launch(case: int, i: int) -> tuple[air.Frame, float, float, float, float]:
 
 
 @cache
-def _library() -> Any:
-    fn = ct.CDLL(str(Path(__file__).resolve().parents[2] / "experiments" / "_air.so")).integrate
+def _library(law21: bool = False) -> Any:
+    library = ct.CDLL(str(Path(__file__).resolve().parents[2] / "experiments" / "_air.so"))
+    fn = library.integrate_saddle if law21 else library.integrate
     ptr = ct.POINTER(ct.c_int64)
     fn.argtypes = [ct.c_int, ptr, ptr, ptr, ptr, ct.c_int, ct.c_int, ct.c_int, ptr]
     fn.restype = ct.c_int
@@ -58,7 +60,7 @@ def native(
     if (
         type(case) is not int
         or case not in COUNTS
-        or type(frame) is not air.Frame
+        or type(frame) not in (air.Frame, saddle.Frame)
         or type(reverse) is not bool
         or frame.species != (qct.REVERSE_AIR if reverse else qct.AIR_SPECIES)[case]
         or frame.box != qct.BOX
@@ -70,11 +72,12 @@ def native(
     x, p = ((ct.c_int64 * 9)(*(v for row in data for v in row)) for data in (frame.x, frame.p))
     out = (ct.c_int64 * 6)()
     channel = -case if reverse else case
-    err = _library()(channel, x, p, _knots(4), _knots(5 if case == 6 else 2), mode, LIMIT, WAIT, out)
+    fn = _library(True) if type(frame) is saddle.Frame else _library()
+    err = fn(channel, x, p, _knots(4), _knots(5 if case == 6 else 2), mode, LIMIT, WAIT, out)
     if err:
         raise ArithmeticError(f"native error {err}")
     pos, mom = (tuple((v[k], v[k + 1], v[k + 2]) for k in (0, 3, 6)) for v in (x, p))
-    end = air.Frame(frame.box, frame.species, pos, mom, frame.tick + out[0])
+    end = type(frame)(frame.box, frame.species, pos, mom, frame.tick + out[0])
     if end.momentum() != frame.momentum():
         raise ArithmeticError("momentum")
     return tuple(out), end

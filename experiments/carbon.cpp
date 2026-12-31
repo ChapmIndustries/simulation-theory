@@ -22,7 +22,19 @@ constexpr I even(I a, I m) {
     return a < 0 ? -q : q;
 }
 constexpr L n(I a, I m) { return L(even(a,m)); }
-constexpr L mul(L x, L y) { return n(I(x)*y,F); }
+constexpr L mul(L x, L y) {
+#if defined(CARBON_FAST_MUL) && !defined(CARBON_REFERENCE)
+    // Floor quotient and nonnegative remainder, also for negative
+    // products. Round up above half or at half with odd quotient.
+    static_assert((I(-1)>>40)==-1);
+    I product=I(x)*y;
+    L q=L(product>>40);
+    uint64_t r=uint64_t(product)&(F-1);
+    return q+(r+(q&1)>F/2);
+#else
+    return n(I(x)*y,F);
+#endif
+}
 constexpr L A0 = n(I(44192422881)*F,1000000000);
 constexpr L B = n(I(12928893272)*F,1000000000);
 
@@ -77,9 +89,8 @@ struct Pair {
             dist+=sq(d[k]);
         }
     }
-    bool radial(const L* table) {
-        a=0;
-        if (dist>=sq(2*Q)) return false;
+    // Requires Q/8 <= distance < 2Q. Both callers enforce this.
+    void length() {
 #ifdef CARBON_REFERENCE
         r=root(dist);
 #else
@@ -100,6 +111,11 @@ struct Pair {
         r=L(2*u);
         r+=sq(r+1)<=dist;
 #endif
+    }
+    bool radial(const L* table) {
+        a=0;
+        if (dist>=sq(2*Q)) return false;
+        length();
         L k=200*r/Q, t=200*r%Q;
         cubic(table+4*k,t,rep,dr);
         cubic(table+4*k+2,t,a,da);
@@ -365,6 +381,27 @@ L basin(const L* x,const L* a,L* grad) {
     return v;
 }
 
+// On the exact flat part of all windows the four-body replacement
+// cancels all legacy potential and impulses. Test the integer input to
+// Switch, not its rounded weight (the derivative could still be live).
+constexpr int rises[][2]={{80,95},{85,100},{55,70},{128,161},{158,198},{133,165}};
+constexpr int falls[][2]={{142,165},{165,204},{110,132}};
+#ifndef CARBON_REFERENCE
+bool plateau(Pair* f) {
+    int t=f[5].dist<sq((132*Q+99)/100) ? 0 : 1;
+    const int edges[]={t,1-t,5-t,2,3,4+t};
+    for (int j=0;j<6;j++) {
+        I d=f[edges[j]].dist;
+        // floor(sqrt(d)) << 8 must lie within the closed Q40 bounds.
+        if (d<sq((hundredths(rises[j][1])+255)>>8)) return false;
+        if (j<3 && d>=sq((hundredths(falls[j][0])>>8)+1)) return false;
+    }
+    for (int j=0;j<3;j++) f[edges[j]].length();
+    return true;
+}
+#endif
+
+template<bool flat=false>
 L path_change(const Pair* f, const L* a, L legacy, L* kick) {
     // The active H-O edge is shorter than 1.32 A, the other longer
     // than 1.33 A. Hence at most one active instance per four atoms.
@@ -372,11 +409,14 @@ L path_change(const Pair* f, const L* a, L legacy, L* kick) {
     if (f[5-t].dist>=sq((132*Q+99)/100) || f[t].dist>=sq((165*Q+99)/100) ||
         f[1-t].dist>=sq((204*Q+99)/100)) return 0;
     const int edges[]={t,1-t,5-t,2,3,4+t};
-    constexpr int rises[][2]={{80,95},{85,100},{55,70},{128,161},{158,198},{133,165}};
-    constexpr int falls[][2]={{142,165},{165,204},{110,132}};
+    constexpr int count=flat ? 3 : 6;
     L r[6],w[6],dw[6];
-    for (int i=0;i<6;i++) {
+    for (int i=0;i<count;i++) {
         auto& e=f[edges[i]];
+        if constexpr (flat) {
+            r[i]=e.r;
+            continue;
+        }
         r[i]=e.dist<sq(2*Q) ? e.r : root(e.dist);
         Switch rise(r[i]<<8,rises[i][0],rises[i][1]);
         w[i]=rise.w; dw[i]=rise.d;
@@ -387,7 +427,7 @@ L path_change(const Pair* f, const L* a, L legacy, L* kick) {
         if (!w[i]) return 0;
     }
     L x[6]={r[0]<<8,r[1]<<8,r[2]<<8},unit[6][3];
-    for (int j=0;j<6;j++) {
+    for (int j=0;j<count;j++) {
         I dot=0;
         int next=(j+1)%3;
         for (int k=0;k<3;k++) {
@@ -399,19 +439,19 @@ L path_change(const Pair* f, const L* a, L legacy, L* kick) {
     }
     L grad[6]{}, value=basin(x,a,grad)-legacy;
     L radial[6]={grad[0],grad[1],grad[2]},weight=F;
-    for (int j=0;j<6;j++) if (w[j]!=F || dw[j]) {
+    if constexpr (!flat) for (int j=0;j<6;j++) if (w[j]!=F || dw[j]) {
         for (L& u : radial) u=mul(u,w[j]);
         radial[j]+=mul(value,dw[j]);
         value=mul(value,w[j]);
         weight=mul(weight,w[j]);
     }
-    for (int i=3;i<12;i++) {
+    if constexpr (!flat) for (int i=3;i<12;i++) {
         L drop=mul(kick[i],weight);
         kick[i]-=drop;
         kick[i%3]+=drop;
     }
     const int head[]={1+t,2-t,3,3,2-t,3},tail[]={0,0,2-t,0,1+t,1+t};
-    for (int j=0;j<6;j++) for (int k=0;k<3;k++) {
+    for (int j=0;j<count;j++) for (int k=0;k<3;k++) {
         L g=mul(radial[j],unit[j][k]);
         if (j<3) for (int h : {j,(j+2)%3}) {
             int other=h==j ? (j+1)%3 : h;
@@ -512,12 +552,12 @@ bool drift_ok(L* x, L* p, const L* kick) {
 // coeff[2][17] selects law 19, null selects law 18. Law 20 appends
 // 36 entries to those 34 and requires the carbon_ea entry. Optional last[25]
 // records tick, coordinates and pre-kick staggered momenta at HOCO exit.
-template<bool ea>
+template<bool ea, bool fa=false>
 static int run_carbon(int64_t* x, int64_t* p, const int64_t* tables,
                       int mode, int limit, int wait, int64_t* out,
-                      const int64_t* coeff, int64_t* last) {
+                      const int64_t* coeff, int64_t* last, bool resume=false) {
     if (!x || !p || !tables || !out || mode < -1 || mode>600000 ||
-        limit<1 || limit>600000 || wait<1 || wait>600000 || !safe(tables) ||
+        limit<1 || limit>(fa ? 510000000 : 600000) || wait<1 || wait>600000 || !safe(tables) ||
         (coeff && !safe_saddles(coeff))) return -1;
     if constexpr (ea) {
         if (!coeff) return -1;
@@ -532,7 +572,23 @@ static int run_carbon(int64_t* x, int64_t* p, const int64_t* tables,
     Observer judge;
     Pair f[6]{};
     I initial=0, drift=0;
-    for (int t=0;;t++) {
+    int begin=0;
+    if constexpr (fa) {
+        if (resume) {
+            // Start at an already observed timeout. The guard ensures
+            // contact+limit and all counters still fit in a signed int.
+            if (out[1]!=2 || out[2]<0 || out[2]>1800000 || out[0]<out[2] ||
+                out[0]>=out[2]+limit || out[8]<0 || out[8]>63 || out[10]<0 ||
+                out[11]<-1 || out[11]>out[0]) return -6;
+            for (int j=3;j<=7;j++) if (out[j]<0 || out[j]>out[0]+1) return -6;
+            begin=int(out[0]);
+            judge={int(out[8]),int(out[2]),int(out[11]),int(out[3]),int(out[4]),
+                   int(out[5]),int(out[6]),int(out[7])};
+            initial=out[12];
+            drift=out[10];
+        }
+    }
+    for (int t=begin;;t++) {
         for (int k=0;k<12;k++) {
             if (x[k]<1024*Q || x[k]>=3072*Q || magnitude(p[k])>=(I(1)<<52)) return -2;
         }
@@ -541,7 +597,7 @@ static int run_carbon(int64_t* x, int64_t* p, const int64_t* tables,
             if (f[e].dist<sq(Q/8)) return -3;
         }
         int prior=judge.running;
-        int result=judge.update(t,f,x,p,limit,wait);
+        int result=(resume && t==begin) ? -1 : judge.update(t,f,x,p,limit,wait);
         if (last && prior && !judge.running) {
             last[0]=t;
             std::copy_n(x,12,last+1);
@@ -559,6 +615,8 @@ static int run_carbon(int64_t* x, int64_t* p, const int64_t* tables,
         if (f[1].dist>=sq((252*Q+99)/100) && f[2].dist>=sq(2*Q) &&
             f[3].dist>=sq(2*Q) && f[4].dist>=sq(2*Q)) {
             v=isolated<0>(f[0],tables,kick)+isolated<5>(f[5],tables,kick);
+        } else if (fa && plateau(f)) {
+            v=path_change<true>(f,coeff+34,0,kick);
         } else {
             v=evaluate(f,tables,kick);
             if (coeff) {
@@ -570,7 +628,8 @@ static int run_carbon(int64_t* x, int64_t* p, const int64_t* tables,
         }
         I energy=v+kinetic<mass[0]>(p,kick)+kinetic<mass[1]>(p+3,kick+3)
                   +kinetic<mass[2]>(p+6,kick+6)+kinetic<mass[3]>(p+9,kick+9);
-        if (!t) initial=energy;
+        if (!t && !resume) initial=energy;
+        if (resume && t==begin && (v!=out[9] || magnitude(energy-initial)>drift)) return -7;
         drift=std::max(drift,magnitude(energy-initial));
         if (drift>std::numeric_limits<L>::max()) return -4;
         if (mode==-1 || (mode==0 ? result>=0 : t==mode)) {
@@ -578,6 +637,11 @@ static int run_carbon(int64_t* x, int64_t* p, const int64_t* tables,
             out[3]=judge.occupied; out[4]=judge.longest; out[5]=judge.spells;
             out[6]=judge.first; out[7]=judge.running; out[8]=judge.links;
             out[9]=v; out[10]=L(drift);
+            if constexpr (fa) {
+                if (magnitude(initial)>std::numeric_limits<L>::max()) return -4;
+                out[11]=judge.since;
+                out[12]=L(initial);
+            }
             if (mode==-1) std::copy_n(kick,12,p);
             return 0;
         }
@@ -609,6 +673,15 @@ extern "C" int carbon_ea(int64_t* x, int64_t* p, const int64_t* tables,
                          int mode, int limit, int wait, int64_t* out,
                          const int64_t* coeff, int64_t* last) {
     return run_carbon<true>(x,p,tables,mode,limit,wait,out,coeff,last);
+}
+
+// RM-27d. in/out[13] = EA's 11 counters plus retention start and
+// launch energy Q40. x,p contain the exact staggered boundary state.
+extern "C" int carbon_fa(int64_t* x, int64_t* p, const int64_t* tables,
+                         int resume, int limit, int wait, int64_t* out,
+                         const int64_t* coeff) {
+    if (resume!=0 && resume!=1) return -1;
+    return run_carbon<true,true>(x,p,tables,0,limit,wait,out,coeff,nullptr,resume);
 }
 
 extern "C" int carbon(int64_t* x, int64_t* p, const int64_t* tables,

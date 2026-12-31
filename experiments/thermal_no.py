@@ -1,4 +1,4 @@
-"""Registered RM-26, RM-26b and RM-26c runs. Only analysis and the clock use floats."""
+"""Registered RM-26 series and RM-32. Only analysis and the clock use floats."""
 
 from __future__ import annotations
 
@@ -1039,6 +1039,526 @@ def eb_analyze(root: Path, cache: Path | None) -> None:
     print("RM-26c", "PASS" if all(s["decision"] == "PASS" for s in tables["rates"]) else "FAIL")
 
 
+FE_NAME = "2026-12-31_rm32"
+FE_PIN = "9ac44ec784bd9a1bbfa0a83db230fb0d8b2a70f8ac42bdcae60cc7b7ed2b9dc5"
+FE_OLD = "b97e608b0ab8d8b6d8d3398be6e64e1b7d6dfc1ead85e9270f48159d10b00ea9"
+FE_RATES = "b15c1aa5f27dd6cefb4774b3d18c879dac44bfa68e9a5f85aea600b9614fceea"
+FE_FIELDS = ("N", "O", "N2", "O2", "NO", "other_N", "other_O")
+FE_SUMS = (*FE_FIELDS, "NO_N", "O_N2", "NO_O", "N_O2", "NO_NO", "N2_O2", "kin_O", "kin_N")
+FE_LOOKS = range(32, 161, 16)
+FE_SECONDS = 6550
+
+
+def fe_pins() -> None:
+    eb_seed(2500, 0)
+    for name, pin in (
+        ("rm32_REGISTRATION.md", FE_PIN),
+        ("rm26c_audit.tsv", FE_OLD),
+        ("rm30_rates.tsv", FE_RATES),
+    ):
+        path = Path("runs/2026-12-31_" + name)
+        h.check(hashlib.sha256(path.read_bytes()).hexdigest() == pin, name)
+    h.check(air.ENTRY_ID == 16, "RM-32 dry run requires law 16")
+
+
+def fe_inventory(n: int, o: int, n2: int, o2: int, no: int) -> h.Row:
+    """Two independent element ledgers. No rounding or unassigned dissociations."""
+    values = (n, o, n2, o2, no, EB_N - n - 2 * n2 - no, 2 * EB_O2 - o - 2 * o2 - no)
+    h.check(all(type(v) is int and v >= 0 for v in values), "atom inventory")
+    return (*values, no * n, o * n2, no * o, n * o2, no * (no - 1), n2 * o2)
+
+
+def fe_turnover(bins: list[Record]) -> bool:
+    if len(bins) not in FE_LOOKS:
+        return False
+    cut = 3 * len(bins) // 4
+    best = max(row["sum_NO"] for row in bins[:cut])
+    return best > 0 and 10 * max(row["sum_NO"] for row in bins[cut:]) <= 9 * best
+
+
+def fe_block(
+    graph: set[b.Edge],
+    inventory: h.Row,
+    raw: bytes,
+    tick: int,
+    snap: h.Snapshot,
+) -> tuple[h.Row, list[h.Row]]:
+    """Apply simultaneous saturated edge changes before each positive phase census."""
+    updates = tuple(r for r in h.observations(raw) if r[1] < 2)
+    changed: dict[int, h.Row] = {}
+    if updates:
+        it = h.census_changes(EB_SP, tuple(graph), updates)
+        next(it)
+        for c in it:
+            h.check(tick < c.tick <= tick + 8, "observer outside block")
+            changed[c.tick] = fe_inventory(len(c.free_n), len(c.free_o), c.n2, len(c.o2), len(c.no))
+        for _, added, i, j in updates:
+            if added:
+                graph.add((i, j))
+            else:
+                graph.remove((i, j))
+    phases: list[h.Row] = []
+    for t, row in enumerate(snap.rows[1:], tick + 1):
+        inventory = changed.get(t, inventory)
+        h.check((row[10], row[13], row[9]) == (inventory[0], inventory[1], inventory[4]), "phase census")
+        phases.append((*inventory, row[1], row[2]))
+    pairs = h.isolated_pairs(snap, EB_SP)
+    n2 = sum(j < EB_N for _, j in pairs)
+    h.check((n2, len(pairs) - n2 - snap.end[9]) == inventory[2:4], "wire dimers")
+    return inventory, phases
+
+
+def fe_run(task: tuple[Path, int]) -> list[Record]:
+    root, temp = task
+    started = time.process_time()
+    fe_pins()
+    seed = eb_seed(temp, 0)
+    tag = f"{temp}_0"
+    (old,) = (r for r in eb_read(Path("runs/2026-12-31_rm26c_audit.tsv")) if r["box"] == tag)
+    initial = geometry(0, temp)
+    draw = h.draw_row(bath.SpeciesRadialLaw(seed, 4096, temp, temp), EB_SP, 0, temp)
+    h.check(initial.root() == old["initial"] and hashlib.sha256(draw).hexdigest() == old["bath_sha256"], "genesis")
+    engine = h.Engine(initial, temp, seed)
+    try:
+        return fe_integrate(root, temp, seed, engine, draw, old, started)
+    finally:
+        engine.close()
+
+
+def fe_integrate(
+    root: Path,
+    temp: int,
+    seed: int,
+    engine: h.Engine,
+    draw: bytes,
+    old: Record,
+    started: float,
+) -> list[Record]:
+    snap = engine.run(0)
+    h.check(not engine.observe(), "initial observer")
+    momentum, init = h.contact(snap, EB_SP, draw, True)
+    graph = {(i, i + 1) for i in range(EB_N, len(EB_SP), 2)}
+    h.check(set(h.isolated_pairs(snap, EB_SP)) == graph, "prepared O2")
+    counts = fe_inventory(EB_N, 0, 0, EB_O2, 0)
+    account: h.Row = (0,) * 8
+    origin: h.Row = ()
+
+    def genesis(pin: str) -> bytes:
+        return hashlib.sha256(
+            h.DOMAIN + bytes.fromhex(pin) + bytes.fromhex(old["initial"]) + h.canonical((temp, seed))
+        ).digest()
+
+    chain, legacy = genesis(FE_PIN), genesis(EB_PIN)
+    receipt, observer = hashlib.sha256(), hashlib.sha256()
+    rows: list[Record] = []
+    stop = False
+    path = root / f"{temp}.jsonl"
+    with path.open("xb") as dst:
+        for index in range(1, FE_LOOKS.stop):
+            sums = [0] * len(FE_SUMS)
+            peak, first, defect, entries6, entries7 = -1, 0, 0, 0, 0
+            for tick in range((index - 1) * EB_STEPS, index * EB_STEPS, 8):
+                if time.process_time() - started >= FE_SECONDS:
+                    print(temp, "censored at", tick, "including partial bin", receipt.hexdigest(), flush=True)
+                    stop = True
+                    break
+                prev = snap.end
+                snap = engine.run(8, None if tick else momentum)
+                raw = engine.observe()
+                observer.update(raw)
+                if not tick:
+                    origin = snap.rows[0]
+                    h.check_contact(prev, origin, init)
+                else:
+                    h.check(prev == snap.rows[0], "boundary")
+                errors = tuple(h.audit(row, origin, account) for row in snap.rows)
+                defect = max(defect, *map(abs, errors))
+                change = () if tick else init
+                chain = h.commit(chain, tick + 8, snap, engine.events, account, change)
+                if index == 1:
+                    legacy = h.commit(legacy, tick + 8, snap, engine.events, account, change)
+                entries6 += sum(e[1] == 0 and e[5] == 6 for e in engine.events)
+                entries7 += sum(e[1] == 0 and e[5] == 7 for e in engine.events)
+                counts, phases = fe_block(graph, counts, raw, tick, snap)
+                for t, phase in enumerate(phases, tick + 1):
+                    if phase[4] > peak:
+                        peak, first = phase[4], t
+                totals = tuple(map(sum, zip(*phases, strict=True)))
+                for j, v in enumerate(totals):
+                    sums[j] += v
+                line = h.canonical((tick + 8, chain.hex(), errors, counts[:7], totals, engine.events, change)) + b"\n"
+                dst.write(line)
+                receipt.update(line)
+            if stop:
+                break
+            if index == 1:
+                h.check(legacy.hex() == old["final"] and observer.hexdigest() == old["obs_sha256"], "prefix")
+                h.check(all(int(old[k]) == counts[j] for j, k in enumerate(FE_FIELDS[:5])), "prefix inventory")
+            point = dict(
+                T=temp,
+                seed=seed,
+                bin=index,
+                tick=index * EB_STEPS,
+                ps=index * EB_STEPS * qct.DT / 1000,
+                peak_NO=peak,
+                first_tick=first,
+                max_defect=defect,
+                last_defect=errors[-1],
+                entries6=entries6,
+                entries7=entries7,
+                T_N=temperature(sums[-1], EB_STEPS, EB_N),
+                T_O=temperature(sums[-2], EB_STEPS, 2 * EB_O2),
+                chain=chain.hex(),
+                obs_sha256=observer.hexdigest(),
+                receipt_sha256=receipt.hexdigest(),
+                raw_bytes=dst.tell(),
+            )
+            point.update(zip(FE_FIELDS, counts[:7], strict=True))
+            point.update(("sum_" + k, v) for k, v in zip(FE_SUMS, sums, strict=True))
+            rows.append(point)
+            dst.flush()
+            if index == 1 or index % 4 == 0:
+                print(temp, index, "NO", counts[4], "cpu_s", round(time.process_time() - started, 3), flush=True)
+            if fe_turnover(rows):
+                break
+    h.check(bool(rows), "no completed bin")
+    save(root / f"{temp}_bins.tsv", rows)
+    print(temp, "complete bins", len(rows), "cpu_s", round(time.process_time() - started, 3), flush=True)
+    return rows
+
+
+def fe_simulate(root: Path, jobs: int) -> list[list[Record]]:
+    from concurrent.futures import ProcessPoolExecutor
+
+    fe_pins()
+    with ProcessPoolExecutor(max_workers=min(2, jobs)) as pool:
+        return list(pool.map(fe_run, [(root, temp) for temp in TEMPS]))
+
+
+# RM-32 off-ledger ideal gas references. Counts here are continuous means.
+FE_THERMO = Path("runs/2026-12-31_rm30_thermo.tsv")
+FE_THERMO_PIN = "2e94b858d4e46188b86047a8182d966b0ed41418ee756892c82b88d631d958ec"
+FE_KB_SI = 1.380649e-23
+FE_VOLUME_M3 = float(V) * 1e-6
+# Gas formation free energies (kJ/mol, 1 bar). N-002, O-001, N-005.
+# Reference elements N-023 and O-029 have zero formation free energy.
+FE_JANAF = {2500: (312.770, 88.012, 58.720), 3000: (278.946, 54.327, 52.439)}
+
+
+def fe_constants(temp: int, source: str) -> tuple[float, float, float, float, float]:
+    """RM-30 K6,K7 plus three absolute count ratios n_AB/(n_A n_B)."""
+    if type(temp) is not int or temp not in TEMPS or source not in ("model", "JANAF"):
+        raise ValueError("RM-32 reference")
+    h.check(hashlib.sha256(FE_THERMO.read_bytes()).hexdigest() == FE_THERMO_PIN, "RM-30 thermodynamics")
+    rows = {int(r["case"]): r for r in eb_read(FE_THERMO) if int(r["T"]) == temp}
+    col = "Kmodel" if source == "model" else "Kjanaf"
+    k6, k7 = float(rows[6][col]), float(rows[7][col])
+    kt = FE_KB_SI * temp
+    if source == "model":
+        qo, qno = float(rows[6]["QO"]), float(rows[6]["QNO"])
+
+        def rrho(i: int, j: int, electronic: float) -> float:
+            # Classical vibration, rigid rotation, no zero-point correction.
+            # Translational, rotor and oscillator powers of h cancel exactly.
+            mi, mj = air.MASS[i], air.MASS[j]
+            mu = mi * mj / (mi + mj) / 1024 * 1.66053906660e-27
+            de, re, nu = map(float, air.PARAM[air.KINDS[i][j]][:3])
+            geom = math.sqrt(8 * math.pi * kt / mu) * (re * 1e-10) ** 2
+            frequency = 29979245800 * nu  # c [cm/s] times wavenumber [1/cm]
+            sigma = 2 if i == j else 1
+            return geom * electronic * math.exp(de / (qct.KB * temp)) / (sigma * FE_VOLUME_M3 * frequency)
+
+        nn = rrho(air.N, air.N, 1 / 16)
+        oo = rrho(b.O, b.O, 3 / qo**2)
+        no = rrho(air.N, b.O, qno / (4 * qo))
+    else:
+        gn, go, gno = FE_JANAF[temp]
+        unit = kt / (1e5 * FE_VOLUME_M3)  # partial pressure of one particle divided by p°
+        scale = 1000 / (8.31446261815324 * temp)
+        nn = unit * math.exp(2 * gn * scale)
+        oo = unit * math.exp(2 * go * scale)
+        no = unit * math.exp((gn + go - gno) * scale)
+    h.check(math.isclose(no / nn, k6, rel_tol=1e-12), "RM-30 K6")
+    h.check(math.isclose(no / oo, k7, rel_tol=1e-12), "RM-30 K7")
+    return k6, k7, no / k6, no / k7, no
+
+
+def fe_exchange(k6: float, k7: float) -> tuple[float, float, float, float, float]:
+    """Exchange alone preserves free-atom and diatom counts. Solve for u = N/(N+O)."""
+    lo, hi = 0.0, 1.0
+    for _ in range(100):
+        u = (lo + hi) / 2
+        wnn, woo, wno = u**2 / k6, (1 - u) ** 2 / k7, u * (1 - u)
+        scale = EB_O2 / (wnn + woo + wno)
+        n, o = EB_N * u, EB_N * (1 - u)
+        n2, o2, no = scale * wnn, scale * woo, scale * wno
+        if n + 2 * n2 + no < EB_N:
+            lo = u
+        else:
+            hi = u
+    return n, o, n2, o2, no
+
+
+def fe_equilibrium(temp: int, source: str, *, exchange: bool = False) -> Record:
+    """Fixed T,V. Default permits net association. Exchange is a separate constrained comparison."""
+    k6, k7, bnn, boo, bno = fe_constants(temp, source)
+    if exchange:
+        n, o, n2, o2, no = fe_exchange(k6, k7)
+    else:
+        # For fixed x = NO, free atom a solves a + 2 b_aa a² = remaining.
+        # Both free populations decrease as x increases, so the root is unique.
+        def free(remaining: float, assoc: float) -> float:
+            return 2 * remaining / (1 + math.sqrt(1 + 8 * assoc * remaining))
+
+        lo, hi = 0.0, float(min(EB_N, 2 * EB_O2))
+        for _ in range(100):
+            no = (lo + hi) / 2
+            n, o = free(EB_N - no, bnn), free(2 * EB_O2 - no, boo)
+            if no < bno * n * o:
+                lo = no
+            else:
+                hi = no
+        n2, o2 = bnn * n**2, boo * o**2
+    h.check(abs(n + 2 * n2 + no - EB_N) < 1e-9, "N reference residual")
+    h.check(abs(o + 2 * o2 + no - 2 * EB_O2) < 1e-9, "O reference residual")
+    h.check(math.isclose(no * n / (o * n2), k6, rel_tol=1e-12), "K6 reference residual")
+    h.check(math.isclose(no * o / (n * o2), k7, rel_tol=1e-12), "K7 reference residual")
+    counts = dict(N=n, O=o, N2=n2, O2=o2, NO=no)
+    total = sum(counts.values())
+    return dict(
+        T=temp,
+        source=source,
+        closure="exchange" if exchange else "full",
+        **counts,
+        K6=k6,
+        K7=k7,
+        bN2=None if exchange else bnn,
+        bO2=None if exchange else boo,
+        bNO=None if exchange else bno,
+        p_bar=total * FE_KB_SI * temp / (1e5 * FE_VOLUME_M3),
+        **{f"x_{s}": v / total for s, v in counts.items()},
+    )
+
+
+def fe_references() -> list[Record]:
+    return [
+        fe_equilibrium(temp, source, exchange=exchange)
+        for temp in TEMPS
+        for exchange in (False, True)
+        for source in ("model", "JANAF")
+    ]
+
+
+def _fe_moments(n: int, o: int, nn: float, oo: float, no: float) -> dict[str, float]:
+    """Diagnostic only. Canonical means conditioned on two integer element totals."""
+    if min(n, o) < 2 or not all(x > 0 and math.isfinite(x) for x in (nn, oo, no)):
+        raise ValueError("pair moments require two atoms of each element and positive weights")
+
+    def homonuclear(total: int, weight: float) -> list[tuple[float, float, float]]:
+        # H[k] = [z^k] exp(z + weight*z²). Store log H, E[atoms], E[dimers].
+        rows = [(0.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
+        for k in range(2, total + 1):
+            a, d = rows[-1][0], rows[-2][0] + math.log(weight)
+            peak = max(a, d)
+            log_h = peak + math.log((math.exp(a - peak) + 2 * math.exp(d - peak)) / k)
+            rows.append((log_h, math.exp(a - log_h), math.exp(d - log_h)))
+        return rows
+
+    hn, ho = homonuclear(n, nn), homonuclear(o, oo)
+    # Given x NO molecules, the two residual homonuclear systems are independent.
+    terms: list[tuple[float, tuple[float, ...]]] = []
+    for x in range(min(n, o) + 1):
+        ln, a, d = hn[n - x]
+        lo, b1, e = ho[o - x]
+        log_w = ln + lo + x * math.log(no) - math.lgamma(x + 1)
+        terms.append((log_w, (a, b1, d, e, x, x * a, b1 * d, x * b1, a * e, x * (x - 1), d * e)))
+    offset = max(t for t, _ in terms)
+    weights = [math.exp(t - offset) for t, _ in terms]
+    z = math.fsum(weights)
+    keys = "N O N2 O2 NO NO_N O_N2 NO_O N_O2 NO_falling2 N2_O2".split()
+    out: dict[str, float] = {}
+    for i, key in enumerate(keys):
+        out[key] = math.fsum(w * row[i] for w, (_, row) in zip(weights, terms, strict=True)) / z
+    return out
+
+
+def fe_canonical(temp: int, source: str) -> Record:
+    """Finite ideal gas diagnostic, off ledger. No kinetics or box data enter."""
+    eq = fe_equilibrium(temp, source)
+    n, o = EB_N, 2 * EB_O2
+    m = _fe_moments(n, o, eq["bN2"], eq["bO2"], eq["bNO"])
+    q6 = m["NO_N"] / m["O_N2"]
+    q7 = m["NO_O"] / m["N_O2"]
+    q67 = m["NO_falling2"] / m["N2_O2"]
+    checks = (
+        (m["N"] + m["NO"] + 2 * m["N2"], n),
+        (m["O"] + m["NO"] + 2 * m["O2"], o),
+        (q6, eq["K6"]),
+        (q7, eq["K7"]),
+        (q67, eq["K6"] * eq["K7"]),
+    )
+    h.check(all(math.isclose(u, v, rel_tol=1e-9) for u, v in checks), "canonical inventory or moments")
+    return dict(T=temp, source=source, **m, Q6=q6, Q7=q7, Q67=q67)
+
+
+def fe_span(n: int) -> int:
+    return max((i for i in FE_LOOKS if i <= n), default=n - n % 8)
+
+
+def fe_score(temp: int, rows: list[Record]) -> Record:
+    """Point comparisons are descriptive unless the separate feasibility screens pass."""
+    n = fe_span(len(rows))
+    if not n:
+        raise ValueError("less than eight complete bins")
+    use = rows[:n]
+    late = use[3 * n // 4 :]
+    m = len(late) * EB_STEPS
+    total = {k: sum(row["sum_" + k] for row in late) for k in FE_SUMS}
+    rates = {int(r["case"]): r for r in eb_read(Path("runs/2026-12-31_rm30_rates.tsv")) if int(r["T"]) == temp}
+    k6, k7 = (Fraction(rates[c]["Kmodel"]) for c in (6, 7))
+    target = Fraction(rates[7]["over_model"])
+    out: Record = dict(T=temp, bins=len(rows), used=n, late_start_bin=3 * n // 4 + 1, ps=n * EB_STEPS * qct.DT / 1000)
+    for key in FE_FIELDS:
+        out["mean_" + key] = total[key] / m
+        out["end_" + key] = use[-1][key]
+    for key in FE_SUMS[7:]:
+        out["late_" + key] = total[key]
+    out.update(T_N=temperature(total["kin_N"], m, EB_N), T_O=temperature(total["kin_O"], m, 2 * EB_O2))
+    peak = max(use, key=lambda r: r["peak_NO"])
+    best = max(use, key=lambda r: r["sum_NO"])
+    out.update(
+        peak_NO=peak["peak_NO"],
+        first_peak_tick=peak["first_tick"],
+        best_bin=best["bin"],
+        best_mean=best["sum_NO"] / EB_STEPS,
+        tail_max=max(r["sum_NO"] for r in late) / EB_STEPS,
+        peak_defect=max(r["max_defect"] for r in use),
+    )
+    for label, a, d, k, goal in (
+        ("6", "NO_N", "O_N2", k6, Fraction(1)),
+        ("7", "NO_O", "N_O2", k7, target),
+        ("joint", "NO_NO", "N2_O2", k6 * k7, None),
+    ):
+        q = Fraction(total[a], total[d]) if total[d] else None
+        out["Q" + label] = None if q is None else float(q)
+        out["D" + label] = None if q is None else float(q / k)
+        if goal is not None:
+            out["point" + label] = "NA" if q is None else decision(q / (goal * k))
+    out["turnover"] = fe_turnover(use)
+    out["positive"] = all(total[k] > 0 for k in FE_SUMS[7:11])
+    out["thermal"] = all(
+        abs(2 * total["kin_" + element] * bath.KB_DEN - ref) * 10 <= ref
+        for element, atoms in (("N", EB_N), ("O", 2 * EB_O2))
+        for ref in (3 * air.DEN * m * atoms * bath.KB_NUM * temp,)
+    )
+    out["five_species"] = 20 * (total["other_N"] + total["other_O"]) <= m * len(EB_SP)
+    # Difference of half-window means divided by max(1, whole mean).
+    drift = {
+        k: Fraction(2 * abs(2 * sum(r["sum_" + k] for r in late[: len(late) // 2]) - total[k]), max(m, total[k]))
+        for k in FE_FIELDS[:5]
+    }
+    out.update(("drift_" + k, float(v)) for k, v in drift.items())
+    out["stable"] = max(drift.values()) <= Fraction(1, 10)
+    failures = [key for key in ("turnover", "positive", "thermal", "five_species", "stable") if not out[key]]
+    out["failed_screens"] = ",".join(failures)
+    out["result"] = "INCONCLUSIVE" if failures else "PASS" if out["point6"] == out["point7"] == "PASS" else "FAIL"
+    return out
+
+
+def fe_read_bins(path: Path) -> list[Record]:
+    text_fields = ("chain", "obs_sha256", "receipt_sha256")
+    floats = ("ps", "T_N", "T_O")
+    return [
+        {k: v if k in text_fields else float(v) if k in floats else int(v) for k, v in row.items()}
+        for row in eb_read(path)
+    ]
+
+
+def fe_verify(root: Path, temp: int, bins: list[Record], ledger: Any) -> None:
+    """Stream all block receipts. Emit only changes or nonconstant occupancy totals.
+
+    Every omitted block repeats the previous endpoint eight times for accounting.
+    The omitted pair sums must also exactly equal eight times its pair products.
+    No statement about sub-block paths follows from those equal sums.
+    """
+    import json
+
+    seed = eb_seed(temp, 0)
+    receipt = hashlib.sha256()
+    prev = fe_inventory(EB_N, 0, 0, EB_O2, 0)
+    previous_error = 0
+    with (root / f"{temp}.jsonl").open("rb") as src:
+        for i, row in enumerate(bins, 1):
+            h.check((row["T"], row["seed"], row["bin"], row["tick"]) == (temp, seed, i, i * EB_STEPS), "bin keys")
+            sums = [0] * len(FE_SUMS)
+            peak = 0
+            entries = {6: 0, 7: 0}
+            for tick in range((i - 1) * EB_STEPS + 8, i * EB_STEPS + 1, 8):
+                raw = src.readline()
+                receipt.update(raw)
+                end, chain, errors, counts, totals, events, exchange = json.loads(raw)
+                h.check(end == tick and len(errors) == 9 and errors[0] == previous_error, "receipt sequence")
+                h.check(len(exchange) == (8 if tick == 8 else 0), "contact count")
+                previous_error = errors[-1]
+                peak = max(peak, *map(abs, errors))
+                h.check(peak * 10 <= air.DEN, "receipt defect")
+                for event in events:
+                    if event[1] == 0:
+                        entries[event[5]] += 1
+                state = fe_inventory(*counts[:5])
+                h.check(state[:7] == tuple(counts), "endpoint tokens")
+                h.check(all(type(v) is int and v >= 0 for v in totals), "integer phase totals")
+                h.check(
+                    totals[0] + 2 * totals[2] + totals[4] + totals[5] == EB_N * 8
+                    and totals[1] + 2 * totals[3] + totals[4] + totals[6] == 2 * EB_O2 * 8,
+                    "phase tokens",
+                )
+                if state != prev or any(8 * v != t for v, t in zip(prev, totals[:-2], strict=True)):
+                    ledger.writerow((tick, *counts[:5], *totals[:5]))
+                prev = state
+                for j, v in enumerate(totals):
+                    sums[j] += v
+            h.check(
+                row["chain"] == chain
+                and row["raw_bytes"] == src.tell()
+                and row["receipt_sha256"] == receipt.hexdigest(),
+                "receipt hash",
+            )
+            h.check(row["max_defect"] == peak and row["last_defect"] == previous_error, "defect summary")
+            h.check(all(row[f"entries{c}"] == v for c, v in entries.items()), "crossing summary")
+            h.check(tuple(row[k] for k in FE_FIELDS) == prev[:7], "last state")
+            h.check([row["sum_" + k] for k in FE_SUMS] == sums, "occupancy summary")
+            h.check(
+                row["T_N"] == temperature(sums[-1], EB_STEPS, EB_N)
+                and row["T_O"] == temperature(sums[-2], EB_STEPS, 2 * EB_O2),
+                "kinetic summary",
+            )
+            h.check(i == len(bins) or i not in FE_LOOKS or not fe_turnover(bins[:i]), "stop rule")
+        if len(bins) == FE_LOOKS[-1] or fe_turnover(bins):
+            h.check(not src.read(1), "unexpected tail")
+
+
+def fe_analyze(root: Path) -> None:
+    fe_pins()
+    data: list[Record] = []
+    scores: list[Record] = []
+    for temp in TEMPS:
+        rows = fe_read_bins(root / f"{temp}_bins.tsv")
+        path = root / f"{FE_NAME}_blocks_{temp}.tsv"
+        with path.open("x", newline="") as stream:
+            ledger = csv.writer(stream, delimiter="\t", lineterminator="\n")
+            ledger.writerow(("tick", *FE_FIELDS[:5], *("sum_" + k for k in FE_FIELDS[:5])))
+            fe_verify(root, temp, rows, ledger)
+        scores.append(fe_score(temp, rows))
+        data.extend(rows)
+        print(h.canonical(scores[-1]).decode())
+        print(path.name, path.stat().st_size, hashlib.sha256(path.read_bytes()).hexdigest())
+    save(root / f"{FE_NAME}_series.tsv", data)
+    save(root / f"{FE_NAME}_scores.tsv", scores)
+    verdicts = {s["result"] for s in scores}
+    print("RM-32 law 16 dry run", "FAIL" if "FAIL" in verdicts else "PASS" if verdicts == {"PASS"} else "INCONCLUSIVE")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
@@ -1047,10 +1567,25 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--rm26b", action="store_true")
     mode.add_argument("--rm26c", action="store_true")
-    parser.add_argument("--stage", choices=("all", "reproduce", "simulate", "analyze"), default="all")
+    mode.add_argument("--rm32", action="store_true")
+    parser.add_argument("--stage", choices=("all", "reproduce", "simulate", "analyze", "references"), default="all")
     args = parser.parse_args()
+    if args.stage == "references" and not args.rm32:
+        parser.error("references requires --rm32")
     root = args.directory
     root.mkdir(parents=True, exist_ok=True)
+    if args.rm32:
+        if args.stage == "reproduce" or args.cache or args.jobs < 1:
+            parser.error("use --rm32 with a positive job count, no cache and no historical control")
+        if args.stage in ("all", "references"):
+            fe_pins()
+            save(root / f"{FE_NAME}_equilibrium.tsv", fe_references())
+            save(root / f"{FE_NAME}_canonical.tsv", [fe_canonical(t, ref) for t in TEMPS for ref in ("model", "JANAF")])
+        if args.stage in ("simulate", "all"):
+            fe_simulate(root, args.jobs)
+        if args.stage in ("analyze", "all"):
+            fe_analyze(root)
+        return
     if args.rm26c:
         eb_arm(root, args.cache, args.jobs, args.stage)
         return

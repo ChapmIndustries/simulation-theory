@@ -1,4 +1,4 @@
-"""CO + OH campaigns. See runs/2026-12-30_rm27.md and runs/2026-12-31_rm27{b,c}.md."""
+"""CO + OH campaigns. See runs/2026-12-30_rm27.md and runs/2026-12-31_rm27{b,c,d}.md."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import hashlib
 import math
 import multiprocessing as mp
 from collections import Counter
+from collections.abc import Iterator
 from fractions import Fraction
 from functools import cache
 from itertools import combinations
@@ -694,17 +695,23 @@ def ea_gate(rates: dict[int, Fraction], medians: dict[int, float | None]) -> tup
     return (a, d, slope, reference, error, *EA_BAND, int(rates_ok), int(slope_ok), int(residence_ok), verdict)
 
 
-def first_median(events: list[tuple[int, bool]]) -> float | None:
-    """First tick with KM survival at or below one half, with exact tie handling."""
+def _first_km(events: list[tuple[int, bool]]) -> Iterator[tuple[int, int, int, int, Fraction]]:
+    """Risk set before the tick and exact survival after its exits, before tied censors."""
     remaining = len(events)
     survival_prob = Fraction(1)
     counts = Counter(events)
     for tick in sorted({t for t, _ in events}):
         exits = counts[tick, False]
         survival_prob *= Fraction(remaining-exits, remaining)
+        yield tick, remaining, exits, counts[tick, True], survival_prob
+        remaining -= exits + counts[tick, True]
+
+
+def first_median(events: list[tuple[int, bool]]) -> float | None:
+    """First tick with KM survival at or below one half, with exact tie handling."""
+    for tick, _, _, _, survival_prob in _first_km(events):
         if 2*survival_prob <= 1:
             return tick*qct.DT
-        remaining -= exits + counts[tick, True]
     return None
 
 
@@ -712,6 +719,10 @@ def ea_score(path: Path, prefix: Path) -> None:
     check_ea()
     groups = read_raw(path, ea=True)
     print("input SHA-256", hashlib.sha256(path.read_bytes()).hexdigest())
+    _ea_results(groups, prefix, "RM-27c")
+
+
+def _ea_results(groups: dict[int, list[dict[str, str]]], prefix: Path, label: str) -> None:
     rates: dict[int, Fraction] = {}
     medians: dict[int, float | None] = {}
     outcomes: list[tuple[object, ...]] = []
@@ -750,18 +761,211 @@ def ea_score(path: Path, prefix: Path) -> None:
     _tsv(Path(f"{prefix}_gate.tsv"),
          "T1 T2 slope_K ref_slope_K relative_error median_min_fs median_max_fs rates_ok slope_ok residence_ok verdict",
          [decision])
-    print("RM-27c", decision)
+    print(label, decision)
+
+
+FA = Path("runs/2026-12-31_rm27d")
+FA_PIN = "341ed3b7e5464e3a734a598c556d8ebe49c55a1bbb9bb769096b7bc71bed74be"
+EA_RAW = "44c952fbf405f3d096b5f493d14f4a559eac558348664896f0f24baa4ad08557"
+FA_STAGES = (1200, 20000, 100000, 500000, 2000000, 5000000)  # fs after original contact
+FA_COUNTS = {1000: (224, 223), 1500: (98, 98), 2000: (30, 30)}
+FA_AUX = ["since", "initial_Q40"]
+FA_XP = [f"{name}{j}" for name in ("x", "p") for j in range(12)]
+FA_FIELDS = RAW + FA_AUX + FA_XP
+Row = dict[str, str]
+
+
+def check_fa() -> None:
+    check_ea()
+    if hashlib.sha256(Path(f"{FA}_REGISTRATION.md").read_bytes()).hexdigest() != FA_PIN:
+        raise ValueError("RM-27d registration")
+
+
+def fa_cohort(groups: dict[int, list[Row]]) -> list[Row]:
+    selected: list[Row] = []
+    for t, rows in groups.items():
+        keep = [r for r in rows if r["status"] == "2" and int(r["running"])]
+        if (len(keep), sum(first_spell(r)[1] for r in keep)) != FA_COUNTS[t]:
+            raise ValueError("RM-27d cohort")
+        selected.extend(keep)
+    return selected
+
+
+@cache
+def _fa_native() -> Any:
+    fn = ct.CDLL(str(Path(__file__).resolve().with_name("_carbon_fa.so"))).carbon_fa
+    ptr = ct.POINTER(ct.c_int64)
+    fn.argtypes = [ptr, ptr, ptr, ct.c_int, ct.c_int, ct.c_int, ptr, ptr]
+    fn.restype = ct.c_int
+    return fn
+
+
+def fa_segment(frame: c.Frame, limit: int, previous: tuple[int, ...] = (),
+               wait: int = WAIT) -> tuple[tuple[int, ...], hp.PathFrame]:
+    """Take an absolute post-contact deadline. The saved tick has already been observed."""
+    if (type(frame) is not hp.PathFrame or frame.species != SP or frame.box != qct.BOX
+            or frame.momentum() != b.ZERO or type(limit) is not int or not 1 <= limit <= 510000000
+            or type(wait) is not int or not 1 <= wait <= 600000
+            or (not previous and frame.tick) or (previous and (len(previous) != 13 or previous[0] != frame.tick
+                or any(type(v) is not int or not -(1 << 63) <= v < 1 << 63 for v in previous)))):
+        raise ValueError("FA checkpoint")
+    x, p = ((ct.c_int64 * 12)(*(v for row in data for v in row)) for data in (frame.x, frame.p))
+    out = (ct.c_int64 * 13)(*previous)
+    error = _fa_native()(x, p, _tables(), int(bool(previous)), limit, wait, out, _coeff(True))
+    if error:
+        raise ArithmeticError(f"FA observer error {error}")
+    pos, mom = (tuple((z[k], z[k+1], z[k+2]) for k in (0, 3, 6, 9)) for z in (x, p))
+    end = hp.PathFrame(qct.BOX, SP, pos, mom, out[0])
+    if end.momentum() != b.ZERO or out[9] << 19 != end.forces().potential:
+        raise ArithmeticError("FA momentum or potential mismatch")
+    return tuple(out), end
+
+
+def _fa_restore(row: Row) -> tuple[tuple[int, ...], hp.PathFrame]:
+    vectors = [sub.vector(*(int(row[k]) for k in FA_XP[j:j+3])) for j in range(0, 24, 3)]
+    stats = tuple(int(row[k]) for k in RAW[6:17] + FA_AUX)
+    frame = hp.PathFrame(qct.BOX, SP, tuple(vectors[:4]), tuple(vectors[4:]), stats[0])
+    if frame.root() != row["end_root"] or stats[9] << 19 != frame.forces().potential:
+        raise ValueError("FA frame mismatch")
+    return stats, frame
+
+
+def _fa_job(job: tuple[Row, int]) -> Row:
+    row, horizon = job
+    if row["status"] != "2":
+        return row
+    t, i = int(row["T"]), int(row["index"])
+    start, impact, energy = launch(t, i, path=True)
+    if horizon == FA_STAGES[0]:
+        stats, end = fa_segment(start, LIMIT)
+    else:
+        old, saved = _fa_restore(row)
+        stats, end = fa_segment(saved, math.floor(horizon/qct.DT), old)
+        if stats[2] != old[2] or stats[10] < old[10] or stats[12] != old[12]:
+            raise ArithmeticError("FA history reset")
+        if not first_spell(row)[1] and stats[6] != old[6]:
+            raise ArithmeticError("overwrote completed first spell")
+    change = end.energy() - start.energy()
+    if not abs(change) <= Fraction(stats[10]+12, c.F) <= Fraction(1, 10):
+        raise ArithmeticError("FA energy audit")
+    raw = (t, i, ea_seed(t, i), impact, energy, start.root(), *stats[:11], float(change), end.root())
+    if horizon == FA_STAGES[0] and (tuple(map(str, raw)) != tuple(row[k] for k in RAW) or stats[11] != -1):
+        raise ValueError(f"RM-27c mismatch at {t} {i}")
+    state = (*raw, *stats[11:], *(v for arr in (end.x, end.p) for vec in arr for v in vec))
+    return dict(zip(FA_FIELDS, map(str, state), strict=True))
+
+
+def _fa_stage(path: Path, records: list[Row], horizon: int, pool: Any) -> list[Row]:
+    """Commit a complete scratch table, then reload it, including the 1.2 ps anchors."""
+    tmp = path.with_suffix(".partial")
+    with tmp.open("w", encoding="ascii", newline="") as out:
+        writer = csv.DictWriter(out, FA_FIELDS, delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        for idx, row in enumerate(pool.imap(_fa_job, [(r, horizon) for r in records]), 1):
+            writer.writerow(row)
+            if idx % 32 == 0:
+                out.flush()
+                print(horizon, idx, flush=True)
+    tmp.replace(path)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    print(path, digest, flush=True)
+    with path.open(encoding="ascii", newline="") as stream:
+        saved = list(csv.DictReader(stream, delimiter="\t"))
+    for old, new in zip(records, saved, strict=True):
+        if (any(old[k] != new[k] for k in RAW[:6]) or (old["status"] != "2" and old != new)
+                or new["status"] not in ("0", "1", "2") or new["contact"] != old["contact"]
+                or (new["status"] == "2" and int(new["ticks"])-int(new["contact"]) != math.floor(horizon/qct.DT))):
+            raise ValueError("FA checkpoint identity or deadline")
+    return saved
+
+
+def _fa_summary(groups: dict[int, list[Row]], records: list[Row], horizon: int) -> list[tuple[object, ...]]:
+    """Update just the selected rows. Counts are cumulative within the frozen cohort."""
+    summary: list[tuple[object, ...]] = []
+    for t, rows in groups.items():
+        subset = [r for r in records if int(r["T"]) == t]
+        counts = Counter(r["status"] for r in subset)
+        f, bck, u = (counts[s] for s in ("1", "0", "2"))
+        n = len(subset)
+        if f + bck + u != n or n != FA_COUNTS[t][0] or len({r["index"] for r in subset}) != n:
+            raise ValueError("FA branch count")
+        extra = 0
+        for r in subset:
+            i = int(r["index"])
+            if rows[i]["start_root"] != r["start_root"]:
+                raise ValueError("FA launch identity")
+            rows[i] = r
+            extra += int(r["ticks"]) - int(r["contact"]) - LIMIT
+        events = [first_spell(r) for r in rows if int(r["spells"])]
+        censored = sum(c for _, c in events)
+        q50 = first_median(events)
+        if not censored and q50 != sorted(events)[(len(events)-1)//2][0]*qct.DT:
+            raise ArithmeticError("inconsistent uncensored KM")
+        summary.append((horizon, t, n, f, bck, u, (f+bck)/n, f/n, bck/n,
+                        f/(f+bck) if f+bck else None, len(events), censored, q50, extra))
+    return summary
+
+
+def fa_score(groups: dict[int, list[Row]], stages: list[tuple[object, ...]], prefix: Path) -> None:
+    _tsv(Path(f"{prefix}_branches.tsv"),
+         "horizon_fs T selected forward back open resolved_fraction forward_fraction back_fraction "
+         "forward_given_resolved ever_HOCO first_censored first_KM_median_fs extra_ticks", stages)
+    _ea_results(groups, prefix, "RM-27d")
+    # The two adjacent secants are descriptive only. Reuse the original
+    # Wilson routine for the dimensionless success probability as well.
+    rates: dict[int, float] = {}
+    probs: list[tuple[object, ...]] = []
+    curve: list[tuple[object, ...]] = []
+    for t, rows in groups.items():
+        k = sum(r["status"] == "1" for r in rows)
+        n = len(rows)
+        rates[t] = flux(t)*electronic(t)*k/n
+        probs.append((t, n, k, k/n, *interval(k, n)))
+        events = [first_spell(r) for r in rows if int(r["spells"])]
+        for tick, risk, exits, censors, s in _first_km(events):
+            curve.append((t, tick, tick*qct.DT, risk, exits, censors, s.numerator, s.denominator, float(s)))
+    _tsv(Path(f"{prefix}_km.tsv"), "T ticks fs at_risk exits censored S_num S_den survival", curve)
+    _tsv(Path(f"{prefix}_fractions.tsv"), "T N hits probability lo95 hi95", probs)
+    for a, d in ((1000, 1500), (1500, 2000)):
+        dx = 1/d - 1/a
+        slope = math.log(rates[d]/rates[a])/dx
+        ref = math.log(evaluated(d)/evaluated(a))/dx
+        print("diagnostic only", a, d, slope, ref, abs(slope/ref - 1))
+
+
+def fa_extend(path: Path, prefix: Path, workers: int) -> None:
+    """Pass the original raw file. Keep exact state checkpoints next to that file, outside git."""
+    check_fa()
+    if hashlib.sha256(path.read_bytes()).hexdigest() != EA_RAW:
+        raise ValueError("RM-27c raw digest")
+    print("verified RM-27c", EA_RAW, flush=True)
+    groups = read_raw(path, ea=True)
+    records = fa_cohort(groups)
+    stages: list[tuple[object, ...]] = []
+    _tables()
+    with mp.get_context("fork").Pool(workers) as pool:
+        for horizon in FA_STAGES:
+            dest = path.with_name(f"rm27d-{horizon}.tsv")
+            records = _fa_stage(dest, records, horizon, pool)
+            step = _fa_summary(groups, records, horizon)
+            print("stage", step, flush=True)
+            stages.extend(step)
+            if not any(r["status"] == "2" for r in records):
+                break
+    fa_score(groups, stages, prefix)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("statics", "run", "score", "db-run", "diagnose", "db-score", "modes",
-                                           "db-modes", "ea-run", "ea-score"))
+                                           "db-modes", "ea-run", "ea-score", "fa-extend"))
     parser.add_argument("--raw", type=Path, default=Path("rm27.tsv"))
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--prefix", type=Path, default=PREFIX)
     args = parser.parse_args()
-    if args.action == "ea-run":
+    if args.action == "fa-extend":
+        fa_extend(args.raw, args.prefix if args.prefix != PREFIX else FA, args.workers)
+    elif args.action == "ea-run":
         ea_run(args.raw, args.workers)
     elif args.action == "ea-score":
         ea_score(args.raw, args.prefix if args.prefix != PREFIX else EA)

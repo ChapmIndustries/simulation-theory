@@ -1,4 +1,4 @@
-// RM-23/30 accelerator for isolated atom + diatom launches.
+// RM-23/30/31 accelerator for isolated atom + diatom launches.
 // In a triad every edge shares an endpoint with every other,
 // so all norms coincide. The Python law handles general environments.
 #include <algorithm>
@@ -59,6 +59,36 @@ struct Pair {
         a=att.y; dr=rep.dy; da=att.dy;
     }
 };
+// Law 21. Keep each path's pair impulses separate through rounding.
+inline L product40(L x,L y) { return nearest(I(x)*y,F); }
+inline void impulse(const Pair& f,int e,L slope,L* j) {
+    for(int k=0;k<3;k++) {
+        L z=nearest(-I(slope)*f.d[k],f.r<<12);
+        j[3*left[e]+k]+=z;
+        j[3*right[e]+k]-=z;
+    }
+}
+inline void barrier(const Pair* f,int like,L* j) {
+    const L height=nearest(11*F,20);
+    if (f[like].dist>=cut) return;
+    L s=f[like].r;
+    for(int e=0;e<3;e++) {
+        if(e==like || f[e].r<=3*Q/2) continue;
+        L u=(4*f[e].r-7*Q)*256;
+        L a=F-product40(u,u), a2=product40(a,a);
+        L dr=product40(height,-24*product40(u,a2));
+        if(s>3*Q/2) {
+            L t=(2*s-3*Q)*256, x=std::min(t,F-t), x2=product40(x,x);
+            L tail=product40(product40(x2,x),10*F-15*x+6*x2);
+            L w=t<=F/2 ? F-tail : tail;
+            L dw=-60*product40(x2,product40(F-x,F-x));
+            L v=product40(height,product40(a2,a));
+            impulse(f[like],like,product40(v,dw),j);
+            dr=product40(dr,w);
+        }
+        impulse(f[e],e,dr,j);
+    }
+}
 struct Observer {
     int since=-1, contact=-1, seen=0, started=0, pair=0, links=0;
     // 0 escaped, 1 retained, 2 unresolved, 3 no contact by guard,
@@ -99,7 +129,7 @@ struct Observer {
 
 // The caller supplies checked Q40 tables, x,p[9] and out[6].
 // modes: -1 returns J in p, 0 runs the observer, positive = exact steps.
-extern "C" int integrate(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wait,L* out) {
+static int run(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wait,L* out,bool saddle) {
     if ((c!=6 && c!=7 && c!=-6 && c!=-7) || mode < -1 || limit<=0 || limit>500000 || wait<=0 ||
         wait>500000 || mode>500000) return -1;
     // Positive: ONN or NOO, like pair 1-2. Negative: NNO or OON, like pair 0-1.
@@ -123,20 +153,20 @@ extern "C" int integrate(int c,L* x,L* p,const L* no,const L* di,int mode,int li
             return 0;
         }
         I sum=0;
+        L largest=0;
         for(int e=0;e<3;e++) {
             f[e].radial(e==like?di:no);
             sum+=sq(f[e].a);
+            largest=std::max(largest,f[e].a);
         }
-        L s=root(sum), j[9]{};
+        // Most ticks have a single bond: the norm is then exact.
+        L s=sum==sq(largest)?largest:root(sum), j[9]{};
         for(int e=0;e<3;e++) if(f[e].r) {
-            L response=f[e].a?nearest(I(f[e].a)*F,s):0;
+            L response=!f[e].a?0:f[e].a==s?F:nearest(I(f[e].a)*F,s);
             L slope=f[e].dr-nearest(I(f[e].da)*response,F);
-            for(int k=0;k<3;k++) {
-                L z=nearest(-I(slope)*f[e].d[k],f[e].r<<12);
-                j[3*left[e]+k]+=z;
-                j[3*right[e]+k]-=z;
-            }
+            impulse(f[e],e,slope,j);
         }
+        if(saddle && !n2) barrier(f,like,j);
         if(mode==-1) {std::copy_n(j,9,p); return 0;}
         for(int i=0;i<3;i++) {
             I dr2=0;
@@ -148,4 +178,11 @@ extern "C" int integrate(int c,L* x,L* p,const L* no,const L* di,int mode,int li
             if (dr2>I(Q)*Q) return -3;
         }
     }
+}
+
+extern "C" int integrate(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wait,L* out) {
+    return run(c,x,p,no,di,mode,limit,wait,out,false);
+}
+extern "C" int integrate_saddle(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wait,L* out) {
+    return run(c,x,p,no,di,mode,limit,wait,out,true);
 }

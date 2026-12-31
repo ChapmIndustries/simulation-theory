@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import math
 from dataclasses import replace
 from fractions import Fraction as F
 from pathlib import Path
@@ -681,3 +682,304 @@ def test_drift_at_one_angstrom_wraps_and_reverses() -> None:
     # One extra transverse coordinate unit takes the squared norm to Q² + 1.
     with pytest.raises(ValueError, match="excess drift"):
         replace(f, p=((unit * Q, unit, 0),)).step()
+
+
+def test_fe_equilibrium_balances_and_quotients() -> None:
+    rows = r.fe_references()
+    assert len(rows) == len({(result["T"], result["source"], result["closure"]) for result in rows}) == 8
+    for result in rows:
+        n, o, n2, o2, no = (result[s] for s in ("N", "O", "N2", "O2", "NO"))
+        assert min(n, o, n2, o2, no) > 0
+        assert n + 2 * n2 + no == pytest.approx(384, abs=1e-10)
+        assert o + 2 * o2 + no == pytest.approx(1024, abs=1e-10)
+        assert no * n / (o * n2) == pytest.approx(result["K6"], rel=1e-12)
+        assert no * o / (n * o2) == pytest.approx(result["K7"], rel=1e-12)
+        assert no**2 / (n2 * o2) == pytest.approx(result["K6"] * result["K7"], rel=1e-12)
+        total = n + o + n2 + o2 + no
+        assert result["p_bar"] == pytest.approx(total * 1.380649e-23 * result["T"] / ((64e-10) ** 3 * 1e5))
+        for s in ("N", "O", "N2", "O2", "NO"):
+            assert result[f"x_{s}"] == pytest.approx(result[s] / total, rel=1e-12)
+        if result["closure"] == "exchange":
+            assert n + o == pytest.approx(384, abs=1e-10)
+            assert n2 + o2 + no == pytest.approx(512, abs=1e-10)
+            assert result["bN2"] is result["bO2"] is result["bNO"] is None
+        else:
+            assert n2 / n**2 == pytest.approx(result["bN2"], rel=1e-12)
+            assert o2 / o**2 == pytest.approx(result["bO2"], rel=1e-12)
+            assert no / (n * o) == pytest.approx(result["bNO"], rel=1e-12)
+
+
+@pytest.mark.parametrize("temp", [2500, 3000])
+def test_fe_absolute_partition_normalization(temp: int) -> None:
+    # Independent unsimplified N2 partition functions. K6/K7 alone cannot
+    # detect a common factor such as a missing cm^-1 conversion or volume.
+    planck, kt, volume = 6.62607015e-34, 1.380649e-23 * temp, (64e-10) ** 3
+    mass = 14339 / 1024 * 1.66053906660e-27
+    z_n = 4 * volume * (2 * math.pi * mass * kt / planck**2) ** 1.5
+    z_n2 = volume * (4 * math.pi * mass * kt / planck**2) ** 1.5
+    inertia = mass / 2 * (1.097685e-10) ** 2
+    z_n2 *= 8 * math.pi**2 * inertia * kt / (2 * planck**2)
+    z_n2 *= kt / (planck * 299792458 * 235857)
+    z_n2 *= math.exp(9.905180 / (r.qct.KB * temp))
+    model = r.fe_equilibrium(temp, "model")
+    assert model["bN2"] == pytest.approx(z_n2 / z_n**2, rel=1e-12)
+    ref = r.fe_equilibrium(temp, "JANAF")
+    # Recover the published atomic oxygen formation free energy from activities.
+    a_o = ref["x_O"] * ref["p_bar"]
+    a_o2 = ref["x_O2"] * ref["p_bar"]
+    g_o = -8.31446261815324 * temp * math.log(a_o / math.sqrt(a_o2)) / 1000
+    assert g_o == pytest.approx({2500: 88.012, 3000: 54.327}[temp], abs=1e-10)
+
+
+def test_fe_invalid_reference() -> None:
+    with pytest.raises(ValueError):
+        r.fe_equilibrium(2600, "JANAF")
+    with pytest.raises(ValueError):
+        r.fe_equilibrium(3000, "unknown")
+
+
+def test_fe_canonical_tiny() -> None:
+    from math import factorial
+
+    # Independent integer partitions, including odd residual atom inventories.
+    expected: dict[str, F] = {}
+    z = F(0)
+    for x in range(5):
+        for d in range((4 - x) // 2 + 1):
+            for e in range((5 - x) // 2 + 1):
+                u, v = 4 - x - 2 * d, 5 - x - 2 * e
+                w = F(2**d * 3**e * 5**x)
+                for k in (u, v, d, e, x):
+                    w /= factorial(k)
+                z += w
+                row = dict(
+                    N=u,
+                    O=v,
+                    N2=d,
+                    O2=e,
+                    NO=x,
+                    NO_N=x * u,
+                    O_N2=v * d,
+                    NO_O=x * v,
+                    N_O2=u * e,
+                    NO_falling2=x * (x - 1),
+                    N2_O2=d * e,
+                )
+                for key, value in row.items():
+                    expected[key] = expected.get(key, F(0)) + w * value
+    got = r._fe_moments(4, 5, 2, 3, 5)
+    assert got == pytest.approx({k: float(v / z) for k, v in expected.items()}, rel=1e-12)
+    with pytest.raises(ValueError):
+        r._fe_moments(4, 5, 2, 3, 0)
+
+
+@pytest.mark.parametrize("temp", [2500, 3000])
+@pytest.mark.parametrize("source", ["model", "JANAF"])
+def test_fe_canonical_pairs(temp: int, source: str) -> None:
+    eq, m = r.fe_equilibrium(temp, source), r.fe_canonical(temp, source)
+    assert m["Q6"] == pytest.approx(eq["K6"], rel=1e-9, abs=0.0)
+    assert m["Q7"] == pytest.approx(eq["K7"], rel=1e-9, abs=0.0)
+    assert m["Q67"] == pytest.approx(eq["K6"] * eq["K7"], rel=1e-9, abs=0.0)
+
+
+def test_fe_tokens_and_quotients() -> None:
+    r.fe_pins()
+    # One N+O2 -> NO+O then one N+NO -> N2+O.
+    assert r.fe_inventory(384, 0, 0, 512, 0) == (384, 0, 0, 512, 0, 0, 0, 0, 0, 0, 196608, 0, 0)
+    assert r.fe_inventory(383, 1, 0, 511, 1) == (383, 1, 0, 511, 1, 0, 0, 383, 0, 1, 383 * 511, 0, 0)
+    assert r.fe_inventory(382, 2, 1, 511, 0)[5:7] == (0, 0)
+    assert r.fe_inventory(381, 0, 0, 510, 2)[5:7] == (1, 2)
+    for v in ((384, 0, 0, 512, 1), (381, 1, 0, 512, 0), (-1, 0, 0, 512, 0), (True, 0, 0, 512, 0)):
+        with pytest.raises(ArithmeticError):
+            r.fe_inventory(*v)
+
+
+def test_fe_block_simultaneous_reaction_and_mutations() -> None:
+    from struct import pack
+
+    graph = {(i, i + 1) for i in range(384, 1408, 2)}
+    saturated = (graph - {(384, 385)}) | {(0, 384)}
+    wire = (
+        bytes(9 * 1408 * 8)
+        + pack("<q", 512)
+        + b"".join(pack("<qqq", i, j, 33) for i, j in sorted(saturated))
+        + pack("<q", 0)
+    )
+    before, after = (0,) * 9 + (0, 384, 0, 384, 0), (0,) * 9 + (1, 383, 1, 383, 1)
+    snap = h.Snapshot(1408, wire, (before,) * 3 + (after,) * 6)
+    events = pack("<8q", 3, 1, 0, 384, 3, 0, 384, 385)
+    start = r.fe_inventory(384, 0, 0, 512, 0)
+    end, states = r.fe_block(graph.copy(), start, events, 0, snap)
+    assert end == r.fe_inventory(383, 1, 0, 511, 1)
+    assert [p[4] for p in states] == [0, 0, 1, 1, 1, 1, 1, 1]
+    with pytest.raises(ArithmeticError, match="phase census"):
+        r.fe_block(graph.copy(), start, b"", 0, snap)
+    with pytest.raises(ArithmeticError, match="outside block"):
+        r.fe_block(graph.copy(), start, events, 8, snap)
+    with pytest.raises(ArithmeticError, match="age extent"):
+        r.fe_block(graph.copy(), start, events, 0, h.Snapshot(1408, wire[:-8], snap.rows))
+
+
+def _fe_bin(i: int, no: int = 20) -> r.Record:
+    # Synthetic steady tail at the stated elemental temperatures.
+    den = 2 * bath.KB_DEN
+    kn, ko = (round(F(3 * a.DEN * r.EB_STEPS * atoms * bath.KB_NUM * 2500, den)) for atoms in (384, 1024))
+    counts = r.fe_inventory(384 - 200 - no, 1024 - 800 - no, 100, 400, no)
+    point: r.Record = dict(bin=i, peak_NO=no, first_tick=1, max_defect=0)
+    point.update(zip(r.FE_FIELDS, counts[:7], strict=True))
+    sums = (*(v * r.EB_STEPS for v in counts), ko, kn)
+    point.update(("sum_" + k, v) for k, v in zip(r.FE_SUMS, sums, strict=True))
+    return point
+
+
+def test_fe_stopping_and_screens() -> None:
+    rows = [_fe_bin(i, 100 if i == 10 else 90) for i in range(1, 33)]
+    assert not r.fe_turnover(rows[:-1]) and r.fe_turnover(rows)
+    assert [r.fe_span(i) for i in (7, 9, 31, 32, 47, 48)] == [0, 8, 24, 32, 32, 48]
+    s = r.fe_score(2500, rows)
+    assert s["stable"] and s["thermal"] and s["positive"] and s["five_species"]
+    assert s["result"] == s["point6"] == s["point7"] == "FAIL"
+    assert s["Qjoint"] == pytest.approx(90 * 89 / (100 * 400))
+    assert s["Q6"] == pytest.approx(90 * 94 / (134 * 100))
+    assert s["Q7"] == pytest.approx(90 * 134 / (94 * 400))
+    # One terminal bin above 90% is enough to censor this look.
+    rows[-1] = _fe_bin(32, 91)
+    assert not r.fe_turnover(rows)
+    assert r.fe_score(2500, rows)["result"] == "INCONCLUSIVE"
+    rows[-1] = _fe_bin(32, 1)
+    assert not r.fe_score(2500, rows)["stable"]
+    for row in rows[-8:]:
+        row.update(sum_kin_N=0, sum_other_N=100 * r.EB_STEPS, sum_N_O2=0)
+    s = r.fe_score(2500, rows)
+    assert not (s["thermal"] or s["positive"] or s["five_species"])
+    assert s["point7"] == "NA" and s["D7"] is None
+    with pytest.raises(ValueError):
+        r.fe_score(2500, rows[:7])
+
+
+def test_fe_ratio_of_sums_and_transfer_boundary() -> None:
+    rows = [_fe_bin(i, 100 if i == 10 else 20) for i in range(1, 33)]
+    # Perturb score inputs alone to isolate the ratio test from the dynamics.
+    k = r.fe_equilibrium(2500, "model")
+    for i, row in enumerate(rows[-8:]):
+        row.update(
+            sum_NO_N=round(k["K6"] * 10**9),
+            sum_O_N2=10**9,
+            sum_NO_O=round(k["K7"] * 14.673 * 100),
+            sum_N_O2=50 if i % 2 else 150,
+        )
+    s = r.fe_score(2500, rows)
+    assert s["result"] == "PASS"
+    assert s["D7"] == pytest.approx(14.673, rel=1e-6)
+    rows[-1]["sum_NO_O"] *= 20
+    assert r.fe_score(2500, rows)["result"] == "FAIL"
+
+
+def test_fe_receipt_catches_wrong_tokens_and_missing_block(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import csv
+    import io
+
+    monkeypatch.setattr(r, "EB_STEPS", 16)
+    p = tmp_path / "2500.jsonl"
+    ledger = io.StringIO()
+    start, end = r.fe_inventory(384, 0, 0, 512, 0), r.fe_inventory(383, 1, 0, 511, 1)
+    first = [8, "aa", [0] * 9, start[:7], [8 * x for x in start] + [0, 0], [], [0] * 8]
+    second = [16, "bb", [0] * 9, end[:7], [5 * x + 3 * y for x, y in zip(start, end, strict=True)] + [0, 0], [], []]
+    raw = h.canonical(first) + b"\n" + h.canonical(second) + b"\n"
+    p.write_bytes(raw)
+    row: r.Record = dict(
+        T=2500,
+        seed=r.eb_seed(2500, 0),
+        bin=1,
+        tick=16,
+        chain="bb",
+        raw_bytes=len(raw),
+        receipt_sha256=hashlib.sha256(raw).hexdigest(),
+        max_defect=0,
+        last_defect=0,
+        entries6=0,
+        entries7=0,
+        T_N=0,
+        T_O=0,
+    )
+    row.update(zip(r.FE_FIELDS, end[:7], strict=True))
+    totals = [13 * x + 3 * y for x, y in zip(start, end, strict=True)] + [0, 0]
+    row.update(("sum_" + k, v) for k, v in zip(r.FE_SUMS, totals, strict=True))
+    r.fe_verify(tmp_path, 2500, [row], csv.writer(ledger))
+    data = list(csv.reader(io.StringIO(ledger.getvalue())))
+    assert len(data) == 1 and data[0][:6] == ["16", "383", "1", "0", "511", "1"]
+    assert int(data[0][10]) == 3  # three NO phases in the transition block
+    for i, value, reason in (
+        (3, start[:6] + (1,), "endpoint tokens"),
+        (4, [0] * 15, "phase tokens"),
+        (2, [a.DEN] + [0] * 8, "sequence"),
+        (1, "ac", "hash"),
+    ):
+        bad = list(second)
+        bad[i] = value
+        p.write_bytes(h.canonical(first) + b"\n" + h.canonical(bad) + b"\n")
+        with pytest.raises(ArithmeticError, match=reason):
+            r.fe_verify(tmp_path, 2500, [row], csv.writer(ledger))
+    p.write_bytes(h.canonical(second) + b"\n")
+    with pytest.raises(ArithmeticError, match="sequence"):
+        r.fe_verify(tmp_path, 2500, [row], csv.writer(ledger))
+
+
+def test_fe_cli_references_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["thermal_no", str(tmp_path), "--rm32", "--stage", "references"])
+    r.main()
+    for key, n in (("equilibrium", 8), ("canonical", 4)):
+        data = r.eb_read(tmp_path / f"{r.FE_NAME}_{key}.tsv")
+        assert len(data) == n
+    for args in (
+        ["--stage", "references"],
+        ["--rm32", "--jobs", "0"],
+        ["--rm32", "--stage", "reproduce"],
+        ["--rm32", "--cache", str(tmp_path)],
+    ):
+        monkeypatch.setattr(sys, "argv", ["thermal_no", str(tmp_path), *args])
+        with pytest.raises(SystemExit):
+            r.main()
+
+
+@pytest.mark.parametrize("temp", (2500, 3000))
+def test_fe_archived_blocks_and_score(temp: int) -> None:
+    """Rebuild all bin totals from sparse blocks without a native library or the raw JSONL."""
+    prefix = "runs/" + r.FE_NAME
+    rows = [v for v in r.fe_read_bins(Path(prefix + "_series.tsv")) if v["T"] == temp]
+    assert len(rows) == {2500: 112, 3000: 96}[temp]
+    blocks = iter(r.eb_read(Path(f"{prefix}_blocks_{temp}.tsv")))
+    block = next(blocks, None)
+    state: h.Row = (384, 0, 0, 512, 0, 0, 0)
+    tick = 0
+    for i, row in enumerate(rows, 1):
+        assert row["tick"] == i * r.EB_STEPS
+        assert row["max_defect"] * 10 <= a.DEN
+        assert row["seed"] == r.eb_seed(temp, 0)
+        assert r.fe_turnover(rows[:i]) == (i == len(rows))
+        sums = [0] * 7
+        while block and int(block["tick"]) <= row["tick"]:
+            end = int(block["tick"])
+            assert end % 8 == 0 and end > tick
+            for j, v in enumerate(state):
+                sums[j] += (end - tick - 8) * v
+            state = r.fe_inventory(*(int(block[k]) for k in r.FE_FIELDS[:5]))[:7]
+            u, v, d, e, x = (int(block["sum_" + k]) for k in r.FE_FIELDS[:5])
+            subtotal = (u, v, d, e, x, 3072 - u - 2 * d - x, 8192 - v - 2 * e - x)
+            assert min(subtotal) >= 0
+            for j, amount in enumerate(subtotal):
+                sums[j] += amount
+            tick = end
+            block = next(blocks, None)
+        for j, k in enumerate(r.FE_FIELDS):
+            assert state[j] == row[k]
+            assert sums[j] + (row["tick"] - tick) * state[j] == row["sum_" + k]
+        tick = row["tick"]
+    assert block is None
+    score = r.fe_score(temp, rows)
+    (saved,) = (s for s in r.eb_read(Path(prefix + "_scores.tsv")) if int(s["T"]) == temp)
+    assert {k: str(v) for k, v in score.items()} == saved
+    assert score["result"] == "INCONCLUSIVE" and score["failed_screens"] == "thermal,stable"
+    assert score["point6"] == score["point7"] == "FAIL"

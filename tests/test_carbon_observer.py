@@ -252,3 +252,112 @@ def test_ea_synthetic_censor_and_rates(tmp_path: Path, monkeypatch: pytest.Monke
         assert row["hits_via_HOCO"] == "1"
         assert float(row["k_raw"]) == pytest.approx(ex.flux(t)*ex.electronic(t)/4, abs=0)
         assert float(row["all_unresolved_ratio"]) == pytest.approx(2*float(row["ratio"]))
+
+
+FA_NATIVE = pytest.mark.skipif(
+    not Path(ex.__file__).with_name("_carbon_fa.so").is_file(), reason="build experiments/_carbon_fa.so"
+)
+
+
+def test_fa_freeze_and_input_guard(tmp_path: Path) -> None:
+    ex.check_fa()
+    assert list(ex._first_km([(1, True), (1, False), (3, False)])) == [
+        (1, 3, 1, 1, Fraction(2, 3)), (3, 1, 1, 0, Fraction(0)),
+    ]
+    assert ex.FA_STAGES == (1200, 20000, 100000, 500000, 2000000, 5000000)
+    assert math.floor(ex.FA_STAGES[-1]/qct.DT) <= 510000000
+    path = tmp_path / "short.tsv"
+    path.write_bytes(b"T\tindex\n")
+    with pytest.raises(ValueError, match="raw digest"):
+        ex.fa_extend(path, tmp_path/"mock", 1)
+    with pytest.raises(ValueError, match="cohort"):
+        ex.fa_cohort({1000: []})
+    with pytest.raises(ValueError, match="checkpoint"):
+        ex.fa_segment(_fixture((2.13, 0.0)), ex.LIMIT)
+
+
+def test_fa_accounting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Include a return via re-entry, one late product, one OFF timeout and one early hit."""
+    monkeypatch.setattr(ex, "FA_COUNTS", {t: (2, 1) for t in ex.EA_PLAN})
+    groups: dict[int, list[ex.Row]] = {}
+    for t in ex.EA_PLAN:
+        groups[t] = [
+            dict(T=str(t), index=str(i), start_root=str(i), status=str(status), contact="0",
+                 spells=str(spells), first=str(first), running=str(running), ticks=str(ex.LIMIT),
+                 drift_Q40="0", delta_eV="0")
+            for i, (status, spells, first, running) in enumerate((
+                (2, 1, 10000, 10000), (2, 2, 15000, 2000), (2, 0, 0, 0), (1, 1, 30000, 0),
+            ))
+        ]
+    chosen = ex.fa_cohort(groups)
+    assert [r["index"] for r in chosen] == ["0", "1"] * 3
+    assert ex.first_spell(chosen[0]) == (9999, True)
+    assert ex.first_spell(chosen[1]) == (15000, False)
+    full = [dict(r, status="1" if r["index"] == "0" else "0", running="0",
+                 first="20000" if r["index"] == "0" else r["first"], ticks=str(ex.LIMIT+30000))
+            for r in chosen]
+    with pytest.raises(ValueError, match="branch count"):
+        ex._fa_summary(groups, [full[0], full[0], *full[2:]], 20000)
+    stages = ex._fa_summary(groups, full, 20000)
+    for stage in stages:
+        assert stage[2:10] == (2, 1, 1, 0, 1., .5, .5, .5)
+        assert stage[10:] == (3, 0, 20000*qct.DT, 60000)
+    ex.fa_score(groups, stages, tmp_path/"mock")
+    with (tmp_path/"mock_outcomes.tsv").open(encoding="ascii") as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            t = int(row["T"])
+            assert (row["N"], row["hit"], row["return"], row["timeout"]) == ("4", "2", "1", "1")
+            scale = ex.flux(t)*ex.electronic(t)
+            assert float(row["k_raw"]) == pytest.approx(scale/2, abs=0)
+            assert float(row["lo95"]) == pytest.approx(scale*0.15003898915214947, abs=0)
+            assert float(row["hi95"]) == pytest.approx(scale*0.8499610108478506, abs=0)
+
+
+@FA_NATIVE
+@pytest.mark.parametrize("h", [(2.13, 0.0), (-2.13, 0.0), (4., 0.0)])
+def test_fa_observe_boundary_once(h: Point) -> None:
+    f = _fixture(h)
+    start = hp.PathFrame(f.box, f.species, f.x, f.p)
+    saved, mid = ex.fa_segment(start, 2, wait=6)
+    assert saved[:3] == (2, 2, 0)
+    assert saved[11] == (0 if h[0] == 4. else -1)
+    out, end = ex.fa_segment(mid, 6, saved, wait=6)
+    assert (out[:11], end) == _oracle(start, 6, 6)
+    assert (out, end) == ex.fa_segment(start, 6, wait=6)
+    with pytest.raises(ArithmeticError):
+        ex.fa_segment(mid, 2, saved, wait=6)
+    with pytest.raises(ArithmeticError):
+        ex.fa_segment(mid, 6, (*saved[:9], saved[9]+1, *saved[10:]), wait=6)
+
+
+@FA_NATIVE
+@pytest.mark.parametrize("swap", [False, True])
+@pytest.mark.parametrize("arm", [0.95, 1.18, 1.42, 1.43])
+def test_fa_plateau_integer_oracle(arm: float, swap: bool) -> None:
+    # A bent O-C-O-H motif, including both sides of the r window.
+    m = 2048*c.Q
+    sites = [(-0.6*arm, 0.8*arm), (1.34, 0.)]
+    if swap:
+        sites.reverse()
+    x = tuple((m+round(a*c.Q), m+round(b*c.Q), m) for a, b in [(0., 0.), *sites, (1.64, -0.91)])
+    f = hp.PathFrame(qct.BOX, ex.SP, x, ((0, 0, 0),)*4)
+    out, end = ex.fa_segment(f, 8)
+    assert (out[:11], end) == _oracle(f, 8, ex.WAIT)
+
+
+@FA_NATIVE
+@pytest.mark.parametrize("i,spells", [(170, 1), (11996, 2)])
+def test_fa_real_checkpoint_and_reentry(i: int, spells: int) -> None:
+    start = ex.launch(1000, i, path=True)[0]
+    prior, frame = ex.fa_segment(start, ex.LIMIT)
+    assert prior[1] == 2 and prior[5] == spells and prior[7] > 0
+    assert prior[11] == -1
+    if i == 11996:
+        assert frame.root() == "dc863294876c35eb1494e6ccc68af7b58801aedb42a2cd68cacf0a74792ea581"
+    full = ex.fa_segment(start, ex.LIMIT+31)
+    split = ex.fa_segment(frame, ex.LIMIT+31, prior)
+    assert split == full
+    assert split[0][6] == prior[6] + (31 if spells == 1 else 0)
+    for _ in range(31):
+        frame = frame.step()
+    assert frame == split[1]

@@ -9,6 +9,7 @@ import math
 import multiprocessing as mp
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import replace
 from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 from fractions import Fraction
 from functools import cache
@@ -18,6 +19,7 @@ from typing import NamedTuple
 from simtheory import qct
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts.reactive_md import nitrogen as air
+from simtheory.contracts.reactive_md import zeldovich_saddle as saddle
 from simtheory.zeldovich_core import (
     COUNTS as COUNTS,
     LIMIT as LIMIT,
@@ -145,14 +147,17 @@ def jackknife(values: Sequence[float | None]) -> float | None:
     return math.sqrt(29 / 30 * math.fsum((x - mean) ** 2 for x in a))
 
 
-def read(path: Path, *, reverse: bool = False) -> dict[int, list[dict[str, str]]]:
-    counts = REVERSE_N if reverse else COUNTS
+def read(path: Path, *, reverse: bool = False, law21: bool = False) -> dict[int, list[dict[str, str]]]:
+    if reverse and law21:
+        raise ValueError("RM-31 uses signed cases, no entry masks")
+    counts = SADDLE_N if law21 else REVERSE_N if reverse else COUNTS
     raw: dict[int, list[dict[str, str]]] = {c: [] for c in counts}
     with path.open(encoding="ascii") as f:
         reader = csv.DictReader(f, delimiter="\t")
         if reader.fieldnames != (REVERSE_FIELDS if reverse else RAW):
             raise ValueError("header")
         for c, n in counts.items():
+            backwards = reverse or c < 0
             for i in range(n):
                 r = next(reader, None)
                 if r is None or None in r or None in r.values() or (int(r["case"]), int(r["index"])) != (c, i):
@@ -167,12 +172,12 @@ def read(path: Path, *, reverse: bool = False) -> dict[int, list[dict[str, str]]
                     mask, literal = int(r["mask"]), int(r["literal"])
                     if mask not in allowed or literal not in allowed or mask & literal != mask:
                         raise ValueError("reverse admission")
-                    if (fate == 1 and pair != 1) or (fate == 4 and pair != 2):
-                        raise ValueError("reverse product")
+                if backwards and ((fate == 1 and pair != 1) or (fate == 4 and pair != 2)):
+                    raise ValueError("reverse product")
                 if (
                     not 0 <= float(r["b"]) <= 3
                     or min(float(r[k]) for k in ("E", "K", "gap")) < 0
-                    or fate not in range(5 if reverse else 4)
+                    or fate not in range(5 if backwards else 4)
                     or not -1 <= contact <= t
                     or seen not in (0, 1)
                     or started not in (0, 1)
@@ -1003,17 +1008,246 @@ def rm30(path: Path, prefix: Path) -> None:
     print("RM-30", "PASS" if decisions == ["PASS"] * 4 else "FAIL", decisions.count("PASS"), "/ 4")
 
 
+RM31 = Path("runs/2026-12-31_rm31")
+RM31_PIN = "bdc497109cc6e2cb4564bf725301d8874e88774c91a067066df41c893876a16d"
+# Pinned after generation, solely to identify the stream for replay.
+SADDLE_RAW = "ea8f6695880f403ac97ccebbddbf3facce4bad2eda98d712b5735295d2184638"
+SADDLE_N = {6: 180000, 7: 30000, -6: 30000, -7: 150000}
+SADDLE_TP = {**PROPOSAL, **{-c: t for c, t in REVERSE_TP.items()}}
+
+
+def saddle_pins() -> None:
+    require(Path(f"{RM31}_REGISTRATION.md"), RM31_PIN)
+    rm30_pins()
+
+
+def saddle_launch(c: int, i: int) -> tuple[saddle.Frame, float, float, float, float]:
+    if type(c) is not int or c not in SADDLE_N or type(i) is not int or not 0 <= i < SADDLE_N[c]:
+        raise ValueError("saddle launch")
+    seed = 31020261231 * 10000000 + tuple(SADDLE_N).index(c) * 1000000 + i
+    f, impact, e, k, gap = qct.sample_air(abs(c), SADDLE_TP[c], seed, reverse=c < 0)
+    # The third atom is outside the pair cutoff, so the half kick is unchanged.
+    return saddle.Frame(f.box, f.species, f.x, f.p), impact, e, k, gap
+
+
+def saddle_one(key: tuple[int, int]) -> Row:
+    c, i = key
+    frame, impact, e, k, gap = saddle_launch(c, i)
+    obs, end = native(abs(c), frame, reverse=c < 0)
+    return c, i, impact, e, k, gap, *obs, float(end.energy() - frame.energy()), frame.root()
+
+
+def saddle_campaign(path: Path, workers: int) -> None:
+    saddle_pins()
+    for kind in (2, 4, 5):
+        _knots(kind)
+    _library(True)
+    keys = ((c, i) for c, n in SADDLE_N.items() for i in range(n))
+    digest = hashlib.sha256()
+    with path.open("x", encoding="ascii", newline="") as f, mp.get_context("fork").Pool(workers) as pool:
+        out = csv.writer(f, delimiter="\t", lineterminator="\n")
+        out.writerow(RAW)
+        for n, row in enumerate(pool.imap(saddle_one, keys, chunksize=32), 1):
+            out.writerow(row)
+            digest.update(f"{row[0]} {row[1]} {row[-1]}\n".encode("ascii"))
+            if n % 10000 == 0:
+                f.flush()
+                print(n, "completed", flush=True)
+    print("starts", digest.hexdigest())
+    print("raw", path.stat().st_size, hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+class SaddleRate(NamedTuple):
+    k: float
+    se: float
+    ess: float
+    mass: float
+    share: float
+    k_all_timeouts: float
+
+
+def saddle_rate(c: int, t: int, data: list[dict[str, str]]) -> SaddleRate:
+    """Signed channels. Each path carries a constant multiplicity on both sides."""
+    if not data or len(data) % 30:
+        raise ValueError("unequal groups")
+    weight = factor(c, t, both=c == 7) if c > 0 else (3 if c == -6 else 6) / electronic_denominator(-c, t)
+    mu = qct.air_mu(abs(c), reverse=c < 0)
+    flux = math.pi * qct.AIR_RADIUS**2 * 1e-9 * math.sqrt(8 * qct.KB * t / (math.pi * qct.AMU * mu))
+    mass: list[float] = []
+    thermal: list[float] = []
+    hits: list[float] = []
+    timeouts: list[float] = []
+    for r in data:
+        h, g = weights(SADDLE_TP[c], t, float(r["gap"]), float(r["E"]) + float(r["K"]))
+        mass.append(h)
+        thermal.append(h * g)
+        hits.append(h * g if r["fate"] == "1" else 0.0)
+        if r["fate"] in ("2", "3"):
+            timeouts.append(h * g)
+    total, norm = math.fsum(hits), math.fsum(mass)
+    scale = flux * float(weight)
+    leave = [scale * (total - math.fsum(hits[j::30])) / (norm - math.fsum(mass[j::30])) for j in range(30)]
+    se = jackknife(leave)
+    if se is None:
+        raise ArithmeticError("jackknife")
+    ess = total**2 / math.fsum(y*y for y in hits) if total else 0.0
+    return SaddleRate(scale * total / norm, se, ess, math.fsum(thermal) / norm,
+                      max(hits) / total if total else 0.0, scale * (total + math.fsum(timeouts)) / norm)
+
+
+def forward_test(ratio: float) -> str:
+    return "PASS" if 1/3 <= ratio <= 3 else "FAIL"
+
+
+def saddle_cuts(prefix: Path) -> None:
+    """Diagnostic frozen-O2 approach cuts. No optimization or rate inputs."""
+    half = round(Fraction(air.PARAM[2][1]) * b.Q / 2)
+    o1, o2 = (-half, 0, 0), (half, 0, 0)
+    ground = air.ZELDOVICH.potential((b.O, b.O), {(0, 1): (-2*half, 0, 0)})
+    rows: list[Row] = []
+    for geometry in ("linear", "bisector"):
+        scan: list[tuple[int, int, int]] = []
+        for milli in range(1500, 2001):
+            r = b.nearest(milli * b.Q, 1000)
+            n = (-half-r, 0, 0) if geometry == "linear" else (0, math.isqrt(r*r - half*half), 0)
+            points = tuple(tuple(x + 8*b.Q for x in p) for p in (n, o1, o2))
+            edges = b.neighbours(16*b.Q, points)
+            old = air.ZELDOVICH.potential(air.NOO, edges)
+            new = saddle.ZELDOVICH_SADDLE.potential(air.NOO, edges)
+            scan.append((new-ground, old-ground, milli))
+        peak, bare, r_peak = max(scan)
+        rows.append((geometry, r_peak/1000, peak/b.U, bare/b.U, (peak-bare)/b.U, max(v[1] for v in scan)/b.U))
+    fields = "geometry r_NO_at_max_A max_eV base_at_max_eV added_at_max_eV max_base_eV"
+    save(Path(f"{prefix}_cuts.tsv"), fields.split(), rows)
+
+
+def rm31(path: Path, prefix: Path) -> None:
+    saddle_pins()
+    require(path, SADDLE_RAW)
+    raw = read(path, law21=True)
+    rates: list[Row] = []
+    balance: list[Row] = []
+    fates: list[Row] = []
+    estimates: dict[tuple[int, int], SaddleRate] = {}
+    decisions: list[str] = []
+    for c, data in raw.items():
+        tally = Counter(int(r["fate"]) for r in data)
+        fates.append((c, len(data), *(tally[i] for i in range(5)), sum(int(r["ticks"]) for r in data),
+                      max(abs(float(r["dE"])) for r in data)))
+        for t in TEMPS if c > 0 else RM30_T:
+            result = saddle_rate(c, t, data)
+            estimates[c, t] = result
+            if c > 0:
+                ref = reference(c, t)
+                ratio = result.k / ref
+                verdict = forward_test(ratio)
+                decisions.append(verdict)
+                score: Row = (ref, ratio, result.se / ref, verdict)
+            else:
+                score = ("NA",) * 4
+            rates.append((c, t, SADDLE_TP[c], len(data), tally[1], *result, *score))
+    for c in COUNTS:
+        for t in RM30_T:
+            f, r = estimates[c, t], estimates[-c, t]
+            eq = equilibrium(c, t)
+            comp = compare_rates(f.k, f.se, r.k, r.se, eq)
+            decisions.append(comp.verdict)
+            balance.append((c, t, f.k, f.se, r.k, r.se, eq.Kmodel, eq.Kjanaf, *comp))
+    fields = ["case", "T", "Tp", "n", "hits", *SaddleRate._fields, "ref", "ratio", "se_relative_to_ref", "verdict"]
+    save(Path(f"{prefix}_rates.tsv"), fields, rates)
+    fields = ["case", "T", "kf", "se_f", "kr", "se_r", "Kmodel", "Kjanaf", *Comparison._fields]
+    save(Path(f"{prefix}_balance.tsv"), fields, balance)
+    save(Path(f"{prefix}_fates.tsv"), "case n escaped hit unresolved guard identity ticks max_abs_dE_eV".split(), fates)
+    print("RM-31 kinetics", "PASS" if decisions == ["PASS"] * 10 else "FAIL", decisions.count("PASS"), "/ 10")
+
+
+MIRROR_BLOCKS = 512
+
+
+def _reflect(f: air.Frame) -> saddle.Frame:
+    """Time reflection about the turn, including the staggered half kick."""
+    if type(f) is not saddle.Frame:
+        raise TypeError("expected law 21")
+    return replace(f.flip(), tick=2 * MIRROR_BLOCKS * saddle.ZELDOVICH_SADDLE.N - f.tick)
+
+
+def mirror_one(key: tuple[int, int]) -> Row:
+    c, i = key
+    law = saddle.ZELDOVICH_SADDLE
+    start = law.genesis(saddle_launch(c, i)[0], Fraction(1, 100))
+    path = [start]
+    energies: list[tuple[int, ...]] = []
+    peak = drift = checked = 0
+    root = "NA"
+    try:
+        for _ in range(MIRROR_BLOCKS):
+            out = law.audit_block(path[-1])
+            path.append(out.state)
+            energies.append(out.energies)
+            drift = max(drift, *(abs(v - start.reference) for v in out.energies))
+            # Quantify exposure at outbound boundaries only, off the dynamics.
+            f = out.state.frame
+            if abs(c) == 7:
+                bare = air.Frame(f.box, f.species, f.x, f.p, f.tick)
+                peak = max(peak, f.forces().potential - bare.forces().potential)
+        # The return uses only the current state. History is for comparison.
+        back = replace(path[-1], frame=_reflect(path[-1].frame))
+        for j in range(MIRROR_BLOCKS, -1, -1):
+            reflected = replace(back, frame=_reflect(back.frame))
+            if reflected != path[j] or reflected.root() != path[j].root():
+                raise ArithmeticError(f"mirror boundary {j}")
+            checked += 1
+            if j == 0:
+                root = reflected.root()
+                break
+            step = law.audit_block(back)
+            if step.energies != energies[j - 1][::-1]:
+                raise ArithmeticError(f"mirror energies {j}")
+            back = step.state
+        status = "PASS"
+    except (ArithmeticError, ValueError) as exc:
+        print("mirror failure", c, i, exc, flush=True)
+        status = "FAIL"
+    return c, i, checked, peak / b.U, drift / law.DEN, start.root(), root, status
+
+
+def mirror_campaign(prefix: Path, workers: int) -> None:
+    keys = [(c, i) for c in (6, 7, -6, -7) for i in range(16)]
+    with mp.get_context("fork").Pool(workers) as pool:
+        rows = pool.map(mirror_one, keys, chunksize=1)
+    fields = "case index boundaries peak_correction_at_boundary_eV max_abs_dE_eV start_root return_root status"
+    save(Path(f"{prefix}_mirror.tsv"), fields.split(), rows)
+    passed = sum(row[-1] == "PASS" for row in rows)
+    print("RM-31 mirror", passed, "/ 64, positive correction at a boundary", sum(row[3] != 0 for row in rows))
+    if passed != 64:
+        raise ArithmeticError("RM-31 mirror failed")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("statics", "run", "score", "electronic", "entry", "rm28", "rm30-run", "rm30"))
+    parser.add_argument("mode", choices=(
+        "statics", "run", "score", "electronic", "entry", "rm28", "rm30-run", "rm30",
+        "rm31-run", "rm31-mirror", "rm31-cuts", "rm31",
+    ))
     parser.add_argument("--raw", type=Path)
     parser.add_argument("--prefix", type=Path)
     parser.add_argument("--workers", type=int, default=3)
     args = parser.parse_args()
     if args.raw is None:
-        args.raw = Path("rm30.tsv" if args.mode.startswith("rm30") else "rm23.tsv")
+        stem = args.mode.split("-")[0]
+        args.raw = Path(f"{stem}.tsv" if stem in ("rm30", "rm31") else "rm23.tsv")
     check_pin()
-    if args.mode == "statics":
+    if args.mode == "rm31-run":
+        saddle_campaign(args.raw, args.workers)
+    elif args.mode == "rm31":
+        rm31(args.raw, args.prefix or RM31)
+    elif args.mode == "rm31-cuts":
+        saddle_pins()
+        saddle_cuts(args.prefix or RM31)
+    elif args.mode == "rm31-mirror":
+        saddle_pins()
+        mirror_campaign(args.prefix or RM31, args.workers)
+    elif args.mode == "statics":
         statics(args.prefix or PREFIX)
     elif args.mode == "run":
         campaign(args.raw, args.workers)

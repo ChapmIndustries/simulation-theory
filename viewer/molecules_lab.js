@@ -18,8 +18,8 @@
   function decode(movie) {
     const n = movie.species.length, raw = bytes(movie.positions), F = movie.frames;
     if (raw.length !== 6 * n * F) throw new Error("positions length");
-    const pos = new Float32Array(3 * n * F);
-    for (let i = 0; i < 3 * n * F; i++) pos[i] = (raw[2 * i] | raw[2 * i + 1] << 8) / 65536 * movie.box;
+    const pos = new Float32Array(3 * n * F), q = new Uint16Array(3 * n * F);
+    for (let i = 0; i < 3 * n * F; i++) { q[i] = raw[2 * i] | raw[2 * i + 1] << 8; pos[i] = q[i] / 65536 * movie.box; }
     const flat = bytes(movie.bonds), bonds = [];
     let k = 0;
     for (const c of movie.bondCounts) {
@@ -29,7 +29,8 @@
     }
     if (k !== flat.length || bonds.length !== F) throw new Error("bonds length");
     const frames = bonds.map(b => groups(movie.species, b));
-    return { ...movie, n, pos, bondList: bonds, frames, series: series(frames) };
+    return { ...movie, n, pos, q, bondList: bonds, flatBonds: flat, frames, series: series(frames),
+      hashes: bytes(movie.blockHashes), cellRoots: bytes(movie.cellRoots) };
   }
 
   /** Connected atoms, their formula and the census for one frame. */
@@ -168,12 +169,102 @@
     ctx.globalAlpha = 1;
   }
 
+
+  // ------------------------------------------------------------ 3D ledger
+  // Mirrors tests/fixtures/generate_molecules_lab.py. Needs STLedger.blake2b256.
+  const CODE = { H: 0, O: 1, N: 2, C: 3 };
+  const H = (person, data) => global.STLedger.blake2b256(person, data);
+  function cat(parts) {
+    let n = 0; for (const p of parts) n += p.length;
+    const out = new Uint8Array(n); let k = 0;
+    for (const p of parts) { out.set(p, k); k += p.length; }
+    return out;
+  }
+  const u32 = v => Uint8Array.of(v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255);
+  function le(v, size) {
+    let x = BigInt(v); if (x < 0n) x += 1n << BigInt(8 * size);
+    const out = new Uint8Array(size);
+    for (let i = 0; i < size; i++) { out[i] = Number(x & 255n); x >>= 8n; }
+    if (x) throw new RangeError("integer too large");
+    return out;
+  }
+  const hexBytes = h => Uint8Array.from(h.match(/../g), b => parseInt(b, 16));
+  const hexOf = b => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
+  const big = h => h[0] === "-" ? -BigInt("0x" + h.slice(1)) : BigInt("0x" + h);
+
+  /** Account address of every atom in frame t, computed from its 16-bit coordinates. */
+  function cellsOf(m, t, q = m.q) {
+    const G = m.grid, base = 3 * m.n * t, out = new Array(m.n);
+    for (let i = 0; i < m.n; i++) {
+      const c = k => q[base + 3 * i + k] * G >>> 16;
+      out[i] = (c(2) * G + c(1)) * G + c(0);
+    }
+    return out;
+  }
+  function merkle(G, leaves) {
+    let level = leaves;
+    while (level.length > 1) {
+      const nxt = [];
+      for (let k = 0; k + 1 < level.length; k += 2) nxt.push(H("st-chem-node", cat([level[k], level[k + 1]])));
+      if (level.length % 2) nxt.push(level[level.length - 1]);
+      level = nxt;
+    }
+    return H("st-chem-root", cat([u32(G), level[0]]));
+  }
+  /** Root over all G^3 cell accounts with the positions this page shows. */
+  function viewRoot(m, t, q = m.q) {
+    const G = m.grid, cells = Array.from({ length: G ** 3 }, () => []), own = cellsOf(m, t, q), base = 3 * m.n * t;
+    own.forEach((a, i) => cells[a].push(i));
+    return merkle(G, cells.map((members, addr) => {
+      const parts = [u32(addr % G), u32(Math.floor(addr / G) % G), u32(Math.floor(addr / (G * G)))];
+      for (const i of members) {
+        parts.push(u32(i), Uint8Array.of(CODE[m.species[i]]));
+        for (let k = 0; k < 3; k++) { const v = q[base + 3 * i + k]; parts.push(Uint8Array.of(v & 255, v >> 8)); }
+      }
+      return H("st-chem-view", cat(parts));
+    }));
+  }
+  function bondsDigest(m, t) {
+    let start = 0;
+    for (let i = 0; i < t; i++) start += 2 * m.bondCounts[i];
+    return H("st-chem-bonds", m.flatBonds.subarray(start, start + 2 * m.bondCounts[t]));
+  }
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  const storedHash = (m, h) => h ? m.hashes.subarray(32 * (h - 1), 32 * h) : hexBytes(m.genesis.hash);
+
+  function checkGenesis(m) {
+    const g = m.genesis, view = viewRoot(m, 0), bonds = bondsDigest(m, 0);
+    const body = cat([u32(m.ruleset), le(m.boxInt, 8), u32(m.n), Uint8Array.from(m.species, s => CODE[s]), le(m.seed, 8),
+      u32(m.grid), hexBytes(g.cellRoot), view, bonds, le(big(g.energy), 32), le(big(m.den), 32),
+      le(m.band[0], 8), le(m.band[1], 8), ...g.momentum.map(v => le(v, 8))]);
+    const hash = H("st-chem-genesis", body);
+    return same(hash, hexBytes(g.hash)) ? { ok: true, hash: hexOf(hash) } : { ok: false, why: "genesis hash" };
+  }
+
+  /** Re-check block h (1..frames-1): the frame shown, its bonds, the energy audit and the link to its parent.
+   * tamper = {q, heat} optionally replaces what the page holds. */
+  function checkBlock(m, h, tamper = {}) {
+    const q = tamper.q || m.q, heat = tamper.heat !== undefined ? tamper.heat : big(m.heat[h - 1]);
+    const energy = big(m.energy[h - 1]), before = h > 1 ? big(m.energy[h - 2]) : big(m.genesis.energy);
+    const view = viewRoot(m, h, q), bonds = bondsDigest(m, h);
+    const body = cat([storedHash(m, h - 1), u32(h), u32(m.ticksPerFrame), u32(m.heatEntriesPerBlock),
+      m.cellRoots.subarray(32 * (h - 1), 32 * h), view, bonds, le(energy, 32), le(heat, 32)]);
+    const hash = H("st-chem-block", body);
+    let drift = energy + heat - before; if (drift < 0n) drift = -drift;
+    const audit = drift * BigInt(m.band[1]) <= BigInt(m.band[0]) * big(m.den);
+    if (!same(hash, storedHash(m, h)))
+      return { ok: false, audit, why: tamper.q ? "the frame you are watching does not match the cell accounts this block committed"
+        : "this block no longer hashes to the header the next block points to" + (audit ? "" : ", and the energy books do not balance") };
+    if (!audit) return { ok: false, audit, why: "energy audit" };
+    return { ok: true, audit, hash: hexOf(hash), drift };
+  }
+
   /** "H2O" -> "H₂O" for plain text. */
   const SUB = "₀₁₂₃₄₅₆₇₈₉";
   const display = f => f === "HO" ? "OH" : f;
   const pretty = f => display(f).replace(/\d/g, d => SUB[d]);
 
-  const api = Object.freeze({ COLOR, NAME, display, decode, groups, formula, layout, draw, pretty, isMolecule });
+  const api = Object.freeze({ COLOR, NAME, CODE, display, decode, cellsOf, viewRoot, checkGenesis, checkBlock, big, hexOf, groups, formula, layout, draw, pretty, isMolecule });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else global.MoleculesLab = api;
 })(globalThis);

@@ -211,7 +211,7 @@ if (probe) {
   test("DD offline module, measurements and size", () => {
     const read = file => readFileSync(join(__dirname,"../viewer",file),"utf8");
     const html = read("explorer.html");
-    assert.ok(Buffer.byteLength(html) < 1800000);
+    assert.ok(Buffer.byteLength(html) < 2200000);
     function embedded(marker) {
       const chunks = html.split(marker);
       assert.equal(chunks.length,2);

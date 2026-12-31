@@ -164,8 +164,8 @@ def main() -> None:
     page = HERE / "explorer.html"
     original = page.read_bytes()
     result = render(original.decode("utf-8")).encode("utf-8")
-    if len(result) >= 1_800_000:
-        raise SystemExit("Offline page must stay below 1,800,000 bytes")
+    if len(result) >= 2_200_000:
+        raise SystemExit("Offline page must stay below 2,200,000 bytes")
     if args.check:
         if result != original:
             raise SystemExit("Stale offline page. Run python viewer/embed_explorer.py")

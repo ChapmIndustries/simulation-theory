@@ -44,6 +44,19 @@ async function check(browser, url, viewport) {
       assert.equal(await page.locator(`#molCensus [data-mf="${first}"]`).getAttribute("aria-pressed"), "true");
     }
   }
+  // Ledger: genesis, the last block, then both forgeries get rejected and undo restores.
+  await page.click('[data-mol="water"]');
+  await page.locator("#molSeek").fill("0");
+  await page.waitForFunction(() => document.getElementById("molChainHead").textContent.startsWith("✓ Genesis"));
+  const last = movies[0].frames - 1;
+  await page.locator("#molSeek").fill(String(last));
+  await page.waitForFunction(n => document.getElementById("molChainHead").textContent.startsWith("✓ Block " + n + " of"), last, {timeout: 120000});
+  for (const id of ["molTamperAtom", "molTamperHeat"]) {
+    await page.click("#" + id);
+    assert.match(await page.locator("#molChainHead").textContent(), /rejected/);
+    await page.click("#molRestore");
+    assert.match(await page.locator("#molChainHead").textContent(), /^✓ Block/);
+  }
   await page.click("#molPlay");
   await page.waitForTimeout(400);
   await page.click("#molPlay");
@@ -66,7 +79,7 @@ async function check(browser, url, viewport) {
   try {
     await check(browser, pathToFileURL(file).href, {width: 1300, height: 960});
     await check(browser, pathToFileURL(file).href, {width: 390, height: 844});
-    console.log("PASS lesson 16: four molecule movies, census, canvas, phone width");
+    console.log("PASS lesson 16: four molecule movies, census, canvas, 3D ledger checked to the tip, both forgeries rejected, phone width");
   } finally {
     await browser.close();
     fs.rmSync(dir, {recursive: true, force: true});

@@ -1,8 +1,9 @@
-"""Aggregate RM-15, RM-17, RM-19 or RM-21, including all nonreactive launches.
+"""Aggregate RM-15, RM-17, RM-19, RM-21 or RM-25, including all nonreactive launches.
 
 python -m experiments.rm15_score PRIMARY.tsv [SUPPLEMENT.tsv]
 python -m experiments.rm15_score --rm17 PAIRED.tsv PLAN.tsv
 python -m experiments.rm15_score --rm19 PAIRED.tsv runs/2026-12-30_rm17_plan.tsv
+python -m experiments.rm15_score --rm25 INTERMEDIATE.tsv RM21.tsv runs/2026-12-30_rm25
 python -m experiments.rm15_score --rm21 PAIRED.tsv runs/2026-12-30_rm21
 """
 
@@ -506,6 +507,126 @@ def score21(raw: Path, output_base: Path) -> None:
         print(Path(str(output_base) + suffix).read_text(), end="")
 
 
+REPLAY21 = "16eb5bce177a86aa78cd8341c5637986b8c07ea34c48f52fe409572bd973ceae"
+AREA25 = math.pi * qct.RADIUS[3] ** 2
+
+
+def gate25(n4: int, n5: int) -> tuple[bool, bool]:
+    if min(n4, n5) < 0 or n4 + n5 > N21[3]:
+        raise ValueError("RM-25 counts")
+    k = scale(3, 1500) * n4 / N21[3]
+    ref = reference(4, 1500)
+    return ref / 3 <= k <= 3 * ref, n5 > 0 and 1944*n5 <= 1000*n4 <= 7776*n5
+
+
+def langevin25(e: float) -> float:
+    if e < 0 or not math.isfinite(e):
+        raise ValueError("collision energy")
+    return 1.5 * math.pi * (2 * 14.70 / e)**(1/3) if e else math.inf
+
+
+def join25(row: list[str], old: list[str], i: int) -> Window21:
+    """Only accept the matching pinned 14 row. Fill uncontacted labels by independent draw."""
+    if len(row) not in (9, 18) or len(old) != 18 or old[0] != "14" or row[0] != "17" or row[1:8] != old[1:8]:
+        raise ValueError("RM-25 paired prefix")
+    seed = 2120261233000000 + i
+    if row[1:5] != ["3", str(i), "2000", str(seed)]:
+        raise ValueError("RM-25 wrong key")
+    h = hashlib.blake2b(bytes(8), digest_size=32, key=seed.to_bytes(16, "little"), person=b"st-chem-v13")
+    label = 3 if h.digest()[0] & 3 else 1
+    if label == 3:
+        if row[8:] != ["same_triplet"]:
+            raise ValueError("RM-25 invalid triplet")
+        row = [*row[:8], *old[8:16], "3", old[-1]]
+    if len(row) != 18 or row[16] != str(label):
+        raise ValueError("RM-25 spin or missing integration")
+    w = Window21._make((*map(int, row[8:-1]), float(row[-1])))
+    # Law 14's validator expects zero until first contact. Law 17
+    # carries a label from preparation, with identical clock semantics.
+    _check21(w if w.contact >= 0 else w._replace(spin=0), 3, 2000, 14, seed)
+    if w.tick < 1 or w.contact == 0 or (w.contact == -1 and w.tick > 10 * LIMIT):
+        raise ValueError("RM-25 clock")
+    return w
+
+
+def score25(work: Path, replay: Path, base: Path) -> None:
+    if hashlib.sha256(replay.read_bytes()).hexdigest() != REPLAY21:
+        raise ValueError("wrong RM-21 replay")
+    control = read21(replay)
+    with replay.open() as f:
+        old = [r for r in csv.reader(f, delimiter="\t") if r[:2] == ["14", "3"] and r[3] == "2000"]
+    with work.open() as f:
+        it = csv.reader(f, delimiter="\t")
+        if next(it, []) != RAW21.split():
+            raise ValueError("RM-25 header")
+        rows = list(it)
+    n = N21[3]
+    if len(rows) != n or len(old) != n:
+        raise ValueError("RM-25 coverage")
+    trial = [join25(r, old[i], i) for i, r in enumerate(rows)]
+    prior = [control[14, 2000, 3, i] for i in range(n)]
+    raw = Path(f"{base}_raw.tsv")
+    with raw.open("x", encoding="ascii", newline="") as f:
+        writer = csv.writer(f, delimiter="\t", lineterminator="\n")
+        writer.writerow(RAW21.split())
+        for r, w in zip(rows, trial, strict=True):
+            writer.writerow([*r[:8], *w])
+    print("RM-25 raw", len(raw.read_bytes()), hashlib.sha256(raw.read_bytes()).hexdigest())
+    print("RM-25 starts", hashlib.sha256("".join(f"3 {i} {r[5]}\n" for i, r in enumerate(rows)).encode()).hexdigest())
+    print("fresh singlet ticks", sum(w.tick for w in trial if w.spin == 1), "all ticks", sum(w.tick for w in trial))
+    ids = [i for i, w in enumerate(trial) if w.spin == 1]
+    theory = math.gamma(5/3) * langevin25(qct.KB * 1500)
+    capped = sum(min(AREA25, langevin25(float(rows[i][7]))) for i in ids) / len(ids)
+    rates: list[list[object]] = []
+    areas: list[list[object]] = []
+    fates: list[list[object]] = []
+    pairs: list[list[object]] = []
+    factor = scale(3, 1500)
+    for law, data in ((14, prior), (17, trial)):
+        for label in (0, 1, 3):
+            selected = [w for i, w in enumerate(data) if not label or trial[i].spin == label]
+            formed = [w for w in selected if w.formation >= 0]
+            for stage, group in (("all", selected), ("formed", formed)):
+                counts = Counter(w.fate() for w in group)
+                fates.append([law, label or "all", stage, len(group), sum(w.contact >= 0 for w in group),
+                              *(counts[s] for s in ("2OH", "H2_O2", "H2O_O", "escape", "return", "intact", "unresolved"))])
+        singlets = [data[i] for i in ids]
+        deep = [w for w in singlets if w.formation >= 0]
+        for name, hits in (("contact", sum(w.contact >= 0 for w in singlets)), ("HOOH", len(deep))):
+            area = AREA25*hits/len(ids)
+            areas.append([law, name, len(ids), hits, area, *(p*AREA25 for p in wilson(hits, len(ids))),
+                          theory, area/theory, capped, area/capped, area/4, AREA25*hits/n])
+        h4, h5 = (sum(w.kind == ch for w in data) for ch in (4, 5))
+        k4, k5 = factor*h4/n, factor*h5/n
+        good4, good45 = gate25(h4, h5)
+        odds = h4/h5 if h5 else math.inf if h4 else math.nan
+        ci = wilson(h4, h4+h5) if h4+h5 else (math.nan, math.nan)
+        rates.append([law, n, h4, h5, k4, *(p*factor for p in wilson(h4, n)), k5,
+                      k4/reference(4, 1500), k4/reference19(4, 1500)[0], odds,
+                      *(p/(1-p) if p != 1 else math.inf for p in ci), odds/3.888,
+                      int(good4), int(good45), ("PASS" if good4 and good45 else "FAIL") if law == 17 else "control",
+                      max(abs(w.drift) for w in data)])
+    for event in ("contact", "HOOH", "2OH", "H2_O2", "H2O_O", "back"):
+        def hit(w: Window21, key: str = event) -> int:
+            if key == "contact":
+                return int(w.contact >= 0)
+            if key == "HOOH":
+                return int(w.formation >= 0)
+            return int(w.kind in (1, 2) if key == "back" else w.fate() == key)
+
+        diff = [hit(trial[i]) - hit(prior[i]) for i in ids]
+        pairs.append([event, len(diff), diff.count(1), diff.count(-1), sum(diff), sum(diff)/len(diff),
+                      stdev(diff)/math.sqrt(len(diff))])
+    for name, header, values in (
+        ("rates", "law N n4 n5 k4 lo hi k5 k4_B05 k4_TH86 odds lo_odds hi_odds odds_3.888 rate_ok odds_ok decision max_abs_dE", rates),
+        ("areas", "law proxy singlets hits area lo hi Langevin fraction disk_avg disk_fraction quarter empirical", areas),
+        ("fates", "law label subset N contact twoOH H2_O2 water escape returned intact unresolved", fates),
+        ("pairs", "event singlets gained lost net difference paired_SE", pairs),
+    ):
+        write(f"_{name}.tsv", header, values, base)
+        print(Path(f"{base}_{name}.tsv").read_text(), end="")
+
+
 def main(path: Path, supplement: Path | None = None) -> None:
     data = read(path, Path(str(ROOT) + "_plan.tsv"))
     lines = path.read_bytes().splitlines(True)
@@ -556,6 +677,9 @@ if __name__ == "__main__":
     elif sys.argv[1:2] == ["--rm21"]:
         _, _, raw, base = sys.argv
         score21(Path(raw), Path(base))
+    elif sys.argv[1:2] == ["--rm25"]:
+        _, _, work25, raw, base = sys.argv
+        score25(Path(work25), Path(raw), Path(base))
     elif sys.argv[1:] == ["--reference-audit"]:
         reference_audit()
     else:

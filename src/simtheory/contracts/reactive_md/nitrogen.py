@@ -390,3 +390,166 @@ class ZeldovichLaw:
 
 
 ZELDOVICH = ZeldovichLaw()
+
+
+# RM-24b. An entrance rule for the isolated launch, not a PES refit.
+ENTRY_DOMAIN = b"st-chem-v15"
+ENTRY_RULESET = 0x434D000F
+ENTRY_ID = 16
+# San Vicente Veliz et al. 10.1039/C9CP06085E, Table 1, TS1.
+# N-to-O2-center squared distances in A^2 and relative barriers in eV.
+_KCAL_MOL = Fraction(4184) / (Fraction("6.02214076e23") * Fraction("1.602176634e-19"))
+DOUBLE = Fraction("4.581790183"), Fraction("8.07") * _KCAL_MOL
+QUARTET = Fraction("4.050136504"), Fraction("15.01") * _KCAL_MOL
+NOO = (N, b.O, b.O)
+ONN = (b.O, N, N)
+
+
+def _entrance(frame: Frame) -> tuple[Fraction, Fraction]:
+    """Launch E and b squared. Ordered, isolated, inward triad with zero total momentum."""
+    if type(frame) is not Frame or frame.tick or frame.box < 14 * Q or frame.species not in (NOO, ONN):
+        raise ValueError("entry preparation")
+    # Require the whole prepared encounter in the incoming site's 27-cell halo.
+    cells = frame.box // (7 * Q)
+    origin = frame.x[0]
+
+    def displacement(point: b.Vector) -> b.Vector:
+        diff: list[int] = []
+        for u, v in zip(origin, point, strict=True):
+            offset = (u * cells // frame.box - v * cells // frame.box) % cells
+            if offset not in (0, 1, cells - 1):
+                raise ValueError("nonlocal launch")
+            diff.append((u - v + frame.box // 2) % frame.box - frame.box // 2)
+        return sub.vector(*diff)
+
+    x, y = displacement(frame.x[1]), displacement(frame.x[2])
+    d = sub.vector(*(u + v for u, v in zip(x, y, strict=True)))
+    r = sub.vector(*(u - v for u, v in zip(x, y, strict=True)))
+    p = frame.p[0]
+    size, psq, dot = b.dot(d, d), b.dot(p, p), b.dot(d, p)
+    a, z, _ = frame.species
+    inner = PARAM[KINDS[z][z]][3]
+    if (
+        not (6 * Q - 4) ** 2 <= size <= (6 * Q + 4) ** 2
+        or not 0 < 10000 * b.dot(r, r) < (inner * Q) ** 2
+        or min(b.dot(x, x), b.dot(y, y)) <= (2 * Q) ** 2
+        or frame.momentum() != b.ZERO
+        or dot >= 0
+    ):
+        raise ValueError("entry geometry or momentum")
+    m, n = MASS[a], MASS[z]
+    energy = Fraction(psq * (m + 2 * n), 1024 * b.U * m * 2 * n)
+    impact_sq = Fraction(size * psq - dot * dot, 4 * Q * Q * psq)
+    return energy, impact_sq
+
+
+def _opens(energy: Fraction, impact_sq: Fraction, saddle: tuple[Fraction, Fraction]) -> bool:
+    radius_sq, barrier = saddle
+    return energy * (radius_sq - impact_sq) >= barrier * radius_sq
+
+
+def channels(frame: Frame) -> tuple[int, ...]:
+    """Admitted multiplicities. Two labels may share one physical path."""
+    e, b2 = _entrance(frame)
+    if frame.species == ONN:
+        return (3,)
+    return tuple(s for s, ts in ((2, DOUBLE), (4, QUARTET)) if _opens(e, b2, ts))
+
+
+@dataclass(frozen=True, slots=True)
+class EntryState:
+    boundary: Boundary
+    sheet: int
+    admitted: bool
+
+    def __post_init__(self) -> None:
+        if type(self.boundary) is not Boundary or type(self.sheet) is not int or type(self.admitted) is not bool:
+            raise ValueError("entry fields")
+        f = self.boundary.frame
+        if (f.species, self.sheet) not in ((ONN, 3), (NOO, 2), (NOO, 4)):
+            raise ValueError("entry sheet")
+        if not f.tick:
+            if self.admitted != (self.sheet in channels(f)) or self.boundary.reference != _numerator(f):
+                raise ValueError("entry decision")
+        elif not self.admitted:
+            raise ValueError("closed branch")
+
+    @property
+    def height(self) -> int:
+        return self.boundary.height
+
+    def root(self) -> str:
+        h = blake2b(b"state", person=ENTRY_DOMAIN, digest_size=32)
+        h.update(ENTRY_RULESET.to_bytes(8, "little") + bytes([ENTRY_ID, self.sheet, self.admitted]))
+        h.update(bytes.fromhex(self.boundary.root()))
+        return h.hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class EntryReceipt:
+    inner: NitrogenReceipt
+    sheet: int
+    parent: str
+    ruleset: ClassVar[int] = ENTRY_RULESET
+    domain: ClassVar[bytes] = ENTRY_DOMAIN
+
+    @property
+    def state(self) -> EntryState:
+        return EntryState(self.inner.state, self.sheet, True)
+
+    def root(self) -> str:
+        if type(self.inner) is not NitrogenReceipt or type(self.parent) is not str or len(self.parent) != 64:
+            raise ValueError("entry receipt")
+        if any(c not in "0123456789abcdef" for c in self.parent):
+            raise ValueError("entry parent")
+        h = blake2b(b"receipt" + bytes.fromhex(self.parent), person=self.domain, digest_size=32)
+        h.update(bytes.fromhex(self.state.root()) + bytes.fromhex(self.inner.root()))
+        return h.hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class ZeldovichEntryLaw:
+    """Closed branches end at admission. All admitted dynamics delegate to law 15."""
+
+    ID = ENTRY_ID
+    RULESET = ENTRY_RULESET
+    DOMAIN = ENTRY_DOMAIN
+    State = EntryState
+    Receipt = EntryReceipt
+    N = blk.N
+    DEN = DEN
+    channels = staticmethod(channels)
+    forces = staticmethod(forces)
+    potential = staticmethod(ZELDOVICH.potential)
+
+    def genesis(self, frame: Frame, band: int | Fraction, sheet: int) -> EntryState:
+        opened = channels(frame)
+        return EntryState(ZELDOVICH.genesis(frame, band), sheet, sheet in opened)
+
+    def audit_block(self, state: EntryState) -> EntryReceipt:
+        if type(state) is not EntryState or not state.admitted:
+            raise ValueError("closed or invalid entrance")
+        return EntryReceipt(ZELDOVICH.audit_block(state.boundary), state.sheet, state.root())
+
+    def apply_block(self, state: EntryState) -> EntryState:
+        return self.audit_block(state).state
+
+    def verify(self, state: EntryState, receipt: EntryReceipt) -> EntryState:
+        if type(receipt) is not EntryReceipt or type(state) is not EntryState:
+            raise ValueError("entry types")
+        receipt.root()
+        if receipt.parent != state.root() or receipt != self.audit_block(state):
+            raise ValueError("entry mismatch")
+        return receipt.state
+
+    def undo(self, receipt: EntryReceipt) -> EntryState:
+        if type(receipt) is not EntryReceipt:
+            raise ValueError("entry receipt")
+        receipt.root()
+        parent = EntryState(ZELDOVICH.undo(receipt.inner), receipt.sheet, True)
+        if parent.root() != receipt.parent:
+            raise ValueError("entry parent")
+        return parent
+
+
+ZELDOVICH_ENTRY = ZeldovichEntryLaw()

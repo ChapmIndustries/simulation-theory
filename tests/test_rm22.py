@@ -21,6 +21,20 @@ GAS = b.State(24*b.Q, (1, 0, 1), ((1, 0, 0), (b.Q, 0, 0), (4*b.Q, 0, 0)),
               ((2**35, -2**37, 2**32), (-10, 1, 0), (-2, -2, -6)), 16)
 
 
+def test_rm5_default_bath() -> None:
+    expected = bath.ConstantLaw(1800, 291229, 4096, 128)
+    assert bath.ConstantLaw() == bath.RM5 == expected
+    assert bath.Ledger(GAS, bath.RM5).root() == bath.Ledger(GAS, expected).root()
+
+
+def test_rm7_default_ramp() -> None:
+    expected = bath.ScheduledLaw(291207, 4096, 256, 7500, 1500, 24576)
+    law = bath.ScheduledLaw()
+    assert [law.target(t) for t in (4095, 4096, 16384, 28672)] == [0, 7500, 4500, 1500]
+    assert law == bath.RM7 == expected
+    assert bath.Ledger(GAS, bath.RM7).root() == bath.Ledger(GAS, expected).root()
+
+
 def test_registration_and_domains() -> None:
     core.check_equip()
     for args in ((True, 16), (1, 16, 1.0), (1, 16, 1, False)):

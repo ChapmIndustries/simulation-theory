@@ -152,6 +152,52 @@ def test_halo() -> None:
         LAW.forces(b.State(11 * Q, (0,), (b.ZERO,), (b.ZERO,)))
 
 
+def test_oblique_halo_boundary() -> None:
+    # An axial step skips the thin shell between +100 and +101.
+    st = _anchor(False)
+    m = st.box // 2
+    limit = 245 * Q + 100
+    x = limit // 100
+    y = isqrt(limit**2 // 10000 - x*x)
+    assert 10000 * (x*x + y*y) <= limit**2 < 10000 * (x*x + (y+1)**2) <= (limit+1)**2
+    for dy in (y, y+1):
+        trial = replace(st, x=((m+x, m+dy, m), *st.x[1:]))
+        assert ((0, 2) in LAW.graph(trial)) == (dy == y)
+
+
+def test_spectator_falloff() -> None:
+    # Stretch Oa-Hs along its original direction. Keep the reactive arms fixed.
+    st = _anchor(False)
+    oa, hs = st.x[:2]
+    for p, q, inside in ((7, 5, True), (3, 2, False)):
+        dx, dy = ((hs[j] - oa[j]) * p // q for j in range(2))
+        distance2 = 10000 * (dx*dx + dy*dy)
+        assert (110*Q)**2 < distance2 < (146*Q)**2
+        assert (distance2 < (145*Q)**2) == inside
+        moved = (oa[0]+dx, oa[1]+dy, oa[2])
+        residual = _residual(replace(st, x=(oa, moved, *st.x[2:])))
+        if inside:
+            assert h.RC < residual < 0
+        else:
+            assert residual == 0
+
+
+def test_single_term_quantization() -> None:
+    # Independently orient Ht->Od, Ht->Oa, Od->Ob, Oa->Hs in the anchor.
+    def arms(ts: bool) -> list[b.Vector]:
+        xyz = _anchor(ts).x
+        return [sub.vector(*(xyz[j][k] - xyz[i][k] for k in range(3)))
+                for i, j in ((2, 3), (2, 0), (3, 4), (0, 1))]
+
+    rc = arms(False)
+    assert h._term(rc, False) == -146478677160299907
+    # Angular rejection reaches final rounding. The other two zeros exercise
+    # the radial and well-only early returns respectively.
+    assert h._term([(-rc[0][0], 0, 0), *rc[1:]], False) == 0
+    assert h._term([*rc[:3], b.ZERO], False) == 0
+    assert h._term(arms(True), True) == 0
+
+
 def test_ledger() -> None:
     frame = _off_axis()
     start = LAW.start(frame, Fraction(1, 10))

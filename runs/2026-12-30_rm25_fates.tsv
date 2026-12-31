@@ -1,0 +1,13 @@
+law	label	subset	N	contact	twoOH	H2_O2	water	escape	returned	intact	unresolved
+14	all	all	3300	1093	25	52	45	3172	5	1	0
+14	all	formed	132	132	24	1	43	61	2	1	0
+14	1	all	842	285	25	4	45	763	4	1	0
+14	1	formed	132	132	24	1	43	61	2	1	0
+14	3	all	2458	808	0	48	0	2409	1	0	0
+14	3	formed	0	0	0	0	0	0	0	0	0
+17	all	all	3300	1176	66	58	67	3095	10	3	1
+17	all	formed	229	229	65	0	63	91	6	3	1
+17	1	all	842	368	66	10	67	686	9	3	1
+17	1	formed	229	229	65	0	63	91	6	3	1
+17	3	all	2458	808	0	48	0	2409	1	0	0
+17	3	formed	0	0	0	0	0	0	0	0	0

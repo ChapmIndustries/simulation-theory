@@ -40,6 +40,7 @@ struct Box {
     const L* table[6]{};
     Gate gate;
     Notice notice;
+    const bool saddle;
     std::vector<Pair> nearby,strict;
     std::vector<std::vector<int>> halo_ids;
     std::map<Pair,int> age;
@@ -51,8 +52,9 @@ struct Box {
     // Optional passive observer, outside the state and the legacy wire.
     bool watch=false,contacted=false;
     std::vector<L> observations;
-    Box(int count,L length,const int* species,const L* pos,const L* mom,const L** rows,Gate g,Notice e)
-        : n(count),side(length),sp(species,species+n),x(n),p(n),j(n),gate(g),notice(e),
+    Box(int count,L length,const int* species,const L* pos,const L* mom,const L** rows,Gate g,Notice e,
+        bool use_saddle=false)
+        : n(count),side(length),sp(species,species+n),x(n),p(n),j(n),gate(g),notice(e),saddle(use_saddle),
           halo_ids(n),partner(n,-1),instant(n,-1) {
         require(n>0 && n<=4096 && side>=24*Q && side<=256*Q,"box dimensions");
         for (int k: {2,4,5}) table[k]=rows[k];
@@ -77,6 +79,9 @@ struct Box {
         // Subdivide each >=8 A owner cell into search bins where useful.
         // Within 8 phases two atoms move <=1/4 A in relative distance.
         // A 3 A crossing requires both current distances <=4.02 A.
+        // Law 21 has no entry gates. Retain the whole force halo plus
+        // the same eight-phase skin, without building crossing lists.
+        const L reach=saddle ? 2*Q+1+Q/4 : 9*Q/2;
         int nc=int(side/(9*Q/2));
         std::vector<std::vector<int>> cells(nc*nc*nc);
         nearby.clear();
@@ -86,10 +91,12 @@ struct Box {
             for(int a1: {nc-1,nc,nc+1}) for(int a2: {nc-1,nc,nc+1}) for(int a3: {nc-1,nc,nc+1}) {
                 int idx=(((u+a1)%nc*nc+(v+a2)%nc)*nc+(w+a3)%nc);
                 for(int a: cells[idx])
-                    if(norm(diff(x,a,b))<=I(9*Q/2)*(9*Q/2)) {
+                    if(norm(diff(x,a,b))<=I(reach)*reach) {
                         nearby.emplace_back(a,b);
-                        halo_ids[a].push_back(b);
-                        halo_ids[b].push_back(a);
+                        if(!saddle) {
+                            halo_ids[a].push_back(b);
+                            halo_ids[b].push_back(a);
+                        }
                     }
             }
             cells[(u*nc+v)*nc+w].push_back(b);
@@ -182,12 +189,13 @@ struct Box {
         if(watch) for(const auto& [key,t]:age) if(t==33 && !next.count(key))
             observations.insert(observations.end(),{tick,0,key.first,key.second});
         age.swap(next);
-        potential=forces(edges,sp.data(),n,table,j.data(),strict);
+        potential=forces(edges,sp.data(),n,table,j.data(),strict,saddle);
         std::fill(instant.begin(),instant.end(),-1);
         for(auto [a,b]:strict) connect(instant,a,b);
     }
     void drift() {
-        auto old=x;
+        std::vector<Vec> old;
+        if(!saddle) old=x;
         for(int a=0;a<n;a++) {
             Vec move{};
             for(int k=0;k<3;k++) {
@@ -197,7 +205,9 @@ struct Box {
             }
             require(norm(move)<=I(Q/64)*(Q/64),"skin bound");
         }
-        ++tick; crossings(old); evaluate();
+        ++tick;
+        if(!saddle) crossings(old);
+        evaluate();
     }
     void sample(I* out) const {
         // Signed 128-bit: 4096*3*2^17*2^90 < 2^121 per sum.
@@ -240,6 +250,10 @@ using namespace ca;
 extern "C" const char* air_error(){return error.c_str();}
 extern "C" void* air_init(int n,L side,const int* s,const L* x,const L* p,const L** rows,Gate g,Notice e){
     try {return new Box(n,side,s,x,p,rows,g,e);}
+    catch(const std::exception& ex){error=ex.what();return nullptr;}
+}
+extern "C" void* air_init_saddle(int n,L side,const int* s,const L* x,const L* p,const L** rows,Gate g,Notice e){
+    try {return new Box(n,side,s,x,p,rows,g,e,true);}
     catch(const std::exception& ex){error=ex.what();return nullptr;}
 }
 extern "C" void air_free(Box* box){delete box;}

@@ -1,4 +1,4 @@
-"""RM-26. Periodic embedding of law 16 with an RM-22 species bath.
+"""RM-26/33. Periodic embedding of laws 16 and 21 with an RM-22 species bath.
 
 The native object holds a private trial state. Only audited receipts go on
 the trace. Replay reconstructs the same actors, bath and surface records.
@@ -22,6 +22,7 @@ from simtheory import zeldovich_core as core
 from simtheory.contracts import heat_bath as bath
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts.reactive_md import nitrogen as air
+from simtheory.contracts.reactive_md import zeldovich_saddle as saddle
 
 Q = b.Q
 BASE = lcm(*air.MASS)
@@ -128,7 +129,7 @@ def poisson_2sigma(count: int) -> tuple[float, float]:
 
 
 class Engine:
-    """Callbacks make exactly one PRF decision per inward entry. No remote state."""
+    """Law 16 gates entries. A law 21 frame selects the ungated saddle stencil."""
 
     def __init__(self, f: air.Frame, temperature: int, seed: int):
         air.surface_bins(air.ONN, temperature)
@@ -146,7 +147,12 @@ class Engine:
         def flat(rows: Vecs) -> Any:
             return (L * (3 * self.n))(*(v for xyz in rows for v in xyz))
 
-        self.handle = self.lib.air_init(
+        init = self.lib.air_init
+        if isinstance(f, saddle.Frame):
+            # A stale law-16-only build must never silently simulate law 21.
+            init = self.lib.air_init_saddle
+            init.argtypes, init.restype = self.lib.air_init.argtypes, P
+        self.handle = init(
             self.n, f.box, (INT * self.n)(*self.sp), flat(f.x), flat(f.p), self._tables, self._gate, self._notice
         )
         if not self.handle:

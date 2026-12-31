@@ -1,4 +1,4 @@
-// RM-23/30/31 accelerator for isolated atom + diatom launches.
+// RM-23/30/31/34 accelerator for isolated atom + diatom launches.
 // In a triad every edge shares an endpoint with every other,
 // so all norms coincide. The Python law handles general environments.
 #include <algorithm>
@@ -68,8 +68,7 @@ inline void impulse(const Pair& f,int e,L slope,L* j) {
         j[3*right[e]+k]-=z;
     }
 }
-inline void barrier(const Pair* f,int like,L* j) {
-    const L height=nearest(11*F,20);
+inline void barrier(const Pair* f,int like,L* j,L height) {
     if (f[like].dist>=cut) return;
     L s=f[like].r;
     for(int e=0;e<3;e++) {
@@ -129,7 +128,7 @@ struct Observer {
 
 // The caller supplies checked Q40 tables, x,p[9] and out[6].
 // modes: -1 returns J in p, 0 runs the observer, positive = exact steps.
-static int run(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wait,L* out,bool saddle) {
+static int run(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wait,L* out,L height) {
     if ((c!=6 && c!=7 && c!=-6 && c!=-7) || mode < -1 || limit<=0 || limit>500000 || wait<=0 ||
         wait>500000 || mode>500000) return -1;
     // Positive: ONN or NOO, like pair 1-2. Negative: NNO or OON, like pair 0-1.
@@ -166,7 +165,7 @@ static int run(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wa
             L slope=f[e].dr-nearest(I(f[e].da)*response,F);
             impulse(f[e],e,slope,j);
         }
-        if(saddle && !n2) barrier(f,like,j);
+        if(height && !n2) barrier(f,like,j,height);
         if(mode==-1) {std::copy_n(j,9,p); return 0;}
         for(int i=0;i<3;i++) {
             I dr2=0;
@@ -181,8 +180,15 @@ static int run(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wa
 }
 
 extern "C" int integrate(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wait,L* out) {
-    return run(c,x,p,no,di,mode,limit,wait,out,false);
+    return run(c,x,p,no,di,mode,limit,wait,out,0);
 }
 extern "C" int integrate_saddle(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wait,L* out) {
-    return run(c,x,p,no,di,mode,limit,wait,out,true);
+    return run(c,x,p,no,di,mode,limit,wait,out,nearest(11*F,20));
+}
+
+// RM-34 connected sheets only. One constant Q40 amplitude per entire path.
+// Closed encounters have no exchange contribution and use Python for dynamics.
+extern "C" int integrate_surface(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wait,L* out,L h) {
+    if((c==6 || c==-6) ? h!=0 : (h<=0 || h>=F)) return -4;
+    return run(c,x,p,no,di,mode,limit,wait,out,h);
 }

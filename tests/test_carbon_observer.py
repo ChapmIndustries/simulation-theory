@@ -361,3 +361,180 @@ def test_fa_real_checkpoint_and_reentry(i: int, spells: int) -> None:
     for _ in range(31):
         frame = frame.step()
     assert frame == split[1]
+
+
+def test_ge_freeze_seed_and_law(monkeypatch: pytest.MonkeyPatch) -> None:
+    ex.check_ge()
+    assert ex.GE_PLAN == {1000: 24000, 1500: 16000, 2000: 12000}
+    assert ex.GE_STAGES == (1200, 20000, 100000, 500000)
+    seeds = {ex.ge_seed(t, i) for t, n in ex.GE_PLAN.items() for i in range(n)}
+    assert len(seeds) == 52000
+    for t, n in ex.GE_PLAN.items():
+        for i in (0, n-1):
+            value = 274202612310000000 + 1000*t + i
+            assert ex.ge_seed(t, i) == value
+            assert ex.ea_seed(t, i) not in seeds
+            frame, impact, energy = ex.launch(t, i, path=True, fresh=True)
+            rng = Random(value)
+            assert type(frame) is hp.PathFrame and frame.momentum() == (0, 0, 0)
+            assert impact == 4.1*math.sqrt(rng.random())
+            assert energy == pytest.approx(-t*qct.KB*math.log((1-rng.random())*(1-rng.random())))
+        for bad in (-1, n, True):
+            with pytest.raises(ValueError):
+                ex.ge_seed(t, bad)
+    with pytest.raises(ValueError):
+        ex.launch(1500, 0, fresh=True)
+    monkeypatch.setattr(ex, "GE_BRANCH_PIN", "0"*64)
+    with pytest.raises(ValueError, match="pin"):
+        ex.check_ge()
+
+
+def test_ge_limits_and_missing_reference() -> None:
+    assert ex._ge_band(Fraction(1, 3)) == ex._ge_band(Fraction(3)) == "PASS"
+    assert ex._ge_band(Fraction(1, 3)-Fraction(1, 10**20)) == "FAIL"
+    assert ex._ge_band(Fraction(3)+Fraction(1, 10**20)) == "FAIL"
+    assert ex._ge_band(None) == "UNKNOWN"
+    assert ex._ge_joint("PASS", "UNKNOWN", "PASS") == "INCONCLUSIVE"
+    assert ex._ge_joint("INCONCLUSIVE", "FAIL") == "FAIL"
+    assert ex._ge_joint("PASS", "PASS") == "PASS"
+    with pytest.raises(ValueError):
+        ex._ge_joint("unknown")
+    for t, b in zip((1000, 1500, 2000), (.04633031352748, .03970998611824, .03844648546389), strict=True):
+        assert ex.evaluated(t)/ex.ge_association(t) == pytest.approx(b, rel=1e-11)
+
+
+def test_ge_rotor_counts_and_mixture() -> None:
+    # Single 100 cm^-1 oscillator. K = ±1 costs 4 cm^-1 on the prolate top.
+    ts = ex._ge_counts(12, (100.0,), (6., 2., 2.), False)
+    origin, counts = next(ts)
+    assert origin == 12
+    assert [counts[i] for i in (0, 99, 100, 200)] == [1, 1, 2, 3]
+    origin, counts = next(ts)
+    assert origin == 16
+    assert [counts[i] for i in (0, 3, 4, 100, 104)] == [1, 1, 3, 4, 6]
+    origin, counts = next(ex._ge_counts(0, (100.0,), (6., 2., 2.), True))
+    assert origin == -50
+    assert [counts[i] for i in (99, 100, 101, 199, 200, 201)] == [1, 2, 1, 1, 2, 1]
+    k = math.log(2)/10
+    assert ex._ge_mixture([(0, 1, k, .2), (0, 1, k, .8)], 1000) == pytest.approx((10., .5), abs=1e-8)
+    # At t=10 fs the two subpopulations have survival 1/4 and 3/4.
+    cells = [(0, 1, math.log(4)/10, .05), (0, 1, math.log(4/3)/10, .25)]
+    assert ex._ge_mixture(cells, 2000) == pytest.approx((10., .15), abs=1e-8)
+    with pytest.raises(ArithmeticError):
+        ex._ge_mixture([(0, 1, 0., .2)], 1500)
+
+
+def test_ge_rotor_decimal_half_even() -> None:
+    # At J=50, (A-Bbar) K² = 8610.5 exactly for the two highest |K| states.
+    # A single vibrational ground state isolates the rotational staircase.
+    seq = ex._ge_counts(0, (50000.,), (3.6640, .2264, .2132), False)
+    for _ in range(50):
+        next(seq)
+    _, counts = next(seq)
+    assert counts[8609:8612] == [99, 101, 101]
+
+
+def _ge_fake(t: int, i: int) -> ex.Row:
+    # A bypass product, a first-spell censor, a late product from OFF at 1200 fs,
+    # a return after re-entry and a no-contact guard.
+    z = math.floor(500000/qct.DT)
+    status, contact, tick, spells, first, running, links, stage, mask, on = (
+        (1, 0, ex.WAIT+2, 0, 0, 0, 3, 1200, 0, 0),
+        (2, 0, z, 1, 51, 51, 35, 500000, 15, 8),
+        (1, 0, ex.LIMIT+100, 1, 200, 0, 3, 20000, 1, 0),
+        (0, 0, ex.LIMIT+5000, 2, 300, 0, 18, 20000, 1, 1),
+        (3, -1, 3*ex.LIMIT, 0, 0, 0, 33, 1200, 0, 0),
+    )[i]
+    data = (t, i, ex.ge_seed(t, i), 1, .2, f"{t+i:064x}", tick, status, contact, first+max(0, spells-1),
+            first, spells, first, running, links, 0, 0, 0, f"{t+i+10:064x}", stage, mask, on)
+    return dict(zip(ex.GE_FIELDS, map(str, data), strict=True))
+
+
+@pytest.mark.parametrize(("key", "bad"), [("timeout_mask", "3"), ("resident_mask", "2"),
+                                          ("deadline_fs", "1200"), ("running", "2"), ("ticks", "10")])
+def test_ge_timeout_validation(key: str, bad: str) -> None:
+    row = _ge_fake(1500, 2)
+    ex._ge_validate(row)
+    row[key] = bad
+    with pytest.raises(ValueError, match="observer"):
+        ex._ge_validate(row)
+
+
+def test_ge_score_population(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ex, "GE_PLAN", dict.fromkeys(ex.EA_PLAN, 5))
+    path = tmp_path / "raw.tsv"
+    rows = [_ge_fake(t, i) for t in ex.GE_PLAN for i in range(5)]
+    with path.open("w", newline="", encoding="ascii") as f:
+        writer = csv.DictWriter(f, ex.GE_FIELDS, delimiter="\t")
+        writer.writeheader()
+        writer.writerows(rows)
+    monkeypatch.setattr(ex, "ge_proxy", lambda: {t: (200*qct.DT, 1/3) for t in ex.GE_PLAN})
+    ex.ge_score(path, tmp_path / "unit")
+
+    def read(name: str) -> list[ex.Row]:
+        with (tmp_path / f"unit_{name}.tsv").open(encoding="ascii") as f:
+            return list(csv.DictReader(f, delimiter="\t"))
+
+    for t, row in zip(ex.GE_PLAN, read("branches"), strict=True):
+        assert [int(row[k]) for k in "ever_HOCO forward back open bypass reentries first_censored".split()] == [
+            3, 1, 1, 1, 1, 1, 1]
+        assert float(row["B"]) == 1/3 and float(row["B_all_open_hit"]) == 2/3
+        assert float(row["KM_median_fs"]) == 200*qct.DT
+        assert float(row["k_ever_HOCO"]) == ex.flux(t)*ex.electronic(t)*3/5
+    assert [r["timeout"] for r in read("deadlines")][:4] == ["3", "1", "1", "1"]
+    assert [r["resident"] for r in read("deadlines")][:4] == ["1", "0", "0", "1"]
+    assert [r["lifetime"] for r in read("gate")] == ["UNKNOWN", "PASS", "PASS"]
+    assert [r["branch"] for r in read("gate")] == ["UNKNOWN", "PASS", "FAIL"]
+    assert all(r["joint"] == "FAIL" for r in read("gate"))
+    assert [r["hit_per_N"] for r in read("outcomes")] == ["0.4"]*3
+    assert [int(r["ticks"]) for r in read("km")][:3] == [50, 200, 300]
+    path.write_text(path.read_text().replace(str(ex.ge_seed(1000, 0)), str(ex.ea_seed(1000, 0))))
+    with pytest.raises(ValueError, match="order"):
+        ex.read_raw(path, ge=True)
+
+
+def test_ge_resume_off_and_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Script only the observer boundaries. The first timeout is OFF and must continue."""
+    prior: list[tuple[int, ...]] = []
+
+    def advance(frame: c.Frame, limit: int, old: tuple[int, ...]) -> tuple[tuple[int, ...], c.Frame]:
+        assert old == (prior[-1] if prior else ())
+        j = len(prior)
+        assert limit == math.floor(ex.GE_STAGES[j]/qct.DT)
+        active = int(j == 1)
+        seen = int(j > 0)
+        # Return the same physical frame to isolate driver logic from integration.
+        stats = (limit, 2 if j < 2 else 0, 0, seen, seen, seen, seen, active,
+                 35 if active else 33, 0, 0, -1, 9)
+        prior.append(stats)
+        return stats, frame
+
+    monkeypatch.setattr(ex, "fa_segment", advance)
+    result = ex._ge_job((1500, 0))
+    assert len(prior) == 3 and result[-3:] == (100000, 3, 2)
+    assert result[7] == 0
+
+
+def test_ge_empty_complex_and_zero_rate(tmp_path: Path) -> None:
+    groups = {t: [_ge_fake(t, 4)] for t in ex.GE_PLAN}
+    ex.ge_tables(groups, {t: (100., .1) for t in groups}, tmp_path / "empty")
+    with (tmp_path/"empty_gate.tsv").open(encoding="ascii") as f:
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    assert len(rows) == 3 and all(r["joint"] == "FAIL" and not r["slope_K"] for r in rows)
+    assert rows[1]["lifetime"] == rows[1]["branch"] == "INCONCLUSIVE"
+
+
+@FA_NATIVE
+def test_ge_real_row(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ex, "GE_PLAN", dict.fromkeys(ex.EA_PLAN, 1))
+    path = tmp_path / "ge.tsv"
+    ex.ge_run(path, 1)
+    groups = ex.read_raw(path, ge=True)
+    for t, rows in groups.items():
+        row = rows[0]
+        frame = ex.launch(t, 0, path=True, fresh=True)[0]
+        raw, end = ex.fa_segment(frame, math.floor(500000/qct.DT))
+        assert row["start_root"] == frame.root() and row["end_root"] == end.root()
+        assert tuple(int(row[k]) for k in ex.RAW[6:17]) == raw[:11]
+    with pytest.raises(ValueError, match="new"):
+        ex.ge_run(path, 1)

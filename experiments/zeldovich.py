@@ -7,19 +7,22 @@ import csv
 import hashlib
 import math
 import multiprocessing as mp
+import sys
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
 from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 from fractions import Fraction
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
-from typing import NamedTuple
+from random import Random
+from typing import TYPE_CHECKING, NamedTuple
 
 from simtheory import qct
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts.reactive_md import nitrogen as air
 from simtheory.contracts.reactive_md import zeldovich_saddle as saddle
+from simtheory.contracts.reactive_md import zeldovich_surfaces as surfaces
 from simtheory.zeldovich_core import (
     COUNTS as COUNTS,
     LIMIT as LIMIT,
@@ -33,6 +36,10 @@ from simtheory.zeldovich_core import (
     launch as launch,
     native as native,
 )
+
+if TYPE_CHECKING:
+    from impl import zeldovich_saddle_ref as ref
+    from simtheory.contracts.reactive_md import carbon
 
 TEMPS = (2000, 2500, 3000)
 RAW = "case index b E K gap ticks fate contact seen started pair dE root".split()
@@ -147,14 +154,16 @@ def jackknife(values: Sequence[float | None]) -> float | None:
     return math.sqrt(29 / 30 * math.fsum((x - mean) ** 2 for x in a))
 
 
-def read(path: Path, *, reverse: bool = False, law21: bool = False) -> dict[int, list[dict[str, str]]]:
-    if reverse and law21:
-        raise ValueError("RM-31 uses signed cases, no entry masks")
-    counts = SADDLE_N if law21 else REVERSE_N if reverse else COUNTS
+def read(
+    path: Path, *, reverse: bool = False, law21: bool = False, law22: bool = False,
+) -> dict[int, list[dict[str, str]]]:
+    if sum((reverse, law21, law22)) > 1:
+        raise ValueError("signed cases and entry masks are exclusive")
+    counts = SURFACE_N if law22 else SADDLE_N if law21 else REVERSE_N if reverse else COUNTS
     raw: dict[int, list[dict[str, str]]] = {c: [] for c in counts}
     with path.open(encoding="ascii") as f:
         reader = csv.DictReader(f, delimiter="\t")
-        if reader.fieldnames != (REVERSE_FIELDS if reverse else RAW):
+        if reader.fieldnames != (SURFACE_FIELDS if law22 else REVERSE_FIELDS if reverse else RAW):
             raise ValueError("header")
         for c, n in counts.items():
             backwards = reverse or c < 0
@@ -172,12 +181,14 @@ def read(path: Path, *, reverse: bool = False, law21: bool = False) -> dict[int,
                     mask, literal = int(r["mask"]), int(r["literal"])
                     if mask not in allowed or literal not in allowed or mask & literal != mask:
                         raise ValueError("reverse admission")
+                if law22:
+                    validate_surface(r, c, i)
                 if backwards and ((fate == 1 and pair != 1) or (fate == 4 and pair != 2)):
                     raise ValueError("reverse product")
                 if (
                     not 0 <= float(r["b"]) <= 3
                     or min(float(r[k]) for k in ("E", "K", "gap")) < 0
-                    or fate not in range(5 if backwards else 4)
+                    or (fate not in range(5 if backwards else 4) and not (law22 and fate == 5))
                     or not -1 <= contact <= t
                     or seen not in (0, 1)
                     or started not in (0, 1)
@@ -1037,19 +1048,101 @@ def saddle_one(key: tuple[int, int]) -> Row:
     return c, i, impact, e, k, gap, *obs, float(end.energy() - frame.energy()), frame.root()
 
 
-def saddle_campaign(path: Path, workers: int) -> None:
+RM34 = Path("runs/2026-12-31_rm34")
+RM34_PIN = "d2539daeda39d89bd10cd4f4fd553d83e650b4d0add7e531b2e3ab06bb5e8d77"
+ADDRESS_PIN = "c14f8fe55b348fc09764d32af159f9454db1ee2deca7eacd7b1f9b7ddfc371c2"
+SURFACE_N = {6: 240000, 7: 36000, -6: 12000, -7: 180000}
+SURFACE_FIELDS = [*RAW, "nonce", "sheet", "m"]
+
+
+def surface_pins() -> None:
+    require(Path(f"{RM34}_REGISTRATION.md"), RM34_PIN)
+    require(Path(f"{RM34}_ADDRESS.md"), ADDRESS_PIN)
     saddle_pins()
+
+
+def surface_seed(c: int, i: int, mirror: bool = False) -> int:
+    if type(c) is not int or c not in SURFACE_N or type(i) is not int or not 0 <= i < (16 if mirror else SURFACE_N[c]):
+        raise ValueError("RM-34 launch")
+    return 34020261231 * 10000000 + tuple(SURFACE_N).index(c) * 1000000 + i + (500000 if mirror else 0)
+
+
+def surface_launch(c: int, i: int, mirror: bool = False) -> tuple[surfaces.Frame, float, float, float, float]:
+    seed = surface_seed(c, i, mirror)
+    f, impact, e, k, gap = qct.sample_air(abs(c), SADDLE_TP[c], seed, reverse=c < 0)
+    tag = 2500 if mirror else 0
+    nonce, _ = surface_mark(c, i, mirror)
+    return surfaces.prepare(f, tag, nonce), impact, e, k, gap
+
+
+def surface_mark(c: int, i: int, mirror: bool) -> tuple[int, int]:
+    seed = surface_seed(c, i, mirror)
+    sp = (qct.REVERSE_AIR if c < 0 else qct.AIR_SPECIES)[abs(c)]
+    cycle = (3, 0) if abs(c) == 6 else (2, 4, 6 if c > 0 else 0)
+    allowed = (cycle[i % len(cycle)],) if mirror else (2, 3, 4)
+    # Conditional simulation. Closed masses are retained analytically.
+    for a in range(1 << 32):
+        nonce = (256 * seed + (a >> 8) * (1 << 40) + (a & 255)) % (1 << 64)
+        sheet = surfaces.draw(sp, 2500 if mirror else 0, nonce)
+        if sheet in allowed:
+            return nonce, sheet
+    raise ArithmeticError("RM-34 nonce exhausted")
+
+
+def inclusion(c: int, i: int, impact: float, energy: float) -> tuple[int, bool]:
+    """Return inverse inclusion probability and the pre-outcome sampling decision."""
+    seed = surface_seed(c, i)
+    if c not in (6, -7):
+        return 1, True
+    low, high = (3.24, 5.0) if c == 6 else (1.37, 3.6)
+    m = 32 if energy < low else 8 if impact > 1.8 or energy > high else 1
+    token = hashlib.blake2b(seed.to_bytes(8, "little"), digest_size=8, person=b"st-rm34-sample")
+    return m, int.from_bytes(token.digest(), "little") % m == 0
+
+
+def validate_surface(r: dict[str, str], c: int, i: int) -> None:
+    if (int(r["nonce"]), int(r["sheet"])) != surface_mark(c, i, False):
+        raise ValueError("RM-34 mark")
+    energy = float(r["E"]) + float(r["K"]) + float(r["gap"])
+    m, include = inclusion(c, i, float(r["b"]), energy)
+    if int(r["m"]) != m or (int(r["fate"]) != 5) != include:
+        raise ValueError("RM-34 inclusion")
+    if not include and tuple(r[k] for k in RAW[6:13]) != ("0", "5", "-1", "0", "0", "0", "0.0"):
+        raise ValueError("RM-34 skipped outcome")
+
+
+def surface_one(key: tuple[int, int]) -> Row:
+    c, i = key
+    f, impact, e, k, gap = surface_launch(c, i)
+    m, include = inclusion(c, i, impact, e + k + gap)
+    if include:
+        obs, end = native(abs(c), f, reverse=c < 0)
+        if type(end) is not surfaces.Frame or (f.sheet, f.nonce, f.temperature) != (end.sheet, end.nonce, end.temperature):
+            raise ArithmeticError("lost mark")
+        delta = float(end.energy() - f.energy())
+    else:
+        obs, delta = (0, 5, -1, 0, 0, 0), 0.0
+    return c, i, impact, e, k, gap, *obs, delta, f.root(), f.nonce, f.sheet, m
+
+
+def saddle_campaign(path: Path, workers: int, *, law22: bool = False) -> None:
+    if law22:
+        surface_pins()
+        _library(law22=True)
+    else:
+        saddle_pins()
+        _library(True)
     for kind in (2, 4, 5):
         _knots(kind)
-    _library(True)
-    keys = ((c, i) for c, n in SADDLE_N.items() for i in range(n))
+    counts = SURFACE_N if law22 else SADDLE_N
+    keys = ((c, i) for c, n in counts.items() for i in range(n))
     digest = hashlib.sha256()
     with path.open("x", encoding="ascii", newline="") as f, mp.get_context("fork").Pool(workers) as pool:
         out = csv.writer(f, delimiter="\t", lineterminator="\n")
-        out.writerow(RAW)
-        for n, row in enumerate(pool.imap(saddle_one, keys, chunksize=32), 1):
+        out.writerow(SURFACE_FIELDS if law22 else RAW)
+        for n, row in enumerate(pool.imap(surface_one if law22 else saddle_one, keys, chunksize=32), 1):
             out.writerow(row)
-            digest.update(f"{row[0]} {row[1]} {row[-1]}\n".encode("ascii"))
+            digest.update(f"{row[0]} {row[1]} {row[13]}\n".encode("ascii"))
             if n % 10000 == 0:
                 f.flush()
                 print(n, "completed", flush=True)
@@ -1066,8 +1159,18 @@ class SaddleRate(NamedTuple):
     k_all_timeouts: float
 
 
+class RateDetails(NamedTuple):
+    total: SaddleRate
+    deleted: list[float]
+    components: dict[int, float]
+
+
 def saddle_rate(c: int, t: int, data: list[dict[str, str]]) -> SaddleRate:
-    """Signed channels. Each path carries a constant multiplicity on both sides."""
+    return rate_details(c, t, data).total
+
+
+def rate_details(c: int, t: int, data: list[dict[str, str]], *, law22: bool = False) -> RateDetails:
+    """The conditional sampler already draws the relative active multiplicities."""
     if not data or len(data) % 30:
         raise ValueError("unequal groups")
     weight = factor(c, t, both=c == 7) if c > 0 else (3 if c == -6 else 6) / electronic_denominator(-c, t)
@@ -1077,13 +1180,23 @@ def saddle_rate(c: int, t: int, data: list[dict[str, str]]) -> SaddleRate:
     thermal: list[float] = []
     hits: list[float] = []
     timeouts: list[float] = []
+    sheets: dict[int, list[float]] = {}
+    if law22:
+        sp = (qct.REVERSE_AIR if c < 0 else qct.AIR_SPECIES)[abs(c)]
+        prob = surfaces.probabilities(sp, t)
+        sheets = {s: [] for s in prob if s in (2, 3, 4)}
+        if sum(prob[s] for s in sheets) != weight:
+            raise ArithmeticError("electronic partition mismatch")
     for r in data:
         h, g = weights(SADDLE_TP[c], t, float(r["gap"]), float(r["E"]) + float(r["K"]))
         mass.append(h)
         thermal.append(h * g)
-        hits.append(h * g if r["fate"] == "1" else 0.0)
+        weighted = h * g * (int(r["m"]) if law22 else 1)
+        hits.append(weighted if r["fate"] == "1" else 0.0)
+        if law22 and r["fate"] == "1":
+            sheets[int(r["sheet"])].append(weighted)
         if r["fate"] in ("2", "3"):
-            timeouts.append(h * g)
+            timeouts.append(weighted)
     total, norm = math.fsum(hits), math.fsum(mass)
     scale = flux * float(weight)
     leave = [scale * (total - math.fsum(hits[j::30])) / (norm - math.fsum(mass[j::30])) for j in range(30)]
@@ -1091,21 +1204,23 @@ def saddle_rate(c: int, t: int, data: list[dict[str, str]]) -> SaddleRate:
     if se is None:
         raise ArithmeticError("jackknife")
     ess = total**2 / math.fsum(y*y for y in hits) if total else 0.0
-    return SaddleRate(scale * total / norm, se, ess, math.fsum(thermal) / norm,
-                      max(hits) / total if total else 0.0, scale * (total + math.fsum(timeouts)) / norm)
+    result = SaddleRate(scale * total / norm, se, ess, math.fsum(thermal) / norm,
+                        max(hits) / total if total else 0.0, scale * (total + math.fsum(timeouts)) / norm)
+    return RateDetails(result, leave, {s: scale * math.fsum(v) / norm for s, v in sheets.items()})
 
 
 def forward_test(ratio: float) -> str:
     return "PASS" if 1/3 <= ratio <= 3 else "FAIL"
 
 
-def saddle_cuts(prefix: Path) -> None:
+def saddle_cuts(prefix: Path, *, law22: bool = False) -> None:
     """Diagnostic frozen-O2 approach cuts. No optimization or rate inputs."""
     half = round(Fraction(air.PARAM[2][1]) * b.Q / 2)
     o1, o2 = (-half, 0, 0), (half, 0, 0)
     ground = air.ZELDOVICH.potential((b.O, b.O), {(0, 1): (-2*half, 0, 0)})
     rows: list[Row] = []
-    for geometry in ("linear", "bisector"):
+    sheets = (2, 4) if law22 else (0,)
+    for sheet, geometry in ((d, g) for d in sheets for g in ("linear", "bisector")):
         scan: list[tuple[int, int, int]] = []
         for milli in range(1500, 2001):
             r = b.nearest(milli * b.Q, 1000)
@@ -1113,30 +1228,64 @@ def saddle_cuts(prefix: Path) -> None:
             points = tuple(tuple(x + 8*b.Q for x in p) for p in (n, o1, o2))
             edges = b.neighbours(16*b.Q, points)
             old = air.ZELDOVICH.potential(air.NOO, edges)
-            new = saddle.ZELDOVICH_SADDLE.potential(air.NOO, edges)
+            new = (surfaces.ZELDOVICH_SURFACES.potential(air.NOO, edges, sheet=sheet)
+                   if law22 else saddle.ZELDOVICH_SADDLE.potential(air.NOO, edges))
             scan.append((new-ground, old-ground, milli))
         peak, bare, r_peak = max(scan)
-        rows.append((geometry, r_peak/1000, peak/b.U, bare/b.U, (peak-bare)/b.U, max(v[1] for v in scan)/b.U))
+        label_fields = (sheet,) if law22 else ()
+        rows.append((*label_fields, geometry, r_peak/1000, peak/b.U, bare/b.U, (peak-bare)/b.U, max(v[1] for v in scan)/b.U))
     fields = "geometry r_NO_at_max_A max_eV base_at_max_eV added_at_max_eV max_base_eV"
+    if law22:
+        fields = "sheet " + fields
     save(Path(f"{prefix}_cuts.tsv"), fields.split(), rows)
 
 
 def rm31(path: Path, prefix: Path) -> None:
     saddle_pins()
     require(path, SADDLE_RAW)
-    raw = read(path, law21=True)
+    saddle_summary(read(path, law21=True), prefix, law22=False)
+
+
+# Post-generation integrity pin, separate from the prospective decision.
+SURFACE_RAW = "48ade0792d6b31694843f6bd9055f98843939c45c5557f306bce5090e20ae104"
+
+
+def rm34(path: Path, prefix: Path) -> None:
+    surface_pins()
+    require(path, SURFACE_RAW)
+    raw = read(path, law22=True)
+    if len({r["root"] for data in raw.values() for r in data}) != sum(SURFACE_N.values()):
+        raise ValueError("duplicate launch")
+    saddle_summary(raw, prefix, law22=True)
+
+
+def saddle_summary(raw: dict[int, list[dict[str, str]]], prefix: Path, *, law22: bool) -> None:
     rates: list[Row] = []
     balance: list[Row] = []
     fates: list[Row] = []
     estimates: dict[tuple[int, int], SaddleRate] = {}
     decisions: list[str] = []
+    slopes: list[Row] = []
+    components: list[Row] = []
+    samples: list[Row] = []
     for c, data in raw.items():
         tally = Counter(int(r["fate"]) for r in data)
-        fates.append((c, len(data), *(tally[i] for i in range(5)), sum(int(r["ticks"]) for r in data),
+        fates.append((c, len(data), *(tally[i] for i in range(6 if law22 else 5)), sum(int(r["ticks"]) for r in data),
                       max(abs(float(r["dE"])) for r in data)))
+        deleted: list[list[float]] = []
+        if law22:
+            strata = Counter((int(r["sheet"]), int(r["m"]), int(r["fate"])) for r in data)
+            for s, m in sorted({(s, m) for s, m, _ in strata}):
+                observed = sum(strata[s, m, fate] for fate in range(5))
+                samples.append((c, s, m, observed + strata[s, m, 5], observed, strata[s, m, 1]))
         for t in TEMPS if c > 0 else RM30_T:
-            result = saddle_rate(c, t, data)
+            details = rate_details(c, t, data, law22=law22)
+            result = details.total
             estimates[c, t] = result
+            deleted.append(details.deleted)
+            for sheet, contribution in details.components.items():
+                share = contribution / result.k if result.k else 0.0
+                components.append((c, t, sheet, contribution, share))
             if c > 0:
                 ref = reference(c, t)
                 ratio = result.k / ref
@@ -1146,6 +1295,20 @@ def rm31(path: Path, prefix: Path) -> None:
             else:
                 score = ("NA",) * 4
             rates.append((c, t, SADDLE_TP[c], len(data), tally[1], *result, *score))
+        if law22 and c > 0:
+            predicted = [estimates[c, t].k for t in TEMPS]
+            ref_values = [reference(c, t) for t in TEMPS]
+            target = signed_slope(ref_values)
+            if target is None or not target:
+                raise ArithmeticError("reference slope")
+            slope = signed_slope(predicted)
+            ratios = [k / k0 for k, k0 in zip(predicted, ref_values, strict=True)]
+            status = "PASS" if raw_gates(ratios, slope, target)[-1] else "FAIL"
+            decisions.append(status)
+            error = abs(slope / target - 1) if slope is not None else "NA"
+            uncertainty = slope_se(deleted)
+            slopes.append((c, slope if slope is not None else "NA", uncertainty if uncertainty is not None else "NA",
+                           target, error, status))
     for c in COUNTS:
         for t in RM30_T:
             f, r = estimates[c, t], estimates[-c, t]
@@ -1157,24 +1320,33 @@ def rm31(path: Path, prefix: Path) -> None:
     save(Path(f"{prefix}_rates.tsv"), fields, rates)
     fields = ["case", "T", "kf", "se_f", "kr", "se_r", "Kmodel", "Kjanaf", *Comparison._fields]
     save(Path(f"{prefix}_balance.tsv"), fields, balance)
-    save(Path(f"{prefix}_fates.tsv"), "case n escaped hit unresolved guard identity ticks max_abs_dE_eV".split(), fates)
-    print("RM-31 kinetics", "PASS" if decisions == ["PASS"] * 10 else "FAIL", decisions.count("PASS"), "/ 10")
+    fate_names = "case n escaped hit unresolved guard identity ticks max_abs_dE_eV"
+    if law22:
+        fate_names = fate_names.replace(" ticks", " skipped ticks")
+        save(Path(f"{prefix}_slopes.tsv"), "case slope_K se_K reference_K relative_error verdict".split(), slopes)
+        save(Path(f"{prefix}_sheets.tsv"), "case T sheet contribution fraction".split(), components)
+        save(Path(f"{prefix}_sampling.tsv"), "case sheet m candidates integrated hits".split(), samples)
+    save(Path(f"{prefix}_fates.tsv"), fate_names.split(), fates)
+    label, n = ("RM-34", 12) if law22 else ("RM-31", 10)
+    print(label, "kinetics", "PASS" if decisions == ["PASS"] * n else "FAIL", decisions.count("PASS"), "/", n)
 
 
 MIRROR_BLOCKS = 512
 
 
-def _reflect(f: air.Frame) -> saddle.Frame:
+def _reflect(f: air.Frame) -> saddle.Frame | surfaces.Frame:
     """Time reflection about the turn, including the staggered half kick."""
-    if type(f) is not saddle.Frame:
-        raise TypeError("expected law 21")
+    if not (type(f) is saddle.Frame or type(f) is surfaces.Frame):
+        raise TypeError("expected law 21 or 22")
     return replace(f.flip(), tick=2 * MIRROR_BLOCKS * saddle.ZELDOVICH_SADDLE.N - f.tick)
 
 
-def mirror_one(key: tuple[int, int]) -> Row:
+def mirror_one(key: tuple[int, int], *, law22: bool = False) -> Row:
     c, i = key
-    law = saddle.ZELDOVICH_SADDLE
-    start = law.genesis(saddle_launch(c, i)[0], Fraction(1, 100))
+    law = surfaces.ZELDOVICH_SURFACES if law22 else saddle.ZELDOVICH_SADDLE
+    launch_frame = surface_launch(c, i, True)[0] if law22 else saddle_launch(c, i)[0]
+    mark = (launch_frame.sheet, launch_frame.nonce) if type(launch_frame) is surfaces.Frame else ()
+    start = law.genesis(launch_frame, Fraction(1, 100))
     path = [start]
     energies: list[tuple[int, ...]] = []
     peak = drift = checked = 0
@@ -1208,26 +1380,274 @@ def mirror_one(key: tuple[int, int]) -> Row:
     except (ArithmeticError, ValueError) as exc:
         print("mirror failure", c, i, exc, flush=True)
         status = "FAIL"
-    return c, i, checked, peak / b.U, drift / law.DEN, start.root(), root, status
+    return c, i, checked, peak / b.U, drift / law.DEN, start.root(), root, *mark, status
 
 
-def mirror_campaign(prefix: Path, workers: int) -> None:
+def mirror_campaign(prefix: Path, workers: int, *, law22: bool = False) -> None:
     keys = [(c, i) for c in (6, 7, -6, -7) for i in range(16)]
     with mp.get_context("fork").Pool(workers) as pool:
-        rows = pool.map(mirror_one, keys, chunksize=1)
+        rows = pool.map(partial(mirror_one, law22=law22), keys, chunksize=1)
     fields = "case index boundaries peak_correction_at_boundary_eV max_abs_dE_eV start_root return_root status"
+    if law22:
+        fields = fields.replace(" status", " sheet nonce status")
+    tag = "RM-34" if law22 else "RM-31"
     save(Path(f"{prefix}_mirror.tsv"), fields.split(), rows)
     passed = sum(row[-1] == "PASS" for row in rows)
-    print("RM-31 mirror", passed, "/ 64, positive correction at a boundary", sum(row[3] != 0 for row in rows))
+    print(tag, "mirror", passed, "/ 64, positive correction at a boundary", sum(row[3] != 0 for row in rows))
     if passed != 64:
-        raise ArithmeticError("RM-31 mirror failed")
+        raise ArithmeticError(f"{tag} mirror failed")
+
+
+# GC. Keep the independent module optional for the older modes.
+GC = Path("runs/2026-12-31_gc_clean_room")
+GC_PIN = "61f1f09ad5b0e33b0f6fa291c2a4c999d694cb883a0bfb7a09255f8afc087025"
+GC_TEXT = "78bf8be364bbc8874db15573834e50297a5f2d56bd1312c9defdeed00e1db0f6"
+GC_REF = "15f9394c60e47c8a29bc104998e0f334b06245cd82eeccf7d00196c7cc7403a3"
+GC_MIRROR = "9f9f8e94fcbc762583cbabae6651f82d6e313eaadfe5a150dba1a5c738380fb3"
+GC_PANELS = ("window", "edges", "competition", "clusters", "controls")
+
+
+def gc_local(index: int) -> saddle.Frame:
+    """An indexed draw, with no dynamics-dependent selection."""
+    rng = Random(210031000 + index)
+    group, kind = divmod(index, 5)
+    q = b.Q
+    box = rng.choice((7 * q, 19 * q, 28 * q - 2, 28 * q, 35 * q + 2, 70 * q))
+    points: list[tuple[int, b.Vector]] = []
+
+    def put(species: int, x: int, y: int = 0, z: int = 0) -> None:
+        points.append((species, (x, y, z)))
+
+    def jitter() -> int:
+        return rng.randint(-q // 12, q // 12)
+
+    def arm() -> int:
+        return rng.randrange(3 * q // 2 + 1, 2 * q)
+
+    if kind == 0:
+        put(air.N, -arm(), jitter(), jitter())
+        put(b.O, 0)
+        put(b.O, jitter(), rng.randrange(9 * q // 8, 2 * q), jitter())
+    elif kind == 1:
+        # Include radius-floor neighbors, the fold and its small-tail regime.
+        knots = (3 * q // 2, 7 * q // 4, 2 * q)
+        units = (-1024, -1, 0, 1, 1024)
+        put(air.N, -knots[group % 3] - rng.choice(units))
+        put(b.O, 0)
+        put(b.O, knots[(group // 3) % 3] + rng.choice(units))
+    elif kind == 2:
+        put(b.O, 0)
+        put(air.N, arm(), jitter(), jitter())
+        put(air.N, -arm(), jitter(), jitter())
+        put(b.O, jitter(), rng.randrange(5 * q // 4, 2 * q), jitter())
+        put(b.H, jitter(), jitter(), q + jitter())
+        put(rng.randrange(3), jitter(), -5 * q // 4, jitter())
+    elif kind == 3:
+        box = 70 * q
+        for origin in (0, box // 2):
+            put(air.N, origin - arm(), jitter(), jitter())
+            put(b.O, origin)
+            put(b.O, origin + arm(), jitter(), jitter())
+            put(b.H, origin + jitter(), -q, jitter())
+    else:
+        put(rng.randrange(3), 0)
+        if group % 4:
+            put(rng.randrange(3), rng.randrange(q, 3 * q), jitter(), jitter())
+
+    rng.shuffle(points)
+    axes = rng.sample(range(3), 3)
+    # Even groups lie on or near a periodic seam. Odd groups translate freely.
+    shift = tuple(rng.randrange(box) if group % 2 else jitter() for _ in range(3))
+
+    def translate(v: b.Vector) -> b.Vector:
+        a, c, d = ((v[j] + shift[k]) % box for k, j in enumerate(axes))
+        return a, c, d
+
+    def component() -> int:
+        return rng.randint(-(1 << 38), 1 << 38)
+
+    x = tuple(translate(v) for _, v in points)
+    p = tuple((component(), component(), component()) for _ in points)
+    return saddle.Frame(box, tuple(s for s, _ in points), x, p)
+
+
+def _gc_equal(where: str, left: object, right: object) -> None:
+    if left != right:
+        raise ArithmeticError(f"{where}: left={left!r} right={right!r}")
+
+
+def _gc_state(where: str, a: carbon.Boundary, z: ref.Boundary) -> int:
+    f, g = a.frame, z.frame
+    _gc_equal(where + " frame", (f.box, f.species, f.x, f.p, f.tick), (g.box, g.species, g.x, g.p, g.tick))
+    _gc_equal(where + " policy", (a.reference, a.band, a.height), (z.reference, z.band, z.height))
+    u, v = f.forces(), g.forces()
+    _gc_equal(where + " potential", u.potential, v.potential)
+    _gc_equal(where + " kick", u.kick, v.kick)
+    _gc_equal(where + " bonds", u.bonds, v.bonds)
+    _gc_equal(where + " energy", f.energy(), g.energy())
+    _gc_equal(where + " frame root", f.root(), g.root())
+    _gc_equal(where + " state root", a.root(), z.root())
+    return u.potential
+
+
+def _gc_start(where: str, f: saddle.Frame, band: Fraction) -> tuple[carbon.Boundary, ref.Boundary]:
+    from impl import zeldovich_saddle_ref as ref
+
+    a = saddle.ZELDOVICH_SADDLE.genesis(f, band)
+    z = ref.genesis(ref.Frame(f.box, f.species, f.x, f.p, f.tick), band)
+    _gc_state(where, a, z)
+    return a, z
+
+
+def _gc_block(
+    where: str,
+    a: carbon.Boundary,
+    z: ref.Boundary,
+    *,
+    local: bool = False,
+) -> tuple[carbon.CarbonReceipt, ref.Receipt, int] | None:
+    from impl import zeldovich_saddle_ref as ref
+
+    try:
+        out = saddle.ZELDOVICH_SADDLE.audit_block(a)
+    except ValueError as exc:
+        print(where, "production rejected", exc, flush=True)
+        out = None
+    try:
+        check = ref.audit_block(z)
+    except ValueError as exc:
+        print(where, "reference rejected", exc, flush=True)
+        check = None
+    if out is None or check is None:
+        _gc_equal(where + " accepted", out is not None, check is not None)
+        if local:
+            return None
+        raise ArithmeticError(f"{where}: rejected mirror block")
+    _gc_equal(where + " parent", out.parent, check.parent)
+    _gc_equal(where + " counts", out.counts, check.counts)
+    _gc_equal(where + " energy vector", out.energies, check.energies)
+    potential = _gc_state(where, out.state, check.state)
+    _gc_equal(where + " receipt root", out.root(), check.root())
+    return out, check, potential
+
+
+def _gc_panel(kind: int) -> Row:
+    accepted = exposed = 0
+    digest = hashlib.sha256()
+    for index in range(kind, 320, 5):
+        where = f"local {index}"
+        f = gc_local(index)
+        a, z = _gc_start(where, f, Fraction(1, 10))
+        exposed += f.forces().potential > air.Frame(f.box, f.species, f.x, f.p).forces().potential
+        digest.update(bytes.fromhex(a.root()))
+        result = _gc_block(where, a, z, local=True)
+        if result is None:
+            digest.update(b"R")
+        else:
+            accepted += 1
+            digest.update(b"A" + bytes.fromhex(result[0].root()))
+    return GC_PANELS[kind], kind, 64, accepted, 64 - accepted, 0, exposed, digest.hexdigest()
+
+
+def _gc_flip(z: ref.Boundary) -> ref.Boundary:
+    return replace(z, frame=replace(z.frame.flip(), tick=8192 - z.frame.tick))
+
+
+def _gc_mirror(key: tuple[int, int, str, str]) -> Row:
+    c, i, start, end = key
+    label = f"mirror {c}/{i}"
+    a, z = _gc_start(label, saddle_launch(c, i)[0], Fraction(1, 100))
+    _gc_equal(label + " archived start", a.root(), start)
+    digest = hashlib.sha256(bytes.fromhex(a.root()))
+    # Save history to check symmetry. Only a and z feed the next integration.
+    path_a, path_z = [a], [z]
+    energy_a: list[tuple[int, ...]] = []
+    energy_z: list[tuple[int, ...]] = []
+    exposed = False
+    for j in range(MIRROR_BLOCKS):
+        result = _gc_block(f"{label} outbound {j}", a, z)
+        if result is None:
+            raise ArithmeticError(label)
+        left, right, potential = result
+        digest.update(bytes.fromhex(left.root()))
+        a, z = left.state, right.state
+        path_a.append(a)
+        path_z.append(z)
+        energy_a.append(left.energies)
+        energy_z.append(right.energies)
+        f = a.frame
+        if abs(c) == 7 and not exposed:
+            exposed = potential > air.Frame(f.box, f.species, f.x, f.p, f.tick).forces().potential
+
+    a, z = replace(a, frame=_reflect(a.frame)), _gc_flip(z)
+    _gc_state(label + " turn", a, z)
+    digest.update(bytes.fromhex(a.root()))
+    for j in range(MIRROR_BLOCKS, -1, -1):
+        where = f"{label} return {j}"
+        x, y = replace(a, frame=_reflect(a.frame)), _gc_flip(z)
+        _gc_equal(where + " production symmetry", x, path_a[j])
+        _gc_equal(where + " reference symmetry", y, path_z[j])
+        _gc_equal(where + " production root", x.root(), path_a[j].root())
+        _gc_equal(where + " reference root", y.root(), path_z[j].root())
+        if not j:
+            _gc_equal(where + " archived return", (x.root(), y.root()), (end, end))
+            digest.update(bytes.fromhex(x.root()))
+            break
+        result = _gc_block(where, a, z)
+        if result is None:
+            raise ArithmeticError(label)
+        left, right, _ = result
+        _gc_equal(where + " production reversal", left.energies, energy_a[j - 1][::-1])
+        _gc_equal(where + " reference reversal", right.energies, energy_z[j - 1][::-1])
+        digest.update(bytes.fromhex(left.root()))
+        a, z = left.state, right.state
+    return f"mirror_{c}", i, 1, 2 * MIRROR_BLOCKS, 0, MIRROR_BLOCKS + 1, int(exposed), digest.hexdigest()
+
+
+def rm31_clean(prefix: Path, workers: int) -> None:
+    """Compare the two law-21 implementations. Run from the repository root."""
+    saddle_pins()
+    require(Path(f"{GC}_REGISTRATION.md"), GC_PIN)
+    require(Path("docs/contracts/CONTRACT_ZeldovichSaddle_v0.1.md"), GC_TEXT)
+    require(Path("impl/zeldovich_saddle_ref.py"), GC_REF)
+    archive = Path(f"{RM31}_mirror.tsv")
+    require(archive, GC_MIRROR)
+    with archive.open(encoding="ascii", newline="") as stream:
+        past = list(csv.DictReader(stream, delimiter="\t"))
+    keys = [(int(r["case"]), int(r["index"]), r["start_root"], r["return_root"]) for r in past]
+    expected = [(c, i) for c in (6, 7, -6, -7) for i in range(16)]
+    _gc_equal("RM-31 keys", [k[:2] for k in keys], expected)
+    _gc_equal("mirror length", MIRROR_BLOCKS, 512)
+    print("GC registration", GC_PIN, "contract", GC_TEXT, "reference", GC_REF, flush=True)
+    panels = [_gc_panel(k) for k in range(5)]
+    accepted = sum(int(row[3]) for row in panels)
+    print("local", accepted, "/ 320 accepted, exposed", sum(int(row[6]) for row in panels), flush=True)
+    with mp.get_context("fork").Pool(workers) as pool:
+        mirrors = pool.map(_gc_mirror, keys, chunksize=1)
+    rows = panels + mirrors
+    save(
+        Path(f"{prefix}_summary.tsv"),
+        "panel index cases accepted_blocks rejected_blocks reflected_boundaries exposed_cases sha256".split(),
+        rows,
+    )
+    if accepted < 256 or len(mirrors) != 64:
+        raise ArithmeticError("GC sample gate")
+    print(
+        "GC PASS, zero differences, 64/64 mirrors, exposed",
+        sum(int(row[6]) for row in mirrors),
+        "blocks",
+        accepted + 65536,
+        "reflected boundaries",
+        64 * 513,
+    )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=(
         "statics", "run", "score", "electronic", "entry", "rm28", "rm30-run", "rm30",
-        "rm31-run", "rm31-mirror", "rm31-cuts", "rm31",
+        "rm31-run", "rm31-mirror", "rm31", "rm31-clean",
+        "rm31-cuts", "rm34-run", "rm34-mirror", "rm34-cuts", "rm34",
     ))
     parser.add_argument("--raw", type=Path)
     parser.add_argument("--prefix", type=Path)
@@ -1235,9 +1655,22 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.raw is None:
         stem = args.mode.split("-")[0]
-        args.raw = Path(f"{stem}.tsv" if stem in ("rm30", "rm31") else "rm23.tsv")
+        args.raw = Path(f"{stem}.tsv" if stem in ("rm30", "rm31", "rm34") else "rm23.tsv")
     check_pin()
-    if args.mode == "rm31-run":
+    if args.mode == "rm34-run":
+        saddle_campaign(args.raw, args.workers, law22=True)
+    elif args.mode == "rm34":
+        rm34(args.raw, args.prefix or RM34)
+    elif args.mode == "rm34-mirror":
+        surface_pins()
+        mirror_campaign(args.prefix or RM34, args.workers, law22=True)
+    elif args.mode == "rm34-cuts":
+        surface_pins()
+        saddle_cuts(args.prefix or RM34, law22=True)
+    elif args.mode == "rm31-clean":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        rm31_clean(args.prefix or GC, args.workers)
+    elif args.mode == "rm31-run":
         saddle_campaign(args.raw, args.workers)
     elif args.mode == "rm31":
         rm31(args.raw, args.prefix or RM31)

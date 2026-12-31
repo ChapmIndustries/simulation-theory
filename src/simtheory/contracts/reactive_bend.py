@@ -157,19 +157,19 @@ def potential(species, edges):
     return terms(species, edges, values)[0]
 
 
-def neighbours(box, positions):
-    """Cell-local pair discovery, retaining the one-unit stencil halo."""
-    count = box // (2*Q+1)
-    cells = {}
+def neighbours(box, positions, cutoff=2*Q+1):
+    """Cell-local pair discovery. The default retains the one-unit stencil halo."""
+    count = box // cutoff
+    cells: dict[tuple[int, ...], list[int]] = {}
     half = box // 2
-    edges = {}
+    edges: dict[Edge, tuple[int, ...]] = {}
     for j, p in enumerate(positions):
         key = tuple(x*count // box for x in p)
         keys = [sorted({(x+i) % count for i in (-1, 0, 1)}) for x in key]
         for cell in product(*keys):
             for i in cells.get(cell, ()):
                 d = tuple((x-y+half) % box - half for x, y in zip(positions[i], p))
-                if dot(d, d) <= (2*Q+1)**2:
+                if dot(d, d) <= cutoff**2:
                     edges[i, j] = d
         cells.setdefault(key, []).append(j)
     return dict(sorted(edges.items()))

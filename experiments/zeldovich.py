@@ -13,6 +13,7 @@ from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 from fractions import Fraction
 from functools import cache
 from pathlib import Path
+from typing import NamedTuple
 
 from simtheory import qct
 from simtheory.contracts import reactive_bend as b
@@ -296,7 +297,25 @@ BA_PIN = "9bd05ed9ee3839d29ed0f75ab9ee3aaa9888a4a0a214d064321881620f81fa6c"
 RAW_PIN = "e13c5ba3673c02df56c206ef9408642d8d35668af0ce39c3d25840b80cd917dd"
 HC = Fraction("6.62607015e-34") * 29979245800 / Fraction("1.602176634e-19")
 ZPE = {k: HC * Fraction(air.PARAM[k][2]) / 2 for k in (4, 5)}
-FIELDS = ("model case T n hits below raw_fraction weighted_fraction k se ref ratio ess").split()
+
+
+class EntryRate(NamedTuple):
+    model: str
+    case: int
+    T: int
+    n: int
+    hits: int
+    below: int
+    raw_fraction: float | str
+    weighted_fraction: float | str
+    k: float
+    se: float | str
+    ref: float
+    ratio: float
+    ess: float
+
+
+FIELDS = list(EntryRate._fields)
 
 
 def require(path: Path, digest: str) -> None:
@@ -379,10 +398,17 @@ def estimate(
     data: list[dict[str, str]],
     flags: dict[int, bool],
     factors: dict[int, Fraction],
-) -> tuple[Row, float]:
-    """Joint sampling of sheets. Keep all launches, group by original index."""
+    *,
+    product: dict[int, Fraction] | None = None,
+    deletions: list[float] | None = None,
+) -> tuple[EntryRate, float]:
+    """Count admitted hits before product weighting. Optionally return paired leave-out rates."""
     if set(flags) != set(factors):
         raise ValueError("incomplete hit factors")
+    if product is not None and (
+        product.keys() != flags.keys() or any(type(d) is not Fraction or d < 0 for d in product.values())
+    ):
+        raise ValueError("invalid product weights")
     mass: list[float] = []
     success: list[Fraction] = []
     leaked = Fraction(0)
@@ -396,6 +422,8 @@ def estimate(
         if type(w) is not Fraction or not 0 <= w <= 1:
             raise ValueError("invalid electronic weight")
         term = Fraction(h * g) * w
+        if w and product is not None:
+            term *= product[i]
         success.append(term)
         if w:
             hits += 1
@@ -406,12 +434,13 @@ def estimate(
     y = sum(success, Fraction(0))
     den = math.fsum(mass)
     rate = flux * float(y) / den
-    se = jackknife(
-        [flux * float(y - sum(success[j::30], Fraction(0))) / (den - math.fsum(mass[j::30])) for j in range(30)]
-    )
+    leave = [flux * float(y - sum(success[j::30], Fraction(0))) / (den - math.fsum(mass[j::30])) for j in range(30)]
+    if deletions is not None:
+        deletions[:] = leave
+    se = jackknife(leave)
     ref = reference(c, t)
     ess = float(y * y / sum((v * v for v in success if v), Fraction(0))) if y else 0.0
-    return (
+    return EntryRate(
         model,
         c,
         t,
@@ -498,7 +527,7 @@ def branch(sheets: tuple[int, ...], model: str) -> Fraction:
     raise ValueError("model")
 
 
-def restricted(path: Path, prefix: Path) -> None:
+def entry_inputs(path: Path) -> tuple[dict[int, list[dict[str, str]]], dict[int, tuple[int, ...]], list[Row]]:
     check_pin()
     require(Path(f"{BA}_REGISTRATION.md"), BA_PIN)
     require(Path(f"{BAB}_REGISTRATION.md"), BAB_PIN)
@@ -507,9 +536,14 @@ def restricted(path: Path, prefix: Path) -> None:
     require(end, END_PIN)
     data = read(path)
     masks, summary = classified(data[7])
+    return data, masks, summary
+
+
+def restricted(path: Path, prefix: Path) -> None:
+    data, masks, summary = entry_inputs(path)
     save(Path(f"{prefix}_admission.tsv"), "mask n old_escaped old_hits old_unresolved old_guard".split(), summary)
     flags: dict[int, dict[int, bool]] = {c: {} for c in COUNTS}
-    with end.open(encoding="ascii") as f:
+    with path.with_suffix(".no.tsv").open(encoding="ascii") as f:
         for r in csv.DictReader(f, delimiter="\t"):
             flags[int(r["case"])][int(r["index"])] = r["below"] == "1"
     rows: list[Row] = []
@@ -528,9 +562,148 @@ def restricted(path: Path, prefix: Path) -> None:
     write_scores(prefix, rows, ratios)
 
 
+RM28 = Path("runs/2026-12-31_rm28")
+RM28_PIN = "5d0b5a2279f5cfe79f4bc3ccee35e7ba9269d221d264699a8e871afeca0b7eae"
+ENTRY_RATES_PIN = "bb2f890151e9fba5ef79e36db70807f5f6a1699d729aacb799c0b924bb3a1b0e"
+METHODS = ("raw", "hard", "gb", "hard_gb")
+METRICS = ("k", "ratio", "se", "ess")
+GB_ALPHA = 2 * math.sqrt(math.log(2)) / 0.10
+
+
+def gaussian_no(energy: float) -> Fraction:
+    """Nearest nonnegative harmonic level, unit-area Gaussian of FWHM 0.10 quantum."""
+    if not math.isfinite(energy):
+        raise ValueError("invalid NO vibrational energy")
+    v = energy / float(2 * ZPE[4]) - 0.5
+    n = max(0, math.floor(v + 0.5))
+    return Fraction(GB_ALPHA / math.sqrt(math.pi) * math.exp(-((GB_ALPHA * (v - n)) ** 2)))
+
+
+def product_weights(flags: dict[int, bool], energies: dict[int, float]) -> dict[str, dict[int, Fraction] | None]:
+    """The exact below-threshold bit is authoritative even at a binary64 tie."""
+    if flags.keys() != energies.keys():
+        raise ValueError("endpoint keys")
+    hard = {i: Fraction(int(not low)) for i, low in flags.items()}
+    gb = {i: gaussian_no(e) for i, e in energies.items()}
+    return {"raw": None, "hard": hard, "gb": gb, "hard_gb": {i: hard[i] * gb[i] for i in flags}}
+
+
+def signed_slope(rates: list[float]) -> float | None:
+    value = activation(rates)
+    return -value if value is not None else None
+
+
+def slope_se(deleted: list[list[float]]) -> float | None:
+    """Transpose T x deletion so the same 1/30 of the launches is absent at every T."""
+    if len(deleted) != len(TEMPS) or any(len(row) != 30 for row in deleted):
+        raise ValueError("paired deletions")
+    return jackknife([signed_slope(list(series)) for series in zip(*deleted, strict=True)])
+
+
+def raw_gates(ratios: list[float], slope: float | None, target: float) -> tuple[bool, ...]:
+    if len(ratios) != len(TEMPS):
+        raise ValueError("incomplete temperatures")
+    points = tuple(1 / 3 <= r <= 3 for r in ratios)
+    slope_ok = slope is not None and math.isfinite(target) and abs(slope - target) <= 0.25 * abs(target)
+    return (*points, slope_ok)
+
+
+def verified_entry(row: EntryRate, prior: dict[str, str]) -> EntryRate:
+    """Require exact textual identity, including sampling diagnostics, before central-row reuse."""
+    if [str(x) for x in row] != [prior[key] for key in FIELDS]:
+        raise ValueError(f"RM-24b entry mismatch at {row.case}, {row.T} K")
+    return row._replace(k=float(prior["k"])) if row.T == 2500 else row
+
+
+def channel_scan(
+    c: int,
+    launches: list[dict[str, str]],
+    masks: dict[int, tuple[int, ...]],
+    flags: dict[int, bool],
+    energies: dict[int, float],
+    prior: dict[tuple[int, int], dict[str, str]],
+) -> tuple[list[Row], list[Row], tuple[bool, ...]]:
+    products = product_weights(flags, energies)
+    scores: dict[str, list[EntryRate]] = {m: [] for m in METHODS}
+    deleted: dict[str, list[list[float]]] = {m: [] for m in METHODS}
+    for t in TEMPS:
+        factors = dict.fromkeys(flags, factor(6, t)) if c == 6 else {i: branch(masks[i], "entry") for i in flags}
+        for m in METHODS:
+            leave: list[float] = []
+            row, _ = estimate("entry", c, t, launches, flags, factors, product=products[m], deletions=leave)
+            scores[m].append(verified_entry(row, prior[c, t]) if m == "raw" else row)
+            deleted[m].append(leave)
+
+    raw = scores["raw"]
+    target = signed_slope([r.ref for r in raw])
+    if target is None or not target:
+        raise ValueError("undefined reference slope")
+    slopes = {m: signed_slope([r.k for r in scores[m]]) for m in METHODS}
+    gates = raw_gates([r.ratio for r in raw], slopes["raw"], target)
+    rates: list[Row] = []
+    for i, r in enumerate(raw):
+        rates.append(
+            (
+                c,
+                r.T,
+                r.n,
+                r.hits,
+                r.below,
+                r.raw_fraction,
+                r.weighted_fraction,
+                r.ref,
+                *(getattr(scores[m][i], field) for field in METRICS for m in METHODS),
+            )
+        )
+    fits: list[Row] = []
+    for m, s in slopes.items():
+        se = slope_se(deleted[m])
+        relative = abs(s - target) / abs(target) if s is not None else "NA"
+        fits.append((c, m, s if s is not None else "NA", se if se is not None else "NA", target, relative))
+    return rates, fits, gates
+
+
+def gate_rows(results: dict[int, tuple[bool, ...]]) -> list[Row]:
+    if set(results) != {6, 7} or any(len(r) != 4 for r in results.values()):
+        raise ValueError("incomplete gates")
+    both = tuple(a and b for a, b in zip(results[6], results[7], strict=True))
+    return [
+        (c, *("PASS" if flag else "FAIL" for flag in (*checks, all(checks))))
+        for c, checks in ((6, results[6]), (7, results[7]), ("both", both))
+    ]
+
+
+def rm28(path: Path, prefix: Path) -> None:
+    require(Path(f"{RM28}_REGISTRATION.md"), RM28_PIN)
+    old = Path(f"{BAB}_rates.tsv")
+    require(old, ENTRY_RATES_PIN)
+    data, masks, _ = entry_inputs(path)
+    with old.open(encoding="ascii") as f:
+        prior = {(int(r["case"]), int(r["T"])): r for r in csv.DictReader(f, delimiter="\t") if r["model"] == "entry"}
+    flags: dict[int, dict[int, bool]] = {c: {} for c in COUNTS}
+    energies: dict[int, dict[int, float]] = {c: {} for c in COUNTS}
+    with path.with_suffix(".no.tsv").open(encoding="ascii") as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            c, i = int(r["case"]), int(r["index"])
+            flags[c][i] = r["below"] == "1"
+            energies[c][i] = float(r["E_vib_eV"])
+    rates: list[Row] = []
+    fits: list[Row] = []
+    gates: dict[int, tuple[bool, ...]] = {}
+    for c, launches in data.items():
+        rows, slopes, gates[c] = channel_scan(c, launches, masks, flags[c], energies[c], prior)
+        rates.extend(rows)
+        fits.extend(slopes)
+    fields = "case T n hits below raw_fraction weighted_fraction ref".split()
+    fields.extend(f"{field}_{m}" for field in METRICS for m in METHODS)
+    save(Path(f"{prefix}_rates.tsv"), fields, rates)
+    save(Path(f"{prefix}_slopes.tsv"), "case method slope_K se_K reference_K abs_relative_error".split(), fits)
+    save(Path(f"{prefix}_gate.tsv"), "case raw_2000 raw_2500 raw_3000 raw_slope verdict".split(), gate_rows(gates))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("statics", "run", "score", "electronic", "entry"))
+    parser.add_argument("mode", choices=("statics", "run", "score", "electronic", "entry", "rm28"))
     parser.add_argument("--raw", type=Path, default=Path("rm23.tsv"))
     parser.add_argument("--prefix", type=Path)
     parser.add_argument("--workers", type=int, default=3)
@@ -544,5 +717,7 @@ if __name__ == "__main__":
         score(args.raw, args.prefix or PREFIX)
     elif args.mode == "electronic":
         electronic(args.raw, args.prefix or BA, args.workers)
-    else:
+    elif args.mode == "entry":
         restricted(args.raw, args.prefix or BAB)
+    else:
+        rm28(args.raw, args.prefix or RM28)

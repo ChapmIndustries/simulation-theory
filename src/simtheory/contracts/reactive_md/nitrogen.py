@@ -146,6 +146,7 @@ def _evaluate(sp: Species, edges: dict[b.Edge, b.Vector], owners: set[int]) -> b
 def _local(
     sp: Species, x: sub.Vecs, box: int,
     evaluate: Callable[[Species, dict[b.Edge, b.Vector], set[int]], b.Evaluation] | None = None,
+    cutoff: int = 2 * Q + 1,
 ) -> b.Evaluation:
     if evaluate is None:
         evaluate = _evaluate
@@ -153,7 +154,7 @@ def _local(
     # contributions are local even across periodic seams.
     n = box // (7 * Q)
     if n <= 3:
-        return evaluate(sp, b.neighbours(box, x), set(range(len(sp))))
+        return evaluate(sp, b.neighbours(box, x, cutoff), set(range(len(sp))))
     cells: dict[b.Vector, list[int]] = {}
     for i, xyz in enumerate(x):
         key = sub.vector(*(a * n // box for a in xyz))
@@ -166,7 +167,7 @@ def _local(
         ids = sorted(i for key in keys for i in cells.get(sub.vector(*key), []))
         own = set(home)
         owners = {i for i, site in enumerate(ids) if site in own}
-        edges = b.neighbours(box, tuple(x[i] for i in ids))
+        edges = b.neighbours(box, tuple(x[i] for i in ids), cutoff)
         f = evaluate(tuple(sp[i] for i in ids), edges, owners)
         energy += f.potential
         for i in owners:

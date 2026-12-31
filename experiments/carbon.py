@@ -1,4 +1,4 @@
-"""RM-27 campaign, scoring and isolated statics. See runs/2026-12-30_rm27.md."""
+"""RM-27 and RM-27b campaigns. See runs/2026-12-30_rm27.md and runs/2026-12-31_rm27b.md."""
 
 from __future__ import annotations
 
@@ -13,9 +13,11 @@ from functools import cache
 from itertools import combinations
 from pathlib import Path
 from random import Random
+from statistics import median
 from typing import Any
 
-from simtheory import qct
+from simtheory import carbon_score, qct
+from simtheory.carbon_energy import FLOORS, ZPE, modes, partition
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_md as md
 from simtheory.contracts import reactive_subcycle as sub
@@ -60,9 +62,9 @@ def _arm(g: Random, kind: int, kt: float) -> b.Vector:
             return v
 
 
-def launch(temp: int, i: int) -> tuple[c.Frame, float, float]:
+def launch(temp: int, i: int, *, saddle: bool = False) -> tuple[c.Frame, float, float]:
     """Two independent internal canonical pairs and flux-weighted relative motion."""
-    g = Random(seed(temp, i))
+    g = Random(db_seed(temp, i) if saddle else seed(temp, i))
     kt = qct.KB * temp
     impact = RADIUS * math.sqrt(g.random())
     energy = -kt * (math.log(1 - g.random()) + math.log(1 - g.random()))
@@ -86,8 +88,9 @@ def launch(temp: int, i: int) -> tuple[c.Frame, float, float]:
         p.extend((first, (momentum - first[0], -first[1], -first[2])))
     if any(l < 2 <= r for l, r in b.neighbours(qct.BOX, tuple(x))):
         raise ArithmeticError("launch overlap")
-    full = c.Frame(qct.BOX, SP, tuple(x), tuple(p))
-    return c.Frame(qct.BOX, SP, full.x, b.plus(full.p, full.forces().kick, -1)), impact, energy
+    cls = c.HocoFrame if saddle else c.Frame
+    full = cls(qct.BOX, SP, tuple(x), tuple(p))
+    return cls(qct.BOX, SP, full.x, b.plus(full.p, full.forces().kick, -1)), impact, energy
 
 
 @cache
@@ -280,15 +283,17 @@ def survival(events: list[tuple[int, bool]]) -> tuple[list[float | None], list[f
     return quantiles, tails
 
 
-def read_raw(path: Path) -> dict[int, list[dict[str, str]]]:
+def read_raw(path: Path, *, saddle: bool = False) -> dict[int, list[dict[str, str]]]:
     groups: dict[int, list[dict[str, str]]] = {t: [] for t in PLAN}
     roots: set[str] = set()
     with path.open(encoding="ascii", newline="") as f:
         reader = csv.DictReader(f, delimiter="\t")
-        if reader.fieldnames != RAW:
+        if reader.fieldnames != (RAW+EXTRA if saddle else RAW):
             raise ValueError("header")
-        for row, (temp, i) in zip(reader, jobs(), strict=True):
-            if (int(row["T"]), int(row["index"]), int(row["seed"])) != (temp, i, seed(temp, i)):
+        plan = DB_PLAN if saddle else PLAN
+        for row, (temp, i) in zip(reader, ((t, j) for t, n in plan.items() for j in range(n)), strict=True):
+            expected = db_seed(temp, i) if saddle else seed(temp, i)
+            if (int(row["T"]), int(row["index"]), int(row["seed"])) != (temp, i, expected):
                 raise ValueError("trajectory order")
             root = row["start_root"]
             if root in roots or any(len(bytes.fromhex(row[key])) != 32 for key in ("start_root", "end_root")):
@@ -366,14 +371,267 @@ def score(path: Path, prefix: Path) -> None:
     print(gate(ratios), ratios)
 
 
+DB = Path("runs/2026-12-31_rm27b")
+DB_PIN = "76ca2676f903f60c97e709199972321e8d629363103facc365e4a7001071fdc5"
+DIAG_PIN = "f39677e08de400dff5d0ba49b88ee9f3b51ee4256a2ca8f2707d0228e5bbe9b0"
+OLD_RAW = "817b737c4f5a6b68c77d9def894150455915df0dc57eca69c7156fd4a438cfd9"
+DB_PLAN = {1000: 72000, 1500: 48000, 2000: 32000}
+EXTRA = "exit_tick exit_vib exit_rot exit_trans end_vib end_rot end_trans".split()
+
+
+def check_db() -> None:
+    check_pin()
+    for stem, pin in (("rm27b", DB_PIN), ("rm27_diagnosis", DIAG_PIN)):
+        if hashlib.sha256(Path(f"runs/2026-12-31_{stem}_REGISTRATION.md").read_bytes()).hexdigest() != pin:
+            raise ValueError(stem)
+
+
+def db_seed(temp: int, i: int) -> int:
+    if type(temp) is not int or temp not in DB_PLAN or type(i) is not int or not 0 <= i < DB_PLAN[temp]:
+        raise ValueError("RM-27b index")
+    return 27120261231 * 10**7 + 1000 * temp + i
+
+
+@cache
+def _observer() -> Any:
+    fn = ct.CDLL(str(Path(__file__).resolve().with_name("_carbon_db.so"))).carbon_db
+    ptr = ct.POINTER(ct.c_int64)
+    fn.argtypes = [ptr, ptr, ptr, ct.c_int, ct.c_int, ct.c_int, ptr, ptr, ptr]
+    fn.restype = ct.c_int
+    return fn
+
+
+@cache
+def _coeff() -> Any:
+    return (ct.c_int64 * 34)(*(k for row in c.COEFFICIENTS for k in row))
+
+
+def observe(frame: c.Frame, mode: int = 0) -> tuple[tuple[int, ...], c.Frame, c.Frame | None]:
+    cls = type(frame)
+    if (cls not in (c.Frame, c.HocoFrame) or frame.species != SP or frame.box != qct.BOX
+            or frame.momentum() != b.ZERO or type(mode) is not int or not -1 <= mode <= 600000):
+        raise ValueError("observer input")
+    x, p = ((ct.c_int64 * 12)(*(v for row in data for v in row)) for data in (frame.x, frame.p))
+    out, last = (ct.c_int64 * 11)(), (ct.c_int64 * 25)()
+    args = _coeff() if cls is c.HocoFrame else None
+    error = _observer()(x, p, _tables(), mode, LIMIT, WAIT, out, args, last)
+    if error:
+        raise ArithmeticError(f"observer error {error}")
+
+    def restore(a: Any, d: Any, t: int) -> c.Frame:
+        pos, mom = (tuple((z[k], z[k+1], z[k+2]) for k in (0, 3, 6, 9)) for z in (a, d))
+        return cls(qct.BOX, SP, pos, mom, frame.tick+t)
+
+    end = restore(x, p, out[0])
+    if end.momentum() != b.ZERO or out[9] << 19 != end.forces().potential:
+        raise ArithmeticError("observer momentum or potential mismatch")
+    exit_frame = restore(last[1:13], last[13:25], last[0]) if last[0] >= 0 else None
+    return tuple(out), end, exit_frame
+
+
+def _measure(job: tuple[int, int, bool]) -> tuple[tuple[object, ...], c.Frame | None, c.Frame]:
+    t, i, saddle = job
+    start, impact, energy = launch(t, i, saddle=saddle)
+    stats, end, leaving = observe(start)
+    change = float(end.energy() - start.energy())
+    if abs(change) > (stats[10] + 12) / c.F or (stats[10] + 12) * 10 > c.F:
+        raise ArithmeticError("energy audit")
+    base = (t, i, db_seed(t, i) if saddle else seed(t, i), impact, energy, start.root(), *stats, change, end.root())
+    if stats[1] != 1:
+        return (*base, *("",)*7), leaving, end
+    if bool(stats[5]) != (leaving is not None):
+        raise ArithmeticError("exit record")
+    sample = ("",)*4 if leaving is None else (leaving.tick, *partition(leaving))
+    return (*base, *sample, *partition(end)), leaving, end
+
+
+def detailed(job: tuple[int, int, bool]) -> tuple[object, ...]:
+    return _measure(job)[0]
+
+
+def db_run(folder: Path, workers: int) -> None:
+    """Restart only on complete, verified 1000-launch shard boundaries."""
+    check_db()
+    _tables()
+    folder.mkdir(parents=True, exist_ok=True)
+    with mp.get_context("fork").Pool(workers) as pool:
+        for t, count in DB_PLAN.items():
+            for first in range(0, count, 1000):
+                name = folder / f"{t}-{first:05d}.tsv"
+                mark = name.with_suffix(".sha256")
+                if mark.exists():
+                    if mark.read_text().strip() != hashlib.sha256(name.read_bytes()).hexdigest():
+                        raise ValueError("shard hash")
+                    continue
+                batch = [(t, i, True) for i in range(first, first+1000)]
+                tmp = name.with_suffix(".partial")
+                with tmp.open("w", encoding="ascii", newline="") as stream:
+                    writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+                    writer.writerows(pool.imap(detailed, batch, chunksize=4))
+                tmp.replace(name)
+                digest = hashlib.sha256(name.read_bytes()).hexdigest()
+                mark.write_text(digest+"\n")
+                print(name, digest, flush=True)
+    raw = folder / "rm27b.tsv"
+    with raw.open("wb") as out:
+        out.write(("\t".join(RAW+EXTRA)+"\n").encode("ascii"))
+        for t, count in DB_PLAN.items():
+            for first in range(0, count, 1000):
+                out.write((folder/f"{t}-{first:05d}.tsv").read_bytes())
+    print("raw SHA-256", hashlib.sha256(raw.read_bytes()).hexdigest())
+
+
+def _recover(groups: dict[int, list[dict[str, str]]], workers: int) -> None:
+    """RM-27 archived roots cannot be converted to energy partitions. Replay every hit."""
+    jobs = [(t, int(r["index"]), False) for t, rows in groups.items() for r in rows if r["status"] == "1"]
+    _tables()
+    with mp.get_context("fork").Pool(workers) as pool:
+        for (t, i, _), data in zip(jobs, pool.imap(detailed, jobs, chunksize=2), strict=True):
+            row = groups[t][i]
+            if tuple(str(v) for v in data[:len(RAW)]) != tuple(row[k] for k in RAW):
+                raise ArithmeticError(f"replay mismatch {t} {i}")
+            row.update(zip(EXTRA, (str(v) for v in data[len(RAW):]), strict=True))
+    print("full product replays matched", len(jobs))
+
+
+def _validate_products(products: list[dict[str, str]]) -> None:
+    for row in products:
+        if bool(int(row["spells"])) != bool(row["exit_tick"]):
+            raise ValueError("HOCO exit")
+        if row["exit_tick"] and not 0 < int(row["exit_tick"]) <= int(row["ticks"]) - WAIT:
+            raise ValueError("exit tick")
+        for key in EXTRA[1:]:
+            if not row["exit_tick"] and key.startswith("exit"):
+                if row[key]:
+                    raise ValueError("unexpected exit")
+            elif not 0 <= float(row[key]) < math.inf:
+                raise ValueError("invalid product energy")
+
+
+def _energy_table(t: int, products: list[dict[str, str]]) -> list[tuple[object, ...]]:
+    # Keep explicit zero bins, one boundary exactly at the harmonic cut.
+    cuts = (0., .05, .10, .15, .20, .25, .30, ZPE, .35, .40, .50, .60, .70, .80,
+            .90, 1., 1.25, 1.5, 1.75, 2., 2.5, 3., 4., math.inf)
+    hist: list[tuple[object, ...]] = []
+    for key in EXTRA[1:]:
+        values = [float(r[key]) for r in products if r[key]]
+        for a, d in zip(cuts, cuts[1:]):
+            hist.append((t, key, a, d, sum(a <= v < d for v in values), len(values)))
+    return hist
+
+
+def summarize(path: Path, prefix: Path, saddle: bool, workers: int) -> None:
+    check_db()
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    print("input SHA-256", digest)
+    if not saddle and digest != OLD_RAW:
+        raise ValueError("law-18 raw digest")
+    groups = read_raw(path, saddle=saddle)
+    if not saddle:
+        _recover(groups, workers)
+    totals: dict[int, carbon_score.Row] = {}
+    summary: list[tuple[object, ...]] = []
+    hist: list[tuple[object, ...]] = []
+    rates: list[tuple[object, ...]] = []
+    products: list[tuple[object, ...]] = []
+    for t, rows in groups.items():
+        n = len(rows)
+        hits = [r for r in rows if r["status"] == "1"]
+        _validate_products(hits)
+        hist.extend(_energy_table(t, hits))
+        products.extend((t, r["index"], r["spells"], *(r[k] for k in EXTRA)) for r in hits)
+        exited = [r for r in hits if r["exit_tick"]]
+        below = sum(float(r["end_vib"]) < ZPE for r in hits)
+        low_exit = sum(float(r["exit_vib"]) < ZPE for r in exited)
+        revived = sum(float(r["exit_vib"]) < ZPE <= float(r["end_vib"]) for r in exited)
+        lost = sum(float(r["end_vib"]) < ZPE <= float(r["exit_vib"]) for r in exited)
+        state = Counter(int(r["status"]) for r in rows)
+        seen = [r for r in rows if int(r["spells"])]
+        residents = sum(r["status"] == "2" and int(r["running"]) > 0 for r in rows)
+        scale = flux(t)*electronic(t)
+        totals[t] = (n, len(hits), below, len(seen), residents, scale, evaluated(t))
+        events = [first_spell(r) for r in seen]
+        q50 = survival(events)[0][2] if events else None
+        summary.append((t, n, sum(int(r["ticks"]) for r in rows), state[0], state[1], state[2], state[3],
+                        len(seen), residents, residents/n, sum(j for _, j in events), q50,
+                        sum(first_spell(r)[0]*qct.DT < 50 for r in exited),
+                        len(exited), low_exit, low_exit/len(exited) if exited else None, revived, lost, below,
+                        median(float(r["exit_vib"]) for r in exited) if exited else None,
+                        median(float(r["end_vib"]) for r in hits) if hits else None,
+                        max(int(r["drift_Q40"])+12 for r in rows)/c.F,
+                        max(abs(float(r["delta_eV"])) for r in rows)))
+        for kind, k in (("raw", len(hits)), ("filtered", len(hits)-below)):
+            lo, hi = interval(k, n)
+            rates.append((t, kind, n, k, scale, k*scale/n, lo*scale, hi*scale, evaluated(t),
+                          k*scale/n/evaluated(t), (k+state[2]+state[3])*scale/n/evaluated(t)))
+    _tsv(Path(f"{prefix}_energy.tsv"), "T component lo_inclusive_eV hi_exclusive_eV count n", hist)
+    _tsv(Path(f"{prefix}_outcomes.tsv"),
+         "T N steps return hit timeout guard ever_HOCO residents residents_per_N first_censored first_KM_median_fs "
+         "hits_first_lt50fs hits_with_exit low_exit low_exit_fraction low_to_high high_to_low low_end "
+         "median_exit_vib_eV median_end_vib_eV max_drift_bound_eV max_endpoint_eV", summary)
+    _tsv(Path(f"{prefix}_product.tsv"), "T index spells " + " ".join(EXTRA), products)
+    _tsv(Path(f"{prefix}_zpe_rates.tsv"),
+         "T cut N count weighted_flux k lo95 hi95 reference ratio all_unresolved_ratio", rates)
+    if saddle:
+        scored = carbon_score.score(totals)
+        _tsv(Path(f"{prefix}_gate.tsv"), carbon_score.HEADER, scored)
+        print("RM-27b", scored[0][-1])
+
+
+def _mode_sample(job: tuple[int, int, bool]) -> tuple[tuple[object, ...], list[tuple[str, tuple[float, float, float]]]]:
+    data, leave, end = _measure(job)
+    values = [("end", modes(end))]
+    if leave is not None:
+        values.append(("exit", modes(leave)))
+    return data, values
+
+
+def mode_sensitivity(path: Path, prefix: Path, saddle: bool, workers: int) -> None:
+    """Additional harmonic cut after seeing legacy total deficits, never used to score."""
+    check_db()
+    pin = "7ae34d52a58ffd9bf46a4eccf5584032d4f8b80c89daf311daad8ad2ab9af27f"
+    if hashlib.sha256(Path("runs/2026-12-31_rm27_modes_REGISTRATION.md").read_bytes()).hexdigest() != pin:
+        raise ValueError("supplement")
+    if not saddle and hashlib.sha256(path.read_bytes()).hexdigest() != OLD_RAW:
+        raise ValueError("legacy input")
+    groups = read_raw(path, saddle=saddle)
+    jobs = [(t, int(r["index"]), saddle) for t, rows in groups.items() for r in rows if r["status"] == "1"]
+    samples: dict[tuple[int, str], list[tuple[float, float, float]]] = {
+        (t, label): [] for t in groups for label in ("exit", "end")
+    }
+    _tables()
+    labels = RAW+EXTRA if saddle else RAW
+    with mp.get_context("fork").Pool(workers) as pool:
+        for (t, i, _), (record, observations) in zip(jobs, pool.imap(_mode_sample, jobs, chunksize=2), strict=True):
+            if any(str(v) != groups[t][i][k] for k, v in zip(labels, record)):
+                raise ArithmeticError(f"product mismatch {t} {i}")
+            for label, sample in observations:
+                samples[t, label].append(sample)
+    rows: list[tuple[object, ...]] = []
+    for (t, label), data in samples.items():
+        counts = [sum(v[j] < floor for v in data) for j, floor in enumerate(FLOORS)]
+        under = sum(any(x < cut for x, cut in zip(v, FLOORS, strict=True)) for v in data)
+        k = flux(t)*electronic(t)*(len(data)-under)/len(groups[t])
+        rows.append((t, label, len(data), *counts, under, under/len(data) if data else None, k, k/evaluated(t)))
+    print("identical full product records", len(jobs), "thresholds", FLOORS)
+    _tsv(Path(f"{prefix}_modes.tsv"),
+         "T sample products sym_low antisym_low bend_pair_low any_low any_fraction diagnostic_k ratio", rows)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("statics", "run", "score"))
+    parser.add_argument("action", choices=("statics", "run", "score", "db-run", "diagnose", "db-score", "modes", "db-modes"))
     parser.add_argument("--raw", type=Path, default=Path("rm27.tsv"))
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--prefix", type=Path, default=PREFIX)
     args = parser.parse_args()
-    if args.action == "statics":
+    if args.action == "db-run":
+        db_run(args.raw, args.workers)
+    elif args.action in ("modes", "db-modes"):
+        mode_sensitivity(args.raw, args.prefix, args.action == "db-modes", args.workers)
+    elif args.action in ("diagnose", "db-score"):
+        summarize(args.raw, args.prefix, args.action == "db-score", args.workers)
+    elif args.action == "statics":
         statics(args.prefix)
     elif args.action == "run":
         campaign(args.raw, args.workers)

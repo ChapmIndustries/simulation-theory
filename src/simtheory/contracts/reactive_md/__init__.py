@@ -42,6 +42,7 @@ from simtheory.contracts.reactive_md.blocks import (
     TRANSFER_SADDLE as TRANSFER_SADDLE,
 )
 from simtheory.contracts.reactive_md.carbon import CARBON as CARBON
+from simtheory.contracts.reactive_md.carbon import HOCO_SADDLE as HOCO_SADDLE
 from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH as ZELDOVICH
 from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH_ENTRY as ZELDOVICH_ENTRY
 from simtheory.contracts.reactive_md.spin import SINGLET_CAPTURE as SINGLET_CAPTURE

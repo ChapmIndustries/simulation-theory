@@ -261,11 +261,15 @@ PyObject* run(PyObject*,PyObject* args) {
         need(c>=0 && c<5 && (law==6 || law==8 || law==9 || law==10 || law==11 || law==12 || law==13 || tagged));
         bool follow=mode==-2, paired=mode==-3, control=mode==-4;
         need(mode>=-4 && mode<1000000 && wait>0 && wait<100000 && limit>0);
-        need(control ? ((law==9 || tagged) && c!=3 && limit<=201168) : limit<100000);
         int horizon=(follow || paired)?param(8):limit;
+        // RM-29 only. Keep the original precontact guard independent of
+        // the two post-contact clocks. Leave every legacy limit unchanged.
+        const bool rm29=paired && tagged && c==3 && wait==20117 &&
+                        limit==201168 && horizon==2011687;
+        need(control ? ((law==9 || tagged) && c!=3 && limit<=201168) : (limit<100000 || rm29));
         const bool saddle20=law==12 || law==13;
         need(!follow || (law==9 && c==3 && horizon>=limit && horizon<1000000));
-        need(!paired || ((law==9 || law==11 || tagged) && c==3 && horizon>=limit && horizon<1000000));
+        need(!paired || rm29 || ((law==9 || law==11 || tagged) && c==3 && horizon>=limit && horizon<1000000));
         int spin=(paired || (tagged && length(args)>9))?param(9):0;
         need(spin==0 || (tagged && c==3 && (spin==1 || spin==3)));
         if(tagged && c==3) need(mode!=0 && (!paired || spin!=0));
@@ -313,8 +317,9 @@ PyObject* run(PyObject*,PyObject* args) {
                 }
             }
             if(paired) {
-                early.observe(obs,tick,10*limit,x,p,sx,sp);
-                late.observe(longer,tick,10*limit,x,p,ex,ep);
+                const int guard=rm29 ? 301750 : 10*limit;
+                early.observe(obs,tick,guard,x,p,sx,sp);
+                late.observe(longer,tick,guard,x,p,ex,ep);
                 if(early.stop>=0 && late.stop>=0) break;
             } else if(follow) {
                 if(short_tick<0) {

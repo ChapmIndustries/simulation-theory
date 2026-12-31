@@ -666,7 +666,7 @@ At 1,500 K, **400 of 24,000** CO + OH encounters produced retained CO₂ + H. Th
 
 **[BE · exact equivalence FAIL](../runs/2026-12-30_be.md).** A kick is the change in momentum assigned by the force calculation. An independent implementation of the written law 15 agreed on potential energy for every shared arrangement. It disagreed on **550 of 8,192** random kick vectors by at most two integer units per component. **33 of 120** paths diverged. All 120 finished with the same reaction outcomes in both programs. The RM-23 rate verdict stands.
 
-**[CB · exact replay PASS](../runs/2026-12-30_cb.md).** The [erratum](drafts/PROPOSAL_NITROGEN_ZELDOVICH.md#erratum-2026-12-30) specifies which inactive neighbours count, when to double a rounded response and where to round the radial force. The [amended reference](../impl/zeldovich_ref_v2.py) matched production on **8,365 arrangements** and **1,594,279 frames across 120 paths**, including the 33 earlier discrepancies. CB used knowledge of production. The [blind BE failure](../runs/2026-12-30_be.md#minimal-witnesses) stands, and the production rule is unchanged.
+**[CB · exact replay PASS](../runs/2026-12-30_cb.md).** The [erratum](drafts/PROPOSAL_NITROGEN_ZELDOVICH.md#erratum-2026-12-30) specifies which inactive neighbours count, when to double a rounded response and where to round the radial force. The [amended reference](../impl/zeldovich_ref.py) matched production on **8,365 arrangements** and **1,594,279 frames across 120 paths**, including the 33 earlier discrepancies. CB used knowledge of production. The [blind BE failure](../runs/2026-12-30_be.md#minimal-witnesses) stands, and the production rule is unchanged.
 
 #### How much water forms in the box?
 

@@ -280,3 +280,12 @@ def test_mutant(name: str, module: ModuleType, fn: str, old: str, new: str,
     monkeypatch.setattr(module, fn, scope[fn])
     with pytest.raises(AssertionError):
         oracle()
+
+
+def test_carbon_oxygen_zero_radius_is_the_first_knot() -> None:
+    # At t=0 the interpolant returns the tabulated values. The derivatives
+    # are per angstrom, while the stored slopes are per 1/200 angstrom.
+    rep, dr, att, da = c.table(c.CO)[0]
+    assert c.radial(c.CO, 0) == (rep, att, 200 * dr, 200 * da)
+    with pytest.raises(ValueError, match="distance"):
+        c.radial(c.CO, -1)

@@ -149,3 +149,36 @@ For historical commands, use the snapshot above. The preserved source includes
 [`archived: tests/test_bath_forecast2.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/tests/test_bath_forecast2.py),
 [`archived: src/simtheory/bath_forecast3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/src/simtheory/bath_forecast3.py),
 [`archived: tests/test_bath_forecast3.py`](https://github.com/ChapmIndustries/simulation-theory/blob/ada99f7cbb07e33c69f055ef9fd7fe8e85eb10db/tests/test_bath_forecast3.py).
+
+## Pre-erratum Zeldovich reference (PR 144)
+
+**Snapshot commit:** `8ca7460f88b832d4475a3c7854bc6b3858e4d163` holds the four original files.
+
+The [blind BE comparison](../runs/2026-12-30_be.md) failed on 550 random geometries and 33 paths.
+That result belongs to the original reference. The [CB replay](../runs/2026-12-30_cb.md) used the
+[clarified rules](drafts/PROPOSAL_NITROGEN_ZELDOVICH.md#erratum-2026-12-30) and passed. EC moved
+the corrected bytes to the original name. The [addendum](../runs/2026-12-31_ec_REGISTRATION_ADDENDUM.md)
+specifies which hashes apply. The production law and RM-23 result are unchanged.
+
+| Design | Retired files (snapshot paths) | Replaced by | Run note |
+|---|---|---|---|
+| BE blind implementation | `impl/zeldovich_ref.py` | Corrected CB implementation at the same path | `runs/2026-12-30_be.md` |
+| CB temporary filename | `impl/zeldovich_ref_v2.py` | `impl/zeldovich_ref.py` | `runs/2026-12-30_cb.md` |
+| BE driver and tests | `experiments/zeldovich_differential.py`, `tests/test_zeldovich_ref.py` | CB replay and corrected witnesses at the same paths | `runs/2026-12-30_cb.md` |
+
+Use the snapshot for the default blind geometry comparison, mixed stream hashes, staged and
+bit-mask diagnostics, --paths and --observe, the observer clock tests and assertions of blind
+disagreement. The live driver retains --erratum, the two ordered input panels and the 120-path
+replay. The migrated tests check the same boundary geometries and exchange tick directly.
+
+```sh
+git worktree add --detach ../zeldovich-be 8ca7460f88b832d4475a3c7854bc6b3858e4d163
+cd ../zeldovich-be
+export PYTHONPATH=src:.
+g++ -std=c++17 -O3 -march=native -fPIC -shared experiments/zeldovich.cpp -o experiments/_air.so
+python -m experiments.zeldovich_differential
+python -m experiments.zeldovich_differential --paths ../be.tsv --workers 8
+python -m experiments.zeldovich_differential --observe ../observer.tsv --workers 4
+python -m experiments.zeldovich_differential --erratum ../cb.tsv --workers 4
+python -m pytest -q tests/test_zeldovich_ref.py
+```

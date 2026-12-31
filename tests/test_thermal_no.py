@@ -455,3 +455,15 @@ def test_dd_bulk_sampler_and_capacity() -> None:
     assert buf.raw == bytes(len(buf))
     assert draw(3000, 123, 32, 3, 2, 18, buf) == 0
     assert buf.raw == b"".join(h.draw_row(law, sp, t, 3000) for t in (0, 16))
+
+
+def test_drift_at_one_angstrom_wraps_and_reverses() -> None:
+    # An isolated nitrogen atom has no kick. Only its initial momentum drives drift.
+    unit = 128 * a.MASS[a.N]
+    f = a.Frame(14 * Q, (a.N,), ((13 * Q, 0, 0),), ((unit * Q, 0, 0),))
+    child = f.step()
+    assert child == replace(f, x=(b.ZERO,), tick=1)
+    assert child.undo() == f
+    # One extra transverse coordinate unit takes the squared norm to Q² + 1.
+    with pytest.raises(ValueError, match="excess drift"):
+        replace(f, p=((unit * Q, unit, 0),)).step()

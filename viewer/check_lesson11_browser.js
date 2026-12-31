@@ -202,7 +202,7 @@ async function check(browser, url) {
   assert.match(await text("wpVerdict"), /chose “West”.*east/);
   await reading(ref(1, "full"), 28);
   assert.equal(await el("wpDensity").inputValue(), "1");
-  await tab(15);
+  await tab(16);
   assert.equal(await text("qscore"), "Score 1 of 1 answered (48 questions)");
   await tab(0);
   assert.equal(await text("block"), gas);

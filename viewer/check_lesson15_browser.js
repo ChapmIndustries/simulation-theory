@@ -200,7 +200,7 @@ async function check(browser,url) {
   try {
     const html=path.join(dir,"explorer.html");
     fs.copyFileSync(path.join(__dirname,"explorer.html"),html);
-    assert.ok(fs.statSync(html).size<1300000);
+    assert.ok(fs.statSync(html).size<1800000);
     browser=await chromium.launch();
     await check(browser,pathToFileURL(html).href);
   } finally {

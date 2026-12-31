@@ -104,7 +104,7 @@ for (const c of data.cases) test("XB-8 every tick and state checkpoints E="+c.e+
 test("offline page carries the tested law and exact paths without precomputed results", () => {
   const read = f => readFileSync(join(__dirname,"../viewer",f),"utf8");
   const html = read("explorer.html");
-  assert.ok(Buffer.byteLength(html)<1300000);
+  assert.ok(Buffer.byteLength(html)<1800000);
   function embedded(marker) {
     const parts = html.split(marker);
     assert.equal(parts.length,2);

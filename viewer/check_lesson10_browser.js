@@ -177,7 +177,7 @@ async function check(browser, url) {
   await click("rcReset");
   await gated();
   assert.ok(!await el("rcFreeze").isChecked() && !await el("rcPlasma").isChecked());
-  await tab(15);
+  await tab(16);
   assert.equal(await text("qscore"), "Score 1 of 1 answered (48 questions)");
   await tab(0);
   assert.equal(await text("block"), gas);

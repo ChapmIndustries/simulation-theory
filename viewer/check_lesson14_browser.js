@@ -202,7 +202,7 @@ async function check(browser,url) {
   await click("openTurn");
   await click("trReset");
   await concealed();
-  await tab(15).click();
+  await tab(16).click();
   assert.equal(await text("qscore"),"Score 1 of 1 answered (48 questions)");
   await tab(0).click();
   assert.equal(await text("block"),block);

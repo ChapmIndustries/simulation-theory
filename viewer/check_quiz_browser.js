@@ -36,8 +36,8 @@ async function check(page) {
   const requests = [];
   page.on('request', request => requests.push(request.url()));
   await page.goto(url);
-  const tab = page.locator('#tabs button[data-l="15"]');
-  assert.equal(await tab.textContent(), '16. Quiz');
+  const tab = page.locator('#tabs button[data-l="16"]');
+  assert.equal(await tab.textContent(), '17. Quiz');
   await tab.click();
   assert.deepEqual(JSON.parse(await page.textContent('#quizdata')), base);
   assert.deepEqual(JSON.parse(await page.textContent('#recoilquiz')), extra);

@@ -182,7 +182,7 @@ async function check(browser,url) {
   await click("crReset");
   await hidden();
   await fits();
-  await tab(15).click();
+  await tab(16).click();
   assert.equal(await read("qscore"),"Score 1 of 1 answered (48 questions)");
   await tab(0).click();
   assert.equal(await read("block"),block);

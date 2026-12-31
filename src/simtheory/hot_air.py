@@ -77,6 +77,56 @@ class Snapshot:
         return self.rows[-1]
 
 
+
+def isolated_pairs(snap: Snapshot, sp: air.Species) -> tuple[b.Edge, ...]:
+    """Read saturated links from a boundary wire, checking the native census."""
+    check(snap.n == len(sp), "species width")
+    start = 9 * snap.n * 8
+    count = Struct("<q").unpack_from(snap.wire, start)[0]
+    start += 8
+    stop = start + count * Axes.size
+    check(count >= 0 and stop + 8 <= len(snap.wire), "age extent")
+    links: list[b.Edge] = []
+    degree = [0] * snap.n
+    for a, c, age in iter_unpack("<qqq", snap.wire[start:stop]):
+        check(0 <= a < c < snap.n and 1 <= age <= 33, "age record")
+        if age == 33:
+            degree[a] += 1
+            degree[c] += 1
+            links.append((a, c))
+    pairs = tuple((a, c) for a, c in links if degree[a] == degree[c] == 1)
+    check(sum(sp[a] != sp[c] for a, c in pairs) == snap.end[9], "NO census")
+    for element, col in ((air.N, 10), (b.O, 13)):
+        check(sum(s == element and d == 0 for s, d in zip(sp, degree, strict=True)) == snap.end[col], "atom census")
+    return pairs
+
+
+def poisson_2sigma(count: int) -> tuple[float, float]:
+    """Central Garwood limits by Poisson CDF inversion. Off ledger only."""
+    import math
+
+    if type(count) is not int or count < 0:
+        raise ValueError("nonnegative integer count")
+    tail = math.erfc(math.sqrt(2)) / 2
+
+    def invert(k: int, p: float) -> float:
+        # P(X <= k) decreases in the mean. Sum downward from k in log
+        # space so exp(-mean) need not be representable by itself.
+        lo, hi = 0.0, 2.0 * (k + 10)
+        logs = [math.lgamma(i + 1) for i in range(k, -1, -1)]
+        for _ in range(64):
+            mid = (lo + hi) / 2
+            log_mu = math.log(mid)
+            cdf = math.fsum(math.exp((k - i) * log_mu - mid - v) for i, v in enumerate(logs))
+            if cdf > p:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2
+
+    return (invert(count - 1, 1 - tail) if count else 0.0, invert(count, tail))
+
+
 class Engine:
     """Callbacks make exactly one PRF decision per inward entry. No remote state."""
 

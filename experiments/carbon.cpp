@@ -53,7 +53,12 @@ bool safe(const L* tables) {
 }
 L floor_product(L x, L t) {
     I a=I(x)*t;
+#ifdef CARBON_REFERENCE
     return L(a>=0 ? a/Q : -((-a+Q-1)/Q));
+#else
+    // The table bounds give |a| < 2^90. Bias to use an unsigned floor.
+    return L((a+(I(1)<<90))>>32)-(L(1)<<58);
+#endif
 }
 void cubic(const L* p, L t, L& value, L& slope) {
     L x=p[0], u=p[1], y=p[4], v=p[5];
@@ -75,13 +80,52 @@ struct Pair {
     bool radial(const L* table) {
         a=0;
         if (dist>=sq(2*Q)) return false;
+#ifdef CARBON_REFERENCE
         r=root(dist);
+#else
+        // floor(dist/4) fits in 64 bits. Seed integer Newton with the
+        // previous length. Its first iterate is at least the floor root
+        // even if the seed was below it. The final comparison restores
+        // the omitted bit of the length exactly.
+        const uint64_t d=uint64_t(dist>>2);
+        uint64_t u=r ? r/2 : Q;
+        u=(u+d/u)/2;
+        for (;;) {
+            uint64_t v=(u+d/u)/2;
+            if (v>=u) break;
+            u=v;
+        }
+        r=L(2*u);
+        r+=sq(r+1)<=dist;
+#endif
         L k=200*r/Q, t=200*r%Q;
         cubic(table+4*k,t,rep,dr);
         cubic(table+4*k+2,t,a,da);
         return rep || dr || a || da;
     }
 };
+#ifndef CARBON_REFERENCE
+
+// A single active edge has share = 1 except for zero attraction.
+template<int E>
+L isolated(Pair& a, const L* tables, L* kick) {
+    if (!a.radial(tables+stride*E)) return 0;
+    L slope=a.dr-(a.a ? a.da : 0);
+    for (int k=0;k<3;k++) {
+        I value=-I(slope)*a.d[k], u=magnitude(value);
+        L z;
+        if (u<(I(1)<<76)) {
+            uint64_t q=uint64_t(u>>12)/a.r, d=4096*a.r;
+            uint64_t rem=uint64_t(u)-q*d;
+            z=L(q+(rem+(q&1)>d/2));
+            if (value<0) z=-z;
+        } else z=n(value,a.r*4096);
+        kick[3*left[E]+k]+=z;
+        kick[3*right[E]+k]-=z;
+    }
+    return a.rep-a.a;
+}
+#endif
 
 // Add the two angular gradients separately from the radial pair kicks.
 L bend(const Pair* f, L* kick) {
@@ -151,6 +195,106 @@ L evaluate(Pair* f, const L* tables, L* kick) {
     return potential;
 }
 
+// RM-27b. Each saddle contributes a compact polynomial in the three
+// lengths and three cosines. Coefficients and all scalar operations are
+// Q40. The integer Python law fixes the order of products and rounding.
+constexpr L hundredths(int a) { return n(I(a)*F,100); }
+constexpr int fields=17;
+bool safe_saddles(const L* coeff) {
+    for (int i=0;i<2*fields;i++) if (magnitude(coeff[i])>64*F) return false;
+    for (int i : {16,33}) if (coeff[i]<F/4 || coeff[i]>F/2) return false;
+    return true;
+}
+
+struct Patch {
+    L value, grad[6];
+    void scale(int j, L w, L dw) {
+        for (L& g : grad) g=mul(g,w);
+        grad[j]+=mul(value,dw);
+        value=mul(value,w);
+    }
+    // All three distances are inside the support before this call.
+    void taper(int j, L x, L lo, L hi) {
+        bool rising=x<F/2;
+        if (!rising && x<=lo) return;
+        L a=rising ? F/4 : lo, span=rising ? F/4 : hi-lo;
+        L t=n(I(x-a)*F,span);
+        L w=mul(mul(t,t),3*F-2*t), dw=n(I(6)*t*(F-t),span);
+        scale(j,rising ? w : F-w,rising ? dw : -dw);
+    }
+    void compute(int i, const L* a, const L* x) {
+        const int j=1+i;
+        L delta[6];
+        value=a[6];
+        for (int k=0;k<6;k++) {
+            delta[k]=x[k]-a[k];
+            grad[k]=a[7+k];
+            value+=mul(grad[k],delta[k]);
+        }
+        int axes[]={3,4,j};
+        for (int k=0;k<3;k++) {
+            int axis=axes[k];
+            L d=delta[axis], curvature=a[13+k];
+            value+=n(mul(curvature,mul(d,d)),2);
+            grad[axis]+=mul(curvature,d);
+        }
+        taper(0,x[0],hundredths(150),2*F);
+        taper(1,x[1],i ? hundredths(150) : 3*F,hundredths(174));
+        taper(2,x[2],i ? 3*F : hundredths(130),hundredths(180));
+        L z=n(I(delta[j])*F,a[16]), y=F-mul(z,z);
+        scale(j,mul(mul(y,y),y),n(-I(6)*mul(z,mul(y,y))*F,a[16]));
+    }
+};
+
+L saddle(const Pair* f, int term, const L* coeff, L* kick) {
+    // Pair rows C-O, C-O and O-H all point opposite the local vectors
+    // u, v and w. Reject by squared distances before reading cached roots.
+    const Pair* edge[]={f+term,f+1-term,f+5-term};
+    if (edge[0]->dist>=sq(2*Q) || edge[1]->dist>=sq((252*Q+99)/100) ||
+        edge[2]->dist>=sq((180*Q+99)/100)) return 0;
+    L r[]={edge[0]->r,edge[1]->dist<sq(2*Q) ? edge[1]->r : root(edge[1]->dist),edge[2]->r};
+    L x[6]={r[0]<<8,r[1]<<8,r[2]<<8};
+    if (std::min({x[0],x[1],x[2]})<=F/4 ||
+        x[1]>=hundredths(252) || x[2]>=hundredths(180)) return 0;
+    bool active[]={magnitude(x[1]-coeff[1])<coeff[16],
+                   x[1]<hundredths(174) && magnitude(x[2]-coeff[fields+2])<coeff[fields+16]};
+    if (!active[0] && !active[1]) return 0;
+    L unit[3][3];
+    // Cosines c,d,g are u·v, v·w, w·u, respectively, after normalization.
+    for (int j=0;j<3;j++) {
+        int next=(j+1)%3;
+        I dot=0;
+        for (int k=0;k<3;k++) {
+            unit[j][k]=n(-I(edge[j]->d[k])*F,r[j]);
+            dot+=I(edge[j]->d[k])*edge[next]->d[k];
+        }
+        x[3+j]=std::clamp(n(dot*F,I(r[j])*r[next]),-F,F);
+    }
+    const int head[]={1+term,2-term,3}, tail[]={0,0,2-term};
+    L energy=0;
+    // With the coefficient envelope, |delta|<67, |delta_q|<=0.5,
+    // |bare E|<300000 and |bare derivative|<=4224. Taper slopes are
+    // <=6.25 and |dU|<13 (|z|(1-z²)^2 <= 1/2). With r>0.25, even
+    // the Cartesian derivatives stay below 2^23 in physical units.
+    for (int i=0;i<2;i++) if (active[i]) {
+        Patch patch;
+        patch.compute(i,coeff+i*fields,x);
+        energy+=patch.value;
+        for (int j=0;j<3;j++) for (int k=0;k<3;k++) {
+            L g=mul(patch.grad[j],unit[j][k]);
+            for (int a : {j,(j+2)%3}) {
+                int other=a==j ? (j+1)%3 : a;
+                L component=unit[other][k]-mul(x[3+a],unit[j][k]);
+                g+=n(I(mul(patch.grad[3+a],component))*F,x[j]);
+            }
+            L z=n(-I(g),4096);
+            kick[3*head[j]+k]+=z;
+            kick[3*tail[j]+k]-=z;
+        }
+    }
+    return energy;
+}
+
 struct Observer {
     int links=0, contact=-1, since=-1;
     int occupied=0, longest=0, spells=0, first=0, running=0;
@@ -200,18 +344,50 @@ I kinetic(const L* p, const L* kick) {
     I s=0;
     for (int k=0;k<3;k++) {
         I a=I(p[k])*(p[k]+2*kick[k]);
+#ifdef CARBON_REFERENCE
         s+=even(a,M<<29);
+#else
+        // Divide floor(a / 2^29) by M. The remainder is below 2^43,
+        // so the subtraction modulo 2^64 retains every remainder bit.
+        if (a>=0 && a<(I(1)<<93)) {
+            constexpr uint64_t d=M<<29;
+            uint64_t q=uint64_t(a>>29)/M, r=uint64_t(a)-q*d;
+            s+=q+(r+(q&1)>d/2);
+        } else s+=even(a,M<<29);
+#endif
     }
     return s;
 }
+#ifndef CARBON_REFERENCE
+
+template<L M>
+bool drift_ok(L* x, L* p, const L* kick) {
+    I size=0;
+    for (int k=0;k<3;k++) {
+        p[k]+=2*kick[k];
+        constexpr uint64_t d=128*M;
+        uint64_t u=p[k]<0 ? -uint64_t(p[k]) : uint64_t(p[k]);
+        uint64_t q=u/d, r=u%d;
+        L delta=L(q+(r+(q&1)>d/2));
+        size+=sq(delta);
+        x[k]+=p[k]<0 ? -delta : delta;
+    }
+    return size<=sq(Q);
+}
+#endif
 } // namespace
 
 // x,p[12], tables[6][401][4] (zero padded), out[11]. Mode -1 returns J
 // in p, 0 runs the stopping rule, positive values force a fixed tick count.
-extern "C" int carbon(int64_t* x, int64_t* p, const int64_t* tables,
-                      int mode, int limit, int wait, int64_t* out) {
+// coeff[2][17] selects law 19, null selects law 18. Optional last[25]
+// records tick, coordinates and pre-kick staggered momenta at HOCO exit.
+extern "C" int carbon_db(int64_t* x, int64_t* p, const int64_t* tables,
+                         int mode, int limit, int wait, int64_t* out,
+                         const int64_t* coeff, int64_t* last) {
     if (!x || !p || !tables || !out || mode < -1 || mode>600000 ||
-        limit<1 || limit>600000 || wait<1 || wait>600000 || !safe(tables)) return -1;
+        limit<1 || limit>600000 || wait<1 || wait>600000 || !safe(tables) ||
+        (coeff && !safe_saddles(coeff))) return -1;
+    if (last) last[0]=-1;
     Observer judge;
     Pair f[6]{};
     I initial=0, drift=0;
@@ -223,9 +399,32 @@ extern "C" int carbon(int64_t* x, int64_t* p, const int64_t* tables,
             f[e].read(x,e);
             if (f[e].dist<sq(Q/8)) return -3;
         }
+        int prior=judge.running;
         int result=judge.update(t,f,x,p,limit,wait);
+        if (last && prior && !judge.running) {
+            last[0]=t;
+            std::copy_n(x,12,last+1);
+            std::copy_n(p,12,last+13);
+        }
         L kick[12]{};
+#ifdef CARBON_REFERENCE
         L v=evaluate(f,tables,kick);
+        if (coeff) {
+            v+=saddle(f,0,coeff,kick);
+            v+=saddle(f,1,coeff,kick);
+#else
+        L v;
+        if (f[1].dist>=sq((252*Q+99)/100) && f[2].dist>=sq(2*Q) &&
+            f[3].dist>=sq(2*Q) && f[4].dist>=sq(2*Q)) {
+            v=isolated<0>(f[0],tables,kick)+isolated<5>(f[5],tables,kick);
+        } else {
+            v=evaluate(f,tables,kick);
+            if (coeff) {
+                v+=saddle(f,0,coeff,kick);
+                v+=saddle(f,1,coeff,kick);
+            }
+#endif
+        }
         I energy=v+kinetic<mass[0]>(p,kick)+kinetic<mass[1]>(p+3,kick+3)
                   +kinetic<mass[2]>(p+6,kick+6)+kinetic<mass[3]>(p+9,kick+9);
         if (!t) initial=energy;
@@ -239,6 +438,7 @@ extern "C" int carbon(int64_t* x, int64_t* p, const int64_t* tables,
             if (mode==-1) std::copy_n(kick,12,p);
             return 0;
         }
+#ifdef CARBON_REFERENCE
         for (int i=0;i<4;i++) {
             I size=0;
             for (int k=3*i;k<3*i+3;k++) {
@@ -249,5 +449,14 @@ extern "C" int carbon(int64_t* x, int64_t* p, const int64_t* tables,
             }
             if (size>sq(Q)) return -5;
         }
+#else
+        if (!drift_ok<mass[0]>(x,p,kick) || !drift_ok<mass[1]>(x+3,p+3,kick+3) ||
+            !drift_ok<mass[2]>(x+6,p+6,kick+6) || !drift_ok<mass[3]>(x+9,p+9,kick+9)) return -5;
+#endif
     }
+}
+
+extern "C" int carbon(int64_t* x, int64_t* p, const int64_t* tables,
+                      int mode, int limit, int wait, int64_t* out) {
+    return carbon_db(x,p,tables,mode,limit,wait,out,nullptr,nullptr);
 }

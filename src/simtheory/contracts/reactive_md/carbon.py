@@ -1,4 +1,4 @@
-"""CARBON (18). Local H/O/N/C bonds with one O–C–O cooperative term.
+"""CARBON (18). Local H/O/N/C bonds.
 
 The registration and calibration are in runs/2026-12-30_rm27*. The frame
 shares law 15's encoding, periodic halo, leapfrog and exact energy units.
@@ -170,9 +170,10 @@ class Boundary:
     frame: Frame
     reference: int
     band: Fraction
+    frame_type: ClassVar[type[Frame]] = Frame
 
     def __post_init__(self) -> None:
-        if type(self.frame) is not Frame or self.frame.tick % blk.N or type(self.reference) is not int:
+        if type(self.frame) is not self.frame_type or self.frame.tick % blk.N or type(self.reference) is not int:
             raise ValueError("carbon boundary")
         if type(self.band) is not Fraction:
             raise ValueError("exact energy band")
@@ -183,7 +184,7 @@ class Boundary:
         return self.frame.tick // blk.N
 
     def root(self) -> str:
-        h = blake2b(b"state" + bytes.fromhex(self.frame.root()), person=DOMAIN, digest_size=32)
+        h = blake2b(b"state" + bytes.fromhex(self.frame.root()), person=self.frame.identity[0], digest_size=32)
         for v in (self.reference, self.band.numerator, self.band.denominator):
             h.update(blk._integer(v))
         return h.hexdigest()
@@ -196,19 +197,20 @@ class CarbonReceipt:
     energies: tuple[int, ...]
     domain: ClassVar[bytes] = DOMAIN
     ruleset: ClassVar[int] = RULESET
+    boundary_type: ClassVar[type[Boundary]] = Boundary
 
     @property
     def counts(self) -> tuple[int, ...]:
         return (blk.N,) * len(self.state.frame.x)
 
     def root(self) -> str:
-        if type(self.state) is not Boundary or type(self.parent) is not str or len(self.parent) != 64:
+        if type(self.state) is not self.boundary_type or type(self.parent) is not str or len(self.parent) != 64:
             raise ValueError("carbon receipt")
         if any(c not in "0123456789abcdef" for c in self.parent):
             raise ValueError("parent")
         if type(self.energies) is not tuple or len(self.energies) != blk.N + 1 or any(type(v) is not int for v in self.energies):
             raise ValueError("energy vector")
-        h = blake2b(b"receipt" + bytes.fromhex(self.parent + self.state.root()), person=DOMAIN, digest_size=32)
+        h = blake2b(b"receipt" + bytes.fromhex(self.parent + self.state.root()), person=self.domain, digest_size=32)
         h.update(bytes(self.counts))
         for v in self.energies:
             h.update(blk._integer(v))
@@ -220,14 +222,15 @@ class CarbonLaw:
     ID = LAW
     RULESET = RULESET
     DOMAIN = DOMAIN
-    State = Boundary
-    Receipt = CarbonReceipt
+    State: ClassVar[type[Boundary]] = Boundary
+    Receipt: ClassVar[type[CarbonReceipt]] = CarbonReceipt
+    FrameType: ClassVar[type[Frame]] = Frame
     N = blk.N
     DEN = DEN
 
-    @staticmethod
-    def forces(frame: Frame) -> b.Evaluation:
-        if type(frame) is not Frame:
+    @classmethod
+    def forces(cls, frame: Frame) -> b.Evaluation:
+        if type(frame) is not cls.FrameType:
             raise ValueError("carbon frame")
         return frame.forces()
 
@@ -238,18 +241,18 @@ class CarbonLaw:
         return _evaluate(species, edges, set(range(len(species)))).potential
 
     def genesis(self, frame: Frame, band: int | Fraction) -> Boundary:
-        if type(frame) is not Frame or frame.tick:
+        if type(frame) is not self.FrameType or frame.tick:
             raise ValueError("fine genesis")
-        return Boundary(frame, _energy(frame), blk._band(band))
+        return self.State(frame, _energy(frame), blk._band(band))
 
     def start(self, original: Frame, band: int | Fraction) -> Boundary:
-        if type(original) is not Frame or original.tick:
+        if type(original) is not self.FrameType or original.tick:
             raise ValueError("coarse genesis")
         p = b.plus(sub.scale(original.p, 2 * self.N), sub.scale(original.forces().kick, self.N - 1))
-        return self.genesis(Frame(original.box, original.species, original.x, p), band)
+        return self.genesis(self.FrameType(original.box, original.species, original.x, p), band)
 
     def audit_block(self, state: Boundary) -> CarbonReceipt:
-        if type(state) is not Boundary:
+        if type(state) is not self.State:
             raise ValueError("carbon state")
         f = state.frame
         values: list[int] = []
@@ -262,13 +265,13 @@ class CarbonLaw:
             if abs(value - state.reference) > DEN * state.band or f.momentum() != state.frame.momentum():
                 raise ValueError("carbon conservation")
             values.append(value)
-        return CarbonReceipt(Boundary(f, state.reference, state.band), state.root(), tuple(values))
+        return self.Receipt(self.State(f, state.reference, state.band), state.root(), tuple(values))
 
     def apply_block(self, state: Boundary) -> Boundary:
         return self.audit_block(state).state
 
     def verify(self, state: Boundary, receipt: CarbonReceipt) -> Boundary:
-        if type(state) is not Boundary or type(receipt) is not CarbonReceipt:
+        if type(state) is not self.State or type(receipt) is not self.Receipt:
             raise ValueError("carbon receipt")
         receipt.root()
         if receipt.parent != state.root() or receipt != self.audit_block(state):
@@ -276,14 +279,14 @@ class CarbonLaw:
         return receipt.state
 
     def undo(self, receipt: CarbonReceipt) -> Boundary:
-        if type(receipt) is not CarbonReceipt:
+        if type(receipt) is not self.Receipt:
             raise ValueError("carbon receipt")
         receipt.root()
         child = receipt.state
         f = child.frame
         for _ in range(self.N):
             f = f.undo()
-        parent = Boundary(f, child.reference, child.band)
+        parent = self.State(f, child.reference, child.band)
         self.verify(parent, receipt)
         return parent
 

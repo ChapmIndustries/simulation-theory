@@ -294,3 +294,164 @@ def test_closed_doublet_and_remote_spectator() -> None:
         e.close()
         assert e.events[0][5:9] == (7, 2, 0, 0)
     assert traces[0] == traces[1]
+
+
+def test_dd_registered_counts_and_thresholds() -> None:
+    assert r.dd_seed(7) == 31261007
+    assert len(r.DD_SP) == 1022 and r.DD_SP.count(a.N) == 444
+    for count, verdict in ((0, "FAIL"), (16, "FAIL"), (17, "PASS"), (66, "PASS"), (67, "FAIL")):
+        d = r.dd_score((count,) + (0,) * 7)
+        assert d["decision"] == verdict and d["observed_NO"] == count
+        assert d["expected_NO"] == pytest.approx(33.35669863499141, rel=1e-14)
+        assert d["model_per_cm3_s"] == pytest.approx(2.4412026149609e31, rel=1e-14)
+        assert d["s6"] == pytest.approx(1.2822402761100236e24, rel=1e-14)
+        assert d["s7"] == pytest.approx(2.4412024867368723e31, rel=1e-14)
+        assert d["sample_variance"] == count**2 / 8
+        assert d["measured_per_cm3_s"] * d["exposure_cm3_s"] == pytest.approx(count)
+        assert d["low_per_cm3_s"] <= d["measured_per_cm3_s"] < d["high_per_cm3_s"]
+    for counts in ((1,) * 7, (1,) * 9, (-1,) * 8, (445,) * 8, (True,) * 8):
+        with pytest.raises(ValueError):
+            r.dd_score(counts)
+
+
+def test_dd_input_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for i in (-1, 8, True):
+        with pytest.raises(ValueError):
+            r.dd_seed(i)
+    with pytest.raises(ValueError):
+        r.run(2500, tmp_path / "trace", replica=0)
+    bad = tmp_path / "bad"
+    bad.write_bytes(b"x")
+    monkeypatch.setattr(r, "DD_REG", bad)
+    with pytest.raises(ArithmeticError, match="registration"):
+        r.dd_seed(0)
+
+
+def test_dd_legacy_geometry_and_replica_pins() -> None:
+    assert r.geometry().root() == "f736f9de71385a75ea0fb61e99c164edcc12adda701245a76f2a793ccc19bce1"
+    f = r.geometry(0)
+    assert f.root() == "c28e2011a069b4ae27f6e0ac6960e7d7e883a7d7f211d2a095aa1d7350684d2d"
+    assert f.species == (a.N,) * 444 + (b.O,) * 578
+    assert len({f.root(), r.geometry(1).root()}) == 2
+    assert f.p == (b.ZERO,) * 1022 and f.tick == 0
+
+
+def test_dd_wire_components_and_admission() -> None:
+    from struct import pack
+
+    # One isolated NO, one trimer, one immature link and one isolated O2.
+    links = [(0, 444, 33), (1, 445, 33), (1, 446, 33), (2, 447, 32), (448, 449, 33)]
+    wire = bytes(72 * 1022) + pack("<q", len(links)) + b"".join(pack("<qqq", *e) for e in links) + bytes(8)
+    row = (0,) * 9 + (1, 442, 0, 0, 573)
+    snap = h.Snapshot(1022, wire, (row,))
+    assert h.isolated_pairs(snap, r.DD_SP) == ((0, 444), (448, 449))
+    closed = (2, 0, 0, 444, 445, 7, 2, 0, 0)
+    unrelated = (4, 0, 0, 446, 447, 7, 4, 0, 1)
+    e = r.dd_endpoint(snap, [closed, unrelated])
+    assert e["NO_with_admission"] == 0 and e["complex_atoms"] == 3
+    assert e["pair_history"] == "[[0,444,[]]]"
+    for entry in ((7, 0, 0, 444, 445, 7, 4, 0, 1), (9, 0, 444, 0, 1, 6, 3, 0, 1)):
+        assert r.dd_endpoint(snap, [entry])["NO_with_admission"] == 1
+    for bad in (
+        replace(snap, wire=wire[:-10]),
+        replace(snap, rows=((0,) * 14,)),
+        replace(snap, wire=wire[: 72 * 1022 + 8] + pack("<qqq", 0, 444, 34) + wire[72 * 1022 + 32 :]),
+    ):
+        with pytest.raises(ArithmeticError):
+            h.isolated_pairs(bad, r.DD_SP)
+
+
+def test_dd_poisson_limits() -> None:
+    # Independent chi-square quantiles at Phi(-2) and Phi(2), divided by two.
+    for count, lo, hi in (
+        (0, 0.0, 3.783184333682032),
+        (1, 0.023012909328963476, 5.682707562895902),
+        (17, 9.78921063654819, 27.442307489139406),
+        (33, 22.537416963423322, 46.63131233670271),
+        (66, 50.77123913747921, 84.3493019105946),
+        (3552, 3433.805460042671, 3673.2112763647674),
+    ):
+        assert h.poisson_2sigma(count) == pytest.approx((lo, hi), rel=1e-11)
+    for bad in (-1, False):
+        with pytest.raises(ValueError):
+            h.poisson_2sigma(bad)
+
+
+@NATIVE
+def test_dd_first_block_replay() -> None:
+    seed = r.dd_seed(0)
+    law = bath.SpeciesRadialLaw(seed, 4096, 3000, 3000)
+    f = r.geometry(0)
+    vectors = h.draw_row(law, f.species, 0, 3000)
+    first: list[h.Snapshot] = []
+    for _ in range(2):
+        engine = h.Engine(f, 3000, seed)
+        try:
+            start = engine.run(0)
+            assert len(h.isolated_pairs(start, f.species)) == 382
+            new_p, exchange = h.contact(start, f.species, vectors, True)
+            block = engine.run(8, new_p)
+            h.check_contact(start.end, block.rows[0], exchange)
+            for row in block.rows:
+                h.audit(row, block.rows[0], (0,) * 8)
+            first.append(block)
+        finally:
+            engine.close()
+    assert first[0] == first[1]
+
+
+def test_dd_tables_and_hashes() -> None:
+    import csv
+    import json
+
+    def read(name: str) -> list[dict[str, str]]:
+        with Path(f"runs/2026-12-31_rm26b_{name}.tsv").open() as source:
+            return list(csv.DictReader(source, delimiter="\t"))
+
+    audits, series, rates = map(read, ("audit", "series", "rates"))
+    assert len(audits) == 8 and len(series) == 264 and len(rates) == 1
+    assert len({row["initial"] for row in audits}) == len({row["final"] for row in audits}) == 8
+    for i, row in enumerate(audits):
+        assert (int(row["replica"]), int(row["seed"])) == (i, r.dd_seed(i))
+        assert int(row["blocks"]) == 8192 and int(row["contacts"]) == 4096
+        assert int(row["peak_numerator"]) * 10 <= int(row["denominator"]) == a.DEN
+        assert row["bath_sha256"] == r.DD_TAPES[i]
+        assert len(bytes.fromhex(row["raw_sha256"])) == 32
+        pairs = json.loads(row["pair_history"])
+        assert len(pairs) == int(row["NO"])
+        assert sum(bool(p[2]) for p in pairs) == int(row["NO_with_admission"])
+        history = [s for s in series if int(s["replica"]) == i]
+        assert [int(s["tick"]) for s in history] == list(range(0, 65537, 2048))
+        assert history[0]["NO"] == "0" and history[0]["N"] == "256"
+        assert all(history[-1][key] == row[key] for key in ("N", "O", "NO", "strict_NO"))
+    expected = r.dd_score(tuple(int(row["NO"]) for row in audits))
+    for key, val in expected.items():
+        if isinstance(val, float):
+            assert float(rates[0][key]) == pytest.approx(val, rel=1e-12)
+        else:
+            assert rates[0][key] == str(val)
+
+
+def test_dd_bad_cache_rejected_before_dynamics(tmp_path: Path) -> None:
+    tape = tmp_path / "truncated"
+    tape.write_bytes(bytes(24))
+    with pytest.raises(ArithmeticError, match="bath tape"):
+        r.run(3000, tmp_path / "receipts", tape, replica=0)
+    assert not (tmp_path / "receipts").exists()
+
+
+@pytest.mark.skipif(not Path("experiments/_air_draw.so").is_file(), reason="build air_draw.cpp")
+def test_dd_bulk_sampler_and_capacity() -> None:
+    import ctypes as ct
+
+    draw = ct.CDLL("./experiments/_air_draw.so").air_draw_batch
+    draw.argtypes = [ct.c_uint64] * 6 + [ct.c_void_p]
+    draw.restype = ct.c_int
+    sp = (a.N, a.N, b.O)
+    law = bath.SpeciesRadialLaw(123, 4096, 3000, 3000)
+    buf = ct.create_string_buffer(3 * 24 * 2)
+    for steps, atoms, n, size in ((32, 3, 2, 17), (32, 3, 4, 18), (31, 3, 2, 18), (32, 0, 0, 18)):
+        assert draw(3000, 123, steps, atoms, n, size, buf) == -1
+    assert buf.raw == bytes(len(buf))
+    assert draw(3000, 123, 32, 3, 2, 18, buf) == 0
+    assert buf.raw == b"".join(h.draw_row(law, sp, t, 3000) for t in (0, 16))

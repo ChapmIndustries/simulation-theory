@@ -66,12 +66,19 @@ struct Sampler {
     }
 };
 }
-extern "C" int air_draw(L temp,int64_t* out){
-    if(temp!=2500 && temp!=3000) return -1;
+// Permanent nitrogen IDs precede oxygen. Capacity is in int64 components.
+extern "C" int air_draw_batch(L temp,L seed,L phases,L atoms,L n_nitrogen,
+                              L capacity,int64_t* out){
+    if((temp!=2500 && temp!=3000) || !out || !atoms || atoms>4096 ||
+       n_nitrogen>atoms || !phases || phases%16 || phases>65536 ||
+       capacity<3*atoms*(phases/16)) return -1;
     Sampler nitrogen(14339,temp),oxygen(16383,temp);
-    for(L t=0;t<8192;t+=16) for(L i=0;i<2240;i++) for(unsigned a=0;a<3;a++){
-        *out=(i<1580?nitrogen:oxygen).draw(30260000+temp,t/8,i,a);
+    for(L t=0;t<phases;t+=16) for(L i=0;i<atoms;i++) for(unsigned a=0;a<3;a++){
+        *out=(i<n_nitrogen?nitrogen:oxygen).draw(seed,t/8,i,a);
         if(*out++==INT64_MIN) return -2;
     }
     return 0;
+}
+extern "C" int air_draw(L temp,int64_t* out){
+    return air_draw_batch(temp,30260000+temp,8192,2240,1580,3*2240*512,out);
 }

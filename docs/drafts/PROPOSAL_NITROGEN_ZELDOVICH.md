@@ -173,6 +173,57 @@ The module-level apply_block is the arbitrary-length reference check,
 without a receipt. All use the same Frame.step and cross energy.
 The native experiment returns an endpoint, never a block receipt.
 
+## Erratum 2026-12-30
+
+For law 15 (0x434D000E), use these integer operations for the continuous
+expressions above. They specify the existing transition. The
+[BE comparison](../../runs/2026-12-30_be.md) records how alternative
+rounding orders changed the kicks. Let Q = 2³² and F = 2⁴⁰.
+For signed n and positive m, take (q,u) = divmod(n,m) with 0 ≤ u < m.
+N(n,m) is q+1 if 2u > m or if 2u = m and q is odd. Otherwise it is q.
+This rounds to nearest with ties to even, including negative inputs.
+Use exact integer products throughout.
+
+1. **Candidate graph.** For every pair e = (i,j) with i < j in the
+   local stencil, set dₖ = ((xᵢₖ − xⱼₖ + box/2) mod box) − box/2.
+   Include e exactly when d·d ≤ (2Q+1)². Test this before taking
+   r = isqrt(d·d). Keep coincident sites and pairs at or beyond their
+   own switch-off in this graph. At or past switch-off all four radial
+   entries are zero. Cₑ is the union of both endpoint stars, including
+   e once. Use every candidate in forming these sets, even with zero
+   attraction or an all-zero radial row. Put Zₑ = Σₕ∈Cₑ Aₕ² and
+   Sₑ = isqrt(Zₑ). The energy share in Q40 is Rₑ − N(Aₑ²,Sₑ), with
+   the quotient defined as zero for Sₑ = 0. A null edge contributes
+   zero yet its Z can change the branch in rule 2. Bond display has
+   no role in this test.
+
+2. **Response.** If Aₑ = 0 set Bₑ = 0. Otherwise compute
+   Tₑ = N(F Aₑ,Sₑ). Take the shortcut Bₑ = Tₑ exactly when Zₕ = Zₑ
+   for all h in Cₑ (compare the exact squares). In every other
+   positive-attraction case use
+
+       Bₑ = 2 Tₑ − Σₕ∈Cₑ N(F Aₑ Aₕ², Sₕ Zₕ).
+
+   Double the rounded Tₑ. Round each summand separately, using Sₕ Zₕ
+   as the denominator. All these denominators are positive
+   because each Cₕ contains e. Zero numerators are harmless.
+
+3. **Radial slope and projection.** Multiply the two integer Hermite
+   slopes per knot interval by 200 to obtain D_R and D_A in Q40 per Å.
+   Compute Lₑ = D_R − N(Bₑ D_A,F) before projecting. Keep D_R even
+   when Aₑ = 0. If r > 0, add N(−Lₑ dₖ,4096 r) to Jᵢₖ and subtract
+   that same integer from Jⱼₖ, for each axis k. At r = 0 suppress
+   only this pair's vector. Its energy and graph membership remain.
+   The rounding in Lₑ and the rounding of each component are separate.
+
+For a boundary check, put N,N,N,H on the x axis at
+(0,4724464503,9878425258,−8589934593) modulo 16Q. The last site
+contributes a null NH edge at the inclusive limit. J₀ₓ is −2831426207.
+Move H one Q32 unit farther out and J₀ₓ is −2831426208. Adding one
+Q32 unit in y instead also removes the edge, despite the unchanged
+floor radius. All three configurations have the same potential.
+The frozen BE oracle and its original results remain as published.
+
 ## Thermal measurement
 
 The [registration](../../runs/2026-12-30_rm23_REGISTRATION.md)

@@ -1,0 +1,207 @@
+"""RM-26. Periodic embedding of law 16 with an RM-22 species bath.
+
+The native object holds a private trial state. Only audited receipts go on
+the trace. Replay reconstructs the same actors, bath and surface records.
+"""
+
+from __future__ import annotations
+
+import ctypes as ct
+import json
+import sys
+from collections.abc import Iterator
+from dataclasses import dataclass
+from functools import cache
+from hashlib import sha256
+from math import lcm
+from pathlib import Path
+from struct import Struct, iter_unpack, pack
+from typing import Any
+
+from simtheory import zeldovich_core as core
+from simtheory.contracts import heat_bath as bath
+from simtheory.contracts import reactive_bend as b
+from simtheory.contracts.reactive_md import nitrogen as air
+
+Q = b.Q
+BASE = lcm(*air.MASS)
+FACTOR = tuple(BASE // m for m in air.MASS)
+Vector = tuple[int, int, int]
+Row = tuple[int, ...]
+Vecs = tuple[Vector, ...]
+L, INT, P = ct.c_int64, ct.c_int, ct.c_void_p
+LP = ct.POINTER(L)
+Gate = ct.CFUNCTYPE(INT, L, INT, INT, INT, LP, LP)
+Notice = ct.CFUNCTYPE(None, L, INT, INT, INT, INT)
+Axes = Struct("<qqq")
+DOMAIN = b"st-rm26-box-v1"
+
+
+def canonical(value: object) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+
+
+def check(test: bool, message: str) -> None:
+    if not test:
+        raise ArithmeticError(message)
+
+
+@cache
+def library() -> Any:
+    if sys.byteorder != "little":
+        raise RuntimeError("little-endian wire required")
+    lib = ct.CDLL(str(Path(__file__).resolve().parents[2] / "experiments" / "_air_box.so"))
+    lib.air_error.argtypes, lib.air_error.restype = [], ct.c_char_p
+    lib.air_init.argtypes = [INT, L, ct.POINTER(INT), LP, LP, ct.POINTER(LP), Gate, Notice]
+    lib.air_init.restype = P
+    lib.air_free.argtypes, lib.air_free.restype = [P], None
+    lib.air_run.argtypes = [P, INT, LP, P, ct.POINTER(LP)]
+    lib.air_run.restype = INT
+    return lib
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """x, R and J as little-endian i64 triples, then sorted link ages and marks."""
+
+    n: int
+    wire: bytes
+    rows: tuple[Row, ...]  # E, K_O, K_N, P_O xyz, P_N xyz, NO,N,strict NO,N,O
+
+    def vectors(self, field: int) -> Iterator[tuple[Any, ...]]:
+        width = self.n * Axes.size
+        return iter_unpack("<qqq", self.wire[field * width : (field + 1) * width])
+
+    @property
+    def end(self) -> Row:
+        return self.rows[-1]
+
+
+class Engine:
+    """Callbacks make exactly one PRF decision per inward entry. No remote state."""
+
+    def __init__(self, f: air.Frame, temperature: int, seed: int):
+        air.surface_bins(air.ONN, temperature)
+        if f.tick or not 0 < len(f.species) <= 4096 or not set(f.species) <= {b.O, air.N}:
+            raise ValueError("N/O genesis")
+        if type(seed) is not int or not 0 <= seed < 2**64 or not 24 * Q <= f.box <= 256 * Q:
+            raise ValueError("seed or length")
+        self.sp, self.temperature, self.seed = f.species, temperature, seed
+        self.n = len(self.sp)
+        self.events: list[Row] = []
+        self._gate, self._notice = Gate(self._decide), Notice(self._notify)
+        self.lib = library()
+        self._tables = (LP * 6)(LP(), LP(), core._knots(2), LP(), core._knots(4), core._knots(5))
+
+        def flat(rows: Vecs) -> Any:
+            return (L * (3 * self.n))(*(v for xyz in rows for v in xyz))
+
+        self.handle = self.lib.air_init(
+            self.n, f.box, (INT * self.n)(*self.sp), flat(f.x), flat(f.p), self._tables, self._gate, self._notice
+        )
+        if not self.handle:
+            raise ValueError(self.lib.air_error())
+
+    def close(self) -> None:
+        if self.handle:
+            self.lib.air_free(self.handle)
+            self.handle = None
+
+    def _decide(self, tick: int, i: int, j: int, k: int, d: Any, p: Any) -> int:
+        try:
+            sp = self.sp[i], self.sp[j], self.sp[k]
+            e, b2, opened = air.moving_entry(
+                sp, (d[0], d[1], d[2]), tuple((p[a], p[a + 1], p[a + 2]) for a in (0, 3, 6))
+            )
+            label, retry = air.crossing_draw(self.seed, tick, (i, j, k), sp, self.temperature)
+            admitted = int(label in opened)
+            self.events.append(
+                (
+                    tick,
+                    0,
+                    i,
+                    j,
+                    k,
+                    6 if sp == air.ONN else 7,
+                    label,
+                    retry,
+                    admitted,
+                    e.numerator,
+                    e.denominator,
+                    b2.numerator,
+                    b2.denominator,
+                )
+            )
+            # Compact sheet index in the high bits, admission in bit zero.
+            return 2 * {0: 0, 2: 1, 3: 2, 4: 3}[label] + admitted
+        except Exception:
+            return -1
+
+    def _notify(self, tick: int, i: int, j: int, k: int, kind: int) -> None:
+        self.events.append((tick, kind, i, j, k))
+
+    def run(self, steps: int = 8, momentum: bytes | None = None) -> Snapshot:
+        if not self.handle or type(steps) is not int or not 0 <= steps <= 8:
+            raise ValueError("box or length")
+        if momentum is not None and len(momentum) != 24 * self.n:
+            raise ValueError("momentum length")
+        src = (L * (3 * self.n)).from_buffer_copy(momentum) if momentum is not None else None
+        data = LP()
+        stats = ct.create_string_buffer(224 * (steps + 1))
+        self.events.clear()
+        size = self.lib.air_run(self.handle, steps, src, stats, ct.byref(data))
+        if size < 0:
+            error = self.lib.air_error()
+            self.close()
+            raise ArithmeticError(error)
+        raw = stats.raw
+        rows = tuple(
+            tuple(int.from_bytes(raw[j : j + 16], "little", signed=True) for j in range(i, i + 224, 16))
+            for i in range(0, len(raw), 224)
+        )
+        return Snapshot(self.n, ct.string_at(data, 8 * size), rows)
+
+
+def draw_row(rule: bath.SpeciesRadialLaw, sp: air.Species, t: int, kelvin: int) -> bytes:
+    """Input zero gives the full RA02 vector D even on radial phases."""
+    return b"".join(Axes.pack(*rule.synced_mass(t, i, air.MASS[s], kelvin, b.ZERO)) for i, s in enumerate(sp))
+
+
+def contact(frame: Snapshot, sp: air.Species, vectors: bytes, full: bool) -> tuple[bytes, Row]:
+    """Return new staggered momenta and old - new heat and recoil by element."""
+    account = [0] * 8
+    mom = bytearray()
+    for s, r, j, d in zip(sp, frame.vectors(1), frame.vectors(2), iter_unpack("<qqq", vectors), strict=True):
+        u = (r[0] + j[0], r[1] + j[1], r[2] + j[2])
+        v = d if full else bath._radial(u, d)
+        mom.extend(Axes.pack(v[0] - j[0], v[1] - j[1], v[2] - j[2]))
+        account[s - 1] += FACTOR[s] * (b.dot(u, u) - b.dot(v, v))
+        off = 2 + 3 * (s - 1)
+        for a in range(3):
+            account[off + a] += u[a] - v[a]
+    return bytes(mom), tuple(account)
+
+
+def check_contact(before: Row, after: Row, delta: Row) -> None:
+    check(delta == tuple(x - y for x, y in zip(before[1:9], after[1:9], strict=True)), "species accounts")
+    check(before[0] == after[0] + sum(delta[:2]), "bath energy")
+
+
+def total_p(row: Row) -> Vector:
+    return row[3] + row[6], row[4] + row[7], row[5] + row[8]
+
+
+def audit(row: Row, origin: Row, account: Row) -> int:
+    defect = row[0] + account[0] + account[1] - origin[0]
+    check(abs(defect) * 10 <= air.DEN, "energy band")
+    check(
+        tuple(a + b1 + b2 for a, b1, b2 in zip(total_p(row), account[2:5], account[5:8], strict=True))
+        == total_p(origin),
+        "momentum",
+    )
+    return defect
+
+
+def commit(parent: bytes, tick: int, snap: Snapshot, events: list[Row], account: Row, exchange: Row) -> bytes:
+    meta = canonical((tick, snap.rows, events, account, exchange))
+    return sha256(DOMAIN + parent + pack("<Q", len(meta)) + meta + snap.wire).digest()

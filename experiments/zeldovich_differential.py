@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from impl import zeldovich_ref as ref
+from impl import zeldovich_ref_v2 as amended
 from impl.zeldovich_ref import F, Q, Species, Vec, Vectors, nearest
 from simtheory import zeldovich_core as rm
 from simtheory.contracts.reactive_md import nitrogen as prod
@@ -461,15 +462,178 @@ def observe(path: Path, workers: int) -> None:
     )
 
 
+CB_PIN = "132798901f6e95c85b0dfb00fbaa18a207520258422b538f2e37fbe02aef8be0"
+CB_REG = "d70403bb8d594bbd7a2b8e1b96461c522ae8f6966e36d6afdbadd4cf5f3e758f"
+BE_PATHS = "f451f2cd17267046cc4e69d61bc09a8c80dbcc5540e42c28cfa55d0f5b7dc516"
+
+
+def amended_geometries(name: str, cases: Iterator[Geometry], size: int, expected: str) -> bool:
+    """Check v2 directly. Rebuild the full archived BE stream as a separate control."""
+    digest = hashlib.sha256()
+    count = five = bad_v = bad_j = unbalanced = blind_bad = 0
+    for g in cases:
+        count += 1
+        five += len(g.s) == 5
+        v, a = ref.evaluate(g.box, g.s, g.x)
+        w, b = production(g)
+        staged = diagnostic(g, ALL)
+        digest.update(f"{g!r}|{v}|{a}|{w}|{b}|{staged}\n".encode("ascii"))
+        blind_bad += a != b
+        energy, kick = amended.evaluate(g.box, g.s, g.x)
+        if (w, b) != (energy, kick) and not (bad_v or bad_j):
+            print("first difference", g, w, b, energy, kick)
+        bad_v += energy != w
+        bad_j += kick != b
+        unbalanced += not (balanced(kick) and balanced(b))
+    print(name, count, "five", five, "BE J", blind_bad, "v2 J", bad_j, "V", bad_v, "momentum", unbalanced)
+    print("BE stream", digest.hexdigest(), flush=True)
+    return count == size and digest.hexdigest() == expected and not (bad_j or bad_v or unbalanced)
+
+
+class Comparison(NamedTuple):
+    case: int
+    launch_index: int
+    stop: int
+    first: int
+    bad_j: int
+    bad_v: int
+    bad_frame: int
+    bad_p: int
+    bad_cross: int
+    bad_native: int
+    bad_history: int
+    prod_sha: str
+    amended_sha: str
+
+    @property
+    def differs(self) -> bool:
+        return any(self[4:11])
+
+
+def amended_path(row: dict[str, str]) -> Comparison:
+    """Use the archived horizon even if the new observer would stop elsewhere."""
+    case, index = int(row["case"]), int(row["index"])
+    record = tuple(int(row[k]) for k in ("ticks", "fate", "contact", "seen", "opened", "pair"))
+    stop = record[0]
+    live = rm.launch(case, index)[0]
+    obs, end = rm.native(case, live)
+    other = amended.Frame(live.box, live.species, live.x, live.p, live.tick)
+    h1, h2 = hashlib.sha256(), hashlib.sha256()
+    first = -1
+    bad_j = bad_v = bad_frame = bad_p = bad_cross = 0
+    for t in range(stop + 1):
+        if t:
+            other, live = other.step(), live.step()
+        h1.update(packet(live))
+        h2.update(
+            struct.pack(
+                "<QQ3B18q",
+                other.box,
+                other.tick,
+                *other.s,
+                *other.x[0],
+                *other.x[1],
+                *other.x[2],
+                *other.p[0],
+                *other.p[1],
+                *other.p[2],
+            )
+        )
+        f = live.forces()
+        v, j = amended.evaluate(other.box, other.s, other.x)
+        bad_j += j != f.kick
+        bad_v += v != f.potential
+        bad_frame += (other.box, other.s, other.tick, other.x, other.p) != (
+            live.box,
+            live.species,
+            live.tick,
+            live.x,
+            live.p,
+        )
+        bad_p += not (balanced(other.p) and balanced(live.p) and balanced(j) and balanced(f.kick))
+        if t in (0, stop):
+            bad_cross += other.cross() != live.energy()
+        if first < 0 and (bad_j or bad_v or bad_frame or bad_p or bad_cross):
+            first = t
+    return Comparison(
+        case,
+        index,
+        stop,
+        first,
+        bad_j,
+        bad_v,
+        bad_frame,
+        bad_p,
+        bad_cross,
+        int(obs != record or end != live),
+        int(h1.hexdigest() != row["prod_sha"]),
+        h1.hexdigest(),
+        h2.hexdigest(),
+    )
+
+
+def erratum(path: Path, workers: int) -> None:
+    """CB gate. This leaves the original, blind BE entry points and verdicts intact."""
+    source = Path("runs/2026-12-30_be_paths.tsv")
+    for target, pin in (
+        (Path("impl/zeldovich_ref_v2.py"), CB_PIN),
+        (Path("runs/2026-12-30_cb_REGISTRATION.md"), CB_REG),
+        (source, BE_PATHS),
+    ):
+        if hashlib.sha256(target.read_bytes()).hexdigest() != pin:
+            raise ValueError(f"wrong input {target}")
+    if any(amended.knots(k) != prod.table(k) for k in range(6)):
+        raise ValueError("v2 knot table mismatch")
+    with source.open(encoding="ascii", newline="") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    keys = [(case, stride * i) for case, stride in ((6, 1500), (7, 500)) for i in range(60)]
+    if [(int(r["case"]), int(r["index"])) for r in rows] != keys:
+        raise ValueError("BE path schedule")
+    ok_random = amended_geometries(
+        "random", random_cases(), 8192, "3339b3abad8f21bb81ae0eb0a4f26eedcada128a1430c9e86c7480583b6dbe24"
+    )
+    ok_fixed = amended_geometries(
+        "fixtures", fixed_cases(), 173, "5c4cf3581ebcab16b915c7b6694e8a5fd81675e4b569eeab21981c6945b92b80"
+    )
+    with mp.get_context("spawn").Pool(workers) as pool:
+        results = list(pool.imap(amended_path, rows))
+    if [(r.case, r.launch_index) for r in results] != keys:
+        raise ValueError("incomplete replay")
+    with path.open("x", encoding="ascii", newline="") as out:
+        writer = csv.writer(out, delimiter="\t", lineterminator="\n")
+        writer.writerow(Comparison._fields)
+        writer.writerows(results)
+    print("CB paths SHA-256", hashlib.sha256(path.read_bytes()).hexdigest())
+    for case in (6, 7):
+        selected = [r for r in results if r.case == case]
+        print(
+            "case",
+            case,
+            "paths",
+            len(selected),
+            "frames",
+            sum(r.stop + 1 for r in selected),
+            "different paths",
+            sum(r.differs for r in selected),
+        )
+        print({field: sum(getattr(r, field) for r in selected) for field in Comparison._fields[4:11]})
+    if not (ok_random and ok_fixed) or any(r.differs for r in results):
+        raise ArithmeticError("CB FAIL")
+    print("CB PASS")
+
+
 if __name__ == "__main__":
     arg = argparse.ArgumentParser()
     task = arg.add_mutually_exclusive_group()
+    task.add_argument("--erratum", type=Path, help="run the full CB comparison into a new TSV")
     task.add_argument("--paths", type=Path)
     task.add_argument("--observe", type=Path)
     arg.add_argument("--workers", type=int, default=8)
     args = arg.parse_args()
     verify_inputs()
-    if args.paths:
+    if args.erratum:
+        erratum(args.erratum, args.workers)
+    elif args.paths:
         paths(args.paths, args.workers)
     elif args.observe:
         observe(args.observe, args.workers)

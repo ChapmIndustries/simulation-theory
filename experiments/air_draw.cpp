@@ -105,7 +105,7 @@ namespace {
 // At the closest index to zero, an upper grid endpoint bounds the WHOLE
 // column by monotonicity. The final acceptance still uses the exact law.
 struct BathBatch : Sampler {
-    struct Tile { unsigned column, row; };
+    struct Tile { unsigned column; unsigned char row; bool interior; };
     std::vector<Tile> tiles;
     L limit;
     explicit BathBatch(L mass,L temp) : Sampler(mass,temp) {
@@ -116,8 +116,13 @@ struct BathBatch : Sampler {
             U num=U(__int128_t(near)*near)*4*kb;
             unsigned k=unsigned(num/(den>>9));
             U top=k?grid[k]-1:~U(0);
+            // Even the far endpoint clears any tile marked interior.
+            // The next grid threshold bounds the exact one from below.
+            int64_t far=std::max(-lo,std::min(hi,int64_t(radius)));
+            U edge=U(__int128_t(far)*far)*4*kb;
+            unsigned full=unsigned(grid[unsigned(edge/(den>>9))+1]>>122);
             for(unsigned row=0;row<=unsigned(top>>122);++row)
-                tiles.push_back({col,row});
+                tiles.push_back({col,static_cast<unsigned char>(row),row<full});
         }
         limit=(L(1)<<32)-((L(1)<<32)%tiles.size());
     }
@@ -131,7 +136,7 @@ struct BathBatch : Sampler {
             if(x>int64_t(radius)) continue;
             U u=(U(tile.row)<<122) | (U(gen()&((L(1)<<58)-1))<<64);
             u|=gen();
-            if(accept(2*x,u)) return 16*x;
+            if(tile.interior || accept(2*x,u)) return 16*x;
         }
         return INT64_MIN;
     }
@@ -155,6 +160,7 @@ int bath_batch(L seed,unsigned mask,L n,int64_t* out) {
 extern "C" int air_ia_batch(L temp,L seed,unsigned mask,L n,int64_t* out) {
     if(!out || !n || n>65536 || mask>7) return -1;
     switch(temp) {
+        case 2500: return bath_batch<2500>(seed,mask,n,out);
         case 3000: return bath_batch<3000>(seed,mask,n,out);
         case 3500: return bath_batch<3500>(seed,mask,n,out);
         case 4500: return bath_batch<4500>(seed,mask,n,out);
@@ -265,6 +271,7 @@ extern "C" int air_ia_prepare(L temp,L seed,L n,const S* meta,const L* probs,
                              S* u,L* report,S* f,S* r,S* ft,S* rt) {
     if(n==0 || n>65536 || !meta || !probs || !u || !report || !f || !r || !ft || !rt) return -1;
     switch(temp) {
+        case 2500: return ia_prepare<2500>(seed,n,meta,probs,u,report,f,r,ft,rt);
         case 3000: return ia_prepare<3000>(seed,n,meta,probs,u,report,f,r,ft,rt);
         case 3500: return ia_prepare<3500>(seed,n,meta,probs,u,report,f,r,ft,rt);
         case 4500: return ia_prepare<4500>(seed,n,meta,probs,u,report,f,r,ft,rt);

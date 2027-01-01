@@ -22,3 +22,4 @@ experiments/_carbon*.so
 experiments/_air_box*.so
 experiments/_air_draw*.so
 experiments/_rm36*.so
+experiments/_escape*.so

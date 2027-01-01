@@ -336,6 +336,88 @@ Each sign deposits R/4 on four vertices. H=49/8 eV, the x kicks are
 is −R/16. The complete field/current example and seam checks are in
 `tests/test_chemistry_em.py` and `tests/test_chemistry_em_transport.py`.
 
+## Optional SUBCYCLE32 matter update
+
+JC, 2027-01-01. Use `State(frame, labels, em, band, ruleset=SUBCYCLE32)`
+in the ChemistryEM module. The keyword defaults to `RULESET` as before.
+Only the two exact integer IDs 0x454D0006 (original) and 0x454D0007
+(SUBCYCLE32 research box) are valid. The ID persists in each successor.
+Use the selected ID in the first u64 of the outer root with the same
+personalization, field order, integer codecs and inner roots. All rules
+above apply to the default ID. The following changes apply only to
+SUBCYCLE32. No chain activation is implied.
+
+### Synchronous boundary
+
+Now the MD momentum triple stores P at the position time, in units
+1/64 of the old momentum unit. Supply synchronous initial conditions.
+Multiplying an old half-step value by 64 would change units without
+aligning its time. Use K = sum P·P/(4096·4 M U) in **both** accounts.
+Keep the two field energies, potential, band and reference procedure
+above. Use frame.forces() for the original impulse Iₘ, potential and
+census. The bare MD step and energy methods expect a different clock
+and cannot advance or score this state. The exposed electric vector
+is still the ordinary rounded gather at this boundary.
+
+### One tick
+
+Define a local matter pass at constant integer vector e per site.
+Start at the original X,P. Repeat 32 times in lockstep.
+
+1. Half kick to T = P + Iₘ(X) + e. Neither impulse needs division
+   because the momentum scale is 64.
+2. Drift by the nearest-even componentwise T/(2048 M), wrapping each
+   coordinate. Reject a squared drift above (Q/32)² before wrapping.
+3. Rebuild the local forces and half kick to P' = T + Iₘ(X') + e.
+   Use X', P' as the next microstep inputs.
+
+Products, provisional impulse sums and work use unbounded integers
+or exact rationals. Check both pass endpoints as ordinary i64 MD
+frames, each at the old tick plus one. The drift bound implies a
+total path length at most 1 Å. Each force stage exchanges only
+neighbour halos. Each atom carries its frozen vector with it. Route
+an endpoint back to its original owner to form the ordinary endpoint
+current, even when multiple microsteps have crossed a face.
+
+Run exactly one predictor with e equal to the ordinary old gather.
+Use its endpoint for the sign deposit and endpoint current and apply
+the original Yee update to the **old** fields. Gather this provisional
+field at the **old** positions. Average the old and provisional
+rounded integer gathers, rounding the sum divided by two to nearest
+even. This is the constant e for the second pass. Discard predictor
+work and state. Start again at the original boundary and use only the
+second endpoint to form the final current, grids and accounts from
+the original boundary. No extra committed ticks, circulation sweeps,
+force lookups outside a halo or data-dependent convergence loop.
+The speed bound and field arithmetic checks apply during prediction.
+The band and support tests apply to the final candidate.
+
+### Receipts and momentum
+
+For each half kick with incoming P and outgoing T, add
+(P+T)·Iₘ/(4096·4 M U) and (P+T)·e/(4096·4 M U) respectively to
+chemical and electric work. For the second kick use T,P' and Iₘ(X').
+Summing the two dot products gives exactly the kinetic difference.
+Use the original delivered and rounding terms on the committed fields.
+Expose the entire residual in the same drift decomposition above.
+
+The 64 electric half kicks sum to 64 e in new units. All chemical
+impulses cancel in pairs at each stage. Use e for the support impulse
+in the original exchange formula, and keep support in its original
+units. Compare the conserved integer quantity S sum P plus 64 times
+(field momentum + support). For the 4×4 worked pair above, the
+first predictor starts at rest with the same ±7·2²⁶ gather. The
+initial field energy is 49/8 eV. The first accepted step has zero
+chemical work and positive electric work equal to its synchronous
+K. The fixed-e pass reverses under momentum reversal. The explicit
+electric predictor makes no such promise for the coupled step.
+
+The [RM-39b experiment](../../runs/2027-01-01_rm39b.md) also tests
+a half-spacing, half-tick **pair-only** mesh using a four-cloud
+assignment. Its source, gather and time conversion are fixed in the
+[registration](../../runs/2027-01-01_rm39b_REGISTRATION.md).
+That sensitivity experiment has no general-purpose state codec.
+
 ## Limits and next discriminator
 
 This is a planar electric-force model with a dynamical transverse field.

@@ -1,4 +1,4 @@
-"""RM-36 off-ledger mass action at 2000 K from measured model rates.
+"""RM-36 and RM-36c off-ledger mass action at 2000 K from measured model rates.
 
 The reference consumes initial molecule counts, volume and elapsed time only.
 No encounter draws, observed occupancies or force-law implementations enter
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -51,12 +52,19 @@ def _k(rows: list[dict[str, str]], **criteria: str) -> float:
     return k
 
 
-def rates(*, air: int = 34, retain: bool = True) -> tuple[Rate, ...]:
+def rates(
+    *, air: int = 34, retain: bool = True, oxidation: Mapping[str, float] | None = None
+) -> tuple[Rate, ...]:
     """Use forward k at 2000 K. No extrapolation of the hotter reverse rows.
 
     The main closure treats 200 fs HO2* retention as entry to the HO2 pool.
     retain=False suppresses only that proxy. air=31 replaces both nitrogen
     channels by their law-21 counterparts, never adding the two estimates.
+
+    For RM-36c supply all three measured CO channels in cm³ molecule⁻¹ s⁻¹.
+    The O rate includes spin and falloff at the initial bath density. Hold
+    it fixed during integration. M is a spectator and cancels from the net
+    reaction. Omit oxidation to reproduce the original ten channels.
     """
     if type(air) is not int or air not in (31, 34) or type(retain) is not bool:
         raise ValueError("air or retention option")
@@ -78,6 +86,15 @@ def rates(*, air: int = 34, retain: bool = True) -> tuple[Rate, ...]:
     result.append(Rate(c, "CO+OH", ("CO", "OH"), ("CO2", "H"), _k(carbon)))
     result.append(Rate(n, "6", ("O", "N2"), ("NO", "N"), _k(nitrogen, case="6")))
     result.append(Rate(n, "7", ("N", "O2"), ("NO", "O"), _k(nitrogen, case="7")))
+    if oxidation is not None:
+        products_by_partner = {"O2": ("CO2", "O"), "HO2": ("CO2", "OH"), "O": ("CO2",)}
+        if oxidation.keys() != products_by_partner.keys():
+            raise ValueError("expected exactly O2, HO2 and O as CO partners")
+        for partner, emitted in products_by_partner.items():
+            k = oxidation[partner]
+            if type(k) not in (int, float) or not math.isfinite(k) or k < 0:
+                raise ValueError("invalid oxidation rate")
+            result.append(Rate("2027-01-01_rm36c_qct.tsv", "CO+" + partner, ("CO", partner), emitted, k))
     return tuple(result)
 
 
@@ -100,6 +117,29 @@ def band(mu: float) -> tuple[float, float]:
     return bounds[0], bounds[1]
 
 
+def pooled_gate(mu: float, counts: Sequence[int]) -> dict[str, object]:
+    """Pool independent boxes of one law, one species and one checkpoint.
+
+    Apply the threshold to the total expected count, before rounding. Each
+    draw is a separate, identical volume, so scale the integrated mean
+    rather than integrating multiplied reactant counts in the same box.
+    """
+    if len(counts) < 4 or any(type(n) is not int or n < 0 for n in counts):
+        raise ValueError("at least four nonnegative integer counts required")
+    observed = sum(counts)
+    expected = mu * len(counts)
+    lo, hi = band(expected)
+    return {
+        "draws": len(counts),
+        "observed": observed,
+        "expected": expected,
+        "band": "Poisson95" if expected < 10 else "factor2",
+        "lo": lo,
+        "hi": hi,
+        "status": "PASS" if lo <= observed <= hi else "FAIL",
+    }
+
+
 def integrate(
     initial: dict[str, int],
     side: int,
@@ -108,6 +148,7 @@ def integrate(
     air: int = 34,
     retain: bool = True,
     subdivisions: int = 1,
+    oxidation: Mapping[str, float] | None = None,
 ) -> dict[int, dict[str, float]]:
     """Integrate expected counts in a cube of side Å on the fine-tick clock.
 
@@ -120,7 +161,7 @@ def integrate(
         raise ValueError("ticks must strictly increase from zero")
     if any(s not in SPECIES or type(n) is not int or n < 0 for s, n in initial.items()):
         raise ValueError("species or initial count")
-    network = rates(air=air, retain=retain)
+    network = rates(air=air, retain=retain, oxidation=oxidation)
     # 1 cm^3 = 10^24 Å^3, 1 s = 10^15 fs. Each reaction has distinct reactants.
     scale = 1e9 / side**3
 

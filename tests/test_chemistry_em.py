@@ -50,6 +50,49 @@ def test_worked_pair() -> None:
     assert nxt.root() == _pair().step()[0].root() != s.root()
 
 
+def test_synchronous_rule_is_bound_and_checked() -> None:
+    base = _pair()
+    s = ce.State(base.frame, base.labels, base.em, BAND, ruleset=ce.CHEMISTRY_EM.SUBCYCLE32)
+    assert s.ruleset == 0x454D0007 and s.root() != base.root()
+    assert s.energy == base.energy
+    successor, w = s.step()
+    assert successor.ruleset == ce.SUBCYCLE32
+    assert w.chemical == 0 and w.electric == successor.energy.kinetic > 0
+    k = sum((Fraction(b.dot(v, v), 4096*4*b.U*b.MASS[e])
+             for e, v in zip(s.frame.species, successor.frame.p, strict=True)), Fraction())
+    assert successor.energy.kinetic == k
+    restored = ce.State(successor.frame, successor.labels, successor.em, BAND, ruleset=ce.SUBCYCLE32,
+                        reference=successor.reference, support=successor.support)
+    assert restored.root() == successor.root()
+    assert restored.step() == successor.step()
+    for bad in (0, True, Fraction(ce.SUBCYCLE32)):
+        with pytest.raises(ValueError, match="ruleset"):
+            ce.State(base.frame, base.labels, base.em, BAND, ruleset=bad)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="substeps"):
+        ce._subcycle(base.frame, base.electric, 33)
+    p = (2*b.Q*b.MASS[0]*64, 0, 0)
+    fast = ce.State(replace(s.frame, p=(p, b.ZERO)), s.labels, s.em, BAND, ruleset=ce.SUBCYCLE32)
+    with pytest.raises(ValueError, match="microdrift"):
+        fast.step()
+    with pytest.raises(ValueError, match="energy band"):
+        ce.State(base.frame, base.labels, base.em, Fraction(), ruleset=ce.SUBCYCLE32).step()
+
+
+def test_constant_field_subcycle_reverses_a_chemical_encounter() -> None:
+    pair = _pair(bond=True)
+    start = replace(pair.frame, p=((0, 0, 0), (0, 0, 0), (-123456789012, 0, 0)))
+    end, we, wm = ce._subcycle(start, pair.electric)
+    assert we and wm and end.x != start.x
+
+    def reverse(f: b.State) -> b.State:
+        return replace(f, p=tuple((-x, -y, -z) for x, y, z in f.p))
+
+    back, undo_e, undo_m = ce._subcycle(reverse(end), pair.electric)
+    assert replace(reverse(back), tick=0) == start
+    assert (undo_e, undo_m) == (-we, -wm)
+    assert end.momentum() == start.momentum()
+
+
 def test_real_bond_and_exchange() -> None:
     s = _pair(bond=True)
     f = s.frame.forces()

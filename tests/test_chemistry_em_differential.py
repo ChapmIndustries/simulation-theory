@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import replace
 from fractions import Fraction
 from functools import partial
-from hashlib import sha256
+from hashlib import blake2b, sha256
 from pathlib import Path
 
 from impl import chemistry_em_ref as ref
@@ -267,6 +267,101 @@ def test_exact_panel() -> None:
     assert _panel(False)["differences"] == 0
 
 
+def _orbit(
+    n: int, kinds: ref.Kinds, x: ref.Vectors, p: ref.Vectors, e: ref.Vectors
+) -> tuple[ref.Vectors, ref.Vectors, Fraction, Fraction]:
+    """Independent controller over frozen primitives. Fuse adjacent half kicks at the 31 interior knots."""
+    we = wm = Fraction()
+    for knot in range(33):
+        weight = 1 if knot in (0, 32) else 2
+        force = ref._chemistry(n, kinds, x)[1]
+        old = p
+        for _ in range(weight):
+            p = tuple(ref._sum3(a, b1, c) for a, b1, c in zip(p, force, e, strict=True))
+        sums = tuple(ref._sum3(u, v, (0, 0, 0)) for u, v in zip(old, p, strict=True))
+        we += weight * ref._matter_dot(kinds, sums, e) / 4096
+        wm += weight * ref._matter_dot(kinds, sums, force) / 4096
+        if knot < 32:
+            moved: list[ref.Vec] = []
+            for atom, a, v in zip(kinds, x, p, strict=True):
+                scale = 2048 * ref.MASS[atom]
+                dx, dy, dz = (round(Fraction(u, scale)) for u in v)
+                _same("planar drift", "z", dz, 0)
+                moved.append(((a[0] + dx) % (n*A), (a[1] + dy) % (n*A), 0))
+            x = tuple(moved)
+    return x, p, we, wm
+
+
+def _subcycle_case(case: str, frame: b.State, labels: ref.Kinds, em: EMState, steps: int) -> int:
+    n, kinds, x, p = frame.box // A, frame.species, frame.x, frame.p
+    grids, support = _five(em), (0, 0)
+    s = ce.State(frame, labels, em, BAND, ruleset=ce.SUBCYCLE32)
+    genesis = Fraction()
+    initial = (0, 0)
+    for tick in range(steps + 1):
+        at = f"{case} boundary {tick}"
+        _same(at, "atoms", (s.frame, s.labels), (b.State(n*A, kinds, x, p, tick), labels))
+        _same(at, "fields and signs", _five(s.em), grids)
+        curl = ref._curl(n, grids[0], grids[1])
+        e = ref._gather(n, x, labels, grids[0], grids[1])
+        chem = ref._chemistry(n, kinds, x)
+        _same(at, "forces", (s.electric, s.chemical.potential, s.chemical.kick, s.chemical.bonds), (e, *chem))
+        z = ((0, 0, 0),) * len(kinds)
+        base = ref._energy(n, grids, curl, kinds, z, z, chem[0])
+        k = ref._matter_dot(kinds, p, p) / 4096
+        terms = base.field, k, base.potential, base.instantaneous + k, Fraction(), base.total + k
+        _same(at, "energy", tuple(getattr(s.energy, name) for name in ref.Energy._fields), terms)
+        px, py = ref._momentum(n, grids, z, support)
+        total = 64*px + ref.S*sum(v[0] for v in p), 64*py + ref.S*sum(v[1] for v in p)
+        if tick == 0:
+            initial, genesis = total, base.total + k
+        _same(at, "momentum", total, initial)
+        _same(at, "accounts", (s.ruleset, s.band, s.support, s.reference), (0x454D0007, BAND, support, genesis))
+        # Both inner encoders are already exercised against the pinned reference in _panel.
+        h = blake2b(digest_size=32, person=b"st-chem-em-v01")
+        h.update((0x454D0007).to_bytes(8, "little") + s.frame.root() + s.em.state_root())
+        h.update(bytes(q + 1 for q in labels))
+        for v1 in (*support, genesis.numerator, genesis.denominator, BAND.numerator, BAND.denominator):
+            h.update(ref._signed(v1))
+        _same(at, "outer digest", s.root(), h.hexdigest())
+        if tick == steps:
+            break
+        trial = _orbit(n, kinds, x, p, e)[0]
+        predicted = ref._advance(n, grids, curl, *ref.current(n, x, trial, labels), trial, labels)
+        gathered = ref._gather(n, x, labels, predicted[0], predicted[1])
+        mid = tuple((ref._nearest(a+c, 2), ref._nearest(d+f, 2), 0)
+                    for (a, d, _), (c, f, _) in zip(e, gathered, strict=True))
+        newx, p, we, wm = _orbit(n, kinds, x, p, mid)
+        jx, jy = ref.current(n, x, newx, labels)
+        new = ref._advance(n, grids, curl, jx, jy, newx, labels)
+        support, w, rounding = ref._exchange(n, grids, new, curl, jx, jy, support, mid)
+        nxt, work = s.step()
+        _same(at, "current", _freeze(ce.current(s.frame, nxt.frame, labels)), (jx, jy))
+        _same(at, "receipt", (work.electric, work.chemical, work.delivered, work.rounding), (we, wm, w, rounding))
+        s, grids, x = nxt, new, newx
+    return s.frame.tick
+
+
+def _subcycle_panel() -> dict[str, int]:
+    _pins()
+    rng = random.Random(390038)
+    lengths: list[int] = []
+    for i in range(12):
+        old = _local(rng, i)
+        p = tuple((64*a, 64*d, 0) for a, d, _ in old.frame.p)
+        lengths.append(_subcycle_case(f"local {i}", replace(old.frame, p=p), old.labels, old.em, 1))
+    for partner in (0, 1):
+        x = ((3*Q, A//2, 0), (4*Q, A//2, 0))
+        frame = b.State(4*A, (0, partner), x, (b.ZERO, b.ZERO))
+        lengths.append(_subcycle_case(f"contact {partner}", frame, (1, -1), _seed_field(frame, (1, -1)), 6))
+    _same("SUBCYCLE32", "case lengths", lengths, [1]*12 + [6]*2)
+    return dict(seed=390038, cases=len(lengths), steps=sum(lengths), boundaries=sum(lengths)+len(lengths), differences=0)
+
+
+def test_subcycle_panel() -> None:
+    assert _subcycle_panel()["differences"] == 0
+
+
 def test_standalone_reference() -> None:
     code = """
 import runpy, sys
@@ -283,6 +378,7 @@ assert not any(k.split(".")[0] in ("simtheory", "experiments", "impl") for k in 
 if __name__ == "__main__":
     try:
         print(json.dumps(_panel(True), sort_keys=True))
+        print("SUBCYCLE32", json.dumps(_subcycle_panel(), sort_keys=True))
     except Exception as error:
         print(json.dumps({"first_failure": repr(error)}))
         raise

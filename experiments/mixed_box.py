@@ -30,6 +30,7 @@ from simtheory.contracts.reactive_md import (
     hoco_path,
     hoco_saddle,
     mixed,
+    screened_oxidation as so,
     transfer,
     zeldovich_surfaces,
 )
@@ -105,7 +106,7 @@ def prepare(*, fresh: bool = False, screened: bool = False) -> mixed.Frame:
             sp.extend(pair)
             x.extend(sites)
     check(not centers and len(sp) == 226, "inventory")
-    cls = mixed.ScreenedFrame if screened else mixed.Frame
+    cls = so.ScreenedFrame if screened else mixed.Frame
     return cls(box, tuple(sp), tuple(x), (b.ZERO,) * len(sp), seed=362233 if fresh else 361233, temperature=TEMP)
 
 
@@ -205,7 +206,7 @@ def library() -> tuple[Any, Any, Any, Any]:
         flat.extend([0] * (4 * (401 - len(rows))))
     fit = [v for row in hoco_saddle.COEFFICIENTS for v in row] + list(hoco_path.PATH_COEFF)
     heights = [zeldovich_surfaces.height(s) for s in (2, 4)]
-    return lib, (L * len(flat))(*flat), (L * 70)(*fit), (L * 3)(*heights, mixed.SCREEN_HEIGHT)
+    return lib, (L * len(flat))(*flat), (L * 70)(*fit), (L * 3)(*heights, so.SCREEN_HEIGHT)
 
 
 def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.Frame, b.Evaluation, bytes, list[int]]:
@@ -219,7 +220,7 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
     kick = (L * (3 * n))()
     wire = ct.create_string_buffer((ticks + 1) * 32)
     stat = (L * 9)()
-    stat[8] = int(type(f) is mixed.ScreenedFrame)
+    stat[8] = int(type(f) is so.ScreenedFrame)
     stat[6] = int(vacuum)
     errors: list[Exception] = []
 
@@ -248,7 +249,7 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
     ticks = stat[6]
     child = replace(f, x=vectors(x, n), p=vectors(p, n), tick=f.tick + ticks)
     check(tuple(sp) == child.species == f.species and child.momentum() == f.momentum(), "atom or momentum mismatch")
-    expected = (mixed.SCREENED_OXIDATION if stat[8] else MIXED_CHEMISTRY).forces(child)
+    expected = (so.SCREENED_OXIDATION if stat[8] else MIXED_CHEMISTRY).forces(child)
     check(vectors(kick, n) == expected.kick, f"accelerated kick at {child.tick}")
     raw = wire.raw[: 32 * (ticks + 1)]
     check(
@@ -831,7 +832,7 @@ def trial(job: tuple[str, int, int]) -> dict[str, object]:
     began = time.process_time()
     name, i, law = job
     seed = 36202612310000 + 100000 * list(CELLS).index(name) + i
-    cls = mixed.Frame if law == 23 else mixed.ScreenedFrame
+    cls = mixed.Frame if law == 23 else so.ScreenedFrame
     initial, impact, energy_ev = launch(name, seed, cls)
     result = encounter(initial, name)
     return dict(
@@ -1084,7 +1085,7 @@ def verify() -> None:
             (525, 24, 0),
         )
         xyz = tuple(sub.vector(*(b.nearest((v + rng.randint(-4, 4)) * Q, 100) % (18 * Q) for v in row)) for row in site)
-        f = mixed.ScreenedFrame(18 * Q, sp, xyz, (b.ZERO,) * len(sp), seed=i)
+        f = so.ScreenedFrame(18 * Q, sp, xyz, (b.ZERO,) * len(sp), seed=i)
         if f.forces().potential != mixed.Frame(f.box, sp, xyz, f.p, seed=i).forces().potential:
             active += 1
         new, _, wire, _ = advance(f, 8)
@@ -1106,7 +1107,7 @@ def verify() -> None:
         frame = prepare(fresh=True, screened=flag)
         frame = contact(frame, frame.forces(), NEW_BATH)[0]
         result, ev, _, _ = advance(frame, 8)
-        law = mixed.SCREENED_OXIDATION if flag else MIXED_CHEMISTRY
+        law = so.SCREENED_OXIDATION if flag else MIXED_CHEMISTRY
         receipt = law.audit_block(law.genesis(frame, Fraction(1, 10)))
         check(receipt.state.frame == result and receipt.energies[-1] == energy(result, ev), "fresh genesis")
     print("96 screened blocks exact, active starting motifs", active, "both paired genesis blocks exact")

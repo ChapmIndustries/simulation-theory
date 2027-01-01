@@ -12,6 +12,7 @@ from experiments import mixed_box as run
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_md as md
 from simtheory.contracts.reactive_md import mixed
+from simtheory.contracts.reactive_md import screened_oxidation as so
 
 Q = b.Q
 SIDE = 18 * Q
@@ -82,14 +83,14 @@ def test_distinct_sites_and_inactive_channels() -> None:
     for i, name in enumerate(run.CELLS):
         seed = 910031 + i
         f, b1, e1 = run.launch(name, seed)
-        g, b2, e2 = run.launch(name, seed, mixed.ScreenedFrame)
+        g, b2, e2 = run.launch(name, seed, so.ScreenedFrame)
         assert (b1, e1, f.x, f.p) == (b2, e2, g.x, g.p)
         assert f.momentum() == b.ZERO and f.forces() == g.forces()
         assert run.reference(name) > 0 and run.coefficient(name) > run.reference(name)
 
 
 def test_screened_receipt_and_type_boundary() -> None:
-    f = mixed.ScreenedFrame(SIDE, SP, line(17 * Q // 8), (b.ZERO,) * 4, seed=472, temperature=2500)
+    f = so.ScreenedFrame(SIDE, SP, line(17 * Q // 8), (b.ZERO,) * 4, seed=472, temperature=2500)
     assert f.identity == (b"st-chem-v23", 0x434D0017, 24)
     original = mixed.Frame(f.box, f.species, f.x, f.p, seed=472, temperature=2500)
     assert len({f.root(), original.root(), replace(f, seed=473).root(), replace(f, temperature=2000).root()}) == 4
@@ -100,7 +101,7 @@ def test_screened_receipt_and_type_boundary() -> None:
     assert LAW.undo(receipt) == parent
     assert receipt.ruleset == 0x434D0017 and receipt.domain == LAW.DOMAIN
     started = LAW.start(f, Fraction(1, 10)).frame
-    assert isinstance(started, mixed.ScreenedFrame) and started.seed == 472 and started.temperature == 2500
+    assert isinstance(started, so.ScreenedFrame) and started.seed == 472 and started.temperature == 2500
     with pytest.raises(ValueError):
         md.MIXED_CHEMISTRY.start(f, Fraction(1, 10))
     with pytest.raises(ValueError):

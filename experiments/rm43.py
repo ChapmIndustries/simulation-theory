@@ -21,8 +21,9 @@ from simtheory.contracts.reactive_subcycle import Vecs, vector
 Q, U, BOX = b.Q, b.U, 20 * b.Q
 FORCE, PROBE = 1 << 28, Q >> 14
 REGISTRATION = "4ec95cb276699ba8df3c8edc88e69c41e71b01db177993db19600beb15bd60d3"
-# valence.py at 55ac744 (docstring-only change since the 9e7c857 run, which pinned caf1f6ec...).
-LAW_HASH = "acff9c5372683709db33c947553b2ece93e532712397237f7e09e4fffdcf0e4b"
+# valence.py after the main merge (docstring and frame-root spelling only since the 9e7c857 run,
+# which pinned caf1f6ec...; the physics is byte-identical and rm43.tsv reproduces).
+LAW_HASH = "e26f6a481f8436158111b34ae99fef725d7646e5b0666121844053963d4c0f0a"
 ELEMENTS = "HONC"
 ATCT = "https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number="
 NIST = "https://cccbdb.nist.gov/exp2x.asp?casno="

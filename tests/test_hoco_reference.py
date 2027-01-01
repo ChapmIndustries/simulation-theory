@@ -6,6 +6,7 @@ import hashlib
 import math
 from fractions import Fraction
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 
@@ -130,16 +131,60 @@ def test_extract_displaced_grains(tmp_path: Path) -> None:
         ex._ie_extract(test, (360, 361))
 
 
-def test_projected_origins(tmp_path: Path) -> None:
+def test_35_cm_grains_in_both_baths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Stand-in supplement with one live WKB element. Pin the two expected
+    # 35 cm^-1 documents independently. Keep the real digest checks active.
+    raw = (b'<me:mesmer xmlns:me="urn:test" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+           b'<me:tunneling xsi:type="me:WKB">1</me:tunneling>'
+           b'<me:conditions><me:PTs></me:PTs></me:conditions></me:mesmer>')
+    monkeypatch.setattr(ref, "SOURCE", hashlib.sha256(raw).hexdigest())
+    monkeypatch.setattr(ref, "XML", (
+        "52c970af87f5c5a8c4f1084ea5f515ef01969763e1144393134afe60b283f281",
+        "d8b74215c5b63dff737b2f8d57d4e40c2df0ee77e650d172b2b69eb45c51fc17",
+    ))
+    ref.inputs(raw, tmp_path)
+    for bath, temp in (("a", "667"), ("b", "800")):
+        for tag in ("on", "off"):
+            root = ElementTree.parse(tmp_path/f"{tag}_{bath}.xml").getroot()
+            grain, = root.findall(".//{urn:test}grainSize")
+            assert (grain.get("units"), grain.text) == ("cm-1", "35")
+            pair, = root.findall(".//{urn:test}PTpair")
+            assert pair.get("T") == temp
+            assert len(root.findall(".//{urn:test}tunneling")) == int(tag == "on")
+
+
+def _projection(tmp_path: Path, rotor: str, mode: str) -> None:
     (tmp_path/"states_a.test").write_text("Hindered rotor states (cm-1):b1\n104.384\n"
-                                         "Hindered rotor states (cm-1):b1\n245.744\n")
+                                         f"Hindered rotor states (cm-1):b1\n{rotor}\n")
     (tmp_path/"continuum_a.test").write_text(
         "KB projected HOCO_OH_TS (cm-1) 206.024 653.281 2130.28 3729.88\n"
-        "KB projected HOCO (cm-1) 612.712 1075.03 1253.42 1882.48 3804.67\n"
+        f"KB projected HOCO (cm-1) {mode} 1075.03 1253.42 1882.48 3804.67\n"
         "KB projected HOCO_H_TS (cm-1) 518.495 639.684 926.931 1283.24 2159.4\n")
     for bath in "ab":
         (tmp_path/f"continuum_{bath}.xml").write_text(
             "<scalar> 107.10</scalar><scalar>110.04</scalar><!-- <scalar>110.04</scalar> -->")
+
+
+def test_rotor_above_250_with_fixed_origin(tmp_path: Path) -> None:
+    # Increase the rotor by 10 and reduce the harmonic half-sum by 10.
+    _projection(tmp_path, "255.744", "592.712")
+    assert math.isclose(ref.origins(tmp_path), 1606.11321, rel_tol=1.e-12)
+    _projection(tmp_path, "265", "574.2")
+    with pytest.raises(ValueError, match="rotor"):
+        ref.origins(tmp_path)
+
+
+def test_resolved_ground_energy_tolerance(tmp_path: Path) -> None:
+    # A 2e-6 shift in 4559.9 is 4.39e-10 relative. A 1e-5 shift is too large.
+    _projection(tmp_path, "245.744", "612.712004")
+    assert math.isclose(ref.origins(tmp_path), 1606.113212, rel_tol=1.e-12)
+    _projection(tmp_path, "245.744", "612.71202")
+    with pytest.raises(ValueError, match="ground energies"):
+        ref.origins(tmp_path)
+
+
+def test_projected_origins(tmp_path: Path) -> None:
+    _projection(tmp_path, "245.744", "612.712")
     assert math.isclose(ref.origins(tmp_path), 1606.11321, rel_tol=1.e-12)
     for bath in "ab":
         text = (tmp_path/f"bare_{bath}.xml").read_text()

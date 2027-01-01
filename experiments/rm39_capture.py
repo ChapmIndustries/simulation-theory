@@ -1,4 +1,4 @@
-"""RM-39, RM-39b, RM-40 and RM-42. Two-body ChemistryEM with a passive square detector.
+"""RM-39, RM-39b, RM-40, RM-42 and RM-45. Two-body ChemistryEM with a passive square detector.
 
 Run PYTHONPATH=src python3 -S experiments/rm39_capture.py from the repository.
 The full experiment uses a temporary C++17 integer mesh accelerator. The scalar
@@ -8,6 +8,7 @@ path uses production State.step directly and needs only the standard library.
 from __future__ import annotations
 
 import argparse
+import csv
 import ctypes as ct
 import json
 import subprocess
@@ -83,6 +84,8 @@ def build(folder: Path, *, parallel: bool = False) -> ct.CDLL:
     lib.advance_pair.argtypes = [i, p, q, q, q, i, p, i]
     lib.prepare_pair.restype = lib.advance_pair.restype = i
     lib.advance_absorbing.argtypes = [i, p, q, q, q, i, p, i]
+    lib.advance_centered.argtypes = lib.advance_absorbing.argtypes
+    lib.advance_centered.restype = i
     lib.advance_absorbing.restype = i
     return lib
 
@@ -556,6 +559,14 @@ def incident(mesh: Mesh, excess: F, fixed: int | None = None, *, scale: int = ce
     return frame
 
 
+class TransverseKick(ValueError):
+    """The collinear solver cannot accept this step. Keep only committed readings."""
+
+    def __init__(self, stage: str, column: int, ey: int, kick: int) -> None:
+        super().__init__(f"transverse kick {stage} column={column} Ey={ey} impulse={kick}")
+        self.prefix: list[Reading] = []
+
+
 def local_kick(mesh: Mesh, s: F, wave: bool, delta: int | None = None) -> int:
     """Evaluate only the old or provisional gather stencil. No field reduction."""
     a, n, m = mesh.a, mesh.n, mesh.n**2
@@ -589,7 +600,9 @@ def local_kick(mesh: Mesh, s: F, wave: bool, delta: int | None = None) -> int:
         for j in range(lo, lo+f):
             k = j*n+i
             ey += a[m+k] + (bn(k-1)-bn(k) if wave and delta is not None else 0)
-        check(md.nearest(ce.IMPULSE*ey, f*R) == 0, "transverse kick")
+        transverse = md.nearest(ce.IMPULSE*ey, f*R)
+        if transverse:
+            raise TransverseKick("old" if delta is None else "provisional", i, ey, transverse)
     return round(ce.IMPULSE * parts[0, 0] / (2*f*f*R))
 
 
@@ -617,6 +630,8 @@ def advance_b(mesh: Mesh, old: md.State, new: md.State,
         return scalar_b(mesh, old, new, c, dc, probe)
     buf = ct.create_string_buffer(4096)
     func = mesh.lib.advance_pair if probe is None else mesh.lib.advance_absorbing
+    if probe is not None and probe.centered:
+        func = mesh.lib.advance_centered
     code = func(mesh.n, mesh.a.buffer_info()[0], c, dc, mesh.bias, mesh.radius, buf,
                 mesh.factor-1 if probe is None else probe.width)
     check(code == 0, f"mesh error {code} at {old.tick}")
@@ -729,7 +744,11 @@ def capture(mesh: Mesh, excess: F, wave: bool, *, fixed: int | None = None,
                             faraday, delivered, elec, chem, support, full, inside, out_round))
         if t == horizon or (t and r >= START and (stop_return or not wave or excess == HOT or not mesh.bias)):
             break
-        nxt, we, wm = flight(mesh, frame, wave, probe)
+        try:
+            nxt, we, wm = flight(mesh, frame, wave, probe)
+        except TransverseKick as exc:
+            exc.prefix = data
+            raise
         pair_binding(nxt, mesh.factor)
         check(F(nxt.p[0][0]**2-p*p, DEN*scale**2) == we+wm, "kinetic work")
         if wave:
@@ -1109,8 +1128,10 @@ def microflight(frame: md.State, kick: int, steps: int) -> tuple[md.State, F, F]
 class Probe:
     """Local loss account and delayed face detector. No diagnostic drives the ions."""
 
-    def __init__(self, steps: int, width: int):
+    def __init__(self, steps: int, width: int, *, centered: bool = False):
         check(steps in CLOCKS and 0 <= width <= WIDTH, "clock or layer")
+        check(not centered or width > 0, "centering requires a sponge")
+        self.centered = centered
         self.steps, self.width = steps, width
         self.sink: list[F] = [F()]
         self.current: list[F] = [F()]
@@ -1151,7 +1172,7 @@ class Probe:
         if w:
             for j in range(n):
                 for i in range(n):
-                    d = min(i, j, n-2-i, n-2-j)
+                    d = min(i-1, j-1, n-1-i, n-1-j) if self.centered else min(i, j, n-2-i, n-2-j)
                     if d >= w:
                         continue
                     old = a.bz[j][i]
@@ -1374,6 +1395,171 @@ def run_42(lib: ct.CDLL, dest: Path) -> bool:
     return report_42(panel, pulse, dest)
 
 
+# RM-45. Only SUBCYCLE32. Keep the offset panel and the symmetry test distinct.
+PLAN_45 = PLAN.with_name("2027-01-01_rm45_REGISTRATION.md")
+REG_45 = "4d339bd486f6d95e9554e8ec8fa4a913a792d539a52a927b8f652508fa9f018b"
+
+
+def verify_45() -> None:
+    verify_42()
+    check(sha256(PLAN_45.read_bytes()).hexdigest() == REG_45, "RM-45 registration")
+    check(ce.SUBSTEPS == 32 and LIMIT == 720, "RM-45 clock")
+
+
+@dataclass(frozen=True)
+class Echo(Trial):
+    rejection: str
+
+    @property
+    def edge(self) -> str:
+        if self.probe.centered:
+            return "centered"
+        return "offset" if self.probe.width else "periodic"
+
+    @property
+    def name(self) -> str:
+        return f"{self.n}_{self.edge}"
+
+
+def echo_case(box: Mesh, edge: str) -> Echo:
+    verify_45()
+    check(box.n in BOXES and box.factor == 1 and box.radius == RADIUS and box.bias == BIAS, "RM-45 box")
+    check(edge in ("offset", "centered") or (box.n == N and edge == "periodic"), "RM-45 case")
+    probe = Probe(32, 0 if edge == "periodic" else WIDTH, centered=edge == "centered")
+    rejection = ""
+    try:
+        data = capture(box, LOW, True, probe=probe, limit=2*box.n+LIMIT)
+    except TransverseKick as exc:
+        rejection = str(exc)
+        data = exc.prefix
+    check(len(data) == len(probe.current) == len(probe.sink), "accepted steps")
+    return Echo(box.n, box.k, box.curl, data, probe, rejection)
+
+
+def compare_45(lib: ct.CDLL | None) -> None:
+    """Run past the nominal small-box round trip at 48 ticks."""
+    verify_45()
+    a, p = Mesh(24, 2), Probe(32, 4, centered=True)
+    x = capture(a, LOW, True, probe=p, limit=80)
+    check(len(x) == 81 and p.sink[-1] > 0, "small centered return")
+    if lib is not None:
+        b, q = Mesh(24, 2, lib), Probe(32, 4, centered=True)
+        y = capture(b, LOW, True, probe=q, limit=80)
+        check(x == y and a.a[:1728] == b.a[:1728] and p.sink == q.sink
+              and p.current == q.current and p.aligned == q.aligned, "centered differential")
+    print("centered 24 80", sha256(trace(x)).hexdigest(), "native", lib is not None, flush=True)
+
+
+def timing_45(t: int, periodic: bool) -> bool:
+    return t == 293 if periodic else 100*abs(t-293) <= 2*293
+
+
+def decimal_45(x: F) -> str:
+    return f"{float(x):.15g}"
+
+
+def contrast_45(periodic: Sequence[Reading], centered: Sequence[Reading]) -> tuple[str, bool]:
+    """The two windows are fixed in absolute time. No alignment of the orbits."""
+    header = "early_max_A first_unequal late_max_A late_tick late_max_abs_dE_meV dE_tick pass".replace(" ", "\t")
+    if len(periodic) != 2*N+LIMIT+1 or len(centered) != len(periodic):
+        return header+"\n-\t-\t-\t-\t-\t-\t0\n", False
+    dr = [abs(a.r-b.r) for a, b in zip(periodic, centered, strict=True)]
+    first = next((i for i, v in enumerate(dr) if v), -1)
+    pre = max(dr[:1001])
+    late = range(2*N, len(dr))
+    t = max(late, key=dr.__getitem__)
+    peak = max(late, key=lambda i: abs(periodic[i].pair-centered[i].pair))
+    de = abs(periodic[peak].pair-centered[peak].pair)
+    ok = dr[t] > max(F(1, 10**6), 10*pre)
+    return header+"\n"+tsv(decimal_45(pre), first, decimal_45(dr[t]), t, decimal_45(1000*de), peak, int(ok))+"\n", ok
+
+
+def report_45(panel: Sequence[Echo], dest: Path) -> tuple[bool, bool, bool]:
+    verify_45()
+    names = [f"{n}_{edge}" for edge in ("offset", "centered") for n in BOXES] + [f"{N}_periodic"]
+    cases = {z.name: z for z in panel}
+    check(set(names) == set(cases) and len(names) == len(panel), "RM-45 panel")
+    with PLAN.with_name("2027-01-01_rm42_cases.tsv").open(encoding="ascii") as stream:
+        pins = {row["case"]: row["sha256"] for row in csv.DictReader(stream, delimiter="\t")}
+    rows = [("case H last rejection HH inner outer T timing_ok prefix_ok capture720 rb_A first_cross "
+             "post_max_r_A post_max_tick late_outer depth_T_meV Phi_T_meV peak_abs_open_meV "
+             "peak_abs_closed_meV closed_tick end_D_meV end_pair_eV end_depth_meV pass "
+             "prefix_sha256 trace_sha256 diagnostics_sha256").replace(" ", "\t")]
+    events = [("case tick r_A pair_eV depth_meV Phi_meV open_meV sink_meV closed_meV "
+               "bare_residual_meV").replace(" ", "\t")]
+    fmt = decimal_45
+    primary = symmetry = True
+    for name in names:
+        case = cases[name]
+        n, data, p = case.n, case.data, case.probe
+        h, late = 2*n+LIMIT, 2*n
+        check(p.steps == 32 and p.width in (0, WIDTH) and len(data) == len(p.sink)
+              and all(i == z.tick for i, z in enumerate(data)), "RM-45 sample sequence")
+        raw, diag = trace(data), case.diagnostics()
+        (dest/f"rm45_{name}.tsv").write_bytes(raw)
+        (dest/f"rm45_{name}_diagnostics.tsv").write_bytes(diag)
+        prefix = data[:LIMIT+1]
+        digest = sha256(trace(prefix)).hexdigest()
+        if p.centered:
+            original = cases[f"{n}_offset"].data[:LIMIT+1]
+            prefix_ok = len(prefix) == len(original) == LIMIT+1 and all(
+                (a.r, a.p) == (b.r, b.p) for a, b in zip(prefix, original, strict=True))
+        else:
+            prefix_ok = digest == pins[f"{n}_32_{p.width}"]
+        inner, outer = turns(data)
+        t = outer[0] if outer else 0
+        hh = next((z.tick for z in data if z.bonded), -1)
+        rb, top = barrier(case.k)
+        cross = next((z.tick for z in data[inner[0]:] if z.r >= rb), -1) if inner else -1
+        cap = status_40(case.k, 1, prefix)
+        closed, ctick = max((abs(z.drift+p.sink[z.tick]), z.tick) for z in data)
+        opened = max(abs(z.drift) for z in data)
+        t_ok = timing_45(t, not p.width)
+        last = data[-1]
+        maximum = max(data[late:], key=lambda z: z.r, default=None)
+        late_outer = [u for u in outer if late <= u <= h]
+        sink_ok = p.sink[-1] > 0 if p.width else not any(p.sink)
+        ok = (not case.rejection and last.tick == h and t_ok and prefix_ok and cap == "capture"
+              and cross < 0 and bool(late_outer) and sink_ok and case.curl < F(1, 10**7)
+              and data[t].fluence > LOW and closed < LOW/4)
+        if p.centered:
+            symmetry &= ok
+        else:
+            primary &= ok
+        it, ot, lt = (",".join(map(str, group)) or "-" for group in (inner, outer, late_outer))
+        rows.append(tsv(name, h, last.tick, case.rejection or "-", hh, it, ot, t, int(t_ok),
+                        int(prefix_ok), cap, fmt(rb), cross, fmt(maximum.r) if maximum else "-",
+                        maximum.tick if maximum else "-", lt, fmt(1000*(top-data[t].pair)),
+                        fmt(1000*data[t].fluence), fmt(1000*opened), fmt(1000*closed), ctick,
+                        fmt(1000*p.sink[-1]), fmt(last.pair), fmt(1000*(top-last.pair)), int(ok),
+                        digest, sha256(raw).hexdigest(), sha256(diag).hexdigest()))
+        print(rows[-1], flush=True)
+        near = late - (512 if p.centered else 516) if p.width else late
+        for u in sorted({0, t, LIMIT, near, late, *late_outer, last.tick}):
+            if u <= last.tick:
+                z, loss = data[u], p.sink[u]
+                energy = (top-z.pair, z.fluence, z.drift, loss, z.drift+loss, bare_residual(data[0], z))
+                events.append(tsv(name, u, fmt(z.r), fmt(z.pair), *(fmt(1000*x) for x in energy)))
+    contrast, detected = contrast_45(cases[f"{N}_periodic"].data, cases[f"{N}_centered"].data)
+    for tag, table in (("cases", "\n".join(rows)+"\n"), ("events", "\n".join(events)+"\n"),
+                       ("contrast", contrast)):
+        (dest/f"2027-01-01_rm45_{tag}.tsv").write_bytes(table.encode("ascii"))
+    print(contrast, end="")
+    print("RM-45 primary", primary, "centered", symmetry, "contrast", detected)
+    return primary, symmetry, detected
+
+
+def run_45(lib: ct.CDLL, dest: Path) -> tuple[bool, bool, bool]:
+    compare_45(lib)
+    panel: list[Echo] = []
+    for n in BOXES:
+        box = Mesh(n, RADIUS, lib)
+        for edge in (("offset", "centered", "periodic") if n == N else ("offset", "centered")):
+            print("RM-45", n, edge, flush=True)
+            panel.append(echo_case(box, edge))
+    return report_45(panel, dest)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trace-dir", type=Path, help="write exact per-tick TSVs to an existing directory")
@@ -1381,8 +1567,19 @@ def main() -> None:
     parser.add_argument("--rm39b", action="store_true", help="registered SUBCYCLE32 panel")
     parser.add_argument("--rm40", action="store_true", help="three meshes and seeded velocity ensemble")
     parser.add_argument("--rm42", action="store_true", help="absorbing boxes and planar power")
-    parser.add_argument("--parallel", action="store_true", help="use OpenMP for RM-40 or RM-42")
+    parser.add_argument("--rm45", action="store_true", help="SUBCYCLE32 late returns")
+    parser.add_argument("--parallel", action="store_true", help="use OpenMP for RM-40, RM-42 or RM-45")
     args = parser.parse_args()
+    if args.rm45:
+        verify_45()
+        if args.scalar:
+            compare_45(None)
+            return
+        if args.trace_dir is None or not args.trace_dir.is_dir():
+            parser.error("RM-45 needs an existing --trace-dir")
+        with tempfile.TemporaryDirectory() as tmp:
+            decisions = run_45(build(Path(tmp), parallel=args.parallel), args.trace_dir)
+        raise SystemExit(0 if all(decisions) else 1)
     if args.rm42:
         verify_42()
         if args.scalar:

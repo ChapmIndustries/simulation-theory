@@ -51,7 +51,7 @@ struct Box {
     std::vector<std::vector<Arm>> oxy,hyd;
     std::vector<int> carbons;
     L counters[6]{};
-    // Law 24 (valence.py). Off for law 23.
+    // Law 27 (valence.py). Off for law 23.
     bool valence=false;
     L alpha[10]{},beta[4]{},kappa=0;
     std::vector<I> factor;
@@ -389,7 +389,7 @@ extern "C" const char* rm36(int n, L side,int ticks,const int* sp,const int* lab
     try{
         check(n>0 && n<=256 && side>=7*Q && side<28*Q && side%2==0 && ticks>=0 && ticks<=2048,"RM36 arguments");
         Box box(n,side,sp,labels,tab,coeff,heights,py);
-        // vparams: null for law 23; law 24 passes alpha[10], beta_N, beta_C, kappa.
+        // vparams: null for law 23; law 27 passes alpha[10], beta_N, beta_C, kappa.
         if(vparams){
             box.valence=true;
             std::copy_n(vparams,10,box.alpha);

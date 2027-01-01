@@ -12,15 +12,15 @@ those of law 23; the pair kernel is swapped by exact substitution. See docs/cont
 
 For a C-H or N-H bond e between centre k and hydrogen h:
 
-    tau_j = a_j / ALPHA[kind j]                      bond fullness of j
-    P_k   = sum over bonds j at k of NU[kind j] tau_j  valence in use at k
+    tau_j = a_j / ALPHA[kind j], w_j = 1 - (1 - tau_j)^3 (1 above)   fullness of j
+    P_k   = sum over bonds j at k of NU[kind j] w_j      valence in use at k
     n_e^2 = a_e^2 + (sum of a_j^2 over h's other bonds) + a_e^2 PSI(P_k - V_k)
-    g_e   = 1 + BETA_k S(P_k - tau_e)                saturation bonus
+    g_e   = 1 + BETA_k S(P_k - w_e)                  saturation bonus
     share = g_e a_e / n_e
 
-PSI is a C1 ramp (zero at or below full valence, slope 1 above half a unit
-past it), so a fifth hydrogen on carbon or a fourth on nitrogen is pushed
-off. S(x) = 1 - (1 - x/(V-1))^2 for x < V-1 and 1 above, so a C-H bond
+PSI is a C1 ramp (zero at or below full valence, slope KAPPA from half a
+unit past it), so a fifth hydrogen on carbon or a fourth on nitrogen forms
+no bond (only shallow outer wells of about 20-30 meV remain). S(x) = 1 - (1 - x/(V-1))^2 for x < V-1 and 1 above, so a C-H bond
 strengthens as the carbon fills, as measured stepwise bond energies do.
 BETA is fitted to the CH4 and NH3 well depths; CH2, CH3, NH2, HCN and H2CO
 are out-of-sample checks (runs/2027-01-01_valence_benchmark.md).

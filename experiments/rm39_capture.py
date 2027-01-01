@@ -1,4 +1,4 @@
-"""RM-39, RM-39b and RM-40. Two-body specialization of ChemistryEM, with a passive square detector.
+"""RM-39, RM-39b, RM-40 and RM-42. Two-body ChemistryEM with a passive square detector.
 
 Run PYTHONPATH=src python3 -S experiments/rm39_capture.py from the repository.
 The full experiment uses a temporary C++17 integer mesh accelerator. The scalar
@@ -19,7 +19,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction as F
 from functools import cache
 from hashlib import sha256
-from math import isqrt, sqrt
+from math import fsum, isqrt, pi, sqrt
 from pathlib import Path
 from typing import NamedTuple
 
@@ -82,6 +82,8 @@ def build(folder: Path, *, parallel: bool = False) -> ct.CDLL:
     lib.prepare_pair.argtypes = [i, p, q, q, i, i]
     lib.advance_pair.argtypes = [i, p, q, q, q, i, p, i]
     lib.prepare_pair.restype = lib.advance_pair.restype = i
+    lib.advance_absorbing.argtypes = [i, p, q, q, q, i, p, i]
+    lib.advance_absorbing.restype = i
     return lib
 
 
@@ -540,13 +542,13 @@ def pair_binding(frame: md.State, factor: int) -> int:
     return c
 
 
-def incident(mesh: Mesh, excess: F, fixed: int | None = None) -> md.State:
+def incident(mesh: Mesh, excess: F, fixed: int | None = None, *, scale: int = ce.P_SCALE) -> md.State:
     mesh.reset()
     box = mesh.n*A // mesh.factor
     mid = box//2 + (A//2 if mesh.factor == 1 else 0)
     half = int(START*Q/2)
     kinetic = excess + (barrier(mesh.k)[1] - mesh.quiet(START) if mesh.bias else 0)
-    target = kinetic * DEN * ce.P_SCALE**2
+    target = kinetic * DEN * scale**2
     lower = isqrt(int(target))
     p = min((lower, lower+1), key=lambda t: abs(t*t-target)) if fixed is None else fixed
     frame = md.State(box, (0, 0), ((mid-half, mid, 0), (mid+half, mid, 0)), ((p, 0, 0), (-p, 0, 0)))
@@ -591,10 +593,12 @@ def local_kick(mesh: Mesh, s: F, wave: bool, delta: int | None = None) -> int:
     return round(ce.IMPULSE * parts[0, 0] / (2*f*f*R))
 
 
-def flight(mesh: Mesh, frame: md.State, wave: bool) -> tuple[md.State, F, F]:
+def flight(mesh: Mesh, frame: md.State, wave: bool, probe: Probe | None = None) -> tuple[md.State, F, F]:
     """Provisional and committed passes. No mutation of the mesh here."""
     def pass_with(kick: int) -> tuple[md.State, F, F]:
         x = mesh.factor*kick
+        if probe is not None and probe.steps != ce.SUBSTEPS:
+            return microflight(frame, x, probe.steps)
         return ce._subcycle(frame, ((x, 0, 0), (-x, 0, 0)), ce.SUBSTEPS//mesh.factor)
 
     old = local_kick(mesh, sgrid(frame), wave)
@@ -604,25 +608,33 @@ def flight(mesh: Mesh, frame: md.State, wave: bool) -> tuple[md.State, F, F]:
     return pass_with(md.nearest(old+prediction, 2))
 
 
-def advance_b(mesh: Mesh, old: md.State, new: md.State) -> tuple[Receipt, int, int, int]:
+def advance_b(mesh: Mesh, old: md.State, new: md.State,
+              probe: Probe | None = None) -> tuple[Receipt, int, int, int]:
     """One accepted field step, including two independent surface sums."""
     c = pair_binding(old, mesh.factor)
     dc = pair_binding(new, mesh.factor) - c
     if mesh.lib is None:
-        return scalar_b(mesh, old, new, c, dc)
+        return scalar_b(mesh, old, new, c, dc, probe)
     buf = ct.create_string_buffer(4096)
-    code = mesh.lib.advance_pair(mesh.n, mesh.a.buffer_info()[0], c, dc, mesh.bias, mesh.radius, buf, mesh.factor-1)
+    func = mesh.lib.advance_pair if probe is None else mesh.lib.advance_absorbing
+    code = func(mesh.n, mesh.a.buffer_info()[0], c, dc, mesh.bias, mesh.radius, buf,
+                mesh.factor-1 if probe is None else probe.width)
     check(code == 0, f"mesh error {code} at {old.tick}")
     numbers = list(map(int, buf.value.split()))
+    if probe is not None:
+        probe.absorb(numbers[16])
     return Receipt(*numbers[:13]), numbers[13], numbers[14], numbers[15]
 
 
-def scalar_b(mesh: Mesh, old: md.State, new: md.State, c: int, dc: int) -> tuple[Receipt, int, int, int]:
+def scalar_b(mesh: Mesh, old: md.State, new: md.State, c: int, dc: int,
+             probe: Probe | None = None) -> tuple[Receipt, int, int, int]:
     """Small-mesh oracle. Use the scalar Yee solver and separate face sums."""
     n, d = mesh.n, mesh.radius
     a = mesh.snapshot()
     a.tick = old.tick
     b = a.step()
+    if probe is not None:
+        probe.correct(a, b)
     jx = [[0]*n for _ in range(n)]
     jy = [[0]*n for _ in range(n)]
     for k, w in mesh.links.items():
@@ -668,7 +680,7 @@ def scalar_b(mesh: Mesh, old: md.State, new: md.State, c: int, dc: int) -> tuple
             total = u*(a.ey[i][j]+b.ey[i][j])+v*(a.ex[j][i]+b.ex[j][i])
             full += total
             flux += total-2*(u*origin.ey[i][j]+v*origin.ex[j][i])
-    if mesh.factor == 1:
+    if mesh.factor == 1 and (probe is None or (not probe.width and probe.steps == ce.SUBSTEPS)):
         a.pos, a.neg = ce.deposit(old, (1, -1))
         state = ce.State(old, (1, -1), a, BAND, ruleset=ce.SUBCYCLE32,
                          reference=None if not old.tick else mesh.reference, support=mesh.support)
@@ -684,10 +696,14 @@ def scalar_b(mesh: Mesh, old: md.State, new: md.State, c: int, dc: int) -> tuple
 
 
 def capture(mesh: Mesh, excess: F, wave: bool, *, fixed: int | None = None,
-            limit: int | None = None, stop_return: bool = False) -> list[Reading]:
-    frame = incident(mesh, excess, fixed)
+            limit: int | None = None, stop_return: bool = False, probe: Probe | None = None) -> list[Reading]:
+    scale = ce.P_SCALE if probe is None else 2*probe.steps
+    frame = incident(mesh, excess, fixed, scale=scale)
+    if probe is not None:
+        check(wave and mesh.factor == 1, "RM-42 requires coarse live grid")
+        probe.start(mesh)
     mesh.reference, mesh.support = F(), (0, 0)
-    anchor = F(frame.p[0][0]**2, DEN*ce.P_SCALE**2)
+    anchor = F(frame.p[0][0]**2, DEN*scale**2)
     field = raw = mesh.f0
     support = (0, 0)
     flux = outside = mag = dh = faraday = delivered = elec = chem = full = inside = out_round = F()
@@ -697,14 +713,14 @@ def capture(mesh: Mesh, excess: F, wave: bool, *, fixed: int | None = None,
         r, s, p = separation(frame), sgrid(frame), frame.p[0][0]
         f = frame.forces()
         v, u = F(f.potential, md.U), mesh.quiet(s)
-        kin = F(p*p, DEN*ce.P_SCALE**2)
+        kin = F(p*p, DEN*scale**2)
         pair, rad = kin+v+u, field-mesh.background-u
         drift = field-mesh.f0+kin-anchor+v
         ratio = s/START - 1
         mixed = field-mesh.background+(3*s/2 if mesh.bias else F())-mesh.dipole-dh
         free = dh+ratio**2*mesh.dipole-ratio*mixed
         if wave:
-            check(abs(drift) <= BAND, f"band {t}")
+            check(abs(drift + (probe.sink[t] if probe else 0)) <= BAND, f"band {t}")
             check(drift == faraday+elec-delivered+chem+v, f"drift split {t}")
             check(anchor-kin-v-full-inside == out_round-drift, f"full Poynting {t}")
             check(rad == anchor+mesh.quiet(START)-pair+drift, "partition")
@@ -713,11 +729,15 @@ def capture(mesh: Mesh, excess: F, wave: bool, *, fixed: int | None = None,
                             faraday, delivered, elec, chem, support, full, inside, out_round))
         if t == horizon or (t and r >= START and (stop_return or not wave or excess == HOT or not mesh.bias)):
             break
-        nxt, we, wm = flight(mesh, frame, wave)
+        nxt, we, wm = flight(mesh, frame, wave, probe)
         pair_binding(nxt, mesh.factor)
-        check(F(nxt.p[0][0]**2-p*p, DEN*ce.P_SCALE**2) == we+wm, "kinetic work")
+        check(F(nxt.p[0][0]**2-p*p, DEN*scale**2) == we+wm, "kinetic work")
         if wave:
-            rec, total, change, leak = advance_b(mesh, frame, nxt)
+            if probe is None:
+                rec, total, change, leak = advance_b(mesh, frame, nxt)
+            else:
+                rec, total, change, leak = advance_b(mesh, frame, nxt, probe)
+                probe.observe(mesh, t+1, rec.flux, sgrid(nxt)-s)
             support = (support[0]+ce.IMPULSE*rec.lx, support[1]+ce.IMPULSE*rec.ly)
             check((ce.IMPULSE*rec.px+support[0], ce.IMPULSE*rec.py+support[1]) == (0, 0), "momentum")
             check(UNIT*rec.field-field == UNIT*(rec.rounding-rec.delivered), "Yee work")
@@ -1045,14 +1065,335 @@ def run_40(lib: ct.CDLL, dest: Path) -> bool:
     return report_40(boxes, data, dest)
 
 
+# RM-42. The alternative clocks and boundary conditions are experiment-only.
+PLAN_42 = PLAN.with_name("2027-01-01_rm42_REGISTRATION.md")
+REG_42 = "cdbc000ef2f0fd4ce4d5ffe64aa3e7c27f3785635a13767e704c5f8c651574dc"
+CLOCKS = (16, 32, 64)
+BOXES = (N, 3*N//2, 2*N)
+WIDTH = 128
+
+
+def verify_42() -> None:
+    verify_40()
+    check(sha256(PLAN_42.read_bytes()).hexdigest() == REG_42, "RM-42 registration")
+
+
+def microflight(frame: md.State, kick: int, steps: int) -> tuple[md.State, F, F]:
+    """Horizontal two-H specialization. A unit kick is a half kick in p_(2S)."""
+    check(steps in CLOCKS, "clock")
+    binding(frame)
+    x, p = frame.x, frame.p[0][0]
+    force = frame.forces().kick
+    den = 2*steps*steps*md.MASS[0]
+    we = wm = 0
+    for _ in range(steps):
+        f = force[0][0]
+        check(force == ((f, 0, 0), (-f, 0, 0)), "force symmetry")
+        half = p+f+kick
+        dx = md.nearest(half, den)
+        check(abs(dx) <= Q//steps, "microdrift")
+        x = (((x[0][0]+dx) % frame.box, x[0][1], 0),
+             ((x[1][0]-dx) % frame.box, x[1][1], 0))
+        force = md.local_evaluation(frame.box, frame.species, x).kick
+        g = force[0][0]
+        check(force == ((g, 0, 0), (-g, 0, 0)), "force symmetry")
+        end = half+g+kick
+        we += (p+2*half+end)*kick
+        wm += (p+half)*f+(half+end)*g
+        p = end
+    divisor = DEN*(2*steps)**2
+    return (md.State(frame.box, frame.species, x, ((p, 0, 0), (-p, 0, 0)), frame.tick+1),
+            F(we, divisor), F(wm, divisor))
+
+
+class Probe:
+    """Local loss account and delayed face detector. No diagnostic drives the ions."""
+
+    def __init__(self, steps: int, width: int):
+        check(steps in CLOCKS and 0 <= width <= WIDTH, "clock or layer")
+        self.steps, self.width = steps, width
+        self.sink: list[F] = [F()]
+        self.current: list[F] = [F()]
+        self.aligned: dict[int, int] = {}
+        self.faces: list[tuple[int, int, int, int, int]] = []
+
+    def start(self, box: Mesh) -> None:
+        n, h, r = box.n, box.n//2, box.radius
+        check(not self.faces and (not self.width or self.width < h-r-1), "layer geometry or reused probe")
+        # A face at x=j, y=i+1/2 (or transposed). The source is at (h+1/2,h+1/2).
+        for i in range(h-r, h+r+1):
+            for sign, j in ((-1, h-r), (1, h+r+1)):
+                dsq = (2*(j-h)-1)**2 + (2*(i-h))**2
+                root = isqrt(dsq)
+                delay = root + int(dsq > root*root+root)
+                for k, b, direction in ((n*n+i*n+j, i*n+j-1, sign), (j*n+i, (j-1)*n+i, -sign)):
+                    self.faces.append((k, 2*n*n+b, direction, delay, box.a[k]))
+
+    def observe(self, box: Mesh, tick: int, flux: int, change: F) -> None:
+        self.current.append(-change/7)
+        total = 0
+        a = box.a
+        for index, (k, b, sign, lag, old) in enumerate(self.faces):
+            term = sign*a[b]*(old+a[k]-2*a[3*box.n**2+k])
+            total += term
+            self.aligned[tick-lag] = self.aligned.get(tick-lag, 0)+term
+            self.faces[index] = (k, b, sign, lag, a[k])
+        check(total == flux, "face replay")
+
+    def absorb(self, units: int) -> None:
+        check(units >= 0 and (self.width > 0 or units == 0), "sink")
+        self.sink.append(self.sink[-1]+UNIT*units/max(1, self.width**2))
+
+    def correct(self, a: EMState, b: EMState) -> None:
+        """Scalar oracle. Apply the magnetic correction as a local circulation."""
+        n, w = a.width, self.width
+        loss = 0
+        if w:
+            for j in range(n):
+                for i in range(n):
+                    d = min(i, j, n-2-i, n-2-j)
+                    if d >= w:
+                        continue
+                    old = a.bz[j][i]
+                    if d < 0:
+                        check(old == 0, "cut")
+                        new = 0
+                    else:
+                        lam = F((w-d)**2, w*w)
+                        new = round(((4-lam)*old-a.curl_e(i, j))/(4+lam))
+                        loss += (w-d)**2*(old+new)**2
+                    diff = new-b.bz[j][i]
+                    b.bz[j][i] = new
+                    b.ex[j][i] += diff
+                    b.ex[(j+1) % n][i] -= diff
+                    b.ey[j][i] -= diff
+                    b.ey[j][(i+1) % n] += diff
+        self.absorb(loss)
+
+
+def compare_42(lib: ct.CDLL) -> None:
+    verify_42()
+    for steps in CLOCKS:
+        a, b = (Mesh(24, 2, engine) for engine in (None, lib))
+        p, q = Probe(steps, 4), Probe(steps, 4)
+        # Stop before asymmetric echoes can reach this constrained one-axis pair.
+        x, y = (capture(box, LOW, True, probe=det, limit=10) for box, det in ((a, p), (b, q)))
+        check(x == y and a.a[:1728] == b.a[:1728] and p.sink == q.sink and p.sink[-1] > 0
+              and p.aligned == q.aligned and p.current == q.current, "absorber differential")
+        print("scalar", steps, sha256(trace(x)).hexdigest(), float(q.sink[-1]), flush=True)
+    z = incident(a, LOW)
+    for _ in range(210):
+        k = local_kick(a, sgrid(z), True)
+        ref = ce._subcycle(z, ((k, 0, 0), (-k, 0, 0)))
+        check(ref == microflight(z, k, 32), "specialization")
+        z = ref[0]
+    print("S=32 direct microflight 210 steps OK", flush=True)
+
+
+def pulse_42(lib: ct.CDLL | None = None) -> list[str]:
+    """A compact magnetic pulse, no charges, dipole, drive or background."""
+    n, h = 40, 20
+    m = n*n
+    lines = ["width\tticks\tinitial_eV\tremaining_eV\tsink_eV\tresidual_eV\tremoved_fraction"]
+    remaining: list[F] = []
+    for w in (0, 8):
+        a = EMState.vacuum(n, n)
+        for j in range(n):
+            for i in range(n):
+                a.bz[j][i] = (max(0, 16-(i-h)**2-(j-h)**2)**2) << 32
+        g = array("q", (u for plane in a.grids()[:3] for row in plane for u in row))
+        g.extend([0]*(3*m))
+        p = Probe(32, w)
+        initial = 4*sum(z*z for row in a.bz for z in row)
+        old = initial
+        for _ in range(120):
+            b = a.step()
+            p.correct(a, b)
+            now = b.energy2()-sum(b.bz[j][i]*b.curl_e(i, j) for j in range(n) for i in range(n))
+            _, delivered, defect = ce._exchange(a, b, [[0]*n for _ in range(n)], [[0]*n for _ in range(n)], (), (0, 0))
+            check(not delivered and now-old == defect and not any(map(any, b.gauss_residuals())), "pulse work")
+            if lib is not None:
+                buf = ct.create_string_buffer(4096)
+                code = lib.advance_absorbing(n, g.buffer_info()[0], 0, 0, 0, 3, buf, w)
+                check(code == 0, f"pulse mesh {code}")
+                values = list(map(int, buf.value.split()))
+                check(g[:3*m] == array("q", (u for plane in b.grids()[:3] for row in plane for u in row))
+                      and values[0] == now and UNIT*values[16]/max(1, w*w) == p.sink[-1]-p.sink[-2], "pulse fields")
+            old, a = now, b
+        remaining.append(UNIT*old)
+        values_f = (UNIT*initial, UNIT*old, p.sink[-1], UNIT*(old-initial)+p.sink[-1], p.sink[-1]/(UNIT*initial))
+        lines.append("\t".join([str(w), "120", *(f"{float(z):.15g}" for z in values_f)]))
+    check(remaining[1] < remaining[0] and p.sink[-1] > 0, "pulse absorption")
+    return lines
+
+
+def planar_mean(current: Sequence[F], samples: int) -> float:
+    """Continuum planar dipole in eV/tick. No ledger feedback or window fit."""
+    check(len(current) >= 2 and current[0] == 0 and samples > 0, "current segment")
+    slopes = [float(y-x) for x, y in zip(current, current[1:], strict=False)]
+    means: list[float] = []
+    for j in range(samples):
+        offset = (j+0.5)/samples
+        # Index is the age in whole ticks of each linear interpolant.
+        ends = [0.0, *(sqrt(k+offset) for k in range(len(slopes)))]
+        weights = [2*(y-x) for x, y in zip(ends, ends[1:], strict=False)]
+        integrals = [fsum(slopes[k]*weights[i-k] for k in range(i+1)) for i in range(len(slopes))]
+        means.append(fsum(v*v for v in integrals)/len(slopes))
+    return ce.G*fsum(means)/(samples*8*pi*0.5**2)
+
+
+def power_42(rows: Sequence[Reading], probe: Probe, t: int) -> tuple[float, ...]:
+    check(0 < t <= rows[-1].tick-max(face[3] for face in probe.faces), "incomplete delayed aperture")
+    measured = UNIT*sum(probe.aligned[u] for u in range(1, t+1))/t
+    pred, fine = (planar_mean(probe.current[:t+1], s) for s in (16, 32))
+    check(pred > 0 and fine > 0, "no radiating current")
+    return (float(1000*measured), pred*1000, fine*1000, float(measured)/pred, 100*(float(measured)/pred-1),
+            float(1000*rows[t].fluence/t), float(1000*rows[t].rad/t))
+
+
+@dataclass(frozen=True)
+class Trial:
+    n: int
+    k: F
+    curl: F
+    data: list[Reading]
+    probe: Probe
+
+    @property
+    def name(self) -> str:
+        return f"{self.n}_{self.probe.steps}_{self.probe.width}"
+
+    def diagnostics(self) -> bytes:
+        p = self.probe
+        lines = ["tick\tJ\tD_eV\tclosed_drift_eV\taligned_flux_units"]
+        last = self.data[-1].tick-max(face[3] for face in p.faces)
+        for t, z in enumerate(self.data):
+            value = str(p.aligned[t]) if 0 < t <= last else "-"
+            lines.append(f"{t}\t{p.current[t]}\t{p.sink[t]}\t{z.drift+p.sink[t]}\t{value}")
+        return ("\n".join(lines)+"\n").encode("ascii")
+
+
+def spread_42(values: Sequence[F]) -> tuple[F, bool]:
+    """Maximum relative difference over all ordered pairs, with a strict gate."""
+    if not values or min(values) <= 0:
+        return F(), False
+    spread = max(values)/min(values)-1
+    return spread, spread < F(1, 20)
+
+
+def report_42(panel: Sequence[Trial], pulse: list[str], dest: Path) -> bool:
+    verify_42()
+    cases = {z.name: z for z in panel}
+    anchor = f"{N}_32_{WIDTH}"
+    names = [f"{n}_{s}_{WIDTH}" for n in BOXES for s in CLOCKS]
+    groups = {"all": [*names, f"{N}_32_0"], "absorbing": names}
+    groups.update({f"fixed_n{n}": [f"{n}_{s}_{WIDTH}" for s in CLOCKS] for n in BOXES})
+    groups.update({f"fixed_S{s}": [f"{n}_{s}_{WIDTH}" for n in BOXES] for s in CLOCKS})
+    check(set(cases) == set(groups["all"]) and len(panel) == len(cases), "incomplete panel")
+    headline = [("case k_eV_A2 rb_A p_2S excess_meV HH inner outer depth_meV T Phi_meV T_relative Phi_relative "
+                 "peak_abs_closed_meV peak_tick peak_abs_open_meV first_sink D_end_meV pass bytes sha256 diagnostic_sha256"
+                 ).replace(" ", "\t")]
+    events = [("case tick r_A pair_loss_meV Phi_meV loss_minus_Phi_meV Hrad_meV open_drift_meV D_meV "
+               "closed_drift_meV bare_loss_meV full_flux_meV interior_change_meV bare_residual_meV").replace(" ", "\t")]
+    powers = [("case ticks aligned_meV_tick planar16_meV_tick planar32_meV_tick measured_over_predicted "
+               "error_pct unshifted_meV_tick Hrad_meV_tick").replace(" ", "\t")]
+    spreads = ["group\tT_spread_pct\tPhi_spread_pct\tpass"]
+    times: dict[str, F] = {}
+    fluences: dict[str, F] = {}
+    passed = True
+
+    def fmt(v: F | float) -> str:
+        return f"{float(v):.15g}"
+
+    for name in groups["all"]:
+        data = cases[name].data
+        outer = turns(data)[1]
+        times[name] = F(outer[0] if outer else 0)
+        fluences[name] = data[int(times[name])].fluence
+    for name in groups["all"]:
+        trial = cases[name]
+        p, data = trial.probe, trial.data
+        raw, diag = trace(data), trial.diagnostics()
+        digest = sha256(raw).hexdigest()
+        if not p.width:
+            check(digest == "7ac701815be33621724b8ff2d167edf834ec47ed13a9d44ac8baaa053a34559b", "RM-40 replay")
+        (dest/f"rm42_{name}.tsv").write_bytes(raw)
+        (dest/f"rm42_{name}_diagnostics.tsv").write_bytes(diag)
+        first = next((z.tick for z in data if z.bonded), -1)
+        touched = next((t for t, loss in enumerate(p.sink) if loss > 0), -1)
+        peak, tick = max((abs(z.drift+p.sink[z.tick]), z.tick) for z in data)
+        opened = max(abs(z.drift) for z in data)
+        rb, top = barrier(trial.k)
+        t = int(times[name])
+        turns_txt = [",".join(map(str, ticks)) or "-" for ticks in turns(data)]
+        ok = (trial.curl < F(1, 10**7) and status_40(trial.k, 1, data) == "capture"
+              and 87 <= t <= LIMIT and fluences[name] > LOW and peak < LOW/4
+              and (name != anchor or p.sink[-1] > 0))
+        for z in (data[t], data[-1]):
+            loss = data[0].pair-z.pair
+            bare = data[0].kinetic-z.kinetic-z.v
+            residual = bare_residual(data[0], z)
+            ok &= abs(residual) < LOW/4 and abs(loss-z.fluence) < LOW/4
+            sink = p.sink[z.tick]
+            energy = (loss, z.fluence, loss-z.fluence, z.rad, z.drift, sink, z.drift+sink,
+                      bare, z.full_flux, z.inside, residual)
+            events.append("\t".join([name, str(z.tick), fmt(z.r), *(fmt(v*1000) for v in energy)]))
+        ratios = [fmt(d[name]/d[anchor]) if d[anchor] else "-" for d in (times, fluences)]
+        headline.append("\t".join([name, fmt(trial.k), fmt(rb), str(data[0].p), fmt(1000*(data[0].pair-top)),
+                                   str(first), *turns_txt, fmt(1000*(top-data[t].pair)), str(t),
+                                   fmt(1000*fluences[name]), *ratios, fmt(1000*peak), str(tick), fmt(1000*opened),
+                                   str(touched), fmt(1000*p.sink[-1]), str(int(ok)), str(len(raw)), digest,
+                                   sha256(diag).hexdigest()]))
+        if t:
+            powers.append("\t".join([name, str(t), *map(fmt, power_42(data, p, t))]))
+        passed &= ok
+        print(headline[-1], flush=True)
+    for group, keys in groups.items():
+        dt, t_ok = spread_42([times[key] for key in keys])
+        df, f_ok = spread_42([fluences[key] for key in keys])
+        passed &= t_ok and f_ok
+        spreads.append("\t".join([group, fmt(100*dt), fmt(100*df), str(int(t_ok and f_ok))]))
+    for tag, table in (("cases", headline), ("events", events), ("power", powers),
+                       ("spreads", spreads), ("pulse", pulse)):
+        (dest/f"2027-01-01_rm42_{tag}.tsv").write_bytes(("\n".join(table)+"\n").encode("ascii"))
+    return passed
+
+
+def run_42(lib: ct.CDLL, dest: Path) -> bool:
+    verify_42()
+    compare_42(lib)
+    pulse = pulse_42(lib)
+    panel: list[Trial] = []
+    for n in BOXES:
+        box = Mesh(n, RADIUS, lib)
+        for steps in CLOCKS:
+            for width in ((WIDTH, 0) if (n, steps) == (N, 32) else (WIDTH,)):
+                print("run", n, steps, width, flush=True)
+                probe = Probe(steps, width)
+                panel.append(Trial(n, box.k, box.curl, capture(box, LOW, True, probe=probe), probe))
+    return report_42(panel, pulse, dest)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trace-dir", type=Path, help="write exact per-tick TSVs to an existing directory")
     parser.add_argument("--scalar", action="store_true", help="production small-box cross-check only")
     parser.add_argument("--rm39b", action="store_true", help="registered SUBCYCLE32 panel")
     parser.add_argument("--rm40", action="store_true", help="three meshes and seeded velocity ensemble")
-    parser.add_argument("--parallel", action="store_true", help="use OpenMP for the RM-40 mesh")
+    parser.add_argument("--rm42", action="store_true", help="absorbing boxes and planar power")
+    parser.add_argument("--parallel", action="store_true", help="use OpenMP for RM-40 or RM-42")
     args = parser.parse_args()
+    if args.rm42:
+        verify_42()
+        if args.scalar:
+            print(*pulse_42(), sep="\n")
+            return
+        if args.trace_dir is None or not args.trace_dir.is_dir():
+            parser.error("RM-42 needs an existing --trace-dir")
+        with tempfile.TemporaryDirectory() as tmp:
+            passed = run_42(build(Path(tmp), parallel=args.parallel), args.trace_dir)
+        print("RM-42 numerical panel", "PASS" if passed else "FAIL")
+        raise SystemExit(0 if passed else 1)
     if args.rm40:
         verify_40()
         if args.scalar:

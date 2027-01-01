@@ -154,3 +154,54 @@ def test_pooled_gate_scales_mean_before_branching() -> None:
     for bad in ([1, 1, 1], [0, 0, 0, -1], [False, 0, 0, 0]):
         with pytest.raises(ValueError):
             ref.pooled_gate(2.5, bad)
+
+
+def test_rm36e_rates_and_units(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Independent high-precision substitutions in the six literature expressions."""
+    oxidation = {"O": 7e-14, "O2": 3e-17, "HO2": 2e-14}
+    original = ref.rates(oxidation=oxidation)
+    net = ref.rm36e_rates(oxidation)
+    by_pair = {("+".join(r.reactants), "+".join(r.products)): r.k for r in net}
+    assert len(net) == len(by_pair) == 17
+    assert len(set(original) & set(net)) == 11
+    for key, k in {
+        ("H+O2", "OH+O"): 3.745079737970173e-12,
+        ("O+OH", "O2+H"): 1.4574882942125203e-11,
+        ("N+OH", "NO+H"): 3.936103466195801e-11,
+        ("N+NO", "N2+O"): 3.5e-11,
+        ("N+O", "NO"): 3.005962438888606e-11,
+        ("CO+O", "CO2"): 1.6413470881457635e-14,
+    }.items():
+        assert math.isclose(by_pair[key], k, abs_tol=0, rel_tol=2e-14)
+    assert by_pair["H+O2", "HO2"] == original[6].k
+    assert original[2].k == 0 and ref.rates(oxidation=oxidation) == original
+    monkeypatch.setattr(ref, "rates", lambda **kwargs: original[:-1])
+    with pytest.raises(ValueError, match="missing RM-36c"):
+        ref.rm36e_rates(oxidation)
+
+
+def test_rm36e_stoichiometry_and_extents() -> None:
+    net = ref.rm36e_rates(dict.fromkeys(("O", "O2", "HO2"), 1e-13))
+
+    def atoms(s: str, element: str) -> int:
+        return int(element in s) + int(element + "2" in s)
+
+    for term in net:
+        for elem in "HCNO":
+            assert sum(atoms(s, elem) for s in term.reactants) == sum(atoms(s, elem) for s in term.products)
+    start = dict.fromkeys(ref.SPECIES, 3)
+    y, flow = ref.solve(start, 18, [0, 31, 2157], net)
+    assert not any(flow[0]) and all(x > 0 for x in flow[2157])
+    for t in (31, 2157):
+        for s in ref.SPECIES:
+            source = math.fsum(
+                (r.products.count(s) - r.reactants.count(s)) * x for r, x in zip(net, flow[t], strict=True)
+            )
+            assert math.isclose(y[t][s], start[s] + source, rel_tol=0, abs_tol=1e-12)
+    for r in (
+        ref.Rate("test", "x", ("O", "O"), ("O2",), 1.0),
+        ref.Rate("test", "x", ("O", "N"), ("NO",), math.nan),
+        ref.Rate("test", "x", ("N", "O"), ("X",), 1e-12),
+    ):
+        with pytest.raises(ValueError, match="elementary"):
+            ref.solve(start, 18, [0, 1], (r,))

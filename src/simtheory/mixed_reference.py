@@ -1,4 +1,4 @@
-"""RM-36 and RM-36c off-ledger mass action at 2000 K from measured model rates.
+"""RM-36, RM-36c and RM-36e off-ledger mass action at 2000 K.
 
 The reference consumes initial molecule counts, volume and elapsed time only.
 No encounter draws, observed occupancies or force-law implementations enter
@@ -98,6 +98,44 @@ def rates(
     return tuple(result)
 
 
+def rm36e_rates(oxidation: Mapping[str, float]) -> tuple[Rate, ...]:
+    """Registered hybrid for the RM-36e 18 Å mixture only. See the rate registration.
+
+    Frozen spectator populations are initial counts. The CO efficiency
+    sum is 125 + 1.5*22 + 0.9*24. For NO, use only the four tabulated
+    air partners present at initialization. No extra spin factors.
+    """
+    base = rates(oxidation=oxidation)
+    t, density = 2000.0, 1e24 / 18**3
+    na, gas = 6.02214076e23, 8.31446261815324 / 4.184
+    high = 1.80e10 * math.exp(-2380 / (gas * t)) / na
+    low = 1.55e24 * t**-2.79 * math.exp(-4190 / (gas * t)) / na**2
+    limit = low * (125 + 1.5 * 22 + 0.9 * 24) * density
+    baulch = "10.1063/1.1748524"
+    branching = 3.43e-10 * t**-0.097 * math.exp(-7560 / t)
+    updates = {
+        (("H", "O2"), ("OH", "O")): (baulch, "H+O2", branching),
+        (("CO", "O"), ("CO2",)): ("10.1002/kin.20218", "CO+O(+M)", high * limit / (high + limit)),
+    }
+    net: list[Rate] = []
+    for term in base:
+        key = term.reactants, term.products
+        if key in updates:
+            source, channel, k = updates.pop(key)
+            term = Rate(source, channel, term.reactants, term.products, k)
+        net.append(term)
+    if updates:
+        raise ValueError("missing RM-36c channel")
+    air = (8 + 24 + 16 + 8) * density
+    return (
+        *net,
+        Rate(baulch, "O+OH", ("O", "OH"), ("O2", "H"), 2e-10 * t**-0.352 * math.exp(113 / t)),
+        Rate(baulch, "N+OH", ("N", "OH"), ("NO", "H"), 1.8e-10 * t**-0.2),
+        Rate(baulch, "N+NO", ("N", "NO"), ("N2", "O"), 3.5e-11),
+        Rate("10.6028/NBS.IR.73-203", "N+O+M", ("N", "O"), ("NO",), 2.8e-28 * t**-1.5 * air),
+    )
+
+
 def band(mu: float) -> tuple[float, float]:
     """Inclusive factor-two or central 95% discrete Poisson quantiles."""
     if not math.isfinite(mu) or mu < 0:
@@ -150,7 +188,22 @@ def integrate(
     subdivisions: int = 1,
     oxidation: Mapping[str, float] | None = None,
 ) -> dict[int, dict[str, float]]:
-    """Integrate expected counts in a cube of side Å on the fine-tick clock.
+    """Original measured reference, including the RM-36c option."""
+    network = rates(air=air, retain=retain, oxidation=oxidation)
+    return solve(initial, side, ticks, network, subdivisions=subdivisions)[0]
+
+
+def solve(
+    initial: dict[str, int],
+    side: int,
+    ticks: list[int],
+    network: tuple[Rate, ...],
+    *,
+    subdivisions: int = 1,
+) -> tuple[dict[int, dict[str, float]], dict[int, tuple[float, ...]]]:
+    """Return expected counts and passive forward extents in reaction order.
+
+    Side is in Å, time in fine ticks. Each term needs distinct reactants.
 
     RK4 divides each panel of at most 32 fine ticks into equal substeps.
     No clipping or renormalization. Reject nonphysical intermediate stages.
@@ -161,20 +214,25 @@ def integrate(
         raise ValueError("ticks must strictly increase from zero")
     if any(s not in SPECIES or type(n) is not int or n < 0 for s, n in initial.items()):
         raise ValueError("species or initial count")
-    network = rates(air=air, retain=retain, oxidation=oxidation)
+    for r in network:
+        if (not math.isfinite(r.k) or r.k < 0 or r.reactants[0] == r.reactants[1]
+                or any(s not in SPECIES for s in (*r.reactants, *r.products))):
+            raise ValueError("invalid elementary reaction")
     # 1 cm^3 = 10^24 Å^3, 1 s = 10^15 fs. Each reaction has distinct reactants.
     scale = 1e9 / side**3
 
-    def slope(y: dict[str, float]) -> dict[str, float]:
+    def slope(y: dict[str, float]) -> tuple[dict[str, float], list[float]]:
+        fluxes: list[float] = []
         change = dict.fromkeys(SPECIES, 0.0)
         for r in network:
             a, b = r.reactants
             flux = scale * r.k * y[a] * y[b]
+            fluxes.append(flux)
             change[a] -= flux
             change[b] -= flux
             for product in r.products:  # Preserve multiplicity, e.g. 2 OH.
                 change[product] += flux
-        return change
+        return change, fluxes
 
     def advance(y: dict[str, float], dy: dict[str, float], dt: float) -> dict[str, float]:
         out = {s: y[s] + dt * dy[s] for s in SPECIES}
@@ -185,17 +243,22 @@ def integrate(
     now = 0
     y = {s: float(initial.get(s, 0)) for s in SPECIES}
     result = {now: y}
+    extent = [0.0] * len(network)
+    flows = {now: tuple(extent)}
     for stop in ticks[1:]:
         while now < stop:
             width = min(32, stop - now)
             step = width * DT_FS / (8 * subdivisions)
             for _ in range(subdivisions):
-                k1 = slope(y)
-                k2 = slope(advance(y, k1, step / 2))
-                k3 = slope(advance(y, k2, step / 2))
-                k4 = slope(advance(y, k3, step))
+                k1, f1 = slope(y)
+                k2, f2 = slope(advance(y, k1, step / 2))
+                k3, f3 = slope(advance(y, k2, step / 2))
+                k4, f4 = slope(advance(y, k3, step))
                 total = {s: k1[s] + 2 * (k2[s] + k3[s]) + k4[s] for s in SPECIES}
                 y = advance(y, total, step / 6)
+                for j, (a, b, c, d) in enumerate(zip(f1, f2, f3, f4, strict=True)):
+                    extent[j] += (a + 2 * b + 2 * c + d) * (step / 6)
             now += width
         result[stop] = y
-    return result
+        flows[stop] = tuple(extent)
+    return result, flows

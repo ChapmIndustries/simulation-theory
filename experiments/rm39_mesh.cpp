@@ -13,7 +13,7 @@ namespace {
 using I = std::int64_t;
 using U = std::uint64_t;
 using W = __int128;
-using Sums = std::array<W, 16>;
+using Sums = std::array<W, 17>;
 
 // A conservative subset of the signed i64 codec. All field sums and
 // differences used inside a product fit i64. Widen before multiplication.
@@ -165,11 +165,13 @@ extern "C" int prepare(int n, I* g, I charge, I bias, int sweeps) {
 // On refined grids m columns span m+1 source rows.
 // The extended receipt adds full flux, interior Hf change and exterior rounding.
 static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
-                        char* out, int fine, std::size_t fields) {
+                        char* out, int fine, std::size_t fields, int width = 0) {
     if (!shape(n) || !g || !out || !small(charge) || !small(delta) || !small(bias)
         || !small(charge + delta) || radius < 1 || radius >= n/2) return 1;
     if (fine != 0 && fine != 1 && fine != 3) return 1;
     const int count = n*n, h = n/2, lo = h-radius, hi = h+radius;
+    if (width < 0 || width > 128 || (width && (fine || width >= lo-1))) return 1;
+    const I den = width*width;
     const int m = fine+1, first = h-m/2, last = first+m-1;
     if (charge % m || delta % m || radius < m/2) return 1;
     const auto strength = [=](int j, I v) -> I { return amplitude(j, first, m, v); };
@@ -200,7 +202,22 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
         const int up = (j+1 == n ? 0 : j+1)*n;
         for (int i = 0; i < n; ++i) {
             const int p = j*n+i, r = i+1 == n ? j*n : p+1;
-            bn[p] = b[p] - quarter(ey[r] - ey[p] - ex[up+i] + ex[p]);
+            const I curl = ey[r] - ey[p] - ex[up+i] + ex[p];
+            const int d = std::min({i, j, n-2-i, n-2-j});
+            if (!width || d >= width) {
+                bn[p] = b[p] - quarter(curl);
+            } else if (d < 0) {
+                // The two cuts cannot transmit a wave. Their normal E is frozen.
+                if (b[p]) error = 2;
+                bn[p] = 0;
+            } else {
+                const I k = (width-d)*(width-d), div = 4*den+k;
+                const W num = W(4*den-k)*b[p] - W(den)*curl;
+                const W mag = num < 0 ? -num : num;
+                const I q = I(mag/div), twice = I(2*(mag%div));
+                const I rounded = q + (twice > div || (twice == div && (q&1)));
+                bn[p] = num < 0 ? -rounded : rounded;
+            }
             if (!small(bn[p])) error = 2;
         }
     }
@@ -272,6 +289,17 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
             row[5] += W(ey[p])*(rho+rho_u) - W(4)*bn[p]*(jx+jx_u) + W(defect)*(ex[p]+ex[u]);
             row[6] += rounding;
             row[7] += work;
+            // RM-42 sink numerator. The ordinary defect above already includes
+            // the loss and the true rounding residual, with their actual signs.
+            if (width) {
+                const int edge = std::min({i, j, n-2-i, n-2-j});
+                if (edge >= 0 && edge < width) {
+                    W loss;
+                    if (__builtin_mul_overflow(sq(b[p]+bn[p]), (width-edge)*(width-edge), &loss)
+                        || __builtin_add_overflow(row[16], loss, &row[16]))
+                        error = std::max(error, 7);
+                }
+            }
 
             // Perturbation about the frozen static initial E. The old
             // field may still have integer curl, included in the defect.
@@ -322,4 +350,8 @@ extern "C" int advance(int n, I* g, I charge, I delta, I bias, int radius, char*
 
 extern "C" int advance_pair(int n, I* g, I charge, I delta, I bias, int radius, char* out, int fine) {
     return advance_impl(n, g, charge, delta, bias, radius, out, fine, 16);
+}
+
+extern "C" int advance_absorbing(int n, I* g, I charge, I delta, I bias, int radius, char* out, int width) {
+    return advance_impl(n, g, charge, delta, bias, radius, out, 0, 17, width);
 }

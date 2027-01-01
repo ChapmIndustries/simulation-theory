@@ -4,33 +4,47 @@ from __future__ import annotations
 
 import argparse
 import csv
-import ctypes as ct
 import json
 import random
-import sys
 import time
 from collections import Counter
 from dataclasses import replace
 from fractions import Fraction
-from functools import cache
 from hashlib import blake2b, sha256
 from itertools import product
-from math import isqrt, lcm
+from math import isqrt
 from pathlib import Path
-from typing import Any
 
 from simtheory import mixed_reference as ref
+# Re-exported: tests and RM-36 replays use these as mixed_box attributes.
+from simtheory.mixed_native import (
+    BASE,  # noqa: F401
+    BATH,  # noqa: F401
+    DEN,  # noqa: F401
+    FAC,  # noqa: F401
+    MASS,  # noqa: F401
+    PERIOD,  # noqa: F401
+    SIDE,  # noqa: F401
+    TEMP,  # noqa: F401
+    Q,  # noqa: F401
+    V,  # noqa: F401
+    add,  # noqa: F401
+    advance,  # noqa: F401
+    audit,  # noqa: F401
+    check,  # noqa: F401
+    contact,  # noqa: F401
+    energy,  # noqa: F401
+    library,  # noqa: F401
+    valence_params,  # noqa: F401
+    vectors,  # noqa: F401
+)
 from simtheory.contracts import heat_bath, reactive_bend as b, reactive_subcycle as sub
 from simtheory.contracts.reactive_md import (
     DT_FS,
     MIXED_CHEMISTRY,
     carbon,
-    coordination,
-    hoco_path,
     hoco_saddle,
     mixed,
-    transfer,
-    zeldovich_surfaces,
 )
 
 REG = "1673efefd3cad27ba179be4000a3701b400073f725f555a6c23a47d932258613"
@@ -38,21 +52,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REG_FILE = ROOT / "runs/2026-12-31_rm36_REGISTRATION.md"
 INITIAL = {"H2": 22, "O2": 24, "CO": 24, "N2": 8, "OH": 23, "N": 16, "O": 8}
 POINTS = (262144, 524288, 786432)
-SIDE, PERIOD, TEMP = 18, 2048, 2000
-Q, MASS, DEN = b.Q, carbon.MASS, carbon.DEN
-BASE = lcm(*MASS)
-FAC = tuple(BASE // m for m in MASS)
 SYMBOLS = "HONC"
-BATH = heat_bath.SpeciesRadialLaw(361232, PERIOD, TEMP, TEMP)
-V = b.Vector
-L, I, P = ct.c_int64, ct.c_int, ct.c_void_p
-LP = ct.POINTER(L)
-FALLBACK = ct.CFUNCTYPE(I, LP, LP, P)
-
-
-def check(ok: bool, message: str) -> None:
-    if not ok:
-        raise ArithmeticError(message)
 
 
 def canonical(data: object) -> bytes:
@@ -146,118 +146,6 @@ def census(f: mixed.Frame, ev: b.Evaluation) -> dict[str, int]:
         else:
             counts[name] += 1
     return counts
-
-
-def energy(f: mixed.Frame, ev: b.Evaluation) -> int:
-    return 1024 * BASE * ev.potential + sum(
-        FAC[e] * (b.dot(r, r) + 2 * b.dot(r, k)) for e, r, k in zip(f.species, f.p, ev.kick, strict=True)
-    )
-
-
-def add(a: V, c: V, sign: int = 1) -> V:
-    return sub.vector(*(a[k] + sign * c[k] for k in range(3)))
-
-
-def contact(f: mixed.Frame, ev: b.Evaluation) -> tuple[mixed.Frame, int, V, list[int]]:
-    p: list[V] = []
-    heat = 0
-    recoil = b.ZERO
-    ke = [0] * 4
-    check(f.tick % PERIOD == 0, "contact clock")
-    for i, (s, r, k) in enumerate(zip(f.species, f.p, ev.kick, strict=True)):
-        u = add(r, k)
-        v = BATH.synced_mass(f.tick, i, MASS[s], TEMP, u)
-        p.append(add(v, k, -1))
-        ke[s] += FAC[s] * b.dot(u, u)
-        heat += FAC[s] * (b.dot(u, u) - b.dot(v, v))
-        recoil = add(recoil, add(u, v, -1))
-    child = replace(f, p=tuple(p))
-    check(energy(f, ev) - energy(child, ev) == heat, "bath energy")
-    check(add(child.momentum(), recoil) == f.momentum(), "bath recoil")
-    return child, heat, recoil, ke
-
-
-def vectors(arr: Any, n: int) -> sub.Vecs:
-    return tuple((arr[i], arr[i + 1], arr[i + 2]) for i in range(0, 3 * n, 3))
-
-
-@cache
-def library() -> tuple[Any, Any, Any, Any]:
-    if sys.byteorder != "little":
-        raise RuntimeError("little-endian audit wire required")
-    # Load only when explicitly checking or running the native driver.
-    lib = ct.CDLL(str(Path(__file__).with_name("_rm36.so")))
-    lib.rm36.argtypes = [I, L, I, ct.POINTER(I), ct.POINTER(I), LP, LP, LP, LP, LP, LP, P, LP, FALLBACK]
-    lib.rm36.restype = ct.c_char_p
-    flat: list[int] = []
-    for t in range(10):
-        rows = carbon.table(t)
-        flat.extend(v for row in rows for v in row)
-        flat.extend([0] * (4 * (401 - len(rows))))
-    fit = [v for row in hoco_saddle.COEFFICIENTS for v in row] + list(hoco_path.PATH_COEFF)
-    heights = [zeldovich_surfaces.height(s) for s in (2, 4)]
-    return lib, (L * len(flat))(*flat), (L * 70)(*fit), (L * 2)(*heights)
-
-
-def advance(f: mixed.Frame, ticks: int) -> tuple[mixed.Frame, b.Evaluation, bytes, list[int]]:
-    lib, tab, params, h = library()
-    n = len(f.x)
-    check(0 < n <= 256 and 0 <= ticks <= PERIOD, "native extent")
-    sp = (I * n)(*f.species)
-    marks = (I * n)(*mixed.marks(f.species, f.seed, f.temperature))
-    x = (L * (3 * n))(*(v for row in f.x for v in row))
-    p = (L * (3 * n))(*(v for row in f.p for v in row))
-    kick = (L * (3 * n))()
-    wire = ct.create_string_buffer((ticks + 1) * 32)
-    stat = (L * 6)()
-    errors: list[Exception] = []
-
-    @FALLBACK
-    def fallback(pos: Any, out: Any, val: Any) -> int:
-        try:
-            ho = {e: d for e, d in mixed.neighbours(f.box, vectors(pos, n)).items() if all(f.species[i] < 2 for i in e)}
-            model = coordination._Stencil8(f.species, ho)
-            ev = transfer.correct_edges(f.species, ho, b.Evaluation(model.energy(), model.gradient(), ()))
-            ct.memmove(val, ev.potential.to_bytes(16, "little", signed=True), 16)
-            for a, row in enumerate(ev.kick):
-                for k, v in enumerate(row):
-                    check(-(1 << 63) <= v < 1 << 63, "fallback kick")
-                    out[3 * a + k] = v
-            return 1
-        except Exception as exc:
-            errors.append(exc)
-            return 0
-
-    msg = lib.rm36(n, f.box, ticks, sp, marks, tab, params, h, x, p, kick, wire, stat, fallback)
-    if errors:
-        raise errors[0]
-    if msg:
-        raise ArithmeticError((f.tick, msg))
-    child = replace(f, x=vectors(x, n), p=vectors(p, n), tick=f.tick + ticks)
-    check(tuple(sp) == child.species == f.species and child.momentum() == f.momentum(), "atom or momentum mismatch")
-    expected = MIXED_CHEMISTRY.forces(child)
-    check(vectors(kick, n) == expected.kick, f"accelerated kick at {child.tick}")
-    raw = wire.raw
-    check(
-        int.from_bytes(raw[-32:-16], "little", signed=True) == energy(child, expected),
-        f"accelerated energy at {child.tick}",
-    )
-    return child, expected, raw, list(stat)
-
-
-def audit(raw: bytes, start: int, heat: int, defect: int, origin: int) -> tuple[int, int, int]:
-    """All endpoints, with independently accumulated work on each drift."""
-    check(len(raw) >= 32 and len(raw) % 256 == 32, "short block")
-    prev, peak = start, 0
-    for i in range(0, len(raw), 32):
-        gas = int.from_bytes(raw[i : i + 16], "little", signed=True)
-        work = int.from_bytes(raw[i + 16 : i + 32], "little", signed=True)
-        check((i > 0 or work == 0) and gas - prev == work, "cross work")
-        defect -= work
-        check(gas + heat + defect == origin, "ledger joint energy")
-        peak = max(peak, abs(defect))
-        prev = gas
-    return prev, defect, peak
 
 
 def simulate(out: Path) -> None:

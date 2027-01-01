@@ -51,6 +51,11 @@ struct Box {
     std::vector<std::vector<Arm>> oxy,hyd;
     std::vector<int> carbons;
     L counters[6]{};
+    // Law 24 (valence.py). Off for law 23.
+    bool valence=false;
+    L alpha[10]{},beta[4]{},kappa=0;
+    std::vector<I> factor;
+    std::vector<L> used,fw,fd,tau;
     L local_tables[6*rm27::stride];
     Box(int m,L len,const int* z,const int* labels,const L* tab,const L* fit,const L* h,EvalHO fallback)
       :n(m),side(len),sp(z),mark(labels),tables(tab),coeff(fit),heights(h),py(fallback),
@@ -109,6 +114,7 @@ struct Box {
                 a.next[v==a.b]=first[v]; first[v]=e;
             }
         }
+        if(valence && !ho) return stars_valence();
         I value=0;
         for(auto& a:rows) if(!ho || a.ho){
             Pair& y=a.p;
@@ -131,6 +137,72 @@ struct Box {
             radial(a.a,a.b,y.d,y.r,ho?-slope:slope);
         }
         return ho?-value:value;
+    }
+    static constexpr int nu[10]={0,0,0,1,2,3,1,2,3,1};
+    int centre(int s) const { return s==3?4:s==2?3:0; }
+    template<class Fn> void each(int v,Fn fn){
+        for(int h=first[v];h>=0;h=rows[h].next[rows[h].b==v]) fn(h);
+    }
+    // Mirrors valence.pairs term by term, including rounding order.
+    I stars_valence(){
+        int m=int(rows.size());
+        factor.assign(m,0); used.assign(n,0); fw.assign(m,0); fd.assign(m,0); tau.assign(m,0);
+        for(int e=0;e<m;e++){
+            auto& a=rows[e]; int t=kind[sp[a.a]][sp[a.b]];
+            if(!nu[t]) continue;
+            L x=nearest(I(a.p.a)*F,alpha[t]);
+            tau[e]=x;
+            if(x>=F){fw[e]=F;fd[e]=0;}
+            else{L u=F-x,u2=mul(u,u);fw[e]=F-mul(u2,u);fd[e]=3*u2;}
+            for(int v:{a.a,a.b}) if(centre(sp[v])) used[v]+=nu[t]*fw[e];
+        }
+        I value=0;
+        for(int e=0;e<m;e++){
+            auto& a=rows[e]; Pair& y=a.p; int t=kind[sp[a.a]][sp[a.b]];
+            if(t==6 || t==3){
+                int k=centre(sp[a.a])?a.a:a.b, h=a.a+a.b-k, V=centre(sp[k]);
+                L ex=used[k]-V*F,psi=0,dpsi=0;
+                if(ex>0){
+                    if(ex<F/2){psi=kappa*nearest(I(ex)*ex,F);dpsi=kappa*2*ex;}
+                    else{psi=kappa*(ex-F/4);dpsi=kappa*F;}
+                }
+                L xo=used[k]-fw[e],g,dg,bt=beta[sp[k]];
+                if(xo>=L(V-1)*F){g=F+bt;dg=0;}
+                else{L q=F-nearest(xo,V-1);g=F+mul(bt,F-mul(q,q));dg=mul(bt,nearest(2*I(q),V-1));}
+                I power=sums[h]+I(y.a)*mul(y.a,psi);
+                y.norm=root(power);
+                L bs=y.norm?nearest(I(y.a)*F,y.norm):0;
+                y.share=mul(g,bs);
+                value+=y.rep-mul(y.a,y.share);
+                if(!y.norm) continue;
+                L sb=mul(y.share,bs),big=mul(sb,bs);
+                factor[e]+=2*I(y.share)-mul(big,F+psi)-nearest(mul(big,mul(dpsi,mul(tau[e],fd[e]))),2);
+                each(h,[&](int f){ if(f!=e) factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),sb); });
+                each(k,[&](int f){
+                    if(f==e) return;
+                    int tf=kind[sp[rows[f].a]][sp[rows[f].b]];
+                    L rho=mul(nearest(I(y.a)*F,alpha[tf]),fd[f]);
+                    factor[f]+=I(nu[tf])*(I(mul(dg,mul(rho,bs)))-nearest(mul(big,mul(dpsi,rho)),2));
+                });
+            } else {
+                I power=sums[a.a]+sums[a.b]-sq(y.a);
+                y.norm=power==sq(y.a)?y.a:root(power);
+                y.share=y.norm?nearest(I(y.a)*F,y.norm):0;
+                value+=y.rep-mul(y.a,y.share);
+                if(!y.norm) continue;
+                L s2=mul(y.share,y.share);
+                factor[e]+=2*I(y.share);
+                // Union of both stars: e itself is in both, count once.
+                each(a.a,[&](int f){ factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),s2); });
+                each(a.b,[&](int f){ if(f!=e) factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),s2); });
+            }
+        }
+        for(int e=0;e<m;e++){
+            auto& a=rows[e]; Pair& y=a.p;
+            L slope=narrow(I(y.dr)-nearest(I(y.da)*narrow(factor[e]),F));
+            radial(a.a,a.b,y.d,y.r,slope);
+        }
+        return value;
     }
     I bend(int c,const Arm& u,const Arm& v){
         Pair f[2]{};
@@ -312,10 +384,17 @@ struct Box {
 }  // namespace
 
 extern "C" const char* rm36(int n, L side,int ticks,const int* sp,const int* labels,
-    const L* tab,const L* coeff,const L* heights,L* pos,L* mom,L* kick,unsigned char* wire,L* stat,EvalHO py){
+    const L* tab,const L* coeff,const L* heights,L* pos,L* mom,L* kick,unsigned char* wire,L* stat,EvalHO py,
+    const L* vparams){
     try{
         check(n>0 && n<=256 && side>=7*Q && side<28*Q && side%2==0 && ticks>=0 && ticks<=2048,"RM36 arguments");
         Box box(n,side,sp,labels,tab,coeff,heights,py);
+        // vparams: null for law 23; law 24 passes alpha[10], beta_N, beta_C, kappa.
+        if(vparams){
+            box.valence=true;
+            std::copy_n(vparams,10,box.alpha);
+            box.beta[2]=vparams[10]; box.beta[3]=vparams[11]; box.kappa=vparams[12];
+        }
         box.run(ticks,pos,mom,kick,wire,stat); return nullptr;
     }catch(const std::exception& e){err=e.what();return err.c_str();}
 }

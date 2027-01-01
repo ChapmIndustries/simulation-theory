@@ -27,6 +27,9 @@ constexpr int inner[]={110,130,160,135,150,145,140,150,150,160};
 // Observations are read-only. Store the initial graph and each changed
 // graph in a segment, encoded as [phase, edge count, 256*i+j, ...].
 thread_local std::vector<int> trace;
+// RM-36d optional postprocessing. Never enabled in production or QCT.
+thread_local bool observe_positions = false;
+thread_local std::vector<L> positions;
 using EvalHO = int (*)(const L*, L*, void*);
 thread_local std::string err;
 void check(bool ok, const char* msg) { if (!ok) throw std::runtime_error(msg); }
@@ -385,6 +388,8 @@ struct Box {
     void run(int ticks,L* pos,L* mom,L* kick,unsigned char* wire,L* stat){
         stamp.assign(n*256,-2);
         trace.clear();
+        positions.clear();
+        if(observe_positions) positions.reserve(3*n*(ticks+1));
         const std::vector<int> inventory(sp,sp+n);
         const bool vacuum=stat[6]!=0;
         check(stat[8]>=0 && stat[8]<=2,"oxidation selector");
@@ -397,6 +402,8 @@ struct Box {
         }
         I old=0;
         for(int t=0;t<=ticks;t++){
+            if(observe_positions)
+                for(const Vec& v:x) positions.insert(positions.end(),v.begin(),v.end());
             // Observe any prior crossing on the time-reversed dividing-surface leg.
             // The launch surface itself (t=0) must never veto the trajectory.
             if(activated && vacuum && t>0 && n>=4 && sp[0]==3 && !stat[9]){
@@ -454,6 +461,13 @@ struct Box {
     }
 };
 }  // namespace
+
+// View expires on the next call to mixed_segment on this thread.
+extern "C" void rm36_observe(int enabled){ observe_positions = enabled != 0; }
+extern "C" const L* rm36_positions(int* size){
+    *size=int(positions.size());
+    return positions.data();
+}
 
 extern "C" const int* rm36_graphs(int* size){
     *size=int(trace.size());

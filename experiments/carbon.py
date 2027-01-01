@@ -1,4 +1,4 @@
-"""CO + OH campaigns. See runs/2026-12-30_rm27.md through runs/2027-01-01_rm27g.md."""
+"""CO + OH campaigns. See runs/2026-12-30_rm27.md through runs/2027-01-01_rm27h.md."""
 
 from __future__ import annotations
 
@@ -1412,7 +1412,7 @@ IE_SUMMARY = ("n OH_CO H_CO2 unresolved ticks exposure_ps first_ps reentries k_p
               "H_per_exit Wilson_lo Wilson_hi H_floor H_ceiling U_per_launch")
 
 
-def _ie_extract(path: Path) -> dict[int, tuple[str, str, str]]:
+def _ie_extract(path: Path, grains: tuple[int, ...] = IE_GRAINS) -> dict[int, tuple[str, str, str]]:
     """Parse two forward micro-rate blocks from MESMER's test output."""
     data: dict[str, dict[int, tuple[str, str]]] = {}
     lines = iter(path.read_text(encoding="utf-8").splitlines())
@@ -1428,17 +1428,17 @@ def _ie_extract(path: Path) -> dict[int, tuple[str, str, str]]:
                 break
             e, rate = pair.split()
             g = int(float(e)//35)
-            if g in IE_GRAINS:
+            if g in grains:
                 if g in data[channel] or not 0 < float(rate) < math.inf:
                     raise ValueError("invalid MESMER grain")
                 data[channel][g] = e, rate
         else:
             raise ValueError("unterminated MESMER output")
-        if set(data[channel]) != set(IE_GRAINS):
+        if set(data[channel]) != set(grains):
             raise ValueError("missing MESMER grain")
-    if set(data) != {"R5", "R6"} or any(data["R5"][g][0] != data["R6"][g][0] for g in IE_GRAINS):
+    if set(data) != {"R5", "R6"} or any(data["R5"][g][0] != data["R6"][g][0] for g in grains):
         raise ValueError("inconsistent MESMER channels")
-    return {g: (*data["R5"][g], data["R6"][g][1]) for g in IE_GRAINS}
+    return {g: (*data["R5"][g], data["R6"][g][1]) for g in grains}
 
 
 def ie_reference(primary: Path, check: Path, prefix: Path) -> None:
@@ -1466,9 +1466,11 @@ def _ie_targets(path: Path) -> dict[int, tuple[Fraction, Fraction]]:
     return rates
 
 
-def _ie_validate(row: Row, grain: int, index: int, *, escape: bool = False) -> None:
+def _ie_validate(row: Row, grain: int, index: int, *, escape: bool = False, kb: bool = False) -> None:
+    if kb and not escape:
+        raise ValueError("RM-27h requires law 26")
     limit = JE_LIMIT if escape else IE_LIMIT
-    address = je_seed if escape else ie_seed
+    address = kb_seed if kb else (je_seed if escape else ie_seed)
     if (None in row or any(not v for v in row.values()) or int(row["grain"]) != grain
             or int(row["index"]) != index or int(row["seed"]) != address(grain, index) or int(row["draws"]) < 1):
         raise ValueError("RM-27f launch address")
@@ -1496,16 +1498,16 @@ def _ie_validate(row: Row, grain: int, index: int, *, escape: bool = False) -> N
         raise ValueError("RM-27f energy or angular momentum")
 
 
-def ie_read(path: Path, *, escape: bool = False) -> dict[int, list[Row]]:
+def ie_read(path: Path, *, escape: bool = False, kb: bool = False) -> dict[int, list[Row]]:
     seen: set[str] = set()
     groups: dict[int, list[Row]] = {g: [] for g in IE_GRAINS}
-    tasks = ((g, i) for i in range(IE_N) for g in IE_GRAINS)
+    tasks = ((g, i) for i in range(KB_N if kb else IE_N) for g in IE_GRAINS)
     with path.open(encoding="ascii", newline="") as f:
         reader = csv.DictReader(f, delimiter="\t", strict=True)
         if reader.fieldnames != IE_FIELDS:
             raise ValueError("RM-27f schema")
         for row, (g, i) in zip(reader, tasks, strict=True):
-            _ie_validate(row, g, i, escape=escape)
+            _ie_validate(row, g, i, escape=escape, kb=kb)
             if row["start_root"] in seen:
                 raise ValueError("RM-27f duplicate start")
             seen.add(row["start_root"])
@@ -1553,7 +1555,9 @@ def ie_score(path: Path, prefix: Path, reference: Path) -> str:
 
 
 def _decay_tables(groups: dict[int, list[Row]], prefix: Path, targets: dict[int, tuple[Fraction, Fraction]],
-                  *, escape: bool = False) -> str:
+                  *, escape: bool = False, kb: bool = False) -> str:
+    if kb and not escape:
+        raise ValueError("RM-27h requires law 26")
     horizon = 16 if escape else 8
     depth = (104.62 if escape else 29.59*4.184)/96.48533212331002
     scores: list[tuple[object, ...]] = []
@@ -1565,7 +1569,9 @@ def _decay_tables(groups: dict[int, list[Row]], prefix: Path, targets: dict[int,
         counts = Counter(row["status"] for row in rows)
         branch = ie_branch(counts["1"], counts["2"], len(rows), prob)
         kgate = _ge_band(rate/k)
-        decisions.extend((kgate, branch))
+        decisions.append(kgate)
+        if not kb:
+            decisions.append(branch)
         excess = ie_energy(g) - IE_ZERO
         scores.append((g, excess, excess+depth, *summary,
                        float(k), float(rate/k), float(prob), math.exp(-horizon*float(k)), kgate, branch))
@@ -1573,11 +1579,12 @@ def _decay_tables(groups: dict[int, list[Row]], prefix: Path, targets: dict[int,
             cohort = [r for r in rows if low <= float(r["L_hbar"]) < high]
             if cohort:
                 angular.append((g, low, high, *_ie_summary(cohort)[0]))
+    branch_label = "branch_diagnostic" if kb else "branch_gate"
     _tsv(Path(f"{prefix}_gate.tsv"), "grain excess_eV above_trans_eV " + IE_SUMMARY +
-         f" k_ref_per_ps ratio H_ref P_ref_{horizon}ps k_gate branch_gate", scores)
+         f" k_ref_per_ps ratio H_ref P_ref_{horizon}ps k_gate {branch_label}", scores)
     _tsv(Path(f"{prefix}_angular.tsv"), "grain L_lo L_hi " + IE_SUMMARY, angular)
     result = _ge_joint(*decisions)
-    print("RM-27g micro" if escape else "RM-27f", result)
+    print("RM-27h rates" if kb else ("RM-27g micro" if escape else "RM-27f"), result)
     return result
 
 
@@ -1635,9 +1642,9 @@ def je_segment(frame: he.EscapeFrame, limit: int, mode: int = 0,
     return tuple(out), end
 
 
-def je_job(job: tuple[int, int], reference: bool = False) -> tuple[object, ...]:
+def je_job(job: tuple[int, int], reference: bool = False, *, kb: bool = False) -> tuple[object, ...]:
     key, i = job
-    address = je_seed(key, i)
+    address = kb_seed(key, i) if kb else je_seed(key, i)
     micro = key in IE_GRAINS
     if micro:
         start, draws = _shell(key, address, he.EscapeFrame)
@@ -1656,18 +1663,23 @@ def je_job(job: tuple[int, int], reference: bool = False) -> tuple[object, ...]:
     return (*prefix, *(stats if micro else stats[:11]), float(delta), end.root())
 
 
-def je_run(path: Path, workers: int, micro: bool) -> None:
-    check_je()
-    print("registration SHA-256", JE_PIN, flush=True)
+def je_run(path: Path, workers: int, micro: bool, *, kb: bool = False) -> None:
+    if kb:
+        if not micro:
+            raise ValueError("RM-27h isolated only")
+        kb_targets()
+    else:
+        check_je()
+    print("registration SHA-256", KB_PIN if kb else JE_PIN, flush=True)
     _tables()
     _je_native()
-    tasks = ([(g, i) for i in range(IE_N) for g in IE_GRAINS] if micro else
+    tasks = ([(g, i) for i in range(KB_N if kb else IE_N) for g in IE_GRAINS] if micro else
              [(t, i) for t, n in EA_PLAN.items() for i in range(n)])
     seen: set[str] = set()
     with path.open("x", encoding="ascii", newline="") as stream, mp.get_context("fork").Pool(workers) as pool:
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
         writer.writerow(IE_FIELDS if micro else RAW)
-        for k, row in enumerate(pool.imap(je_job, tasks, 1 if micro else 8), 1):
+        for k, row in enumerate(pool.imap(kb_job if kb else je_job, tasks, 1 if micro else 8), 1):
             root = str(row[4 if micro else 5])
             if root in seen:
                 raise ArithmeticError("duplicate start")
@@ -1776,12 +1788,150 @@ def je_sections(prefix: Path) -> None:
     _tsv(Path(f"{prefix}_sections.tsv"), "law s_A k315 se315 k370 se370 k425 se425", rows)
 
 
+KB = Path("runs/2027-01-01_rm27h")
+KB_SHIFT = Fraction("1606.11321") / 35  # see hoco_reference.origins
+KB_N = 960
+KB_PIN = "d1bb6d362566008876432e19cdde3053b8d9d02ccbcc70dcc7fe6cc2493a0d68"
+KB_REF = "d1d9a816a79031dd21412362d359d1b2e3c366f55f90edfaf016073b1f85b66a"
+
+
+def kb_seed(g: int, i: int) -> int:
+    if type(g) is not int or g not in IE_GRAINS or type(i) is not int or not 0 <= i < KB_N:
+        raise ValueError("RM-27h address")
+    return 27820270101*10**7 + 1000*g + i
+
+
+def kb_job(job: tuple[int, int]) -> tuple[object, ...]:
+    return je_job(job, kb=True)
+
+
+def _kb_interp(data: dict[int, tuple[str, str, str]], g: int) -> tuple[Fraction, Fraction]:
+    """Interpolate each channel between nominal 35 cm^-1 grain midpoints."""
+    lo = g+math.floor(KB_SHIFT)
+    alpha = KB_SHIFT % 1
+    def blend(i: int) -> Fraction:
+        return (1-alpha)*Fraction(data[lo][i])+alpha*Fraction(data[lo+1][i])
+    return blend(1), blend(2)
+
+
+def kb_targets() -> dict[int, tuple[Fraction, Fraction]]:
+    check_je()
+    file = Path(f"{KB}_mesmer.tsv")
+    for path, digest in (
+        (file, KB_REF), (Path(f"{KB}_REGISTRATION.md"), KB_PIN),
+        (Path(f"{KB}_diagnosis_REGISTRATION.md"), "a15e2ce7df26f2cfd9e598dbcc3597e3225a9c47bd566d4b4d45eafd8e472a31"),
+        (Path("experiments/hoco_escape.cpp"), "a72c0881fbe6c78ab38b1218060dc6861daa82006e4074b48f08cc452e264398"),
+        (Path("src/simtheory/contracts/reactive_md/hoco_escape.py"),
+         "05e07ce80fa5bd98e91789c9e8e9a051d1daf3b37fd647930dcb57c4daeb7232"),
+    ):
+        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"RM-27h pin mismatch: {path}")
+    data: dict[int, tuple[str, str, str]] = {}
+    with file.open(encoding="ascii") as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            if row["model"] != "bare":
+                continue
+            for key in ("R5_s", "R6_s"):
+                k = Fraction(row[key])
+                if k <= 0 or 100*abs(k-Fraction(row["check_"+key])) > k:
+                    raise ValueError("RM-27h reference")
+            data[int(row["grain"])] = row["E_cm1"], row["R5_s"], row["R6_s"]
+    rates: dict[int, tuple[Fraction, Fraction]] = {}
+    for g in IE_GRAINS:
+        a, h = _kb_interp(data, g)
+        rates[g] = (a+h)/10**12, h/(a+h)
+    return rates
+
+
+def kb_compare(folder: Path, prefix: Path) -> None:
+    """Keep the two-bath printouts and compare to the actual archived samples."""
+    check_je()
+    if hashlib.sha256(Path(f"{JE}_raw.tsv").read_bytes()).hexdigest() != (
+            "f7612532292d9570d8369637d55fa6244fa1173191fe0721e786e5f20ed142cb"):
+        raise ValueError("law 26 raw")
+    groups = ie_read(Path(f"{JE}_raw.tsv"), escape=True)
+    older = ie_read(Path(f"{IE}_raw.tsv"))
+    target = _ie_targets(Path(f"{IE}_reference.tsv"))
+    raw: list[tuple[object, ...]] = []
+    totals: list[tuple[object, ...]] = []
+    for tag in ("on", "off", "external", "rotors", "continuum", "bare"):
+        grains = tuple(g+i for g in IE_GRAINS for i in (45, 46)) if tag == "bare" else IE_GRAINS
+        a, z = (_ie_extract(folder / f"{tag}_{bath}.test", grains) for bath in "ab")
+        for g in grains:
+            if any(abs(Fraction(a[g][i])-Fraction(z[g][i]))*100 > Fraction(a[g][i]) for i in (1, 2)):
+                raise ValueError("KB bath dependence")
+            raw.append((tag, g, *a[g], *z[g]))
+        for g in IE_GRAINS:
+            on, p = target[g]
+            x, y = (_kb_interp(a, g) if tag == "bare" else (Fraction(a[g][1]), Fraction(a[g][2])))
+            u, v = (_kb_interp(z, g) if tag == "bare" else (Fraction(z[g][1]), Fraction(z[g][2])))
+            if tag in ("on", "off") and (x != (1-p)*on*10**12 or u != x):
+                raise ValueError("R5 mismatch")
+            if tag == "on" and (y != p*on*10**12 or v != y):
+                raise ValueError("R6 mismatch")
+            k = (x+y)/10**12
+            law = _ie_summary(groups[g])[1]
+            old = _ie_summary(older[g])[1]
+            totals.append((g, tag, float(x/10**12), float(y/10**12), float(k), float(y/(x+y)),
+                           float(on), float(k/on), float(old), float(old/k), float(law), float(law/k),
+                           math.log(float(on/k))/math.log(float(on/law))))
+    _tsv(Path(f"{prefix}_mesmer.tsv"), "model "+IE_REF_FIELDS, raw)
+    _tsv(Path(f"{prefix}_comparison.tsv"), "grain model R5 R6 total B_H ME total_over_ME k20 k20_over_total "
+         "k26 k26_over_total log_fraction", totals)
+
+
+def kb_score(path: Path, prefix: Path) -> str:
+    targets = kb_targets()
+    groups = ie_read(path, escape=True, kb=True)
+    print("registration SHA-256", KB_PIN)
+    print("raw SHA-256", hashlib.sha256(path.read_bytes()).hexdigest())
+    with Path(f"{KB}_mesmer.tsv").open(encoding="ascii") as f:
+        rates = {(r["model"], int(r["grain"])): (Fraction(r["R5_s"])+Fraction(r["R6_s"]))/10**12
+                 for r in csv.DictReader(f, delimiter="\t")}
+    rows: list[tuple[object, ...]] = []
+    for g, cohort in groups.items():
+        summary, k = _ie_summary(cohort)
+        err = float(str(summary[9]))
+        value = float(targets[g][0])
+        rows.append((g, float(k), err, float(k)/value, (float(k)-1.96*err)/value, (float(k)+1.96*err)/value,
+                     *(float(k/rates[tag, g]) for tag in ("continuum", "off", "on")),
+                     max(abs(float(r["energy_eV"])-ie_energy(g)) for r in cohort),
+                     max(int(r["drift_Q40"])+12 for r in cohort)/c.F,
+                     max(abs(float(r["delta_eV"])) for r in cohort)))
+    _tsv(Path(f"{prefix}_sensitivity.tsv"), "grain k SE ratio approx_lo approx_hi fixed_0K_ratio "
+         "off_ratio on_ratio max_launch_eV max_bound_eV max_abs_delta_eV", rows)
+    return _decay_tables(groups, prefix, targets, escape=True, kb=True)
+
+
+def kb_replay(path: Path) -> None:
+    """Replay sampled rows without the native fast-path shortcuts."""
+    kb_targets()
+    groups = ie_read(path, escape=True, kb=True)
+    for g, cohort in groups.items():
+        chosen: dict[str, int] = {}
+        for i, row in enumerate(cohort):
+            chosen.setdefault(row["status"], i)
+        for i in sorted({0, KB_N-1, *chosen.values()}):
+            data = je_job((g, i), reference=True, kb=True)
+            if dict(zip(IE_FIELDS, map(str, data), strict=True)) != cohort[i]:
+                raise ArithmeticError(f"reference mismatch at {g},{i}")
+            print("reference matched", g, i, cohort[i]["status"], flush=True)
+        start, _ = _shell(g, kb_seed(g, 0), he.EscapeFrame)
+        current = start
+        for tick in range(1, 17):
+            current = current.step()
+            if current != je_segment(start, JE_LIMIT, tick)[1]:
+                raise ArithmeticError(f"Python mismatch at {g},{tick}")
+        print("Python parity through", tick, "ticks", g)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("statics", "run", "score", "db-run", "diagnose", "db-score", "modes",
                                            "db-modes", "ea-run", "ea-score", "fa-extend", "ge-run", "ge-score",
                                            "ie-run", "ie-score", "ie-reference", "je-micro", "je-thermal",
-                                           "je-score", "je-sections", "je-elapsed"))
+                                           "je-score", "je-sections", "je-elapsed", "kb-compare", "kb-run",
+                                           "kb-score", "kb-replay"))
     parser.add_argument("--raw", type=Path, default=Path("rm27.tsv"))
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--prefix", type=Path, default=PREFIX)
@@ -1789,7 +1939,15 @@ if __name__ == "__main__":
     parser.add_argument("--thermal", type=Path)
     parser.add_argument("--mesmer", nargs=2, type=Path, metavar=("PRIMARY", "CHECK"))
     args = parser.parse_args()
-    if args.action == "je-elapsed":
+    if args.action == "kb-score":
+        kb_score(args.raw, args.prefix if args.prefix != PREFIX else KB)
+    elif args.action == "kb-replay":
+        kb_replay(args.raw)
+    elif args.action == "kb-run":
+        je_run(args.raw, args.workers, True, kb=True)
+    elif args.action == "kb-compare":
+        kb_compare(args.raw, args.prefix if args.prefix != PREFIX else KB)
+    elif args.action == "je-elapsed":
         je_elapsed(args.raw, args.prefix if args.prefix != PREFIX else JE)
     elif args.action == "je-sections":
         je_sections(args.prefix if args.prefix != PREFIX else JE)

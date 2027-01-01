@@ -1,4 +1,4 @@
-// RM-39. Optional integer mesh accelerator for a two-link source.
+// RM-39. Optional integer mesh accelerator for a planar dipole.
 // See CONTRACT_ChemistryEM_v0.1.md. Caller owns six row-major n*n planes
 // Ex, Ey, B, Ex0, Ey0, Btmp. Field and work sums omit g/(2R^2).
 // On any error reject the trial and discard the working array.
@@ -17,9 +17,9 @@ using Sums = std::array<W, 16>;
 
 // A conservative subset of the signed i64 codec. All field sums and
 // differences used inside a product fit i64. Widen before multiplication.
-constexpr I limit = I{1} << 55;
+constexpr I limit = I{1} << 54;
 bool small(I a) { return -limit < a && a < limit; }
-bool shape(int n) { return n >= 8 && n <= 1536 && n % 2 == 0; }
+bool shape(int n) { return n >= 8 && n <= 3072 && n % 2 == 0; }
 W sq(I a) { return W(a) * a; }
 
 // Inputs never include INT64_MIN. Use a narrow unsigned division where
@@ -64,47 +64,90 @@ void render(const Sums& sums, char* out, std::size_t size) {
 }
 }  // namespace
 
-// Genesis only. Every colour consists of edge-disjoint plaquettes. The
-// signed circulation subtracted here preserves divergence and mean exactly.
+// Source strengths on horizontal links in the m by m block of subcells.
+// All rows have trapezoid weights, including the two endpoints at m=1.
+static I amplitude(int j, int first, int m, I v) {
+    const int y = j-first;
+    if (y < 0 || y > m) return 0;
+    return (v/m) * ((y == 0 || y == m) ? 1 : 2);
+}
+
+// Accumulate the same plaquette circulations before rematerializing the
+// two planes. Ex = Ex_init - L + L_down, Ey = L - L_left. The local curl
+// is therefore the starting curl plus a five-point Laplacian of L.
+// m=4 is selected by fine=3, preserving the older ABI for both old meshes.
 extern "C" int prepare_pair(int n, I* g, I charge, I bias, int sweeps, int fine) {
-    if (!shape(n) || !g || !small(charge) || !small(bias) || sweeps < 0)
-        return 1;
-    const int count = n*n, h = n/2;
-    I *ex = g, *ey = g+count;
-    if (!small(charge + bias)) return 2;
+    if (!shape(n) || !g || !small(charge) || !small(bias) || sweeps < 0
+        || (fine != 0 && fine != 1 && fine != 3)) return 1;
+    const int count = n*n, m = fine+1, first = n/2-m/2;
+    if (charge % m || !small(charge + bias)) return 2;
+    I *ex = g, *ey = g+count, *l = g+2*count;
     std::fill_n(ex, count, bias);
     std::fill_n(ey, 5*count, 0);
-    if (fine) {
-        if (charge % 2) return 1;
-        for (int i = h-1; i <= h; ++i) {
-            ex[(h-1)*n+i] += charge/2;
-            ex[h*n+i] += charge;
-            ex[(h+1)*n+i] += charge/2;
-        }
-    } else {
-        ex[h*n+h] += charge;
-        ex[(h+1)*n+h] += charge;
-    }
+    for (int j = first; j <= first+m; ++j)
+        for (int i = first; i < first+m; ++i)
+            ex[j*n+i] += amplitude(j, first, m, charge);
+
     const U factor = n-4, denom = 2*n;
     const U narrow = std::numeric_limits<U>::max() / factor;
-    for (int t = 0; t < sweeps; ++t) {
-        for (int colour = 0; colour < 2; ++colour) {
-            for (int j = 0; j < n; ++j) {
-                const int up = (j+1 == n ? 0 : j+1)*n;
-                for (int i = colour ^ (j & 1); i < n; i += 2) {
-                    const int p = j*n+i, r = i+1 == n ? j*n : p+1, u = up+i;
-                    const I k = ey[r] - ey[p] - ex[u] + ex[p];
-                    const I d = relaxation(k, factor, denom, narrow);
-                    ex[p] -= d;
-                    ey[r] -= d;
-                    ex[u] += d;
-                    ey[p] += d;
-                    if (!small(ex[p]) || !small(ey[r]) || !small(ex[u]) || !small(ey[p]))
-                        return 2;
+    // On the vertex-centred meshes the source curl is odd under
+    // (i,j) -> (n-1-i,n-1-j), a colour-preserving half-turn. Nearest
+    // even is odd too. Store only one of each pair during relaxation.
+    const int rows = m == 1 ? n : n/2;
+    int error = 0;
+    // Each colour reads only neighbours of the opposite colour.
+#ifdef _OPENMP
+#pragma omp parallel if(n>=256) reduction(|:error)
+#endif
+    {
+        for (int t = 0; t < sweeps; ++t) {
+            for (int colour = 0; colour < 2; ++colour) {
+#ifdef _OPENMP
+#pragma omp for schedule(static)
+#endif
+                for (int j = 0; j < rows; ++j) {
+                    const int up = (j+1 == n ? 0 : j+1)*n;
+                    const int down = (j == 0 ? n-1 : j-1)*n;
+                    const I base = amplitude(j, first, m, charge)-amplitude(j+1, first, m, charge);
+                    for (int i = colour ^ (j & 1); i < n; i += 2) {
+                        const int p = j*n+i, r = i+1 == n ? j*n : p+1, left = i ? p-1 : p+n-1;
+                        const I above = m>1 && j==rows-1 ? -l[count-1-up-i] : l[up+i];
+                        const I below = m>1 && j==0 ? -l[n-1-i] : l[down+i];
+                        const I k = (i>=first && i<first+m ? base : 0)
+                                  + l[left]+l[r]+above+below-4*l[p];
+                        I d;
+                        if (n == 3072) {
+                            // (n-4)/(2n)=767/1536. Divide first to stay in i64.
+                            const I a = k < 0 ? -k : k;
+                            const I tail = (a%1536)*767;
+                            I q = (a/1536)*767 + tail/1536;
+                            const I rem = tail%1536;
+                            q += rem > 768 || (rem == 768 && (q&1));
+                            d = k < 0 ? -q : q;
+                        } else {
+                            d = relaxation(k, factor, denom, narrow);
+                        }
+                        const I v = l[p]+d;
+                        if (v <= -(I{1}<<58) || v >= (I{1}<<58)) error = 2;
+                        else l[p] = v;
+                    }
                 }
             }
         }
     }
+    if (error) return error;
+    if (m > 1)
+        for (int p = 0; p < count/2; ++p) l[count-1-p] = -l[p];
+    for (int j = 0; j < n; ++j) {
+        const int down = (j == 0 ? n-1 : j-1)*n;
+        for (int i = 0; i < n; ++i) {
+            const int p = j*n+i, left = i ? p-1 : p+n-1;
+            ex[p] += l[down+i]-l[p];
+            ey[p] = l[p]-l[left];
+            if (!small(ex[p]) || !small(ey[p])) return 2;
+        }
+    }
+    std::fill_n(l, count, 0);
     std::copy_n(g, 2*count, g+3*count);
     return 0;
 }
@@ -119,69 +162,88 @@ extern "C" int prepare(int n, I* g, I charge, I bias, int sweeps) {
 // Hf', raw', Px', Py', Lx, Ly, rounding, delivered, flux out, exterior
 // perturbation energy, exterior perturbation rounding, full perturbation
 // energy and exterior B'^2. Momentum includes 4, without the outer C.
-// On the refined grid each of two columns has three source rows.
+// On refined grids m columns span m+1 source rows.
 // The extended receipt adds full flux, interior Hf change and exterior rounding.
 static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
                         char* out, int fine, std::size_t fields) {
     if (!shape(n) || !g || !out || !small(charge) || !small(delta) || !small(bias)
         || !small(charge + delta) || radius < 1 || radius >= n/2) return 1;
-    if (fine && (charge % 2 || delta % 2)) return 1;
+    if (fine != 0 && fine != 1 && fine != 3) return 1;
     const int count = n*n, h = n/2, lo = h-radius, hi = h+radius;
-    const int first = fine ? h-1 : h;
-    const auto amplitude = [=](int j, I v) -> I {
-        if (j == h) return v;
-        if (fine) return (j == h-1 || j == h+1) ? v/2 : 0;
-        return j == h+1 ? v : 0;
-    };
+    const int m = fine+1, first = h-m/2, last = first+m-1;
+    if (charge % m || delta % m || radius < m/2) return 1;
+    const auto strength = [=](int j, I v) -> I { return amplitude(j, first, m, v); };
     const I *ex = g, *ey = g+count, *b = g+2*count;
     const I *x0 = g+3*count, *y0 = g+4*count;
     I *bn = g+5*count;
-    std::unique_ptr<I[]> tmp(new (std::nothrow) I[2*count]);
-    if (!tmp) return 3;
+    static thread_local std::unique_ptr<I[]> tmp;
+    static thread_local int capacity = 0;
+    if (capacity < count) {
+        tmp.reset(new (std::nothrow) I[2*count]);
+        capacity = tmp ? count : 0;
+    }
+    std::unique_ptr<Sums[]> sums(new (std::nothrow) Sums[n]);
+    if (!tmp || !sums) return 3;
+    int error = 0;
     I *xn = tmp.get(), *yn = xn+count;
     // Check the input domain before any difference, including neighbours.
+#ifdef _OPENMP
+#pragma omp parallel for if(n>=256) schedule(static) reduction(max:error)
+#endif
     for (int p = 0; p < 5*count; ++p)
-        if (!small(g[p])) return 2;
+        if (!small(g[p])) error = 2;
+    if (error) return error;
+#ifdef _OPENMP
+#pragma omp parallel for if(n>=256) schedule(static) reduction(max:error)
+#endif
     for (int j = 0; j < n; ++j) {
         const int up = (j+1 == n ? 0 : j+1)*n;
         for (int i = 0; i < n; ++i) {
             const int p = j*n+i, r = i+1 == n ? j*n : p+1;
             bn[p] = b[p] - quarter(ey[r] - ey[p] - ex[up+i] + ex[p]);
-            if (!small(bn[p])) return 2;
+            if (!small(bn[p])) error = 2;
         }
     }
+    if (error) return error;
+#ifdef _OPENMP
+#pragma omp parallel for if(n>=256) schedule(static) reduction(max:error)
+#endif
     for (int j = 0; j < n; ++j) {
         const int down = (j == 0 ? n-1 : j-1)*n;
-        const I row_j = amplitude(j, -delta);
+        const I row_j = strength(j, -delta);
         for (int i = 0; i < n; ++i) {
             const int p = j*n+i, l = i ? p-1 : p+n-1;
             // The vacuum intermediate fits i64 by the domain bound.
-            xn[p] = ex[p] + bn[p] - bn[down+i] - (i >= first && i <= h ? row_j : 0);
+            xn[p] = ex[p] + bn[p] - bn[down+i] - (i >= first && i <= last ? row_j : 0);
             yn[p] = ey[p] - bn[p] + bn[l];
-            if (!small(xn[p]) || !small(yn[p])) return 2;
+            if (!small(xn[p]) || !small(yn[p])) error = 2;
         }
     }
 
     Sums total{};
     W mean_x = 0, mean_y = 0;
+    if (error) return error;
+#ifdef _OPENMP
+#pragma omp parallel for if(n>=256) schedule(static) reduction(max:error) reduction(+:mean_x,mean_y)
+#endif
     for (int j = 0; j < n; ++j) {
         const int up = (j+1 == n ? 0 : j+1)*n, down = (j == 0 ? n-1 : j-1)*n;
-        const I c = amplitude(j, charge), dc = amplitude(j, delta);
-        const I cu = amplitude(j+1, charge), du = amplitude(j+1, delta);
-        // Every cell term is below 64*limit^2, so a row of <=1536
+        const I c = strength(j, charge), dc = strength(j, delta);
+        const I cu = strength(j+1, charge), du = strength(j+1, delta);
+        // Every cell term is below 64*limit^2, so a row of <=3072
         // terms is below 2^127. Check each box addition separately.
         Sums row{};
         for (int i = 0; i < n; ++i) {
             const int p = j*n+i, l = i ? p-1 : p+n-1, r = i+1 == n ? j*n : p+1;
             const int u = up+i, d = down+i;
-            const int s = (i == first) - (i == h+1);
+            const int s = (i == first) - (i == last+1);
             const I rho = s*c, next_rho = s*(c+dc);
-            const bool active = i >= first && i <= h;
+            const bool active = i >= first && i <= last;
             const I jx = active ? -dc : 0;
-            const I jleft = i > first && i <= h+1 ? -dc : 0;
+            const I jleft = i > first && i <= last+1 ? -dc : 0;
             if (ex[p]-ex[l]+ey[p]-ey[d] != rho || xn[p]-xn[l]+yn[p]-yn[d] != next_rho)
-                return 4;
-            if (next_rho-rho+jx-jleft) return 5;
+                error = std::max(error, 4);
+            if (next_rho-rho+jx-jleft) error = std::max(error, 5);
             mean_x += xn[p];
             mean_y += yn[p];
             const I curl = ey[r]-ey[p]-ex[u]+ex[p];
@@ -198,12 +260,12 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
             const W work = W(jx)*fx;
             // Right and top outward fluxes are B' Fy_right, -B' Fx_up.
             const W div = W(bn[p])*(fy_r-fx_u) - W(bn[l])*fy + W(bn[d])*fx;
-            if (hn-old_h + div != rounding-work) return 6;
+            if (hn-old_h + div != rounding-work) error = std::max(error, 6);
             row[0] += hn;
             row[1] += raw_n;
             row[2] += W(4)*bn[p]*(yn[p]+yn[r]);
             row[3] -= W(4)*bn[p]*(xn[p]+xn[u]);
-            const I rho_r = ((i == first-1) - (i == h))*c;
+            const I rho_r = ((i == first-1) - (i == last))*c;
             const I rho_u = s*cu;
             const I jx_u = active ? -du : 0;
             row[4] += W(ex[p])*(rho+rho_r) - W(defect)*(ey[p]+ey[r]);
@@ -233,13 +295,24 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
             }
             row[11] += dhn;
         }
+        sums[j] = row;
+    }
+    if (error) return error;
+    for (int j = 0; j < n; ++j) {
+        const auto& row = sums[j];
         for (std::size_t k = 0; k < row.size(); ++k)
             if (__builtin_add_overflow(total[k], row[k], &total[k])) return 7;
     }
-    if (mean_x != W(count)*bias + (fine ? 4 : 2)*(charge+delta) || mean_y) return 8;
+    if (mean_x != W(count)*bias + 2*m*(charge+delta) || mean_y) return 8;
     render(total, out, fields);
-    std::copy_n(xn, 2*count, g);
-    std::copy_n(bn, count, g+2*count);
+#ifdef _OPENMP
+#pragma omp parallel for if(n>=256) schedule(static)
+#endif
+    for (int j = 0; j < n; ++j) {
+        std::copy_n(xn+j*n, n, g+j*n);
+        std::copy_n(yn+j*n, n, g+count+j*n);
+        std::copy_n(bn+j*n, n, g+2*count+j*n);
+    }
     return 0;
 }
 

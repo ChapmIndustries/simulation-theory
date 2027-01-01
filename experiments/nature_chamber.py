@@ -120,6 +120,8 @@ def main() -> None:
         if f.tick % 131072 == 0:
             print(key, f"{f.tick * DT_FS / 8000:.2f} ps", round(time.process_time() - start), "cpu s",
                   sorted(series[-1]["counts"].items(), key=lambda kv: -kv[1])[:10], flush=True)
+    if series[-1]["tick"] != f.tick:
+        series.append({"tick": f.tick, "ps": round(f.tick * DT_FS / 8 / 1000, 4), "counts": census(f, ev)})
     bonds = [list(e) for e in ev.bonds]
     meta = {
         "chamber": key, "atoms": {"HONC"[e]: n for e, n in CHAMBERS[key].items()}, "seed": f.seed,

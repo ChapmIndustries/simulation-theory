@@ -1,4 +1,4 @@
-"""VALENCE_CHEMISTRY (24). Law 23 with a valence-aware bond order for C-H and N-H.
+"""VALENCE_CHEMISTRY (27). Law 23 with a valence-aware bond order for C-H and N-H.
 
 Laws 18-23 share one bond-order rule: a bond's attraction is divided by the
 root of the summed squared attractions of every bond touching either end.
@@ -43,7 +43,7 @@ from simtheory.contracts.reactive_md import nitrogen as air
 from simtheory.contracts.reactive_md.carbon import CH, CO, C, F, PARAM, KINDS, Q, _bend, _Arm, _mul, radial
 from simtheory.contracts.reactive_md.coordination import Graph, Species
 
-LAW, RULESET, DOMAIN = 24, 0x434D0017, b"st-chem-v23"
+LAW, RULESET, DOMAIN = 27, 0x434D001A, b"st-chem-v26"
 N, NH = air.N, 3
 CENTRES = {C: 4, N: 3}
 # Valence units each bond kind uses at a C or N centre (by kind index; 0 = ignored).

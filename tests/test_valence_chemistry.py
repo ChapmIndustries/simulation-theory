@@ -1,4 +1,4 @@
-"""Law 24 VALENCE_CHEMISTRY: worked examples of CONTRACT_ValenceChemistry_v0.1."""
+"""Law 27 VALENCE_CHEMISTRY: worked examples of CONTRACT_ValenceChemistry_v0.1."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def _binding(evaluate, sp: tuple[int, ...], xs: list[tuple[float, ...]]) -> floa
 
 
 def test_identity_and_export() -> None:
-    assert (LAW.ID, LAW.RULESET, LAW.DOMAIN) == (24, 0x434D0017, b"st-chem-v23")
+    assert (LAW.ID, LAW.RULESET, LAW.DOMAIN) == (27, 0x434D001A, b"st-chem-v26")
     sp = (C, H)
     x = _place([(0, 0, 0), (1.1, 0, 0)])
     old = mixed.Frame(BOX, sp, x, (b.ZERO,) * 2)

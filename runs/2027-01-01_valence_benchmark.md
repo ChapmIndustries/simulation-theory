@@ -1,4 +1,4 @@
-# Valence benchmark: laws 23 and 24 vs measured atomization energies
+# Valence benchmark: laws 23 and 27 vs measured atomization energies
 
 1 January 2027 · Claude · requested by Chris. Script
 `experiments/valence_benchmark.py`, table `2027-01-01_valence_benchmark.tsv`.
@@ -6,9 +6,9 @@ Static check, not a registered test. Each molecule is relaxed on the exact
 integer potential from a textbook geometry (20 Å box). Measured values are
 zero-point-exclusive atomization energies De from the Minnesota MGAE109
 database (best estimates, https://comp.chem.umn.edu/db/dbs/mgae109.html).
-Law 24 is [CONTRACT_ValenceChemistry_v0.1](../docs/contracts/CONTRACT_ValenceChemistry_v0.1.md).
+Law 27 is [CONTRACT_ValenceChemistry_v0.1](../docs/contracts/CONTRACT_ValenceChemistry_v0.1.md).
 
-| Molecule | Law 23 (eV) | Law 24 (eV) | Measured De (eV) | Law 24 error |
+| Molecule | Law 23 (eV) | Law 27 (eV) | Measured De (eV) | Law 27 error |
 |---|---:|---:|---:|---:|
 | CH | 3.643 | 3.643 | 3.650 | −0.2% |
 | CH₂ | 3.643 | 8.276 | 8.268 | +0.1% |
@@ -28,7 +28,7 @@ Law 24 is [CONTRACT_ValenceChemistry_v0.1](../docs/contracts/CONTRACT_ValenceChe
 | CO, CO₂, N₂, NO, CN | 11.245, 16.878, 9.905, 6.625, 7.852 | unchanged | 11.250, 16.895, 9.908, 6.622, 7.861 | ≤0.1% |
 
 Law 23 bound every CHₙ and NHₙ to the depth of one bond (relaxed bonds
-stretch until n bonds equal one), and hydrocarbons fell apart. Law 24 adds
+stretch until n bonds equal one), and hydrocarbons fell apart. Law 27 adds
 carbon valence 4 and nitrogen valence 3 to the C–H and N–H bond order with
 two fitted numbers (BETA for C and N, from CH₄ and NH₃); CH₂, CH₃ and NH₂
 are predictions. Molecules without C–H or N–H are bit-identical to law 23.

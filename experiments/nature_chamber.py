@@ -20,7 +20,7 @@ Both are listed in the note, not simulated.
     python experiments/nature_chamber.py cosmic OUT_DIR [TICKS] [LAW] [REPLICA]
     python experiments/nature_chamber.py heavy OUT_DIR [TICKS] [LAW] [REPLICA]
 
-LAW is 23 (MIXED_CHEMISTRY, default) or 24 (VALENCE_CHEMISTRY: carbon
+LAW is 23 (MIXED_CHEMISTRY, default) or 27 (VALENCE_CHEMISTRY: carbon
 valence 4, nitrogen valence 3). REPLICA (default 0) shifts the seed, so
 several 256-atom chambers run in parallel act as one larger chamber.
 
@@ -60,7 +60,7 @@ def genesis(key: str, law: int = 23, replica: int = 0) -> mixed.Frame:
     x = []
     for (i, j, k), _ in zip(sites, sp, strict=False):
         x.append(sub.vector(*(((2 * a + 1) * box // (2 * grid) + rng.randint(-jitter, jitter)) % box for a in (i, j, k))))
-    frame = valence.Frame if law == 24 else mixed.Frame
+    frame = valence.Frame if law == 27 else mixed.Frame
     return frame(box, tuple(sp), tuple(x), (b.ZERO,) * len(sp), seed=seed, temperature=mb.TEMP)
 
 
@@ -92,8 +92,8 @@ def main() -> None:
     target = int(sys.argv[3]) if len(sys.argv) > 3 else 3 * 1048576
     law = int(sys.argv[4]) if len(sys.argv) > 4 else 23
     replica = int(sys.argv[5]) if len(sys.argv) > 5 else 0
-    if law not in (23, 24) or replica < 0:
-        raise SystemExit("LAW is 23 or 24; REPLICA >= 0")
+    if law not in (23, 27) or replica < 0:
+        raise SystemExit("LAW is 23 or 27; REPLICA >= 0")
     out.mkdir(parents=True, exist_ok=True)
     start = time.process_time()
     f = genesis(key, law, replica)
@@ -126,7 +126,7 @@ def main() -> None:
     meta = {
         "chamber": key, "atoms": {"HONC"[e]: n for e, n in CHAMBERS[key].items()}, "seed": f.seed,
         "replica": replica, "side_angstrom": mb.SIDE, "bath_K": mb.TEMP,
-        "law": "VALENCE_CHEMISTRY law 24 (0x434D0017)" if law == 24 else "MIXED_CHEMISTRY law 23 (0x434D0016)",
+        "law": "VALENCE_CHEMISTRY law 27 (0x434D001A)" if law == 27 else "MIXED_CHEMISTRY law 23 (0x434D0016)",
         "ticks": f.tick, "ps": f.tick * DT_FS / 8 / 1000, "frame_root": f.root(),
         "peak_energy_defect_eV": peak / mb.DEN, "heat_removed_eV": heat / mb.DEN,
         "cpu_s": round(time.process_time() - start, 1), "final": series[-1]["counts"],

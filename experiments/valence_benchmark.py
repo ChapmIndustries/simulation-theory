@@ -1,4 +1,4 @@
-"""Static benchmark of laws 23 and 24 against measured atomization energies.
+"""Static benchmark of laws 23 and 27 against measured atomization energies.
 
 Each molecule is relaxed (numerical steepest descent on the exact integer
 potential, positions rounded to the Q = 2^32 grid) from a textbook geometry
@@ -9,7 +9,7 @@ D0 (with zero-point energy removed) is lower by the zero-point energy.
 
     python experiments/valence_benchmark.py OUT.tsv
 
-Writes one row per molecule with law-23 and law-24 binding, the measured
+Writes one row per molecule with law-23 and law-27 binding, the measured
 De and the relaxed first bond length. Takes about a minute.
 """
 
@@ -81,7 +81,7 @@ MOLECULES = {
 def energy(law: int, sp: tuple[int, ...], xs: list[list[float]]) -> float:
     """Potential in eV; zero for separated atoms."""
     x = tuple(tuple(int(round((10 + v) * Q)) % BOX for v in p) for p in xs)
-    f = valence.evaluate if law == 24 else mixed.evaluate
+    f = valence.evaluate if law == 27 else mixed.evaluate
     return f(sp, mixed.neighbours(BOX, x), seed=7, temperature=2000).potential / U
 
 
@@ -119,10 +119,10 @@ def relax(law: int, sp: tuple[int, ...], start: list[tuple[float, ...]], iters: 
 
 def main() -> None:
     out = sys.argv[1] if len(sys.argv) > 1 else None
-    lines = ["molecule\tlaw23_eV\tlaw24_eV\tmeasured_De_eV\tlaw24_error_pct\tlaw24_r1_A\trole"]
+    lines = ["molecule\tlaw23_eV\tlaw27_eV\tmeasured_De_eV\tlaw27_error_pct\tlaw27_r1_A\trole"]
     for name, (sp, start) in MOLECULES.items():
         old, _ = relax(23, sp, start)
-        new, x = relax(24, sp, start)
+        new, x = relax(27, sp, start)
         ref = MEASURED.get(name)
         de = f"{ref / KCAL:.3f}" if ref else ""
         err = f"{100 * (new - ref / KCAL) / (ref / KCAL):+.1f}" if ref else ""

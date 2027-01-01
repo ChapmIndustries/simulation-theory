@@ -1,7 +1,7 @@
-# VALENCE_CHEMISTRY v0.1 · law 24
+# VALENCE_CHEMISTRY v0.1 · law 27
 
-Ruleset `0x434D0017`, domain `st-chem-v23`. Experimental, not registered.
-Law 24 is [MIXED_CHEMISTRY (law 23)](CONTRACT_MixedChemistry_v0.1.md) with
+Ruleset `0x434D001A`, domain `st-chem-v26`. Experimental, not registered.
+Law 27 is [MIXED_CHEMISTRY (law 23)](CONTRACT_MixedChemistry_v0.1.md) with
 one change: the bond order of C–H and N–H bonds knows that carbon has
 valence 4 and nitrogen valence 3. Module `reactive_md/valence.py`.
 
@@ -62,8 +62,8 @@ half the norm in attraction amplitude and inside the inner radius.
 
 ## Frame hash
 
-Law-23 frame hash computed with law 24's domain, ruleset and ID, then
-BLAKE2b-256 personalized by `st-chem-v23` over ASCII `valence` and that
+Law-23 frame hash computed with law 27's domain, ruleset and ID, then
+BLAKE2b-256 personalized by `st-chem-v26` over ASCII `valence` and that
 32-byte hash.
 
 ## Worked examples (tests/test_valence_chemistry.py)

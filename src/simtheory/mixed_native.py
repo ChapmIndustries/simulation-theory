@@ -1,4 +1,4 @@
-"""Native driver for the mixed-chemistry chamber (laws 23 and 24).
+"""Native driver for the mixed-chemistry chamber (laws 23 and 27).
 
 Shared by experiments/mixed_box.py (RM-36) and experiments/nature_chamber.py:
 the exact 2000 K bath contact, the accelerated kernel experiments/_rm36.so
@@ -97,13 +97,13 @@ def library() -> tuple[Any, Any, Any, Any]:
 
 
 def valence_params() -> Any:
-    """Law 24 constants for the native kernel: alpha per kind, beta_N, beta_C, kappa."""
+    """Law 27 constants for the native kernel: alpha per kind, beta_N, beta_C, kappa."""
     alphas = [valence.alpha(k) if valence.NU[k] else 1 for k in range(10)]
     return (L * 13)(*alphas, valence.BETA[valence.N], valence.BETA[valence.C], valence.KAPPA)
 
 
 def advance(f: mixed.Frame, ticks: int) -> tuple[mixed.Frame, b.Evaluation, bytes, list[int]]:
-    """Native ticks for law 23, or law 24 when ``f`` is a valence.Frame."""
+    """Native ticks for law 23, or law 27 when ``f`` is a valence.Frame."""
     lib, tab, params, h = library()
     law = valence.VALENCE_CHEMISTRY if type(f) is valence.Frame else MIXED_CHEMISTRY
     n = len(f.x)

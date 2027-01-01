@@ -1,7 +1,8 @@
-"""Native-free law-24 differential, ledger and frozen sampling checks."""
+"""Native-free laws 24 and 25 differential, ledger and frozen sampling checks."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from fractions import Fraction
 from hashlib import sha256
@@ -11,11 +12,12 @@ import pytest
 from experiments import mixed_box as run
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_md as md
-from simtheory.contracts.reactive_md import mixed
+from simtheory.contracts.reactive_md import mixed, nitrogen as air, zeldovich_surfaces as z
 
 Q = b.Q
 SIDE = 18 * Q
 LAW = md.SCREENED_OXIDATION
+FLUX = md.ACTIVATED_OXIDATION
 SP = (1, 3, 1, 1)
 X = tuple[int, int, int]
 
@@ -129,3 +131,130 @@ def test_prereg_and_paired_initial_state() -> None:
     z = run.contact(new, new.forces(), run.NEW_BATH)[0]
     assert a.p == z.p and a.momentum() == z.momentum()
     assert tuple(z.species.count(i) for i in range(4)) == (67, 103, 32, 24)
+
+
+def test_activated_marks_3000_and_carbon_bins(monkeypatch: pytest.MonkeyPatch) -> None:
+    # At 3000 K the N preparation uses that temperature and the permanent ID.
+    seed, ids = 0x98AB, (51, 77, 10)
+    sp = (2, 3, 1)
+    n = z.draw(air.NOO, 3000, seed + 51)
+    assert n == 4 and z.draw(air.NOO, 2000, seed + 51) == 6
+    assert mixed.marks(sp, seed, 3000, ids) == (n, -1, -1)
+    assert mixed.BINS == 2**20 and 0 < mixed.WIDTHS[2] < mixed.BINS
+    # Digest 5f1b28ca4b6f38f1, first three little-endian 20-bit fields.
+    fields = (531295, 310434, 79983)
+    monkeypatch.setattr(mixed, "WIDTHS", fields)
+    assert mixed.sheet(seed, 77) == 0
+    for bit in range(3):
+        monkeypatch.setattr(mixed, "WIDTHS", tuple(w + (i == bit) for i, w in enumerate(fields)))
+        assert mixed.flux_marks(sp, seed, 3000, ids) == (n, 1 << bit, -1)
+    assert mixed.flux_marks(sp, seed, 3000)[1] != mixed.flux_marks(sp, seed, 3000, ids)[1]
+    with pytest.raises(ValueError, match="site ids"):
+        FLUX.evaluate(sp, {}, ids=(0, 0, 1))
+
+
+def _increment(sp: tuple[int, ...], x: tuple[X, ...]) -> tuple[int, tuple[X, ...]]:
+    edges = mixed.neighbours(SIDE, x)
+    base = mixed.evaluate(sp, edges)
+    ev = FLUX.evaluate(sp, edges)
+    assert base.bonds == ev.bonds
+    assert all(sum(v[k] for v in ev.kick) == 0 for k in range(3))
+    return ev.potential - base.potential, b.plus(ev.kick, base.kick, -1)
+
+
+@pytest.mark.parametrize("mask", range(8))
+def test_activated_channel_peaks_and_oh_exclusion(mask: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mixed, "WIDTHS", tuple(mixed.BINS if mask & (1 << i) else 0 for i in range(3)))
+    assert mixed.sheet(0, 1) == mask
+    closed = 6 * b.U
+    kb = Fraction("0.00008617333262145")
+    o2 = round(24000 * kb * 2**40) << 19 if mask & 1 else closed
+    ho2 = round(9030 * kb * 2**40) << 19 if mask & 2 else closed
+    atom = 0 if mask & 4 else closed
+    x = line()
+    assert _increment(SP[:3], x[:3]) == (atom, (b.ZERO,) * 3)
+    assert _increment(SP, x) == (o2, (b.ZERO,) * 4)
+    # Hydrogenation at either end of the donor switches the activation energy.
+    for j in (2, 3):
+        assert _increment((*SP, 0), (*x, (x[j][0], Q, 0))) == (ho2, (b.ZERO,) * 5)
+    for j in (0, 2):
+        # A bound H on either oxygen suppresses the bare-atom term.
+        assert _increment((*SP[:3], 0), (*x[:3], (x[j][0], Q, 0))) == (0, (b.ZERO,) * 4)
+    for boundary in (line(2 * Q), line(5 * Q // 2), line(s=2 * Q)):
+        assert _increment(SP, boundary) == (0, (b.ZERO,) * 4)
+    assert _increment(SP, line(t=17 * Q // 8)) == (atom, (b.ZERO,) * 4)
+    # A folded three-site triangle cannot double-count the bound O as an O2 partner.
+    folded = ((Q, 0, 0), b.ZERO, (9 * Q // 4, 0, 0))
+    assert _increment(SP[:3], folded) == (atom, (b.ZERO,) * 3)
+
+
+def test_activated_competing_half_tapers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mixed, "WIDTHS", (mixed.BINS, mixed.BINS, 0))
+    x = line(t=15 * Q // 8)
+    h = 7 * Q // 4 - Q // 5
+    # O-O, incoming O-H and donor O-H are each halfway through the taper.
+    coords = (*x, (x[2][0], h, 0), (x[3][0], SIDE - h, 0))
+    o2, ho2 = mixed.PEAKS
+
+    def half(v: int) -> int:
+        return round(Fraction(v, 2))
+
+    bare = half(half(mixed.CLOSED))
+    donor = half(ho2) + half(half(half(o2 - ho2)))
+    assert _increment((*SP, 0, 0), coords)[0] == (bare + donor) << 19
+
+
+def test_activated_product_rule_and_id_remap(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Closed O, open O2 and HO2. All three tapers vary simultaneously.
+    monkeypatch.setattr(mixed, "WIDTHS", (900000, 300000, 500000))
+    seed = 0x98AB
+    assert mixed.sheet(seed, 1) == 3 and mixed.sheet(seed, 2) == 5
+    a, c, j, k = line(17 * Q // 8, 7 * Q // 4, 15 * Q // 8)
+    h = 7 * Q // 4 - Q // 5
+    sp = (*SP, 0, 0, 0, 1)
+    x = (a, c, j, k, (a[0], h, 0), (j[0], h, 0), (k[0], SIDE - h, 0), (j[0], 0, 19 * Q // 10))
+    edges = mixed.neighbours(SIDE, x)
+    whole = FLUX.evaluate(sp, edges, seed=seed)
+    assert FLUX.evaluate(sp, dict(reversed(list(edges.items()))), seed=seed) == whole
+    order = (7, 4, 1, 5, 3, 0, 2, 6)
+    local = FLUX.evaluate(
+        tuple(sp[i] for i in order), mixed.neighbours(SIDE, tuple(x[i] for i in order)), seed=seed, ids=order
+    )
+    assert local.potential == whole.potential
+    assert local.kick == tuple(whole.kick[i] for i in order)
+    step = Q // 2**16
+    pulse = b.plus(whole.kick, mixed.evaluate(sp, edges).kick, -1)
+    assert all(any(v) for v in pulse)
+    for i, v in enumerate(pulse):
+        for axis in range(3):
+
+            def energy_at(delta: int, site: int = i, coord: int = axis) -> int:
+                moved = list(x)
+                d, e, f = ((p + delta * (m == coord)) % SIDE for m, p in enumerate(x[site]))
+                moved[site] = (d, e, f)
+                graph = mixed.neighbours(SIDE, tuple(moved))
+                return FLUX.potential(sp, graph, seed=seed) - mixed.evaluate(sp, graph).potential
+
+            slope = (energy_at(step) - energy_at(-step)) * Q / (2 * step * b.U)
+            assert math.isclose(-v[axis] / 2**28, slope, abs_tol=5e-6)
+
+
+def test_activated_receipt_and_inverse() -> None:
+    f = mixed.FluxFrame(SIDE, SP, line(17 * Q // 8), (b.ZERO,) * 4, seed=803, temperature=3000)
+    old = mixed.ScreenedFrame(SIDE, SP, f.x, f.p, seed=f.seed, temperature=f.temperature)
+    assert f.identity == (FLUX.DOMAIN, FLUX.RULESET, FLUX.ID) == (b"st-chem-v24", 0x434D0018, 25)
+    assert f.forces() == FLUX.evaluate(SP, mixed.neighbours(SIDE, f.x), seed=803, temperature=3000)
+    assert len({old.root(), f.root(), replace(f, seed=804).root(), replace(f, temperature=2500).root()}) == 4
+    assert f.step().undo() == f
+    parent = FLUX.start(f, Fraction(1, 10))
+    assert isinstance(parent.frame, mixed.FluxFrame) and parent.frame.seed == 803 and parent.frame.temperature == 3000
+    receipt = FLUX.audit_block(parent)
+    assert receipt.domain == FLUX.DOMAIN and receipt.ruleset == FLUX.RULESET
+    assert FLUX.verify(parent, receipt) == FLUX.apply_block(parent)
+    assert FLUX.undo(receipt) == parent
+    with pytest.raises(ValueError):
+        LAW.verify(LAW.start(old, Fraction(1, 10)), receipt)
+    with pytest.raises(ValueError):
+        FLUX.start(old, 0)
+    with pytest.raises(ValueError):
+        FLUX.verify(parent, replace(receipt, energies=(0,) * 9))

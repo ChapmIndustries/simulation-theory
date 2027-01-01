@@ -1,7 +1,8 @@
-"""Rebuild the IB conclusions from the compact artifacts without native code."""
+"""Rebuild the IB and JA conclusions from compact artifacts without native code."""
 
 import csv
 import json
+import math
 from collections import Counter
 from hashlib import sha256
 from pathlib import Path
@@ -145,3 +146,168 @@ def test_explorer_gates_and_audits(tmp_path: Path) -> None:
     assert payload["max_ref_error"] <= 1e-6
     ok = all(r["pass24"] == "1" for r in scores) and 10 * int(first["max_residual"]) <= box.DEN
     assert payload["verdict"] == ("PASS" if ok else "FAIL")
+
+
+def flux_rows(name: str) -> list[dict[str, str]]:
+    with (box.ROOT / "runs" / (box.STEM_C + name + ".tsv")).open(encoding="utf8", newline="") as f:
+        return list(csv.DictReader(f, delimiter="\t"))
+
+
+def test_flux_rates_and_quantization() -> None:
+    rates = box.box_rates()
+    assert tuple(rates) == box.CHANNELS
+    for j, r in enumerate(flux_rows("pilot")):
+        k = float(r["unthinned"])
+        assert box.mixed.WIDTHS[j] == round(box.reference(r["channel"]) * 2**20 / k)
+    assert box.mixed.WIDTHS[2] == round(box.reference("O") * 2**20 / (160 / 1024 * box.coefficient("O")))
+    for name, t in (("qct", 2000), ("2500", 2500), ("3000", 3000)):
+        results = flux_rows(name)
+        assert len(results) == (3 if t == 2000 else 1)
+        for j, r in enumerate(results):
+            channel = r["channel"]
+            n = int(r["N"])
+            assert channel == box.CHANNELS[j]
+            assert n == (512 if channel == "O" or t != 2000 else 1536)
+            hits = int(r["success"])
+            assert 0 < hits <= n
+            fore, back = json.loads(r["forward"]), json.loads(r["reverse"])
+            assert sum(fore.values()) == sum(back.values()) == n
+            if channel != "O":
+                assert hits == fore["product"] and n - fore["na"] == back["return"]
+                mu = 12 * (16383 / 1024) / (12 + 16383 / 1024)
+                scale = 2 * math.pi * 2.25**2 * math.sqrt(8 * box.qct.KB * t / (math.pi * box.qct.AMU * mu)) * 1e-9
+                scale *= math.exp(-box.mixed.PEAKS[j] / (2**40 * box.qct.KB * t))
+            else:
+                assert hits > int(r["retained200"])
+                scale = box.coefficient("O")
+            k = scale * int(r["width"]) / 2**20 * hits / n
+            assert math.isclose(float(r["k"]), k, rel_tol=1e-12)
+            assert 0 < float(r["lo95"]) <= k <= float(r["hi95"])
+            assert 1 / 3 <= float(r["ratio"]) <= 3
+            assert float(r["max_drift_eV"]) <= 0.1
+            if t == 2000:
+                assert math.isclose(rates[channel], box.lindemann(k) if channel == "O" else k, rel_tol=1e-12)
+    assert 0 < rates["O"] < float(flux_rows("qct")[2]["k"])
+
+
+def test_surface_time_reversal_and_rejection() -> None:
+    for name in ("O2", "HO2"):
+        rejected = accepted = 0
+        for seed in range(100, 126):
+            nonce = box.conditioned(seed, name, False)
+            assert box.mixed.sheet(nonce, 0) & (1 << box.CHANNELS.index(name))
+            pair = box.surface_pair(name, seed, nonce)
+            if pair is None:
+                rejected += 1
+                continue
+            accepted += 1
+            a, z = pair
+            ev = a.forces()
+            assert a.x == z.x and a.momentum() == z.momentum() == box.b.ZERO
+            assert box.b.plus(a.p, z.p) == box.sub.scale(ev.kick, -2)
+            assert box.energy(a, ev) == box.energy(z, ev)
+            assert a.step().undo() == a
+        assert rejected and accepted
+
+
+def test_four_pairs_and_audit_reconstruction(tmp_path: Path) -> None:
+    audit = flux_rows("audit")
+    snaps = flux_rows("series")
+    receipts = flux_rows("receipts")
+    assert len(receipts) == 8 and len(audit) == 8 * 384 and len(snaps) == 8 * 193
+    assert len({r["root"] for r in receipts}) == 8
+    for r in receipts:
+        law, draw = int(r["law"]), int(r["draw"])
+        assert int(r["placement"]) == 363231 + 1000 * draw
+        assert int(r["den"]) == box.DEN
+        if law == 25 and draw == 0:
+            assert r["replay"] == "identical"
+        for source, tag in ((audit, "audit"), (snaps, "census")):
+            subset = [
+                {k: v for k, v in a.items() if k not in ("law", "draw")}
+                for a in source
+                if (int(a["law"]), int(a["draw"])) == (law, draw)
+            ]
+            assert len(subset) == (384 if tag == "audit" else 193)
+            test = tmp_path / (tag + ".tsv")
+            box.write_table(test, [dict(a) for a in subset])
+            assert sha256(test.read_bytes()).hexdigest() == r[tag + "_sha256"]
+            if tag == "audit":
+                assert r["root"] == subset[-1]["root"]
+                assert max(int(a["peak_abs_segment"]) for a in subset) == int(r["max_residual"])
+                assert 10 * int(r["max_residual"]) <= box.DEN
+                for i, a in enumerate(subset, 1):
+                    assert int(a["tick"]) == i * 2048
+                    assert sum(int(a[k]) for k in ("gas", "heat", "defect")) == int(r["energy0"])
+            else:
+                box._census(test, list(range(0, 786433, 4096)))
+    for draw in range(4):
+        control = box.prepare(draw=draw, screened=True)
+        primary = box.prepare(draw=draw)
+        assert control.x == primary.x and control.forces() == primary.forces()
+        assert control.seed == primary.seed == 363233 + 1000 * draw
+        assert control.root() != primary.root()
+
+
+def test_pooled_gates_from_raw_counts() -> None:
+    snaps = flux_rows("series")
+    rates = box.box_rates()
+    target = ref.integrate(box.INITIAL, box.SIDE, [0, *box.POINTS], oxidation=rates)
+    gates = flux_rows("gates")
+    assert len(gates) == 24
+    assert {(int(r["law"]), int(r["tick"]), r["species"]) for r in gates} == {
+        (law, t, s) for law in (24, 25) for t in box.POINTS for s in ("H2O", "CO2", "OH", "NO")
+    }
+    for r in gates:
+        s = r["species"]
+        samples = [a for a in snaps if a["law"] == r["law"] and a["tick"] == r["tick"]]
+        assert [a["draw"] for a in samples] == list("0123")
+        assert [a[s] for a in samples] == [r["d" + i] for i in "0123"]
+        obs = sum(int(a[s]) for a in samples)
+        expected = 4 * target[int(r["tick"])][s]
+        assert math.isclose(expected, float(r["expected"]), abs_tol=1e-10)
+        lo, hi = ref.band(expected)
+        assert math.isclose(float(r["lo"]), lo, abs_tol=1e-10)
+        assert math.isclose(float(r["hi"]), hi, abs_tol=1e-10)
+        assert obs == int(r["observed"])
+        assert r["status"] == ("PASS" if lo <= obs <= hi else "FAIL")
+        assert float(r["halfstep_error"]) <= 1e-6
+
+
+def test_identity_table_tracks_snapshot_co2() -> None:
+    receipts = {(int(r["law"]), int(r["draw"])): r for r in flux_rows("receipts")}
+    hist = flux_rows("history")
+    assert len(hist) == 8
+    for row in hist:
+        assert int(row["checked"]) == 193
+        assert sum(json.loads(row["first_routes"]).values()) == int(row["distinct"]) <= int(row["entries"])
+    records = flux_rows("identities")
+    keys = set()
+    for item in records:
+        law, d, t, c, a, z = (int(item[k]) for k in ("law", "draw", "tick", "C", "O1", "O2"))
+        assert (law, d, t, c, a, z) not in keys
+        keys.add((law, d, t, c, a, z))
+        assert a < z and t in box.POINTS
+        start = int(item["spell_start"])
+        assert 0 < int(item["first_tick"]) <= start <= t
+        assert math.isclose(float(item["continuous_fs"]), (t - start) * box.qct.DT, abs_tol=1e-12)
+        if law == 25:
+            assert int(item["mark"]) == box.mixed.sheet(int(receipts[law, d]["preparation"]), c)
+        else:
+            assert item["mark"] == "NA"
+    for row in flux_rows("gates"):
+        if row["species"] == "CO2":
+            for d in range(4):
+                assert sum(
+                    (r["law"], r["draw"], r["tick"]) == (row["law"], str(d), row["tick"]) for r in records
+                ) == int(row[f"d{d}"])
+
+    nearby = flux_rows("proximity")
+    assert len(nearby) == len(keys)
+    for near in nearby:
+        key = tuple(int(near[k]) for k in ("law", "draw", "tick", "C", "O1", "O2"))
+        assert key in keys
+        keys.remove(key)
+        assert int(near["OH_inner"]) == int(float(near["OH_A"]) < 1.3)
+        assert int(near["clear_halo"]) == int(float(near["nearest_A"]) > box.hoco_saddle.HALO / box.Q)
+    assert not keys

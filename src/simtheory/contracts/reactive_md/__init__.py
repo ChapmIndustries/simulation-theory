@@ -44,6 +44,7 @@ from simtheory.contracts.reactive_md.blocks import (
 from simtheory.contracts.reactive_md.carbon import CARBON as CARBON
 from simtheory.contracts.reactive_md.hoco_path import HOCO_PATH as HOCO_PATH
 from simtheory.contracts.reactive_md.hoco_saddle import HOCO_SADDLE as HOCO_SADDLE
+from simtheory.contracts.reactive_md.mixed import ACTIVATED_OXIDATION as ACTIVATED_OXIDATION
 from simtheory.contracts.reactive_md.mixed import MIXED_CHEMISTRY as MIXED_CHEMISTRY
 from simtheory.contracts.reactive_md.mixed import SCREENED_OXIDATION as SCREENED_OXIDATION
 from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH as ZELDOVICH

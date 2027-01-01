@@ -1,4 +1,4 @@
-// RM-36. Optional little-endian LP64 accelerator for mixed.Frame.
+// RM-36/36b/36c. Optional little-endian LP64 accelerator for mixed.Frame.
 // Reuse RM-27's actual integer pair, angle and four-site kernels.
 #include "air_forces.hpp"
 #include <cstring>
@@ -40,6 +40,12 @@ struct Row {
     bool ho;
 };
 struct Arm {int site; Vec d;};
+// The displacement in every Arm runs from anchor to arm->site.
+struct Factor {
+    const Arm* arm;
+    int anchor;
+    L r,w,dw,slope;
+};
 struct Box {
     int n;
     L side;
@@ -53,7 +59,8 @@ struct Box {
     std::vector<I> sums;
     std::vector<int> first;
     std::vector<std::vector<Arm>> oxy,hyd,molecular;
-    bool screened=false;
+    std::vector<Factor> donors,factors;
+    bool screened=false,activated=false;
     std::vector<int> carbons;
     L counters[6]{};
     std::vector<int> stamp,links;
@@ -236,11 +243,73 @@ struct Box {
         }
         return total;
     }
+    static bool by_site(const Factor& a,const Factor& b){
+        return a.arm->site<b.arm->site;
+    }
+    void no_hydrogen(int o){
+        auto start=factors.size();
+        for(const auto& h:hyd[o]){
+            if(norm(h.d)>=sq(2*Q-Q/5)) continue;
+            L t=root(norm(h.d));
+            auto a=shape(7*Q/4,t+Q/5,F);
+            factors.push_back({&h,o,t,F-a[0],-a[2],0});
+        }
+        std::sort(factors.begin()+start,factors.end(),by_site);
+    }
+    // Law 25. Multiply the existing gradients before appending the
+    // new derivative. Reassociation would change the Q40 rounding.
+    L product_term(int c,const Arm& u,const Arm& v,L r,L s,L height){
+        if(!height) return 0;
+        auto z=shape(r-Q/2,s,height);
+        for(std::size_t i=0;i<factors.size();i++){
+            auto& f=factors[i];
+            if(!f.w && !f.dw) return 0;
+            z[1]=mul(z[1],f.w);
+            z[2]=mul(z[2],f.w);
+            for(std::size_t k=0;k<i;k++) factors[k].slope=mul(factors[k].slope,f.w);
+            f.slope=mul(z[0],f.dw);
+            z[0]=mul(z[0],f.w);
+        }
+        radial(v.site,c,v.d.data(),r,z[1]);
+        radial(u.site,c,u.d.data(),s,z[2]);
+        for(const auto& f:factors) radial(f.arm->site,f.anchor,f.arm->d.data(),f.r,f.slope);
+        return z[0];
+    }
+    I oxidation(int c,const Arm& u,const Arm& v){
+        if(norm(u.d)>=sq(2*Q) || norm(v.d)<=sq(2*Q) || norm(v.d)>=sq(5*Q/2)) return 0;
+        L r=root(norm(v.d)),s=root(norm(u.d));
+        const L ha=(mark[c]&4)?0:6*F;
+        const L h2=(mark[c]&1)?heights[3]:6*F;
+        const L hp=(mark[c]&2)?heights[4]:6*F;
+        donors.clear();
+        for(const auto& w:molecular[v.site]) if(w.site!=u.site){
+            L t=root(norm(w.d));
+            auto a=shape(7*Q/4,t-Q/8,F);
+            donors.push_back({&w,v.site,t,a[0],a[2],0});
+        }
+        std::sort(donors.begin(),donors.end(),by_site);
+        factors.clear();
+        for(const auto& f:donors) factors.push_back({f.arm,f.anchor,f.r,F-f.w,-f.dw,0});
+        no_hydrogen(v.site);
+        no_hydrogen(u.site);
+        I total=product_term(c,u,v,r,s,ha);
+        for(const auto& f:donors){
+            factors.clear();
+            factors.push_back(f);
+            total+=product_term(c,u,v,r,s,hp);
+            if(h2!=hp){
+                no_hydrogen(v.site);
+                no_hydrogen(f.arm->site);
+                total+=product_term(c,u,v,r,s,h2-hp);
+            }
+        }
+        return total;
+    }
     I forces(bool count){
         edges.clear(); rows.clear();
         for(auto& a:oxy) a.clear();
         for(auto& a:hyd) a.clear();
-        if(screened) for(auto& a:molecular) a.clear();
+        if(screened || activated) for(auto& a:molecular) a.clear();
         std::fill(j.begin(),j.end(),Vec{});
         I value=0;
         bool active=false,basin=false,open=false,closed=false,ho_mix=false;
@@ -251,7 +320,7 @@ struct Box {
             int t=kind[sp[a]][sp[b]];
             bool ho=sp[a]<=1 && sp[b]<=1;
             if(ho) edges.push_back({a,b,d});
-            if(screened && t==2 && dist<sq(2*Q)){
+            if(t==2 && ((screened && dist<sq(2*Q)) || (activated && dist<sq(17*Q/8)))){
                 molecular[a].push_back({b,reverse(d)});
                 molecular[b].push_back({a,d});
             }
@@ -295,6 +364,7 @@ struct Box {
             for(auto& v:arms) for(auto& u:arms) if(u.site!=v.site){
                 if(u.site<v.site) value+=bend(c,u,v);
                 if(screened) value+=screen(c,u,v);
+                if(activated) value+=oxidation(c,u,v);
                 for(auto& w:hyd[v.site]) value+=chain(c,u,v,w,active,basin);
             }
         }
@@ -317,13 +387,24 @@ struct Box {
         trace.clear();
         const std::vector<int> inventory(sp,sp+n);
         const bool vacuum=stat[6]!=0;
-        screened=stat[8]!=0;
+        check(stat[8]>=0 && stat[8]<=2,"oxidation selector");
+        screened=stat[8]==1;
+        activated=stat[8]==2;
+        if(activated) stat[9]=0;
         for(int i=0;i<n;i++) for(int k=0;k<3;k++){
             x[i][k]=pos[3*i+k]; p[i][k]=mom[3*i+k];
             check(x[i][k]>=0 && x[i][k]<side,"wrapped positions");
         }
         I old=0;
         for(int t=0;t<=ticks;t++){
+            // Observe any prior crossing on the time-reversed dividing-surface leg.
+            // The launch surface itself (t=0) must never veto the trajectory.
+            if(activated && vacuum && t>0 && n>=4 && sp[0]==3 && !stat[9]){
+                for(int i=2;i<n;i++) if(sp[i]==1 && norm(diff(0,i))<=sq(9*Q/4)){
+                    stat[9]=1;
+                    break;
+                }
+            }
             // Skin 0.5 A: at most 32 * 1/128 A per atom.
             if(t%32==0) rebuild();
             I v=forces(t>0);

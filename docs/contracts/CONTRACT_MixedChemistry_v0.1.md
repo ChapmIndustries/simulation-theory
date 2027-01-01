@@ -112,3 +112,87 @@ an intervention at a literature energy scale, with no fitted spin
 crossing or third-body stabilization law. See the
 [pre-registration](../../runs/2026-12-31_rm36b_REGISTRATION.md)
 and [test](../../runs/2026-12-31_rm36b.md).
+
+
+## ACTIVATED_OXIDATION · experimental law 25
+
+Use `mixed.FluxFrame`, `FluxBoundary`, `FluxReceipt`, ruleset
+`0x434D0018`, domain `st-chem-v24`. Derive energy, census bonds and
+initial kicks from law **23**. Replace the law-24 extra term in full.
+Keep the same frame fields, domain-separated root construction, units,
+permanent IDs, H/O substitution, N marks, integrator, boundary and
+audit. [RM-36c](../../runs/2027-01-01_rm36c.md) documents the calibration.
+This is an effective local surface family. It has no electronic dynamics
+or irreversible reaction command.
+
+### Incident sheets
+
+At C site c hash the concatenation of the unsigned 8-byte little-endian
+frame seed and the ASCII decimal permanent ID (no leading zeros). Use
+BLAKE2b, digest length 8, personalization `st-co-sheet`. Interpret the
+digest as unsigned little-endian. Take successive 20-bit fields starting
+at the low end. A field strictly below its width opens that channel.
+The mark is the sum of the open bit values. F = 2^40 as before.
+
+| Channel | Bit | Width / 1048576 | Open peak in Q40 |
+|---|---:|---:|---:|
+| O2 | 1 | 27167 | 2273965949316 |
+| HO2 | 2 | 28389 | 855579688430 |
+| O | 4 | 1109 | 0 |
+
+Closed peak for each is 6 F. Denote the resulting three integer heights
+by B, P and A respectively. The two open nonzero peaks are nearest-even
+F × (8617333262145 / 10^17) × (24000 or 9030). The small O fraction
+models the spin-forbidden crossing relative to measured unrestricted
+capture. Neither a 1/3 multiplicity guess nor a second suppression in
+the reference is warranted. The marks persist for the whole trajectory,
+including across bath events and changes of partner. In particular both
+ends of a donor use the same mark. Sparse marks on 24 carbons need not
+represent an ensemble well. A closed peak is finite.
+
+### Local potential and kick
+
+Use Q = 2^32, integer floor radii and the exact law-21 function
+`barrier` above. For each distinct ordered i–c···j (O–C···O)
+take r = cj within (2, 2.5) Å and s = ci below 2 Å. At j list every O
+neighbor k other than i within 2 Q + Q/8. Its factor D(j,k) is
+`barrier(7Q/4, jk - Q/8, F)` using value and last derivative.
+At any o in {i, j, k}, list H neighbors h within 2 Q − floor(Q/5).
+For W(o,h) use `barrier(7Q/4, oh + floor(Q/5), F)`. Let U(o) denote
+the **list** of complements of W(o,h), each (F − value, −derivative).
+Use strict cutoffs. Each list is individually sorted by increasing
+permanent neighbor ID. A missing list supplies no factors.
+
+Each row below contributes a separate term. For the last two rows,
+use each k from j's list once. Apply factors from left to right.
+For clarity, a list in the table means append its individual entries.
+
+| Height | Ordered factors |
+|---|---|
+| A | complements of all D(j,k), U(j), U(i) |
+| P | D(j,k) |
+| B − P | D(j,k), U(j), U(k) |
+
+Start each term at `barrier(r − Q/2, s, height)` with the two
+corresponding derivatives. For each factor (w,dw), multiply every
+existing derivative by w using nearest-even Q40 multiplication.
+Append M(old value,dw) on the factor edge, then replace the value
+by M(old value,w). Project each final derivative separately with the
+law-23 equal and opposite impulse, **before** summing rows. Add each
+value shifted left 19 to the Q59 potential. Keep the signed third row
+even for B < P. Do not combine rows before rounding. This resolves
+competing neighbors without discontinuous bond-state decisions. All
+edges lie in the old halo and all paths fit the periodic neighbor read.
+The native accelerator takes the same carbon marks from Python.
+
+On a linear isolated O–C···O–O approach with both bound arms at
+equilibrium the C–O peak above separated reagents is 2.068159983 eV on
+the open sheet. The extra term vanishes if the incoming oxygen instead
+has an intact OH arm and no other O donor. The HOCO_PATH terms themselves
+are unchanged. A dissociating OH in its 1.30–1.80 Å taper can expose
+the atomic barrier. An O–O arm with attached H interpolates to the
+lower peroxide peak when open. Several O donors contribute additively.
+This rule permits rearrangement and back reaction. A macroscopic
+activation energy fixes neither the unique molecular saddle geometry
+nor a microscopic spin probability. The 2.25 Å coordinate, closed
+peak and fitted bin widths are model choices.

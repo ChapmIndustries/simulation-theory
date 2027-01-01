@@ -15,6 +15,9 @@ from simtheory.contracts import reactive_bend as b
 from simtheory.contracts.lattice_em import DEN, RULESET_LATTICE_EM_V0, EMState, Grid, round_half_even_div
 
 RULESET = 0x454D0006
+SUBCYCLE32 = 0x454D0007
+SUBSTEPS = 32
+P_SCALE = 2 * SUBSTEPS
 A = 7 * b.Q
 D = A // 256
 R = 2 * D**2
@@ -125,21 +128,26 @@ def _products(frame: b.State, left: Vectors, right: Vectors) -> Fraction:
     return sum((Fraction(v, 4 * m * b.U) for v, m in zip(sums, b.MASS, strict=True)), Fraction())
 
 
-def _account(frame: b.State, em: EMState, f: b.Evaluation, electric: Vectors) -> Energy:
+def _account(frame: b.State, em: EMState, f: b.Evaluation, electric: Vectors, ruleset: int) -> Energy:
     cross = sum(em.bz[j][i] * em.curl_e(i, j) for j in range(em.height) for i in range(em.width))
     raw = Fraction(G * em.energy2(), SCALE)
-    kinetic = _products(frame, frame.p, b.plus(frame.p, b.plus(f.kick, electric)))
+    instant = _products(frame, frame.p, frame.p)
+    if ruleset == SUBCYCLE32:
+        instant /= P_SCALE**2
+        kinetic = instant
+    else:
+        kinetic = _products(frame, frame.p, b.plus(frame.p, b.plus(f.kick, electric)))
     v = Fraction(f.potential, b.U)
-    return Energy(raw - Fraction(G * cross, SCALE), kinetic, v, raw + v + _products(frame, frame.p, frame.p))
+    return Energy(raw - Fraction(G * cross, SCALE), kinetic, v, raw + v + instant)
 
 
-def _momentum(em: EMState, frame: b.State, support: Pair) -> Pair:
+def _momentum(em: EMState, frame: b.State, support: Pair, scale: int = 1) -> Pair:
     px, py, _ = frame.momentum()
-    x, y = SCALE * px + support[0], SCALE * py + support[1]
+    x, y = SCALE * px + scale * support[0], SCALE * py + scale * support[1]
     n = em.width
     for j in range(n):
         for i in range(n):
-            factor = IMPULSE * DEN * em.bz[j][i]
+            factor = scale * IMPULSE * DEN * em.bz[j][i]
             x += factor * (em.ey[j][i] + em.ey[j][(i + 1) % n])
             y -= factor * (em.ex[j][i] + em.ex[(j + 1) % n][i])
     return x, y
@@ -191,6 +199,35 @@ def _integer(x: int) -> bytes:
     return bytes([int(x < 0)]) + size.to_bytes(8, "little") + abs(x).to_bytes(size, "little")
 
 
+def _subcycle(frame: b.State, electric: Vectors, steps: int = SUBSTEPS) -> tuple[b.State, Fraction, Fraction]:
+    """Local Verlet with synchronous p in 1/64 units. Electric is constant per pass.
+
+    A shorter pass represents fewer 1/32 intervals, with electric already
+    expressed per original tick. Each drift and the full transit are bounded.
+    """
+    if type(steps) is not int or not 1 <= steps <= SUBSTEPS:
+        raise ValueError("substeps")
+    x, p = frame.x, frame.p
+    force = frame.forces().kick
+    we = wm = Fraction()
+    for _ in range(steps):
+        half = b.plus(p, b.plus(force, electric))
+        moved: list[b.Vector] = []
+        for pos, v, kind in zip(x, half, frame.species, strict=True):
+            dx, dy, _z = (b.nearest(t, P_SCALE * SUBSTEPS * b.MASS[kind]) for t in v)
+            if dx*dx + dy*dy > (b.Q // SUBSTEPS)**2:
+                raise ValueError("microdrift exceeds speed limit")
+            moved.append(((pos[0] + dx) % frame.box, (pos[1] + dy) % frame.box, 0))
+        x = tuple(moved)
+        fresh = b.local_evaluation(frame.box, frame.species, x).kick
+        end = b.plus(half, b.plus(fresh, electric))
+        left, right = b.plus(p, half), b.plus(half, end)
+        we += _products(frame, b.plus(left, right), electric)
+        wm += _products(frame, left, force) + _products(frame, right, fresh)
+        force, p = fresh, end
+    return b.State(frame.box, frame.species, x, p, frame.tick + 1), we / P_SCALE**2, wm / P_SCALE**2
+
+
 @dataclass(frozen=True, init=False)
 class State:
     """A committed boundary. Only genesis can choose a new reference energy."""
@@ -204,11 +241,14 @@ class State:
     chemical: b.Evaluation
     electric: Vectors
     energy: Energy
+    ruleset: int
 
     def __init__(
         self, frame: b.State, labels: Labels, em: EMState, band: Fraction,
-        *, support: Pair = (0, 0), reference: Fraction | None = None,
+        *, support: Pair = (0, 0), reference: Fraction | None = None, ruleset: int = RULESET,
     ) -> None:
+        if type(ruleset) is not int or ruleset not in (RULESET, SUBCYCLE32):
+            raise ValueError("unknown ChemistryEM ruleset")
         if type(frame) is not b.State or type(em) is not EMState or em.ruleset != RULESET_LATTICE_EM_V0:
             raise TypeError("expected bend and five-grid Yee states")
         frame.__post_init__()
@@ -234,7 +274,7 @@ class State:
             raise ValueError("exact energy band in [0, 0.1] eV required")
         f = frame.forces()
         kicks = _electric(em, frame, labels)
-        energy = _account(frame, em, f, kicks)
+        energy = _account(frame, em, f, kicks, ruleset)
         if not frame.tick:
             if support != (0, 0) or reference is not None:
                 raise ValueError("genesis accounts")
@@ -242,6 +282,7 @@ class State:
         if type(reference) is not Fraction or abs(energy.total - reference) > band:
             raise ValueError("energy band")
         object.__setattr__(self, "frame", frame)
+        object.__setattr__(self, "ruleset", ruleset)
         object.__setattr__(self, "labels", labels)
         object.__setattr__(self, "_grids", tuple(tuple(tuple(row) for row in g) for g in em.grids()))
         object.__setattr__(self, "support", support)
@@ -259,7 +300,7 @@ class State:
 
     def root(self) -> str:
         h = blake2b(digest_size=32, person=b"st-chem-em-v01")
-        h.update(RULESET.to_bytes(8, "little"))
+        h.update(self.ruleset.to_bytes(8, "little"))
         h.update(self.frame.root())
         h.update(self.em.state_root())
         h.update(bytes(q + 1 for q in self.labels))
@@ -271,18 +312,30 @@ class State:
     def step(self) -> tuple[State, Work]:
         """Check the complete candidate before returning it. No in-place writes to either input."""
         frame, old = self.frame, self.em
-        p = b.plus(frame.p, b.plus(self.chemical.kick, self.electric))
-        x = b.move(frame.x, p, frame.species, frame.box, 1)
-        moved = b.State(frame.box, frame.species, x, p, frame.tick + 1)
+        electric = self.electric
+        scale = 1
+        if self.ruleset == SUBCYCLE32:
+            scale = P_SCALE
+            trial, _, _ = _subcycle(frame, electric)
+            forecast = _advance(old, trial, self.labels, *current(frame, trial, self.labels))
+            predicted = _electric(forecast, frame, self.labels)
+            electric = tuple((b.nearest(x + u, 2), b.nearest(y + v, 2), 0)
+                             for (x, y, _), (u, v, _) in zip(electric, predicted, strict=True))
+            moved, we, wm = _subcycle(frame, electric)
+        else:
+            p = b.plus(frame.p, b.plus(self.chemical.kick, electric))
+            positions = b.move(frame.x, p, frame.species, frame.box, 1)
+            moved = b.State(frame.box, frame.species, positions, p, frame.tick + 1)
         jx, jy = current(frame, moved, self.labels)
         new = _advance(old, moved, self.labels, jx, jy)
-        support, delivered, rounding = _exchange(old, new, jx, jy, self.electric, self.support)
-        nxt = State(moved, self.labels, new, self.band, support=support, reference=self.reference)
-        if _momentum(old, frame, self.support) != _momentum(new, moved, support):
+        support, delivered, rounding = _exchange(old, new, jx, jy, electric, self.support)
+        nxt = State(moved, self.labels, new, self.band, support=support, reference=self.reference, ruleset=self.ruleset)
+        if _momentum(old, frame, self.support, scale) != _momentum(new, moved, support, scale):
             raise ValueError("momentum")
-        work = Work(_products(frame, p, b.plus(self.electric, nxt.electric)),
-                    _products(frame, p, b.plus(self.chemical.kick, nxt.chemical.kick)),
-                    Fraction(G * delivered, SCALE), Fraction(G * rounding, SCALE))
+        if self.ruleset == RULESET:
+            we = _products(frame, moved.p, b.plus(electric, nxt.electric))
+            wm = _products(frame, moved.p, b.plus(self.chemical.kick, nxt.chemical.kick))
+        work = Work(we, wm, Fraction(G * delivered, SCALE), Fraction(G * rounding, SCALE))
         if (nxt.energy.field - self.energy.field != work.rounding - work.delivered
                 or nxt.energy.kinetic - self.energy.kinetic != work.chemical + work.electric):
             raise ValueError("work")
@@ -291,6 +344,7 @@ class State:
 
 class ChemistryEMLaw:
     RULESET = RULESET
+    SUBCYCLE32 = SUBCYCLE32
     State = State
 
 

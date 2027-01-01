@@ -7,7 +7,7 @@ import csv
 import hashlib
 import math
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from decimal import Decimal, localcontext
 from fractions import Fraction
 from functools import cache
@@ -2409,12 +2409,18 @@ def ha_bond(g: Random, t: int, kind: int) -> tuple[b.Vector, int, int]:
             return u, rep - att, dr - da
 
 
-def ha_launch(c: int, sp: air.Species, u: h.Vecs, t: int, nonce: int, g: Random) -> law22.Frame | None:
+def ha_launch(c: int, sp: air.Species, u: h.Vecs, t: int, nonce: int, g: Random,
+              *, prepared: b.Vector | None = None) -> law22.Frame | None:
     mass = tuple(air.MASS[e] for e in sp)
     v = ha_com(u, mass)
     atom = ha_disk(g, v[0])
     kind, product_kind = HA_KINDS[c]
-    arm, potential, slope = ha_bond(g, t, kind)
+    if prepared is None:
+        arm, potential, slope = ha_bond(g, t, kind)
+    else:
+        arm = prepared
+        rep, att, dr, da = air.radial(kind, math.isqrt(b.dot(arm, arm)))
+        potential, slope = rep - att, dr - da
     length = math.isqrt(b.dot(arm, arm))
     j = tuple(b.nearest(-slope * q, length << 12) for q in arm)
     p: h.Vecs = (v[0], (v[1][0]-j[0], v[1][1]-j[1], v[1][2]-j[2]),
@@ -2626,7 +2632,8 @@ def ha_check_bin(row: Record, span: int) -> None:
     h.check(change == row["binding_ueV"], "well ledger")
 
 
-def ha_replay(rows: list[Record], flights: list[Record], length: int, *, sparse: bool = False) -> None:
+def ha_replay(rows: list[Record], flights: list[Record], length: int, *, sparse: bool = False,
+              split: bool = False, plan: _CellPlan | None = None) -> None:
     """Check raw encounters, or reproduce species and exchanges from just the archived events."""
     h.check(len(rows) == 8 and length > 0 and length % 8 == 0, "RM-35 duration")
     rep, t = rows[0]["rep"], rows[0]["T"]
@@ -2649,7 +2656,11 @@ def ha_replay(rows: list[Record], flights: list[Record], length: int, *, sparse:
             ids = ev["a"], ev["b"], ev["c"]
             h.check(ha_order(cell.sp, cell.atom, cell.slots[slot]) == (c, ids), "flight reactants")
             sp = tuple(cell.sp[i] for i in ids)
-            h.check(ha_sheet(sp, rep, trial) == (ev["nonce"], ev["sheet"]), "flight mark")
+            mark = (ia_sheet(sp, t, rep, row["branch"], trial, plan or IA_PLAN) if split
+                    else ha_sheet(sp, rep, trial))
+            h.check(mark == (ev["nonce"], ev["sheet"]), "flight mark")
+            if split:
+                h.check(all(ev[k] == row[k] for k in IA_AUDIT), "flight weight or branch")
             h.check(100 * abs(ev["defect"]) <= air.DEN and ev["ticks"] >= 0, "flight endpoints")
             worst = max(worst, abs(ev["defect"]))
             tally[f"run{c}"] += 1
@@ -2857,6 +2868,965 @@ def ha_contacts(root: Path) -> None:
     print("paired endpoint agreements", sum(r["same"] for r in rows), "of", len(rows))
 
 
+# RM-38. Same cell and observer, stratified continuation by NO bond count.
+IA_NAME = "2026-12-31_rm38"
+IA_PIN = "a28cf5ebd7f57af2e1ce5b17cbbcc3fe44d023b93e4e2b813e63519a9d2b95cb"
+IA_CONTROL = "6d55f471b55052130db761b65b9ca6817e995c69051df687957d575778d3bf0d"
+IA_LENGTH = {3000: 50331648, 3500: 8388608, 4500: 2719744}
+IA_BLOCK = 65536
+IA_MASS = {3000: 3, 3500: 3, 4500: 2}
+IA_AUDIT = ("T", "rep", "branch", "num", "den")
+IA_BUDGET: Any = None
+
+
+@dataclass(frozen=True)
+class _CellPlan:
+    name: str
+    pin: str
+    lengths: dict[int, int]
+    mass: dict[int, int]
+    seed_base: int
+    stride: int
+    offset: int
+    stem: str
+
+    def seed(self, t: int, rep: int) -> int:
+        return self.seed_base + 100*t + rep
+
+    def children(self, t: int, x: int) -> int:
+        ha_counts(x)
+        if t == 2500:
+            return 6 if x else 8
+        return ia_split(t, x)
+
+
+IA_PLAN = _CellPlan(IA_NAME, IA_PIN, IA_LENGTH, IA_MASS, 380000000, 8, 0, "ia")
+JB_PLAN = _CellPlan("2027-01-01_rm38b", "f75a8a304a21bbc0dba01dd908da9236bbc5221c1c70bff54a60e337b488f990",
+                    {2500: 268435456, 4500: 2719744}, {2500: 8, 4500: 2}, 381000000, 16, 1 << 23, "jb")
+
+
+def jb_pins() -> None:
+    ia_pins()
+    for path, digest in (
+        (Path(f"runs/{JB_PLAN.name}_REGISTRATION.md"), JB_PLAN.pin),
+        (Path(f"runs/{IA_NAME}_bins.tsv"), "c0b3d67fa5e52b82625e6197ff83285a684a53816fd0371746da09a3d86acb36"),
+        (Path("src/simtheory/contracts/reactive_md/zeldovich_surfaces.py"),
+         "ef957c522b9f9b88574ea8b7cfc41a7b2b870dd9259c95c941e932ab5fcec90a"),
+    ):
+        h.check(hashlib.sha256(path.read_bytes()).hexdigest() == digest, str(path))
+
+
+
+def ia_pins() -> None:
+    for p, pin in ((Path(f"runs/{IA_NAME}_REGISTRATION.md"), IA_PIN),
+                   (Path(f"runs/{HA_NAME}_scores.tsv"), IA_CONTROL), (FE_THERMO, FE_THERMO_PIN)):
+        h.check(hashlib.sha256(p.read_bytes()).hexdigest() == pin, str(p))
+
+
+def ia_split(t: int, x: int) -> int:
+    ha_counts(x)
+    return 2 if x else 3 if t == 4500 else 4
+
+
+def ia_sheet(sp: air.Species, t: int, rep: int, branch: int, trial: int,
+             plan: _CellPlan = IA_PLAN) -> tuple[int, int]:
+    if (t not in plan.lengths or not 0 <= rep < 16 or not 0 <= branch <= (8 if t == 2500 else 4)
+            or not 0 < trial <= plan.lengths[t]):
+        raise ValueError("RM-38 address")
+    key = (plan.offset + (t * 16 + rep) * plan.stride + branch) << 32
+    return _connected_mark(sp, (key + trial) << 8)
+
+
+def _connected_mark(sp: air.Species, first: int) -> tuple[int, int]:
+    for nonce in range(first, first+256):
+        s = law22.draw(sp, 0, nonce)
+        if s in (2, 3, 4):
+            return nonce, s
+    raise ArithmeticError("RM-38 mark exhaustion")
+
+
+@cache
+def ia_arm_kernel() -> Any:
+    import ctypes as ct
+
+    try:
+        fn = ct.CDLL(str(Path(__file__).with_name("_air.so"))).air_ia_arms
+    except (AttributeError, OSError):
+        return None
+    fn.argtypes = [h.INT, ct.c_double, ct.c_uint64, h.LP, h.L, h.LP, h.INT, ct.c_double, h.INT, h.INT, h.LP]
+    fn.restype = h.INT
+    return fn
+
+
+def ia_arms(c: int, t: int, seed: int, draws: Any, n: int, *, all_arms: bool = False) -> Any:
+    """One Q32 bond vector per flux admission, or zeros below the RM-35 energy floor."""
+    if c not in HA_CASES or t not in (2500, 3000, 3500, 4500) or not 0 <= seed < 2**64 or not 0 <= n <= 65536:
+        raise ValueError("RM-38 bond batch")
+    if len(draws) < 9*n:
+        raise ValueError("short RM-38 batch")
+    fn = ia_arm_kernel()
+    if fn is None:
+        raise RuntimeError("compile experiments/zeldovich.cpp as experiments/_air.so")
+    out = (h.L * (3*n))()
+    kind, product_kind = HA_KINDS[c]
+    depth, _, _, inner, _ = air.PARAM[kind]
+    err = fn(c, qct.KB*t, seed, draws, n, zc._knots(kind), inner, float(depth),
+             HA_DEPTH[product_kind], int(all_arms), out)
+    h.check(err == 0, f"RM-38 bond error {err}")
+    return out
+
+
+@cache
+def ia_kernel() -> Any:
+    import ctypes as ct
+
+    try:
+        fn = ct.CDLL(str(Path(__file__).with_name("_air_draw.so"))).air_ia_prepare
+    except (AttributeError, OSError):
+        return None
+    fn.argtypes = [ct.c_uint64]*3 + [ct.c_void_p]*8
+    fn.restype = ct.c_int
+    return fn
+
+
+@cache
+def ia_prob(t: int) -> Any:
+    import ctypes as ct
+
+    p = ha_active(t)
+    parts = [v for c in HA_CASES for v in (p[c].numerator, p[c].denominator)]
+    h.check(all(0 < x < 2**128 for x in parts), "RM-38 probability")
+    return (ct.c_uint64 * 16)(*(y for x in parts for y in divmod(x, 1 << 64)))
+
+
+class _IABatch:
+    """Speculate until the next exchange. All draws after it are discarded."""
+
+    def __init__(self) -> None:
+        import ctypes as ct
+
+        self.flux = [(h.L * (IA_BLOCK*9))() for _ in range(2)]
+        self.index = [(h.L * IA_BLOCK)() for _ in range(2)]
+        self.sums = (ct.c_uint64 * 27)()
+        self.fn = ia_kernel()
+        if self.fn is None:
+            raise RuntimeError("compile experiments/air_draw.cpp as experiments/_air_draw.so")
+
+    def prepare(self, cell: _HACell, seed: int, n: int) -> None:
+        order = [ha_order(cell.sp, cell.atom, edges) for edges in cell.slots]
+        self.meta = (h.L * 80)(*(v for c, ids in order for v in (HA_CASES.index(c) if c else -1, *ids)))
+        self.u = (h.L * 123)(*(v for row in cell.u for v in row))
+        self.draw(cell.t, seed, n)
+
+    def draw(self, t: int, seed: int, n: int) -> None:
+        code = self.fn(t, seed, n, self.meta, ia_prob(t), self.u, self.sums, *self.flux, *self.index)
+        h.check(code == 0, f"RM-38 proposal error {code}")
+
+    def candidates(self, t: int, seeds: list[int]) -> list[tuple[int, int, h.Vecs, b.Vector]]:
+        out: list[tuple[int, int, h.Vecs, b.Vector]] = []
+        for j, c in enumerate(HA_CASES):
+            count = self.sums[8+j]
+            if not count:
+                continue
+            data, tags = self.flux[j//2], self.index[j//2]
+            arms = ia_arms(c, t, seeds[j], data, count)
+            for k in range(count):
+                x, y, z = arms[3*k:3*k+3]
+                if x or y or z:
+                    u = tuple((data[i], data[i+1], data[i+2]) for i in (9*k, 9*k+3, 9*k+6))
+                    out.append((tags[k], c, u, (x, y, z)))
+        return sorted(out)
+
+    def commit(self, cell: _HACell, n: int, stats: dict[str, int]) -> None:
+        s = self.sums
+        stats["inert"] += n-sum(s[:4])
+        stats["connected"] += sum(s[4:8])
+        stats["admitted"] += sum(s[8:12])
+        stats["contacts"] += s[12]+s[13]
+        for j, c in enumerate(HA_CASES):
+            for i, key in enumerate(("try", "active", "flux")):
+                stats[f"{key}{c}"] += s[4*i+j]
+        for j, name in enumerate(GA_SPECIES):
+            stats["samples_"+name] += s[12+j]
+            stats["p2_"+name] += (s[17+2*j] << 64) + s[18+2*j]
+        for i, old in enumerate(cell.u):
+            q = self.u[3*i], self.u[3*i+1], self.u[3*i+2]
+            cell.heat += h.FACTOR[cell.sp[i]] * (b.dot(old, old)-b.dot(q, q))
+            for axis in range(3):
+                cell.recoil[axis] += old[axis]-q[axis]
+            cell.u[i] = q
+        cell.root.update(h.canonical([n, list(s), cell.u]))
+
+
+def ia_budget(token: float, limit: float = 13000) -> float:
+    now = time.process_time()
+    if IA_BUDGET is not None:
+        with IA_BUDGET.get_lock():
+            IA_BUDGET.value += now-token
+            if IA_BUDGET.value > limit:
+                raise TimeoutError("RM-38 CPU reserve")
+    return now
+
+
+def ia_init(budget: Any) -> None:
+    global IA_BUDGET
+    IA_BUDGET = budget
+
+
+def ia_segment(cell: _HACell, rep: int, branch: int, weight: Fraction, batch: _IABatch,
+               writer: Any, bins: list[Record], token: float, plan: _CellPlan = IA_PLAN) -> float:
+    t = cell.t
+    span = plan.lengths[t]//8
+    key = cell.seed*plan.stride + branch
+    subkey, geom = Random(2*key), Random(2*key+1)
+    info = dict(T=t, rep=rep, branch=branch, num=weight.numerator, den=weight.denominator)
+    cell.root.update(h.canonical([info, key]))
+    for part in (range(6, 8) if branch else range(6)):
+        stats = dict.fromkeys(HA_SUMS, 0)
+        worst = 0
+        first = cell.x
+        done, stop = part*span, (part+1)*span
+        while done < stop:
+            token = ia_budget(token)
+            n = min(stop-done, 2048 if cell.x % 2 else IA_BLOCK)
+            seed, *seeds = (subkey.getrandbits(64) for _ in range(5))
+            batch.prepare(cell, seed, n)
+            cell.root.update(h.canonical([done, n, seed, seeds]))
+            used, hit = n, None
+            for tag, c, u, arm in batch.candidates(t, seeds):
+                offset, slot = divmod(tag, 20)
+                trial = done + offset + 1
+                actual, ids = ha_order(cell.sp, cell.atom, cell.slots[slot])
+                h.check(c == actual and offset < n, "batch order")
+                sp = tuple(cell.sp[i] for i in ids)
+                nonce, sheet = ia_sheet(sp, t, rep, branch, trial, plan)
+                f = ha_launch(c, sp, u, t, nonce, geom, prepared=arm)
+                if f is None or f.sheet != sheet:
+                    raise ArithmeticError("RM-38 launch mismatch")
+                out, end, defect = ha_fly(c, f)
+                row = (*info.values(), trial, slot, *ids, c, nonce, sheet, *out, defect, f.root(), end.root())
+                writer.writerow(row)
+                cell.root.update(h.canonical(row))
+                worst = max(worst, abs(defect))
+                stats["integrated"] += 1
+                stats[f"run{c}"] += 1
+                stats["ticks"] += out[0]
+                stats[f"fate{out[1]}"] += 1
+                if out[1] == 1:
+                    stats[f"rxn{c}"] += 1
+                    if abs(c) == 7:
+                        stats[("d" if sheet == 2 else "q") + ("F" if c > 0 else "R")] += 1
+                    hit = c, slot, ids, out[5], u
+                    used = offset+1
+                    break
+            if used < n:
+                batch.prepare(cell, seed, used)
+            batch.commit(cell, used, stats)
+            stats[f"at{cell.x}"] += used
+            if hit is not None:
+                c, slot, ids, pair, accepted = hit
+                h.check(tuple(cell.u[i] for i in ids) == accepted, "truncated batch")
+                stats[f"at{cell.x}"] -= 1
+                cell.exchange(c, slot, ids, pair)
+                stats[f"at{cell.x}"] += 1
+            done += used
+        stats["skipped"] = stats["admitted"]-stats["integrated"]
+        cell.check()
+        cell.root.update(h.canonical([cell.u, cell.slots, cell.atom, cell.heat, cell.binding, cell.recoil, stats]))
+        bins.append(dict(**info, key=key, eighth=part+1, start_NO=first, end_NO=cell.x, **stats,
+                         max_defect=worst, heat=cell.heat, binding_ueV=cell.binding,
+                         Px=cell.recoil[0], Py=cell.recoil[1], Pz=cell.recoil[2], chain=cell.root.hexdigest()))
+    return ia_budget(token)
+
+
+def ia_run(task: tuple[Path, int, int, _CellPlan]) -> Record:
+    from copy import copy
+
+    root, t, rep, plan = task
+    start = time.process_time()
+    cell = _HACell(rep, t)
+    cell.seed = plan.seed(t, rep)
+    cell.root = hashlib.sha256(h.canonical([plan.pin, cell.seed, cell.sp, cell.slots, cell.atom]))
+    batch = _IABatch()
+    raw = root / f"{plan.stem}{t}_{rep:02d}.tsv"
+    bins = raw.with_suffix(".bins")
+    rows: list[Record] = []
+    mass = plan.mass[t]
+    with raw.open("x", newline="") as f:
+        writer = csv.writer(f, delimiter="\t", lineterminator="\n")
+        writer.writerow((*IA_AUDIT, *HA_FLIGHT))
+        token = ia_segment(cell, rep, 0, Fraction(mass), batch, writer, rows, start, plan)
+        m = plan.children(t, cell.x)
+        for j in range(1, m+1):
+            child = copy(cell)
+            child.u, child.slots, child.recoil = cell.u.copy(), cell.slots.copy(), cell.recoil.copy()
+            child.root = cell.root.copy()
+            token = ia_segment(child, rep, j, Fraction(mass, m), batch, writer, rows, token, plan)
+    save(bins, rows)
+    audit = dict(T=t, rep=rep, seed=cell.seed, split=cell.x, m=m, raw=raw.name, bytes=raw.stat().st_size,
+                 sha256=hashlib.sha256(raw.read_bytes()).hexdigest(), bins=hashlib.sha256(bins.read_bytes()).hexdigest(),
+                 chain=hashlib.sha256(h.canonical([r["chain"] for r in rows])).hexdigest(),
+                 cpu_s=round(time.process_time()-start, 6))
+    print("completed", t, rep, audit["cpu_s"], "CPU s", flush=True)
+    return audit
+
+
+def ia_simulate(root: Path, jobs: int, plan: _CellPlan = IA_PLAN) -> None:
+    import multiprocessing as mp
+
+    ctx = mp.get_context("fork")
+    budget = ctx.Value("d", 0.0)
+    tasks = [(root, t, rep, plan) for rep in range(16) for t in plan.lengths]
+    with ctx.Pool(jobs, initializer=ia_init, initargs=(budget,)) as pool:
+        records = pool.map(ia_run, tasks, chunksize=1)
+    save(root / f"{plan.name}_audit.tsv", records)
+    print("RM-38 process CPU s", sum(r["cpu_s"] for r in records))
+
+
+
+def ia_master(p: dict[int, Fraction]) -> tuple[Fraction, ...]:
+    """Stationary law by adjacent fluxes. The common 1/20 cancels."""
+    if set(p) != set(HA_CASES) or not all(0 < x <= 1 for x in p.values()):
+        raise ValueError("four nonzero conditional probabilities required")
+    weights = [Fraction(1)]
+    for x in range(9):
+        _, _, nn, oo, _ = ha_counts(x)
+        up = oo*p[7] if x % 2 else nn*p[6]
+        down = (x+1)*p[-7 if x % 2 else -6]
+        weights.append(weights[-1]*up/down)
+    return tuple(v/sum(weights) for v in weights)
+
+
+def ia_fit(rows: list[Record]) -> tuple[dict[int, Fraction], tuple[Fraction, ...]]:
+    h.check(all(r["branch"] == 0 and 1 <= r["eighth"] <= 6 for r in rows), "training leak")
+    def count(key: str) -> int:
+        return sum(int(r[key]) for r in rows)
+    if any(count(f"try{c}") <= 0 for c in HA_CASES):
+        raise ValueError("no training exposure")
+    p = {c: Fraction(count(f"rxn{c}"), count(f"try{c}")) for c in HA_CASES}
+    return p, ia_master(p)
+
+
+def ia_predict(t: int, rows: list[Record]) -> tuple[Record, list[Record]]:
+    h.check(len(rows) == 96 and {r["T"] for r in rows} == {t}, "training length")
+    prediction: Record = dict(T=t, C=HA_C)
+    rates: list[Record] = []
+    for c in HA_CASES:
+        n = sum(r[f"try{c}"] for r in rows)
+        hits = sum(r[f"rxn{c}"] for r in rows)
+        h.check(0 <= hits <= n, "training counts")
+        prob = Fraction(hits, n) if n else None
+        rates.append(dict(T=t, case=c, selections=n, hits=hits, probability=str(prob) if n else None,
+                          k=HA_C*float(prob) if prob is not None else None,
+                          binomial_SE=HA_C*math.sqrt(float(prob*(1-prob)/n)) if prob is not None else None))
+    if any(not r["hits"] for r in rates):
+        h.check(all(r["branch"] == 0 and 1 <= r["eighth"] <= 6 for r in rows), "training leak")
+        prediction.update(dict.fromkeys(("K6", "K7", "Knet", "NO", "root_jackknife_SE"), math.nan))
+        prediction.update({f"p{i}": math.nan for i in range(10)})
+        return prediction, rates
+    p, dist = ia_fit(rows)
+    k6, k7 = p[6]/p[-6], p[7]/p[-7]
+    mean = sum(x*v for x, v in enumerate(dist))
+    prediction.update(K6=float(k6), K7=float(k7), Knet=float(k6*k7), NO=float(mean))
+    # Prefix-only stratified delete-one jackknife. Each start retains weight 1/2
+    # in the original sampling design. Rescale the seven retained blocks.
+    variance = 0.0
+    for side in (0, 1):
+        estimates: list[float] = []
+        for omit in range(side*8, side*8+8):
+            def tally(key: str, omitted: int = omit, group: int = side) -> int:
+                return sum((8 if r["rep"]//8 == group else 7)*r[key] for r in rows if r["rep"] != omitted)
+            if any(tally(f"try{c}") <= 0 or tally(f"rxn{c}") <= 0 for c in HA_CASES):
+                variance = math.nan
+                break
+            leave_p = {c: Fraction(tally(f"rxn{c}"), tally(f"try{c}")) for c in HA_CASES}
+            estimates.append(float(sum(x*v for x, v in enumerate(ia_master(leave_p)))))
+        if estimates:
+            avg = sum(estimates)/len(estimates)
+            variance += 7/8 * sum((v-avg)**2 for v in estimates)
+    prediction["root_jackknife_SE"] = math.sqrt(variance)
+    for source in ("model", "JANAF"):
+        ref = ha_ref(t, source)
+        for name in ("K6", "K7", "NO", "cell_NO"):
+            prediction[f"{source}_{name}"] = ref[name]
+        prediction[f"{source}_Knet"] = ref["K6"]*ref["K7"]
+        for name in ("K6", "K7", "Knet"):
+            prediction[f"{name}_over_{source}"] = prediction[name]/prediction[f"{source}_{name}"]
+    prediction.update({f"p{x}": float(v) for x, v in enumerate(dist)})
+    return prediction, rates
+
+
+def ia_weight(row: Record) -> Fraction:
+    return Fraction(row["num"], row["den"])
+
+
+def ia_window(rows: list[Record]) -> Record:
+    """Keep exposure, moment sums and counting variances exact up to display."""
+    if not rows:
+        raise ValueError("empty RM-38 window")
+    weights = [ia_weight(r) for r in rows]
+
+    def total(name: str, power: int = 1) -> Fraction:
+        return sum((w**power * r[name] for r, w in zip(rows, weights, strict=True)), Fraction(0))
+
+    hist = [total(f"at{x}") for x in range(10)]
+    trials = sum(hist)
+    h.check(trials > 0, "RM-38 empty time")
+    out: Record = dict(exposure=trials, raw=sum(r["fate1"] for r in rows), weighted=total("fate1"),
+                       w2=total("fate1", 2), integrated=sum(r["integrated"] for r in rows))
+    out["ess"] = float(out["weighted"]**2/out["w2"]) if out["w2"] else 0.0
+    for x, v in enumerate(hist):
+        out[f"p{x}"] = float(v/trials)
+    for i, (s, mass) in enumerate(zip(GA_SPECIES, GA_MOL_MASS, strict=True)):
+        out[s] = float(sum(v*ha_counts(x)[i] for x, v in enumerate(hist))/trials)
+        contacts = total(f"samples_{s}")
+        out[f"raw_{s}"] = sum(r[f"samples_{s}"] for r in rows)
+        out[f"n_{s}"] = contacts
+        moment = total(f"p2_{s}")
+        out[f"T_{s}"] = ga_thermal(moment.numerator*contacts.denominator, mass, contacts.numerator*moment.denominator)
+    for c in (6, 7):
+        a, b_ = f"rxn{c}", f"rxn{-c}"
+        f, rcount = total(a), total(b_)
+        rf, rr = (sum(d[k] for d in rows) for k in (a, b_))
+        out[f"rawF{c}"], out[f"rawR{c}"] = rf, rr
+        out[f"F{c}"], out[f"R{c}"] = f, rcount
+        out[f"roots{c}"] = len({r["rep"] for r in rows if r[a]+r[b_]})
+        v = total(a, 2)+total(b_, 2)
+        out[f"w2_{c}"] = v
+        out[f"band{c}"] = 3*math.sqrt(v)
+        out[f"raw_band{c}"] = 3*math.sqrt(rf+rr)
+        out[f"balance{c}"] = (f-rcount)**2 <= 9*v
+        out[f"raw_balance{c}"] = (rf-rr)**2 <= 9*(rf+rr)
+    for key in ("dF", "dR", "qF", "qR"):
+        out[key] = total(key)
+    return out
+
+
+def ia_local(t: int, roots: list[Record], late: Record, plan: _CellPlan = IA_PLAN) -> Record:
+    from statistics import mean, stdev
+
+    h.check([r["rep"] for r in roots] == list(range(16)), "RM-38 roots")
+    h.check(all(r["exposure"] == plan.mass[t]*plan.lengths[t]//4 for r in roots)
+            and sum(r["exposure"] for r in roots) == late["exposure"], "RM-38 time")
+    groups = [[r["NO"] for r in group] for group in (roots[:8], roots[8:])]
+    lo, hi = map(mean, groups)
+    lo_se, hi_se = (stdev(g)/math.sqrt(8) for g in groups)
+    h.check(math.isclose(late["NO"], (lo+hi)/2, abs_tol=1e-12), "RM-38 equal starts")
+    model = ha_ref(t, "model")["NO"]
+    ratio = late["NO"]/model
+    info = late["raw"] >= 150 and late["weighted"] >= 150 and all(
+        late[f"rawF{c}"]+late[f"rawR{c}"] >= 20 and late[f"roots{c}"] >= 2 for c in (6, 7))
+    errors: list[float] = []
+    for s in GA_SPECIES:
+        v = late[f"T_{s}"]
+        if v is None or not math.isfinite(v) or v <= 0 or late[f"raw_{s}"] < 1000:
+            info = False
+        else:
+            errors.append(abs(v-t)/t)
+    converged = min(lo, hi) > 0 and max(lo, hi) <= 1.5*min(lo, hi)
+    abundance = 0.5 <= ratio <= 2
+    thermal = len(errors) == 5 and max(errors) <= 0.03
+    passed = converged and abundance and late["balance6"] and late["balance7"] and thermal
+    return dict(T=t, low=lo, high=hi, low_SE=lo_se, high_SE=hi_se, pooled_SE=math.hypot(lo_se, hi_se)/2,
+                start_factor=max(lo, hi)/min(lo, hi) if min(lo, hi) else math.inf, converged=converged,
+                model=model, ratio=ratio, abundance=abundance, max_error=max(errors, default=None), thermal=thermal,
+                information=info, local="INCONCLUSIVE" if not info else "PASS" if passed else "FAIL", **late)
+
+
+def ia_control(score: Record) -> Record:
+    h.check(score["T"] == 4500, "RM-38 control T")
+    ref = eb_read(Path(f"runs/{HA_NAME}_scores.tsv"))[0]
+    mean = float(ref["NO"])
+    se = math.hypot(float(ref["low_SE"]), float(ref["high_SE"]))/2
+    band = 3*math.hypot(se, score["pooled_SE"])
+    ratio = score["NO"]/mean
+    agrees = 2/3 <= ratio <= 1.5 and abs(score["NO"]-mean) <= band
+    return dict(control_NO=mean, control_SE=se, enhanced_over_control=ratio, control_band=band,
+                control="INCONCLUSIVE" if not score["information"] else "PASS" if agrees else "FAIL")
+
+
+def ia_verdict(local: str, control: str) -> str:
+    if "INCONCLUSIVE" in (local, control):
+        return "INCONCLUSIVE"
+    return "PASS" if local == control == "PASS" else "FAIL"
+
+
+
+def ia_replay(rows: list[Record], flights: list[Record], *, sparse: bool = False,
+              plan: _CellPlan = IA_PLAN) -> None:
+    """Rebuild each leaf from the common prefix, including identity changes."""
+    t, rep = rows[0]["T"], rows[0]["rep"]
+    h.check(t in plan.lengths and 0 <= rep < 16 and len(rows) >= 6, "RM-38 header")
+    m = plan.children(t, rows[5]["end_NO"])
+    branches = [0]*6 + [j for j in range(1, m+1) for _ in range(2)]
+    h.check([r["branch"] for r in rows] == branches, "RM-38 split")
+    h.check(all(0 <= e["branch"] <= m for e in flights), "unknown leaf")
+    h.check(all(a["branch"] <= b_["branch"] for a, b_ in zip(flights, flights[1:])), "leaf order")
+    prefix = [e for e in flights if not e["branch"]]
+    for r in rows:
+        j = r["branch"]
+        w = Fraction(plan.mass[t], m if j else 1)
+        h.check((r["num"], r["den"]) == (w.numerator, w.denominator), "RM-38 split weight")
+        h.check(r["key"] == plan.seed(t, rep)*plan.stride+j, "stream domain")
+    for j in range(1, m+1):
+        path = [r for r in rows if r["branch"] in (0, j)]
+        events = prefix + [e for e in flights if e["branch"] == j]
+        ha_replay(path, events, plan.lengths[t], sparse=sparse, split=True, plan=plan)
+
+
+def ia_load(root: Path, plan: _CellPlan = IA_PLAN) -> tuple[list[Record], list[Record]]:
+    audits = eb_read(root / f"{plan.name}_audit.tsv")
+    h.check([(int(r["T"]), int(r["rep"])) for r in audits] ==
+            [(t, rep) for rep in range(16) for t in plan.lengths], "RM-38 census")
+    series: list[Record] = []
+    events: list[Record] = []
+    for audit in audits:
+        t, rep = int(audit["T"]), int(audit["rep"])
+        raw = root / f"{plan.stem}{t}_{rep:02d}.tsv"
+        bins = raw.with_suffix(".bins")
+        h.check(audit["raw"] == raw.name and int(audit["bytes"]) == raw.stat().st_size, "RM-38 size")
+        for path, name in ((raw, "sha256"), (bins, "bins")):
+            h.check(hashlib.sha256(path.read_bytes()).hexdigest() == audit[name], str(path))
+        rows = [ha_parse(r) for r in eb_read(bins)]
+        flights = [ha_parse(e) for e in eb_read(raw)]
+        h.check(rows[0]["T"] == t and rows[0]["rep"] == rep and int(audit["seed"]) == plan.seed(t, rep),
+                "RM-38 identity")
+        h.check(rows[5]["end_NO"] == int(audit["split"]) and plan.children(t, int(audit["split"])) == int(audit["m"]),
+                "RM-38 clone count")
+        h.check(hashlib.sha256(h.canonical([r["chain"] for r in rows])).hexdigest() == audit["chain"], "chain")
+        ia_replay(rows, flights, plan=plan)
+        series.extend(rows)
+        events.extend(e for e in flights if e["fate"] == 1)
+    return series, events
+
+
+def jb_gate(score: Record, master: float | None) -> Record:
+    """The master is an additional gate. Missing directions cannot pass."""
+    valid = master is not None and math.isfinite(master) and master > 0
+    ratio = master/score["NO"] if valid and master is not None and score["NO"] > 0 else math.inf
+    agrees = 2/3 <= ratio <= 1.5
+    info = score["information"] and valid
+    complete = ia_verdict(score["local"], "PASS" if agrees else "FAIL") if info else "INCONCLUSIVE"
+    return dict(master_NO=master, master_over_late=ratio, master_agrees=agrees, information=info,
+                with_master=complete)
+
+
+def ia_tables(series: list[Record], plan: _CellPlan = IA_PLAN) -> dict[str, list[Record]]:
+    master: list[Record] = []
+    rates: list[Record] = []
+    for t in plan.lengths:
+        training = [r for r in series if r["T"] == t and r["branch"] == 0]
+        h.check(sorted((r["rep"], r["eighth"]) for r in training)
+                == list(product(range(16), range(1, 7))), "RM-38 training census")
+        prediction, directions = ia_predict(t, training)
+        if plan == JB_PLAN:
+            if math.isfinite(prediction["NO"]):
+                p, _ = ia_fit(training)
+                low, high = jb_transient(p, plan.lengths[t])
+            else:
+                low = high = math.nan
+            prediction.update(transient_0=low, transient_8=high)
+        else:
+            h.check(math.isfinite(prediction["NO"]), "missing RM-38 training direction")
+        master.append(prediction)
+        rates.extend(directions)
+
+    roots: list[Record] = []
+    scores: list[Record] = []
+    approach: list[Record] = []
+    for t, prediction in zip(plan.lengths, master, strict=True):
+        data = [r for r in series if r["T"] == t]
+        late = [r for r in data if r["branch"]]
+        replicas = [dict(T=t, rep=i, start=8*(i//8), **ia_window([r for r in late if r["rep"] == i]))
+                    for i in range(16)]
+        roots.extend(replicas)
+        pooled = ia_window(late)
+        score = ia_local(t, replicas, pooled, plan)
+        if plan == JB_PLAN:
+            score.update(jb_gate(score, prediction["NO"]))
+        scores.append(score)
+        for start in (0, 8):
+            selected = [r for r in data if 8*(r["rep"]//8) == start]
+            for j in range(1, 10):
+                window = ia_window([r for r in selected if (r["branch"] > 0 if j == 9 else r["eighth"] == j)])
+                approach.append(dict(T=t, start=start, eighth="late" if j == 9 else str(j), **window))
+            prediction[f"late_{start}"] = window["NO"]
+            prediction[f"delta_{start}"] = window["NO"]-prediction["NO"]
+            prediction[f"TV_{start}"] = 0.5*sum(abs(window[f"p{x}"]-prediction[f"p{x}"]) for x in range(10))
+        prediction["late"] = score["NO"]
+        prediction["late_over_master"] = score["NO"]/prediction["NO"]
+        prediction["TV_pooled"] = 0.5*sum(abs(score[f"p{x}"]-prediction[f"p{x}"]) for x in range(10))
+    check = ia_control(scores[-1])
+    for score in scores:
+        score.update(check)
+        score["verdict"] = ia_verdict(score["with_master"] if plan == JB_PLAN else score["local"], score["control"])
+    # Keep rectangular output if one arm could not estimate a master.
+    fields = dict.fromkeys(k for row in master for k in row)
+    master = [{**fields, **row} for row in master]
+    return dict(rates=rates, master=master, replicas=roots, approach=approach, scores=scores)
+
+
+# RM-38b. Thermodynamic, finite-population and rate diagnostics only.
+JB_TEMPS = (2500, 3000, 3500, 4500)
+
+
+def jb_volume(t: int, kind: int, points: int) -> float:
+    """Inner-well integral divided by the classical harmonic approximation.
+
+    Midpoint quadrature in angstroms on the actual isolated Q40 potential.
+    This estimates continuum phase volume, not the flux observer's acceptance.
+    """
+    de, re, nu = map(float, air.PARAM[kind][:3])
+    dx = (air.PARAM[kind][3]/100) / points
+    a, d = {5: (air.N, air.N), 4: (air.N, b.O), 2: (b.O, b.O)}[kind]
+    mu = air.MASS[a]*air.MASS[d]/(air.MASS[a]+air.MASS[d]) / 1024 * 1.66053906660e-27
+    sigma = 1e10 * math.sqrt(FE_KB_SI*t/mu)/(math.tau*29979245800*nu)
+
+    def term(r: float) -> float:
+        rep, att, _, _ = air.radial(kind, round(r*b.Q))
+        return r*r*math.exp(-((rep-att)/air.F+de)/(qct.KB*t))
+
+    return dx*math.fsum(term((i+0.5)*dx) for i in range(points))/(re*re*sigma*math.sqrt(math.tau))
+
+
+def jb_terms(t: int) -> list[Record]:
+    """Resolve the model into factors and JANAF into origin and thermal factors."""
+    if t not in JB_TEMPS:
+        raise ValueError("RM-38b temperature")
+    o, no = ha_q(t)
+    active = ha_active(t)
+    coarse, fine = ({k: jb_volume(t, k, n) for k in (5, 4, 2)} for n in (4096, 8192))
+    h.check(max(abs(fine[k]-coarse[k]) for k in fine) < 1e-6, "radial quadrature")
+    dn, rn, nun = map(float, air.PARAM[4][:3])
+    model, janaf = (ha_ref(t, src) for src in ("model", "JANAF"))
+    gn, go, gno = HA_G[t]
+    rows: list[Record] = []
+    for c in (6, 7):
+        a, d, _ = qct.AIR_SPECIES[c]
+        ma, md = air.MASS[a], air.MASS[d]
+        kind = HA_KINDS[c][0]
+        de, re, nu = map(float, air.PARAM[kind][:3])
+        fac = dict(translation=((ma+md)/(2*ma))**1.5, rotation=4*ma/(ma+md)*(rn/re)**2,
+                   vibration=nu/nun, electronic=float(active[c]/active[-c]),
+                   well=math.exp((dn-de)/(qct.KB*t)))
+        sign = 1 if c == 6 else -1
+        dg = gno + sign*(gn-go)
+        dh0 = 89.775 + sign*(470.820-246.790)
+        # Planck*c/k_B in cm K, same frequencies as the classical model.
+        theta = 6.62607015e-34*29979245800/FE_KB_SI
+        zpe = math.exp(theta*(nu-nun)/(2*t))
+        pop = math.expm1(-theta*nu/t)/math.expm1(-theta*nun/t)/fac["vibration"]
+        rows.append(dict(case=c, delta_De_eV=dn-de, **fac, ZPE=zpe, population=pop, inner=fine[4]/fine[kind],
+                         H0_kJ_mol=dh0, G_kJ_mol=dg))
+    sums = {"delta_De_eV", "H0_kJ_mol", "G_kJ_mol"}
+    rows.append(dict(case=67, **{k: (sum if k in sums else math.prod)(r[k] for r in rows)
+                                  for k in rows[0] if k != "case"}))
+    for row in rows:
+        keys = ("K6", "K7") if row["case"] == 67 else (f"K{row['case']}",)
+        km = math.prod(row[k] for k in ("translation", "rotation", "vibration", "electronic", "well"))
+        scale = 1000/(8.31446261815324*t)
+        origin = math.exp(-scale*row["H0_kJ_mol"])
+        thermal = math.exp(scale*(row["H0_kJ_mol"]-row["G_kJ_mol"]))
+        kj = origin*thermal
+        for val, ref in ((km, model), (kj, janaf)):
+            h.check(math.isclose(val, math.prod(ref[k] for k in keys), rel_tol=1e-12), "partition mismatch")
+        row.update(T=t, QO=float(o), QNO=float(no), model=km, JANAF_origin=origin, JANAF_thermal=thermal,
+                   JANAF=kj, model_over_JANAF=km/kj, quantum_over_JANAF=km*row["ZPE"]*row["population"]/kj,
+                   inner_over_JANAF=km*row["inner"]/kj)
+    return rows
+
+
+def jb_cell(t: int, source: str) -> Record:
+    ref = ha_ref(t, source)
+    mom = _fe_moments(32, 9, ref["bN2"], ref["bO2"], ref["bNO"])
+    net = ref["K6"]*ref["K7"]
+    full = mom["NO_falling2"]/mom["N2_O2"]
+    cell = ref["cell_N_NO"]*ref["cell_O_NO"]/(ref["cell_O_N2"]*ref["cell_N_O2"])
+    h.check(all(math.isclose(net, k, rel_tol=1e-10) for k in (full, cell)), "finite moments")
+    return dict(T=t, source=source, continuous=ref["NO"], finite=mom["NO"], one_radical=ref["cell_NO"],
+                finite_minus_continuous=mom["NO"]-ref["NO"], restriction=ref["cell_NO"]-mom["NO"],
+                Knet=net, K_finite=full, K_one=cell)
+
+
+def jb_transient(p: dict[int, Fraction], length: int) -> tuple[float, float]:
+    """Expected post-trial NO over the last quarter, from each initial state."""
+    if length <= 0 or length % 4:
+        raise ValueError("whole quarters required")
+    ia_master(p)
+    matrix: list[list[float]] = []
+    for x in range(10):
+        _, _, y, z, _ = ha_counts(x)
+        up = float((z*p[7] if x % 2 else y*p[6])/20)
+        down = float(x*p[-6 if x % 2 else -7]/20)
+        row = [0.0]*10
+        row[(x+1) % 10], row[x-1], row[x] = up, down, 1-up-down
+        matrix.append(row)
+
+    def scale(a: list[list[float]], v: list[float]) -> list[float]:
+        return [math.fsum(x*y for x, y in zip(row, v, strict=True)) for row in a]
+
+    def compose(a: list[list[float]], d: list[list[float]]) -> list[list[float]]:
+        cols = [scale(a, list(col)) for col in zip(*d, strict=True)]
+        return [[v/math.fsum(row) for v in row] for row in zip(*cols, strict=True)]
+
+    # Store (P^n, sum_{i=1}^n P^i x). Binary doubling avoids slow convergence.
+    power = [[float(i == j) for j in range(10)] for i in range(10)]
+    total = [0.0]*10
+    block = scale(matrix, list(map(float, range(10))))
+    n = length//4
+    while n:
+        if n & 1:
+            total = [u+v for u, v in zip(total, scale(power, block), strict=True)]
+            power = compose(power, matrix)
+        block = [u+v for u, v in zip(block, scale(matrix, block), strict=True)]
+        matrix = compose(matrix, matrix)
+        n //= 2
+    for _ in range(3):
+        total = scale(power, total)
+    return total[0]/(length//4), total[8]/(length//4)
+
+
+def _jb_fit(counts: list[dict[str, Fraction]], omit: int = -1) -> dict[int, Fraction]:
+    def tally(key: str) -> Fraction:
+        return sum((d[key]*(8 if i//8 == omit//8 else 7)
+                    for i, d in enumerate(counts) if i != omit), Fraction())
+    return {c: tally(f"rxn{c}")/tally(f"try{c}") for c in HA_CASES}
+
+
+def jb_windows(t: int, bins: list[Record]) -> list[Record]:
+    """Retrospective cuts. Retain the design mass of both hits and exposures."""
+    ref = ha_ref(t, "JANAF")
+    model = ha_ref(t, "model")
+    net = ref["K6"]*ref["K7"]
+    out: list[Record] = []
+    for lo, hi in ((1, 2), (1, 4), (1, 6), (2, 6), (4, 6), (7, 8), (1, 8)):
+        rows = [r for r in bins if r["T"] == t and lo <= r["eighth"] <= hi]
+        by_root = [[r for r in rows if r["rep"] == i] for i in range(16)]
+        keys = [f"{s}{c}" for c in HA_CASES for s in ("rxn", "try")]
+        counts = [{k: sum((ia_weight(r)*r[k] for r in group), Fraction()) for k in keys} for group in by_root]
+
+        p = _jb_fit(counts)
+        k6, k7 = float(p[6]/p[-6]), float(p[7]/p[-7])
+        pi = ia_master(p)
+        mean_no = float(sum(x*w for x, w in enumerate(pi)))
+        variance = 0.0
+        for side in (0, 8):
+            logs: list[float] = []
+            for i in range(side, side+8):
+                q = _jb_fit(counts, i)
+                logs.append(math.log(q[6]*q[7]/(q[-6]*q[-7])))
+            mean = math.fsum(logs)/8
+            variance += 7/8*math.fsum((v-mean)**2 for v in logs)
+        low, high = jb_transient(p, IA_LENGTH[t])
+        out.append(dict(T=t, first=lo, last=hi, K6=k6, K7=k7, Knet=k6*k7, over_JANAF=k6*k7/net,
+                        transient_0=low, transient_8=high,
+                        K6_over_model=k6/model["K6"], K7_over_model=k7/model["K7"],
+                        log_K_jackknife_SE=math.sqrt(variance), stationary_NO=mean_no,
+                        **{f"p{c}": float(p[c]) for c in HA_CASES}))
+    return out
+
+
+
+JB_RATE_PIN = "bfec96d4017cb69c8a868d3fcd6a7e7d3ad29f5c7f8a1387300aa968abd587c2"
+JB_BATCHES = {6: 320, 7: 1, -6: 1, -7: 16}
+
+
+def jb_block(task: tuple[Path, int, int, float]) -> Record:
+    """Independent eligible selections for one direction. No persistent cell."""
+    root, c, index, cap = task
+    start = token = time.process_time()
+    d = HA_CASES.index(c)
+    address = 32*d+index
+    key = 7100000000+address
+    rng, geom = Random(2*key), Random(2*key+1)
+    sp = (qct.AIR_SPECIES if c > 0 else qct.REVERSE_AIR)[abs(c)]
+    batch = _IABatch()
+    batch.meta = (h.L * 80)(*([d, 0, 1, 2]*20))
+    batch.u = (h.L * 123)()
+    active = admitted = ticks = peak = 0
+    fates = [0]*5
+    sheets = {2: 0, 3: 0, 4: 0}
+    raw = root / f"rate_{address:03d}.tsv"
+    with raw.open("x", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(HA_FLIGHT)
+        for j in range(JB_BATCHES[c]):
+            token = ia_budget(token, cap)
+            seed, *seeds = (rng.getrandbits(64) for _ in range(5))
+            batch.draw(3500, seed, IA_BLOCK)
+            h.check(batch.sums[d] == IA_BLOCK, "fixed exposure")
+            active += batch.sums[4+d]
+            admitted += batch.sums[8+d]
+            for i, (tag, direction, u, arm) in enumerate(batch.candidates(3500, seeds)):
+                if i % 64 == 0:
+                    token = ia_budget(token, cap)
+                offset, slot = divmod(tag, 20)
+                trial = j*IA_BLOCK+offset+1
+                h.check(direction == c and offset < IA_BLOCK, "fixed direction")
+                first = (((12582912+address) << 32)+trial) << 8
+                nonce, sheet = _connected_mark(sp, first)
+                f = ha_launch(c, sp, u, 3500, nonce, geom, prepared=arm)
+                if f is None or f.sheet != sheet:
+                    raise ArithmeticError("fixed launch mismatch")
+                obs, end, defect = ha_fly(c, f)
+                writer.writerow((trial, slot, 0, 1, 2, c, nonce, sheet, *obs, defect, f.root(), end.root()))
+                ticks += obs[0]
+                fates[obs[1]] += 1
+                peak = max(peak, abs(defect))
+                sheets[sheet] += int(obs[1] == 1)
+    result = dict(case=c, block=index, key=key, selections=JB_BATCHES[c]*IA_BLOCK, active=active,
+                  admitted=admitted, integrated=sum(fates), ticks=ticks, peak=peak,
+                  **{f"fate{i}": v for i, v in enumerate(fates)}, **{f"hits{s}": n for s, n in sheets.items()},
+                  raw=raw.name, bytes=raw.stat().st_size, sha256=hashlib.sha256(raw.read_bytes()).hexdigest(),
+                  cpu_s=round(time.process_time()-start, 6))
+    ia_budget(token, cap)
+    return result
+
+
+def jb_rates(blocks: list[Record]) -> tuple[list[Record], Record]:
+    """Independent Bernoulli counting errors, with no ancestral clustering."""
+    h.check([(r["case"], r["block"]) for r in blocks] == list(product(HA_CASES, range(32))), "block census")
+    for r in blocks:
+        c = r["case"]
+        h.check(r["selections"] == JB_BATCHES[c]*IA_BLOCK and
+                r["selections"] >= r["active"] >= r["admitted"] >= r["integrated"] >= r["fate1"] > -1 and
+                r["integrated"] == sum(r[f"fate{i}"] for i in range(5)) and
+                r["fate1"] == sum(r[f"hits{s}"] for s in (2, 3, 4)) and
+                r["hits3"] == (r["fate1"] if abs(c) == 6 else 0) and 0 <= r["peak"]*100 <= air.DEN,
+                "block counts")
+    p: dict[int, Fraction] = {}
+    errors: dict[int, float] = {}
+    rates: list[Record] = []
+    for c in HA_CASES:
+        rows = [r for r in blocks if r["case"] == c]
+        totals = {k: sum(r[k] for r in rows) for k in ("selections", "active", "admitted", "integrated",
+                                                      "ticks", "fate0", "fate1", "fate2", "fate3", "fate4",
+                                                      "hits2", "hits3", "hits4")}
+        p[c] = Fraction(totals["fate1"], totals["selections"])
+        h.check(p[c] > 0, "empty independent rate")
+        k = HA_C*float(p[c])
+        errors[c] = math.sqrt((1-p[c])/totals["fate1"])
+        rates.append(dict(T=3500, case=c, **totals, probability=str(p[c]), k=k, se=k*errors[c],
+                          max_defect_eV=max(r["peak"] for r in rows)/air.DEN))
+    pi = ia_master(p)
+    result: Record = dict(T=3500, stationary_NO=float(sum(x*w for x, w in enumerate(pi))))
+    for cases, label in (((6,), "K6"), ((7,), "K7"), ((6, 7), "Knet")):
+        ratio = float(math.prod(p[c]/p[-c] for c in cases))
+        result[label] = ratio
+        result[label+"_log_SE"] = math.hypot(*(errors[i] for c in cases for i in (c, -c)))
+        for source in ("model", "JANAF"):
+            ref = ha_ref(3500, source)
+            result[label+"_over_"+source] = ratio/math.prod(ref[f"K{c}"] for c in cases)
+    return rates, result
+
+
+def jb_contacts(root: Path, jobs: int, cap: float) -> None:
+    import multiprocessing as mp
+
+    plan = Path(f"runs/{JB_PLAN.name}_RATE_PLAN.md")
+    h.check(hashlib.sha256(plan.read_bytes()).hexdigest() == JB_RATE_PIN, "fixed rate registration")
+    if not 0 < cap <= 13000:
+        raise ValueError("fixed rate CPU allowance")
+    ctx = mp.get_context("fork")
+    budget = ctx.Value("d", 0.0)
+    tasks = [(root, c, i, cap) for c in HA_CASES for i in range(32)]
+    with ctx.Pool(jobs, initializer=ia_init, initargs=(budget,)) as pool:
+        blocks = pool.map(jb_block, tasks, chunksize=1)
+    for r in blocks:
+        data = (root / r["raw"]).read_bytes()
+        h.check(hashlib.sha256(data).hexdigest() == r["sha256"] and len(data) == r["bytes"]
+                and data.count(b"\n") == r["integrated"]+1, "independent flight file")
+    rates, comparison = jb_rates(blocks)
+    for name, table in (("blocks", blocks), ("fixed", rates), ("comparison", [comparison])):
+        save(root / f"{JB_PLAN.name}_{name}.tsv", table)
+    print("Fixed exposure CPU s", sum(r["cpu_s"] for r in blocks))
+    print(comparison)
+
+
+
+def jb_sampling(bins: list[Record], draws: int = 20000) -> Record:
+    """Parametric check of finite-prefix bias under a stationary collision kernel.
+
+    Off-ledger Monte Carlo, optional NumPy. Keep the two observed exothermic
+    probabilities and impose the classical ratios for the other two. Each
+    replicate starts eight roots per side. Skip nulls geometrically but count
+    their actual selection types conditional on no reaction.
+    """
+    import numpy as np
+
+    t, seed = 3500, 38003500
+    ref = ha_ref(t, "model")
+    p, _ = ia_fit([r for r in bins if r["T"] == t and not r["branch"]])
+    observed = float(p[6]*p[7]/(p[-6]*p[-7]))
+    target = ref["K6"]*ref["K7"]
+    rates = np.array([ref["K6"]*float(p[-6]), float(p[7]), float(p[-6]), float(p[7])/ref["K7"]])
+    rng = np.random.default_rng(seed)
+    remaining = np.full(16*draws, IA_LENGTH[t]*3//4, dtype=np.int64)
+    x = np.tile([0]*8+[8]*8, draws)
+    slots = np.array([ha_counts(i)[2+i % 2] for i in range(10)])
+    tries = np.zeros((4, len(x)), dtype=np.int64)
+    hits = np.zeros_like(tries)
+    while (idx := np.flatnonzero(remaining)).size:
+        state = x[idx]
+        f, r = state % 2, 3-state % 2
+        up, down = slots[state]*rates[f], state*rates[r]
+        wait = rng.geometric((up+down)/20)
+        event = wait <= remaining[idx]
+        used = np.minimum(wait, remaining[idx])
+        remaining[idx] -= used
+        misses = used-event
+        # Conditional multinomial in two binomial draws. There may be
+        # zero inert slots. No risks beyond the end of the window.
+        inert = 20-slots[state]-state
+        other = rng.binomial(misses, inert/(20-up-down))
+        eligible = misses-other
+        nf = rng.binomial(eligible, (slots[state]-up)/((slots[state]-up)+(state-down)))
+        forward = event & (rng.random(len(idx)) < up/(up+down))
+        reverse = event & ~forward
+        tries[f, idx] += nf+forward
+        tries[r, idx] += eligible-nf+reverse
+        hits[f, idx] += forward
+        hits[r, idx] += reverse
+        x[idx] += forward.astype(np.int64)-reverse
+    totals = hits.reshape(4, draws, 16).sum(axis=2)
+    good = np.all(totals > 0, axis=0)
+    fit = totals[:, good]/tries.reshape(4, draws, 16).sum(axis=2)[:, good]
+    k6, k7 = fit[0]/fit[2], fit[1]/fit[3]
+    net = k6*k7
+    weights = [np.ones(len(net))]
+    for i in range(9):
+        weights.append(weights[-1]*slots[i]*(k7 if i % 2 else k6)/(i+1))
+    means = np.asarray(sum(i*w for i, w in enumerate(weights))/sum(weights))
+    return dict(T=t, seed=seed, draws=draws, valid=len(net), true_K=target,
+                mean_K=float(net.mean()), mean_log_error=float(np.log(net/target).mean()),
+                median_K=float(np.median(net)), q025=float(np.quantile(net, .025)),
+                q975=float(np.quantile(net, .975)), observed_K=observed,
+                at_least_observed=int((net >= observed).sum()), true_NO=ref["cell_NO"],
+                mean_fitted_NO=float(means.mean()), sd_fitted_NO=float(means.std(ddof=1)))
+
+
+def jb_references(root: Path) -> None:
+    archive = [ha_parse(r) for r in eb_read(Path(f"runs/{IA_NAME}_bins.tsv"))]
+    static = [row for t in JB_TEMPS for row in jb_terms(t)]
+    cells = [jb_cell(t, source) for t in JB_TEMPS for source in ("model", "JANAF")]
+    windows = [row for t in IA_LENGTH for row in jb_windows(t, archive)]
+    sampling = jb_sampling(archive)
+    for name, table in (("thermo", static), ("cells", cells), ("windows", windows), ("sampling", [sampling])):
+        save(root / f"{JB_PLAN.name}_{name}.tsv", table)
+    print("Historical RM-38 sensitivity", sampling)
+
+
+
+def ia_analyze(root: Path, plan: _CellPlan = IA_PLAN) -> None:
+    series, events = ia_load(root, plan)
+    tables = ia_tables(series, plan)
+    for name, data in dict(bins=series, events=events, **tables).items():
+        save(root / f"{plan.name}_{name}.tsv", data)
+    for s in tables["scores"]:
+        print(plan.name, s["T"], s["verdict"], s["low"], s["high"], s["NO"], s["raw"], s["weighted"])
+
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
@@ -2868,15 +3838,41 @@ def main() -> None:
     mode.add_argument("--rm32", action="store_true")
     mode.add_argument("--rm33", action="store_true")
     mode.add_argument("--rm35", action="store_true")
+    mode.add_argument("--rm38", action="store_true")
+    mode.add_argument("--rm38b", action="store_true")
     parser.add_argument("--stage", choices=("all", "reproduce", "simulate", "analyze", "references", "contacts"),
                         default="all")
+    parser.add_argument("--cpu-limit", type=float, default=3000, help="CPU seconds for RM-38b fixed-rate check")
     args = parser.parse_args()
-    if args.stage == "contacts" and not args.rm35:
-        parser.error("contacts requires --rm35")
-    if args.stage == "references" and not (args.rm32 or args.rm33 or args.rm35):
-        parser.error("references requires --rm32, --rm33 or --rm35")
+    if args.stage == "contacts" and not (args.rm35 or args.rm38b):
+        parser.error("contacts requires --rm35 or --rm38b")
+    if args.stage == "references" and not (args.rm32 or args.rm33 or args.rm35 or args.rm38b):
+        parser.error("references requires --rm32, --rm33, --rm35 or --rm38b")
     root = args.directory
     root.mkdir(parents=True, exist_ok=True)
+    if args.rm38b and args.stage == "references":
+        jb_pins()
+        jb_references(root)
+        return
+    if args.rm38b and args.stage == "contacts":
+        if args.jobs < 1 or args.cache:
+            parser.error("use positive jobs and no cache")
+        jb_pins()
+        jb_contacts(root, args.jobs, args.cpu_limit)
+        return
+    if args.rm38 or args.rm38b:
+        if args.stage not in ("simulate", "analyze", "all") or args.jobs < 1 or args.cache:
+            parser.error("use --rm38 or --rm38b with simulate, analyze or all, positive jobs and no cache")
+        plan = JB_PLAN if args.rm38b else IA_PLAN
+        if args.rm38b:
+            jb_pins()
+        else:
+            ia_pins()
+        if args.stage in ("simulate", "all"):
+            ia_simulate(root, args.jobs, plan)
+        if args.stage in ("analyze", "all"):
+            ia_analyze(root, plan)
+        return
     if args.rm35:
         if args.stage == "reproduce" or args.cache or args.jobs < 1:
             parser.error("use --rm35 with positive jobs and no cache or reproduce stage")

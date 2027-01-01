@@ -208,8 +208,13 @@ class Frame(mixed.Frame):
     identity: ClassVar[tuple[bytes, int, int]] = (DOMAIN, RULESET, LAW)
 
     def root(self) -> str:
-        h = blake2b(b"valence" + bytes.fromhex(mixed.Frame.root(self)), digest_size=32, person=DOMAIN)
-        return h.hexdigest()
+        # The inner "mixed" hash keeps law 23's personalization, as committed in
+        # the contract and the 2027-01-01 run roots (mixed.Frame.root now
+        # personalizes by the subclass domain, so it is spelled out here).
+        h = blake2b(b"mixed" + bytes.fromhex(air.Frame.root(self)), digest_size=32, person=mixed.DOMAIN)
+        h.update(self.seed.to_bytes(8, "little"))
+        h.update(self.temperature.to_bytes(2, "little"))
+        return blake2b(b"valence" + h.digest(), digest_size=32, person=DOMAIN).hexdigest()
 
     def forces(self) -> b.Evaluation:
         return evaluate(self.species, mixed.neighbours(self.box, self.x), seed=self.seed, temperature=self.temperature)

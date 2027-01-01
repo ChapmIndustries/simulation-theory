@@ -1,0 +1,1125 @@
+"""RM-39, RM-39b and RM-40. Two-body specialization of ChemistryEM, with a passive square detector.
+
+Run PYTHONPATH=src python3 -S experiments/rm39_capture.py from the repository.
+The full experiment uses a temporary C++17 integer mesh accelerator. The scalar
+path uses production State.step directly and needs only the standard library.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes as ct
+import json
+import subprocess
+import tempfile
+import time
+from array import array
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from fractions import Fraction as F
+from functools import cache
+from hashlib import sha256
+from math import isqrt, sqrt
+from pathlib import Path
+from typing import NamedTuple
+
+from simtheory.contracts import chemistry_em as ce
+from simtheory.contracts import reactive_bend as md
+from simtheory.contracts.lattice_em import EMState
+
+REG = "d942e43d0934d80da439747b0cb56fdd5ed9981d488ccece97f9e785d973afc4"
+PLAN = Path(__file__).resolve().parents[1] / "runs/2026-12-31_rm39_REGISTRATION.md"
+Q, A, R = md.Q, ce.A, ce.R
+N, LIMIT, RADIUS = 768, 720, 24
+BAND, LOW, HOT = F(1, 10), F(7, 20000), F(1, 50)
+BIAS, START, DEN = -3 * R // 14, F(109, 64), 2 * md.MASS[0] * md.U
+UNIT = F(ce.G, ce.SCALE)
+PLAN_B = PLAN.with_name("2027-01-01_rm39b_REGISTRATION.md")
+REG_B = "7807d072795c1d1cd82091cb3dcc38c260f4f820cd8ced55f0fb01fb60727470"
+
+
+PLAN_40 = PLAN.with_name("2027-01-01_rm40_REGISTRATION.md")
+REG_40 = "a2c62a8a0e7f3f24997032422067cadbec0c119beafd960c5cfa21f220e1ead4"
+DRAWS = 48
+DEPTH = LOW / 2
+LOSS_2D = F(141, 100000)
+FORECAST = F(247, 400)
+
+
+def check(ok: bool, what: str) -> None:
+    if not ok:
+        raise ValueError(what)
+
+
+def verify() -> None:
+    check(sha256(PLAN.read_bytes()).hexdigest() == REG, "registration")
+
+
+def build(folder: Path, *, parallel: bool = False) -> ct.CDLL:
+    path = folder / "mesh.so"
+    subprocess.run(
+        [
+            "c++",
+            "-std=c++17",
+            "-O3",
+            *(["-fopenmp"] if parallel else []),
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-fPIC",
+            "-shared",
+            str(Path(__file__).with_name("rm39_mesh.cpp")),
+            "-o",
+            str(path),
+        ],
+        check=True,
+    )
+    lib = ct.CDLL(str(path.resolve()))
+    i, q, p = ct.c_int, ct.c_int64, ct.c_void_p
+    lib.prepare.argtypes = [i, p, q, q, i]
+    lib.advance.argtypes = [i, p, q, q, q, i, p]
+    lib.prepare.restype = lib.advance.restype = i
+    lib.prepare_pair.argtypes = [i, p, q, q, i, i]
+    lib.advance_pair.argtypes = [i, p, q, q, q, i, p, i]
+    lib.prepare_pair.restype = lib.advance_pair.restype = i
+    return lib
+
+
+def sgrid(frame: md.State) -> F:
+    return F((frame.x[1][0] // 256 - frame.x[0][0] // 256) * 256, Q)
+
+
+def separation(frame: md.State) -> F:
+    return F(frame.x[1][0] - frame.x[0][0], Q)
+
+
+def charge(s: F) -> int:
+    c = R * s / 14
+    check(c.denominator == 1, "fractional token")
+    return int(c)
+
+
+def binding(frame: md.State) -> int:
+    """Reconstruct both sign grids sparsely. All other vertices are zero."""
+    h = (frame.box // A) // 2
+    mid = h * A + A // 2
+    check(
+        frame.species == (0, 0)
+        and frame.momentum() == md.ZERO
+        and frame.x[0][0] + frame.x[1][0] == 2 * mid
+        and frame.x[0][0] < mid,
+        "pair symmetry",
+    )
+    rows: list[tuple[int, int]] = []
+    for (x, y, z), (_, py, pz) in zip(frame.x, frame.p, strict=True):
+        check(y == mid and x // A == h and z == py == pz == 0, "left horizontal cell")
+        u = x // 256 % ce.D
+        rows.append(((ce.D - u) * ce.D, u * ce.D))
+        check(2 * sum(rows[-1]) == R and min(rows[-1]) >= 0, "sign total")
+    c = charge(sgrid(frame))
+    check(tuple(a - b for a, b in zip(*rows, strict=True)) == (c, -c), "binding")
+    return c
+
+
+def source(n: int, factor: int) -> dict[int, int]:
+    """Source link weights in units C/max(2,factor), row-major."""
+    k = n // 2 * (n + 1)
+    if factor == 1:
+        return {k: 2, k + n: 2}
+    h = factor // 2
+    return {k + j*n + i: 1 if abs(j) == h else 2
+            for j in range(-h, h+1) for i in range(-h, h)}
+
+
+def relax(n: int, a: array, sweeps: int, factor: int = 1, bias: int = BIAS) -> None:
+    m = n * n
+    a[:m] = array("q", [bias]) * m
+    for k, weight in source(n, factor).items():
+        a[k] += charge(START) * weight // max(2, factor)
+    for _ in range(sweeps):
+        for side in range(2):
+            for y in range(n):
+                for x in range((y + side) % 2, n, 2):
+                    i, r, u = y * n + x, m + y * n + (x + 1) % n, ((y + 1) % n) * n + x
+                    d = md.nearest((a[i] - a[u] + a[r] - a[m + i]) * (n - 4), 2 * n)
+                    a[i] -= d
+                    a[r] -= d
+                    a[u] += d
+                    a[m + i] += d
+    a[3 * m : 5 * m] = a[: 2 * m]
+
+
+class Receipt(NamedTuple):
+    field: int
+    raw: int
+    px: int
+    py: int
+    lx: int
+    ly: int
+    rounding: int
+    delivered: int
+    flux: int
+    outside: int
+    error: int
+    perturbation: int
+    magnetic: int
+
+
+def scalar_receipt(s: ce.State, new: ce.State, initial: EMState, radius: int) -> Receipt:
+    """Independently reduce the same observables on small production replays."""
+    old, now = s.em, new.em
+    n = old.width
+    p, q = ce._momentum(now, new.frame, (0, 0))
+    (u, v), w, z = ce._exchange(old, now, *ce.current(s.frame, new.frame, s.labels), s.electric, (0, 0))
+    flux = exterior = error = perturbation = mag = 0
+    lo, hi = n // 2 - radius, n // 2 + radius
+    for j in range(n):
+        for i in range(n):
+            a, b = old.bz[j][i], now.bz[j][i]
+            dx = now.ex[j][i] - initial.ex[j][i]
+            dy = now.ey[j][i] - initial.ey[j][i]
+            h = dx * dx + dy * dy + 4 * b * b - b * (now.curl_e(i, j) - initial.curl_e(i, j))
+            perturbation += h
+            if not (lo <= i <= hi and lo <= j <= hi):
+                exterior += h
+                error += (4 * (b - a) + old.curl_e(i, j) - initial.curl_e(i, j)) * (a + b)
+                mag += b * b
+    for i in range(lo, hi + 1):
+        for sign, j in ((-1, lo), (1, hi + 1)):
+            flux += sign * now.bz[i][j - 1] * (old.ey[i][j] + now.ey[i][j] - 2 * initial.ey[i][j])
+            flux -= sign * now.bz[j - 1][i] * (old.ex[j][i] + now.ex[j][i] - 2 * initial.ex[j][i])
+    return Receipt(
+        int(new.energy.field / UNIT),
+        now.energy2(),
+        p // ce.IMPULSE,
+        q // ce.IMPULSE,
+        u // ce.IMPULSE,
+        v // ce.IMPULSE,
+        z,
+        w,
+        flux,
+        exterior,
+        error,
+        perturbation,
+        mag,
+    )
+
+
+class Mesh:
+    def __init__(self, n: int, radius: int, lib: ct.CDLL | None = None, *,
+                 factor: int = 1, biased: bool = True, prepared: array | None = None):
+        check(8 <= n <= 3072 and not n % 2 and factor in (1, 2, 4)
+              and max(1, factor//2) <= radius <= n // 2 - 2, "geometry")
+        self.n, self.radius, self.lib = n, radius, lib
+        self.reference = F()
+        self.support: ce.Pair = (0, 0)
+        m, h = n * n, n // 2
+        self.factor, self.bias = factor, BIAS // factor if biased else 0
+        self.links = source(n, factor)
+        self.divisor = max(2, factor)
+        a = self.a = array("q", [0]) * (6 * m) if prepared is None else prepared
+        check(a.typecode == "q" and a.itemsize == 8 and len(a) == 6*m, "expected signed 64-bit storage")
+        if prepared is not None:
+            check(lib is not None, "prepared grid requires accelerator")
+        elif lib is None:
+            relax(n, a, 6 * n, factor, self.bias)
+        else:
+            check(lib.prepare_pair(n, a.buffer_info()[0], charge(START), self.bias, 6 * n, factor-1) == 0, "preparation")
+        check(a[: 2 * m] == a[3 * m : 5 * m] and not any(a[2 * m : 3 * m]), "initial fields")
+        peak = total = tail = 0
+        c = charge(START)
+        for j in range(n):
+            for i in range(n):
+                k = j * n + i
+                rho = c * (self.links.get(k, 0) - self.links.get(k-1, 0)) // self.divisor
+                div = a[k] - a[j * n + (i - 1) % n] + a[m + k] - a[m + (k - n) % m]
+                check(div == rho, "initial Gauss")
+                peak = max(peak, abs(a[k] - a[(k + n) % m] + a[m + j * n + (i + 1) % n] - a[m + k]))
+                sq = (a[k] - self.bias) ** 2 + a[m + k] ** 2
+                total += sq
+                if max(abs(i - h), abs(j - h)) > radius:
+                    tail += sq
+        check(sum(a[:m]) == m * self.bias + 2 * factor * c and sum(a[m : 2 * m]) == 0, "harmonic mode")
+        self.curl = F(peak, R)
+        self.tail, self.dipole, self.background = UNIT * tail, UNIT * total, UNIT * m * self.bias**2
+        self.k = 2 * self.dipole / START**2
+        self.f0 = self.background + self.quiet(START)
+        self.origin = self.snapshot() if lib is None else None
+
+    def quiet(self, s: F) -> F:
+        return static(self.k, s) if self.bias else self.k * s * s / 2
+
+    def reset(self) -> None:
+        m = self.n**2
+        self.a[: 2 * m] = self.a[3 * m : 5 * m]
+        self.a[2 * m : 3 * m] = array("q", [0]) * m
+
+    def snapshot(self) -> EMState:
+        n = self.n
+        em = EMState.vacuum(n, n)
+        for d, rows in enumerate(em.grids()[:3]):
+            for j in range(n):
+                k = (d * n + j) * n
+                rows[j] = list(self.a[k : k + n])
+        return em
+
+    def gather(self, s: F, wave: bool = True) -> int:
+        n, a = self.n, self.a
+        j = n // 2 * (n + 1)
+        check(a[n * n + j] == a[n * n + j + 1] == 0, "transverse field on axis")
+        ex = F(a[j] + a[j + n], 2)
+        if not wave:
+            ex = BIAS + (F(a[3 * n * n + j] + a[3 * n * n + j + n], 2) - BIAS) * s / START
+        return round(ce.IMPULSE * ex / R)
+
+    def advance(self, old: md.State, new: md.State, support: ce.Pair, reference: F) -> Receipt:
+        n, a = self.n, self.a
+        c, cn = binding(old), binding(new)
+        if self.lib is not None:
+            buf = ct.create_string_buffer(4096)
+            code = self.lib.advance(n, a.buffer_info()[0], c, cn - c, BIAS, self.radius, buf)
+            check(code == 0, f"mesh error {code} at {old.tick}")
+            return Receipt(*map(int, buf.value.split()))
+        em = self.snapshot()
+        em.tick = old.tick
+        em.pos, em.neg = ce.deposit(old, (1, -1))
+        before = ce.State(old, (1, -1), em, BAND, support=support, reference=reference if old.tick else None)
+        after, _ = before.step()
+        check(after.frame == new and before.reference == reference, "scalar production replay")
+        assert self.origin is not None
+        for k, g in enumerate(after.em.grids()[:3]):
+            a[k * n * n : (k + 1) * n * n] = array("q", (u for row in g for u in row))
+        return scalar_receipt(before, after, self.origin, self.radius)
+
+
+def static(k: F, s: F) -> F:
+    return k * s * s / 2 - 3 * s / 2
+
+
+@cache
+def barrier(k: F) -> tuple[F, F]:
+    values: list[tuple[F, F]] = []
+    for i in range((14 * 65536 + 9) // 10, 17 * 65536 // 10 + 1):
+        r = F(i, 65536)
+        d = i * (Q // 65536)
+        v = md.potential((0, 0), {(0, 1): (-d, 0, 0)})
+        values.append((r, static(k, r) + F(v, md.U)))
+    return max(values, key=lambda pair: pair[1])
+
+
+def launch(mesh: Mesh, excess: F) -> md.State:
+    mesh.reset()
+    mid = mesh.n // 2 * A + A // 2
+    half = int(START * Q / 2)
+    kick = mesh.gather(START)
+    target = (barrier(mesh.k)[1] + excess - static(mesh.k, START)) * DEN
+    # K=p(p+kick)/DEN. Find the two bracketing integers without float conversion.
+    low = (isqrt(int(kick * kick + 4 * target)) - kick) // 2
+    p = min((low, low + 1), key=lambda t: abs(t * (t + kick) - target))
+    frame = md.State(mesh.n * A, (0, 0), ((mid - half, mid, 0), (mid + half, mid, 0)), ((p, 0, 0), (-p, 0, 0)))
+    check(binding(frame) == charge(START) and frame.forces().potential == 0, "incoming pair")
+    return frame
+
+
+@dataclass(frozen=True)
+class Sample:
+    tick: int
+    r: F
+    bonded: bool
+    p: int
+    kinetic: F
+    v: F
+    u: F
+    pair: F
+    field: F
+    rad: F
+    cross: F
+    drift: F
+    raw_drift: F
+    fluence: F
+    exterior: F
+    mag: F
+    tail: F
+    faraday: F
+    delivered: F
+    elec: F
+    chem: F
+    support: ce.Pair
+
+
+def run(mesh: Mesh, excess: F, wave: bool, limit: int = LIMIT) -> list[Sample]:
+    """Return every accepted boundary. Any failed assertion invalidates the trial."""
+    frame = launch(mesh, excess)
+    f = frame.forces()
+    p = frame.p[0][0]
+    e = mesh.gather(START, wave)
+    kin = F(p * (p + e + f.kick[0][0]), DEN)
+    ref = mesh.f0 + kin
+    raw0 = mesh.f0 + F(p * p, DEN)
+    data: list[Sample] = []
+    field = raw = mesh.f0
+    support = (0, 0)
+    flux = outside = mag = dh = faraday = delivered = elec = chem = F()
+    for t in range(limit + 1):
+        s, r = sgrid(frame), separation(frame)
+        v = F(f.potential, md.U)
+        u = static(mesh.k, s)
+        pair = kin + v + u
+        rad = field - mesh.background - u
+        drift = field + kin + v - ref
+        raw_drift = raw + F(p * p, DEN) + v - raw0
+        # Polarization identity. Measure the residual cross term with the
+        # imperfectly quiet field rather than assuming orthogonality.
+        a = s / START - 1
+        mixed = field - mesh.background + 3 * s / 2 - mesh.dipole - dh
+        free = dh + a * a * mesh.dipole - a * mixed
+        if wave:
+            check(abs(drift) <= BAND, f"band {t}")
+            check(drift == faraday + elec - delivered + chem + v, f"drift split {t}")
+            check(rad == ref - mesh.background - pair + drift, "partition")
+        data.append(
+            Sample(
+                t,
+                r,
+                bool(f.bonds),
+                p,
+                kin,
+                v,
+                u,
+                pair,
+                field,
+                rad,
+                rad - free if wave else F(),
+                drift,
+                raw_drift,
+                flux,
+                outside,
+                mag,
+                a * a * mesh.tail,
+                faraday,
+                delivered,
+                elec,
+                chem,
+                support,
+            )
+        )
+        if t == limit or (t and (not wave or excess == HOT) and r >= START):
+            break
+        kick = f.kick[0][0]
+        q = p + kick + e
+        momenta = ((q, 0, 0), (-q, 0, 0))
+        nxt = replace(frame, x=md.move(frame.x, momenta, frame.species, frame.box, 1), p=momenta, tick=t + 1)
+        binding(nxt)
+        check(f.kick == ((kick, 0, 0), (-kick, 0, 0)), "chemical symmetry")
+        if wave:
+            result = mesh.advance(frame, nxt, support, ref)
+            support = (support[0] + ce.IMPULSE * result.lx, support[1] + ce.IMPULSE * result.ly)
+            check((ce.IMPULSE * result.px + support[0], ce.IMPULSE * result.py + support[1]) == (0, 0), "momentum")
+            check(UNIT * result.field - field == UNIT * (result.rounding - result.delivered), "Yee work")
+            check(UNIT * result.outside - outside == UNIT * (result.flux + result.error), "detector")
+            field, raw = UNIT * result.field, UNIT * result.raw
+            faraday += UNIT * result.rounding
+            delivered += UNIT * result.delivered
+            flux += UNIT * result.flux
+            outside, mag = UNIT * result.outside, 4 * UNIT * result.magnetic
+            dh = UNIT * result.perturbation
+        else:
+            field = raw = mesh.background + static(mesh.k, sgrid(nxt))
+        g = nxt.forces()
+        ee = mesh.gather(sgrid(nxt), wave)
+        next_kin = F(q * (q + ee + g.kick[0][0]), DEN)
+        we, wc = F(q * (e + ee), DEN), F(q * (kick + g.kick[0][0]), DEN)
+        check(next_kin - kin == we + wc, "kinetic work")
+        elec += we
+        chem += wc
+        frame, f, e, p, kin = nxt, g, ee, q, next_kin
+    return data
+
+
+def turns(data: Sequence[Sample]) -> tuple[list[int], list[int]]:
+    inner: list[int] = []
+    outer: list[int] = []
+    direction = -1
+    for a, b in zip(data, data[1:], strict=False):
+        if b.r != a.r:
+            sign = 1 if b.r > a.r else -1
+            if sign != direction:
+                (inner if sign > 0 else outer).append(a.tick)
+            direction = sign
+    return inner, outer
+
+
+def score(mesh: Mesh, rows: Mapping[str, Sequence[Sample]]) -> dict[str, bool]:
+    low, hot, quiet = (rows[k] for k in ("low", "hot", "static"))
+    rb, top = barrier(mesh.k)
+    inner, outer = turns(low)
+    t = outer[0] if outer else 0
+    at, end = low[t], low[-1]
+    m = mesh.factor
+    return dict(
+        preparation=mesh.curl < F(1, 10**7),
+        start=low[0].r > F(17, 10) and low[0].pair > top and low[0].v == 0 and low[0].p == quiet[0].p,
+        entry=any(x.bonded for x in low[:t]),
+        first_turn=bool(inner and outer and inner[0] < t and at.r < rb and at.pair < top - LOW / 2),
+        timing=87*m <= t <= 780*m,
+        retention=end.tick == LIMIT*m and len(inner) >= 2 and all(x.r < rb for x in low[inner[0] :]),
+        transfer=all(abs(x.drift) < LOW / 4 and x.rad > LOW for x in (at, end)),
+        detector=max(x.fluence for x in low[: t + 80*m + 1]) > LOW
+        and end.fluence > LOW
+        and max(x.mag for x in low) > LOW / 2,
+        static_escape=bool(turns(quiet)[0] and quiet[-1].r >= START and quiet[-1].tick <= LIMIT*m),
+        hot_escape=bool(turns(hot)[0] and any(x.bonded for x in hot) and hot[-1].r >= START and hot[-1].tick <= LIMIT*m),
+    )
+
+
+def trace(data: Sequence[Sample]) -> bytes:
+    """Exact, stable ASCII. No timings or floats in the transcript."""
+    names = tuple(Sample.__annotations__) + (tuple(Reading.__annotations__) if isinstance(data[0], Reading) else ())
+    lines = ["\t".join(names)]
+    for s in data:
+        lines.append("\t".join(str(getattr(s, k)) for k in names))
+    return ("\n".join(lines) + "\n").encode("ascii")
+
+
+def summary(data: list[Sample], top: F) -> dict[str, object]:
+    inner, outer = turns(data)
+
+    def snapshot(z: Sample) -> dict[str, float]:
+        return {name: float(getattr(z, name)) for name in Sample.__annotations__ if name != "support"} | {
+            "above_barrier": float(z.pair - top)
+        }
+
+    return dict(
+        sha256=sha256(trace(data)).hexdigest(),
+        ticks=data[-1].tick,
+        census_ticks=sum(x.bonded for x in data),
+        inner=inner,
+        outer=outer,
+        events=[snapshot(data[i]) for i in sorted({0, *inner, *outer, len(data) - 1})],
+        first_detector=next((x.tick for x in data if x.fluence > LOW), None),
+        first_bond=next((x.tick for x in data if x.bonded), None),
+        peak={
+            k: float(max(abs(getattr(x, k)) for x in data))
+            for k in ("drift", "raw_drift", "cross", "mag", "tail", "rad")
+        },
+        peak_detector_defect=float(max(abs(x.exterior - x.fluence) for x in data)),
+        last_support=data[-1].support,
+    )
+
+
+# RM-39b. Use the old detector and surface, with a synchronized matter clock.
+@dataclass(frozen=True)
+class Reading(Sample):
+    full_flux: F
+    inside: F
+    outside_round: F
+
+
+def pair_binding(frame: md.State, factor: int) -> int:
+    if factor == 1:
+        return binding(frame)
+    mid = frame.box // 2
+    check(frame.species == (0, 0) and frame.x[0][0] < mid
+          and frame.x[0][0] + frame.x[1][0] == 2*mid and frame.momentum() == md.ZERO, "fine symmetry")
+    signs: list[list[int]] = []
+    weights = [1, *([2]*(factor-1)), 1]
+    for (x, y, z), (_, py, pz) in zip(frame.x, frame.p, strict=True):
+        u = x // 256 - mid // 256
+        check(y == mid and z == py == pz == 0 and abs(x-mid) < A//(2*factor), "fine footprint")
+        # Summed CIC cloud. Only the boundary weights change with x.
+        columns = [R*w//(2*factor) for w in weights]
+        columns[0] -= 2*ce.D*u
+        columns[-1] += 2*ce.D*u
+        row = [w*v//(2*factor) for w in weights for v in columns]
+        check(min(row) >= 0 and sum(row) == R, "fine tokens")
+        signs.append(row)
+    c = charge(sgrid(frame))
+    net = [a-b for a, b in zip(*signs, strict=True)]
+    ends = [c, *([0]*(factor-1)), -c]
+    check(net == [w*v//factor for w in weights for v in ends], "fine binding")
+    return c
+
+
+def incident(mesh: Mesh, excess: F, fixed: int | None = None) -> md.State:
+    mesh.reset()
+    box = mesh.n*A // mesh.factor
+    mid = box//2 + (A//2 if mesh.factor == 1 else 0)
+    half = int(START*Q/2)
+    kinetic = excess + (barrier(mesh.k)[1] - mesh.quiet(START) if mesh.bias else 0)
+    target = kinetic * DEN * ce.P_SCALE**2
+    lower = isqrt(int(target))
+    p = min((lower, lower+1), key=lambda t: abs(t*t-target)) if fixed is None else fixed
+    frame = md.State(box, (0, 0), ((mid-half, mid, 0), (mid+half, mid, 0)), ((p, 0, 0), (-p, 0, 0)))
+    check(pair_binding(frame, mesh.factor) == charge(START) and frame.forces().potential == 0, "start")
+    return frame
+
+
+def local_kick(mesh: Mesh, s: F, wave: bool, delta: int | None = None) -> int:
+    """Evaluate only the old or provisional gather stencil. No field reduction."""
+    a, n, m = mesh.a, mesh.n, mesh.n**2
+
+    def bn(k: int) -> int:
+        curl = a[k]-a[k+n]+a[m+k+1]-a[m+k]
+        return a[2*m+k]-md.nearest(curl, 4)
+
+    # Each subcell reads its own two bounding x links after the local
+    # Faraday and Ampere stages. Deposit is their reverse scatter.
+    def link(k: int) -> F:
+        if not wave:
+            return mesh.bias + (a[3*m+k]-mesh.bias)*s/START
+        if delta is None:
+            return F(a[k])
+        return F(a[k]+bn(k)-bn(k-n)+mesh.links[k]*delta//mesh.divisor)
+
+    f = mesh.factor
+    lo = n//2 - f//2
+    # Adjacent subcells reduce to their common corner in each round.
+    parts = {(i, j): link((lo+j)*n+lo+i)+link((lo+j+1)*n+lo+i)
+             for i in range(f) for j in range(f)}
+    side = f
+    while side > 1:
+        parts = {(i//2, j//2): parts[i, j]+parts[i+1, j]+parts[i, j+1]+parts[i+1, j+1]
+                 for i in range(0, side, 2) for j in range(0, side, 2)}
+        side //= 2
+    # Reflection in y must cancel each column before interpolation.
+    for i in range(lo, lo+f+1):
+        ey = 0
+        for j in range(lo, lo+f):
+            k = j*n+i
+            ey += a[m+k] + (bn(k-1)-bn(k) if wave and delta is not None else 0)
+        check(md.nearest(ce.IMPULSE*ey, f*R) == 0, "transverse kick")
+    return round(ce.IMPULSE * parts[0, 0] / (2*f*f*R))
+
+
+def flight(mesh: Mesh, frame: md.State, wave: bool) -> tuple[md.State, F, F]:
+    """Provisional and committed passes. No mutation of the mesh here."""
+    def pass_with(kick: int) -> tuple[md.State, F, F]:
+        x = mesh.factor*kick
+        return ce._subcycle(frame, ((x, 0, 0), (-x, 0, 0)), ce.SUBSTEPS//mesh.factor)
+
+    old = local_kick(mesh, sgrid(frame), wave)
+    trial, _, _ = pass_with(old)
+    dc = pair_binding(trial, mesh.factor)-pair_binding(frame, mesh.factor)
+    prediction = local_kick(mesh, sgrid(trial), wave, dc)
+    return pass_with(md.nearest(old+prediction, 2))
+
+
+def advance_b(mesh: Mesh, old: md.State, new: md.State) -> tuple[Receipt, int, int, int]:
+    """One accepted field step, including two independent surface sums."""
+    c = pair_binding(old, mesh.factor)
+    dc = pair_binding(new, mesh.factor) - c
+    if mesh.lib is None:
+        return scalar_b(mesh, old, new, c, dc)
+    buf = ct.create_string_buffer(4096)
+    code = mesh.lib.advance_pair(mesh.n, mesh.a.buffer_info()[0], c, dc, mesh.bias, mesh.radius, buf, mesh.factor-1)
+    check(code == 0, f"mesh error {code} at {old.tick}")
+    numbers = list(map(int, buf.value.split()))
+    return Receipt(*numbers[:13]), numbers[13], numbers[14], numbers[15]
+
+
+def scalar_b(mesh: Mesh, old: md.State, new: md.State, c: int, dc: int) -> tuple[Receipt, int, int, int]:
+    """Small-mesh oracle. Use the scalar Yee solver and separate face sums."""
+    n, d = mesh.n, mesh.radius
+    a = mesh.snapshot()
+    a.tick = old.tick
+    b = a.step()
+    jx = [[0]*n for _ in range(n)]
+    jy = [[0]*n for _ in range(n)]
+    for k, w in mesh.links.items():
+        y, x = divmod(k, n)
+        jx[y][x] = -w*dc//mesh.divisor
+        b.ex[y][x] -= jx[y][x]
+        for charge_now, field in ((c, a), (c+dc, b)):
+            field.pos[y][x] += w*charge_now//mesh.divisor
+            field.neg[y][x+1] += w*charge_now//mesh.divisor
+    # These sparse auxiliary grids encode only rho for the field oracle.
+    # pair_binding separately checked the physical per-sign reconstructions.
+    check(not any(map(any, a.gauss_residuals())) and not any(map(any, b.gauss_residuals())), "Gauss")
+    (sx, sy), delivered, rounding = ce._exchange(a, b, jx, jy, (), (0, 0))
+    px, py = ce._momentum(b, new, (0, 0), ce.P_SCALE)
+    origin = mesh.origin
+    assert origin is not None
+    lo, hi = n//2-d, n//2+d
+    inside = out_round = exterior = error = mag = perturb = field_sum = full = flux = 0
+
+    def energy(em: EMState, i: int, j: int) -> int:
+        z = em.bz[j][i]
+        return em.ex[j][i]**2 + em.ey[j][i]**2 + 4*z*z - z*em.curl_e(i, j)
+
+    for j in range(n):
+        for i in range(n):
+            field_sum += energy(b, i, j)
+            z, prev = b.bz[j][i], a.bz[j][i]
+            base = origin.curl_e(i, j)
+            local = ((b.ex[j][i]-origin.ex[j][i])**2 + (b.ey[j][i]-origin.ey[j][i])**2
+                     + 4*z*z - z*(b.curl_e(i, j)-base))
+            perturb += local
+            if lo <= i <= hi and lo <= j <= hi:
+                inside += energy(b, i, j)-energy(a, i, j)
+            else:
+                residual = 4*(z-prev)+a.curl_e(i, j)
+                out_round += residual*(z+prev)
+                error += (residual-base)*(z+prev)
+                exterior += local
+                mag += z*z
+    for i in range(lo, hi+1):
+        for sign, j in ((-1, lo), (1, hi+1)):
+            u, v = sign*b.bz[i][j-1], -sign*b.bz[j-1][i]
+            total = u*(a.ey[i][j]+b.ey[i][j])+v*(a.ex[j][i]+b.ex[j][i])
+            full += total
+            flux += total-2*(u*origin.ey[i][j]+v*origin.ex[j][i])
+    if mesh.factor == 1:
+        a.pos, a.neg = ce.deposit(old, (1, -1))
+        state = ce.State(old, (1, -1), a, BAND, ruleset=ce.SUBCYCLE32,
+                         reference=None if not old.tick else mesh.reference, support=mesh.support)
+        successor, work = state.step()
+        mesh.reference, mesh.support = state.reference, successor.support
+        check(successor.frame == new and successor.em.grids()[:3] == b.grids()[:3], "production step")
+        check(work.delivered == UNIT*delivered and work.rounding == UNIT*rounding, "production work")
+    for k, g in enumerate(b.grids()[:3]):
+        mesh.a[k*n*n:(k+1)*n*n] = array("q", (u for row in g for u in row))
+    scale = ce.P_SCALE*ce.IMPULSE
+    return (Receipt(field_sum, b.energy2(), px//scale, py//scale, sx//ce.IMPULSE, sy//ce.IMPULSE,
+                    rounding, delivered, flux, exterior, error, perturb, mag), full, inside, out_round)
+
+
+def capture(mesh: Mesh, excess: F, wave: bool, *, fixed: int | None = None,
+            limit: int | None = None, stop_return: bool = False) -> list[Reading]:
+    frame = incident(mesh, excess, fixed)
+    mesh.reference, mesh.support = F(), (0, 0)
+    anchor = F(frame.p[0][0]**2, DEN*ce.P_SCALE**2)
+    field = raw = mesh.f0
+    support = (0, 0)
+    flux = outside = mag = dh = faraday = delivered = elec = chem = full = inside = out_round = F()
+    horizon = limit if limit is not None else LIMIT*mesh.factor
+    data: list[Reading] = []
+    for t in range(horizon+1):
+        r, s, p = separation(frame), sgrid(frame), frame.p[0][0]
+        f = frame.forces()
+        v, u = F(f.potential, md.U), mesh.quiet(s)
+        kin = F(p*p, DEN*ce.P_SCALE**2)
+        pair, rad = kin+v+u, field-mesh.background-u
+        drift = field-mesh.f0+kin-anchor+v
+        ratio = s/START - 1
+        mixed = field-mesh.background+(3*s/2 if mesh.bias else F())-mesh.dipole-dh
+        free = dh+ratio**2*mesh.dipole-ratio*mixed
+        if wave:
+            check(abs(drift) <= BAND, f"band {t}")
+            check(drift == faraday+elec-delivered+chem+v, f"drift split {t}")
+            check(anchor-kin-v-full-inside == out_round-drift, f"full Poynting {t}")
+            check(rad == anchor+mesh.quiet(START)-pair+drift, "partition")
+        data.append(Reading(t, r, bool(f.bonds), p, kin, v, u, pair, field, rad, rad-free if wave else F(),
+                            drift, raw-mesh.f0+kin-anchor+v, flux, outside, mag, ratio**2*mesh.tail,
+                            faraday, delivered, elec, chem, support, full, inside, out_round))
+        if t == horizon or (t and r >= START and (stop_return or not wave or excess == HOT or not mesh.bias)):
+            break
+        nxt, we, wm = flight(mesh, frame, wave)
+        pair_binding(nxt, mesh.factor)
+        check(F(nxt.p[0][0]**2-p*p, DEN*ce.P_SCALE**2) == we+wm, "kinetic work")
+        if wave:
+            rec, total, change, leak = advance_b(mesh, frame, nxt)
+            support = (support[0]+ce.IMPULSE*rec.lx, support[1]+ce.IMPULSE*rec.ly)
+            check((ce.IMPULSE*rec.px+support[0], ce.IMPULSE*rec.py+support[1]) == (0, 0), "momentum")
+            check(UNIT*rec.field-field == UNIT*(rec.rounding-rec.delivered), "Yee work")
+            check(UNIT*rec.outside-outside == UNIT*(rec.flux+rec.error), "detector")
+            field, raw, dh = UNIT*rec.field, UNIT*rec.raw, UNIT*rec.perturbation
+            outside, mag = UNIT*rec.outside, 4*UNIT*rec.magnetic
+            faraday += UNIT*rec.rounding
+            delivered += UNIT*rec.delivered
+            flux += UNIT*rec.flux
+            full += UNIT*total
+            inside += UNIT*change
+            out_round += UNIT*leak
+        else:
+            field = raw = mesh.background+mesh.quiet(sgrid(nxt))
+        elec += we
+        chem += wm
+        frame = nxt
+    return data
+
+
+def score_b(mesh: Mesh, rows: Mapping[str, Sequence[Reading]]) -> dict[str, bool]:
+    gates = score(mesh, rows)
+    low = rows["low"]
+    t = turns(low)[1]
+    gates["saddle"] = F(14, 10) < barrier(mesh.k)[0] < F(17, 10)
+    gates["poynting"] = bool(t and all(abs(low[0].pair-z.pair-z.fluence) < LOW/4
+                                        for z in (low[t[0]], low[-1])))
+    return gates
+
+
+def similarity(coarse: Sequence[Reading], fine: Sequence[Reading]) -> dict[str, bool]:
+    a, b = turns(coarse)[1], turns(fine)[1]
+    if not a or not b or coarse[a[0]].fluence <= 0:
+        return dict(time=False, fluence=False)
+    ratio = fine[b[0]].fluence / coarse[a[0]].fluence
+    print("ratios", float(F(b[0], a[0])), float(ratio))
+    return dict(time=17*a[0] <= 10*b[0] <= 23*a[0], fluence=F(7, 10) <= ratio <= F(13, 10))
+
+
+def report_b(name: str, box: Mesh, data: list[Reading], dest: Path | None) -> list[str]:
+    raw = trace(data)
+    if dest is not None:
+        (dest / f"rm39b_{name}.tsv").write_bytes(raw)
+    inner, outer = turns(data)
+    peak = max(data, key=lambda z: abs(z.drift))
+    first = next((z.tick for z in data if z.bonded), None)
+    arrival = next((z.tick for z in data if z.fluence > LOW), None)
+    print(name, "ticks", data[-1].tick, "entry", first, "inner", inner, "outer", outer, "detector", arrival,
+          "peak_drift", peak.tick, float(peak.drift), "peak_mag", float(max(z.mag for z in data)),
+          "max_outside_error", float(max(abs(z.exterior-z.fluence) for z in data)),
+          "max_cross", float(max(abs(z.cross) for z in data)), "last_support", data[-1].support,
+          "bytes", len(raw), "sha256", sha256(raw).hexdigest(), flush=True)
+    start = data[0]
+    surface = barrier(box.k)[1] if box.bias else start.u
+    lines: list[str] = []
+    for z in data:
+        t = z.tick
+        events = [key for key, yes in (
+            ("start", not t), ("inner", t in inner), ("outer", t in outer), ("end", t == data[-1].tick),
+            ("peak", t == peak.tick), ("entry", t == first), ("detected", t == arrival),
+            ("RM39", bool(box.bias and t == 294*box.factor)),
+            ("post", bool(outer and t == outer[0]+80*box.factor)),
+        ) if yes]
+        if not events:
+            continue
+        bare = start.kinetic-z.kinetic-z.v
+        loss = start.pair-z.pair
+        terms = (z.r, z.kinetic, z.v, z.u, z.pair-surface, z.field-start.field, z.rad, z.drift, z.raw_drift,
+                 z.fluence, loss, loss-z.fluence, z.exterior, z.mag, z.tail, z.cross,
+                 bare, z.full_flux, z.inside, z.outside_round, z.faraday, z.delivered, z.elec, z.chem,
+                 z.elec-z.delivered, z.chem+z.v)
+        line = [name, str(t), ",".join(events), str(int(z.bonded)), str(z.p), *(f"{float(x):.15g}" for x in terms)]
+        lines.append("\t".join(line))
+    return lines
+
+
+EVENT_HEADER = ("case tick event HH p64 r_A K V U P_minus_surface delta_field Hrad drift raw_drift "
+                "fluence pair_loss loss_minus_fluence exterior magnetic quiet_tail cross bare_loss full_flux "
+                "delta_inside L_out L W We Wm We_minus_W Wm_plus_dV").replace(" ", "\t")
+
+
+def verify_b() -> None:
+    verify()
+    check(sha256(PLAN_B.read_bytes()).hexdigest() == REG_B, "RM-39b registration")
+
+
+def compare_small(lib: ct.CDLL, steps: int = 24) -> None:
+    for factor in (1, 2):
+        a, b = (Mesh(10, 2, engine, factor=factor) for engine in (None, lib))
+        check(a.a == b.a, "accelerator genesis")
+        u, v = (capture(box, LOW, True, limit=steps) for box in (a, b))
+        check(u == v and a.a[:300] == b.a[:300], "accelerator mismatch")
+        print("scalar agreement", factor, steps, sha256(trace(u)).hexdigest(), flush=True)
+
+
+def run_b(lib: ct.CDLL, dest: Path | None, prepared: Mapping[int, Path] | None = None) -> bool:
+    """Prepared files are optional same-host scratch arrays from prepare_pair."""
+    verify_b()
+    print("RM-39b registration", REG_B, flush=True)
+    start = time.process_time()
+    compare_small(lib)
+    events = [EVENT_HEADER]
+    results: list[list[Reading]] = []
+    passed = True
+    for m in (1, 2):
+        initial = None
+        if prepared is not None:
+            initial = array("q")
+            with prepared[m].open("rb") as fp:
+                initial.fromfile(fp, 6*(N*m)**2)
+            print("prepared", m, sha256(initial).hexdigest(), flush=True)
+        box = Mesh(m*N, m*RADIUS, lib, factor=m, prepared=initial)
+        rb, top = barrier(box.k)
+        print("factor", m, "k rb barrier curl tail", *map(float, (box.k, rb, top, box.curl, box.tail)), flush=True)
+        rows: dict[str, list[Reading]] = {}
+        for label, excess, wave in (("static", LOW, False), ("low", LOW, True), ("hot", HOT, True)):
+            rows[label] = capture(box, excess, wave)
+            events.extend(report_b(f"x{m}_{label}", box, rows[label], dest))
+        gates = score_b(box, rows)
+        print("gates", m, json.dumps(gates, sort_keys=True), "process_cpu_s", time.process_time()-start, flush=True)
+        passed &= all(gates.values())
+        results.append(rows["low"])
+        if m == 1:
+            # A uniform offset has zero curl. Removing it commutes exactly with all
+            # integer circulation sweeps. Keep the old low-row initial momentum.
+            box.reset()
+            for offset in (0, 3*N*N):
+                for k in range(offset, offset+N*N):
+                    box.a[k] -= BIAS
+            bare = Mesh(N, RADIUS, lib, biased=False, prepared=box.a)
+            check(bare.dipole == box.dipole and bare.curl == box.curl, "zero-bias preparation")
+            for tag, fixed in (("matched", rows["low"][0].p), ("weak", None)):
+                for wave in (False, True):
+                    data = capture(bare, LOW, wave, fixed=fixed)
+                    label = tag + ("_live" if wave else "_static")
+                    events.extend(report_b(label, bare, data, dest))
+                    print(label, "return", data[-1].r >= START, "second_inner", len(turns(data)[0]) >= 2, flush=True)
+    scaling = similarity(*results)
+    passed &= all(scaling.values())
+    print("scaling", scaling, "process_cpu_s", time.process_time()-start, flush=True)
+    if dest is not None:
+        (dest / "2027-01-01_rm39b_summary.tsv").write_bytes(("\n".join(events)+"\n").encode("ascii"))
+    print("RM-39b", "PASS" if passed else "FAIL")
+    return passed
+
+
+def verify_40() -> None:
+    verify_b()
+    check(sha256(PLAN_40.read_bytes()).hexdigest() == REG_40, "RM-40 registration")
+
+
+def excess_40(index: int) -> F:
+    check(0 <= index < DRAWS, "draw index")
+    u = int.from_bytes(sha256(f"RM40:400037:{index}".encode("ascii")).digest()[:4], "big")
+    return F(2*u+1, 1000*2**32)
+
+
+def cases_40(m: int) -> dict[str, tuple[F, bool]]:
+    cases = {f"x{m}_low": (LOW, True), f"x{m}_static": (LOW, False), f"x{m}_hot": (HOT, True)}
+    if m == 1:
+        cases.update({f"draw{i:02d}": (excess_40(i), True) for i in range(DRAWS)})
+    return cases
+
+
+class Observables(NamedTuple):
+    tick: int
+    first: F
+    end: F
+    rad: F
+
+
+def status_40(k: F, m: int, row: Sequence[Reading]) -> str:
+    """Use a fixed depth margin for all velocities. Detector is independent."""
+    rb, top = barrier(k)
+    inner, outer = turns(row)
+    if row[-1].r >= START:
+        return "returned"
+    if (len(inner) < 2 or not outer or not inner[0] < outer[0] or row[-1].tick != m*LIMIT
+            or not any(z.bonded for z in row[:outer[0]]) or any(z.r >= rb for z in row[inner[0]:])):
+        return "other"
+    return "capture" if row[outer[0]].pair < top-DEPTH else "shallow"
+
+
+def bare_residual(start: Reading, z: Reading) -> F:
+    return start.kinetic+start.v-z.kinetic-z.v-z.full_flux-z.inside
+
+
+def scores_40(box: Mesh, rows: Mapping[str, Sequence[Reading]]) -> tuple[dict[str, bool], Observables | None]:
+    gates = score_b(box, rows)
+    m, a = box.factor, rows["low"]
+    gates["peak_drift"] = max(abs(z.drift) for z in a) < LOW/4
+    gates["captured"] = status_40(box.k, m, a) == "capture"
+    first = turns(a)[1]
+    gates["bare"] = bool(first and all(abs(bare_residual(a[0], z)) < LOW/4 for z in (a[first[0]], a[-1])))
+    if m in (1, 2):
+        pin = ("7ac701815be33621724b8ff2d167edf834ec47ed13a9d44ac8baaa053a34559b",
+               "c5e9583b39eb2657709d82e470afaf28cb5c6b1654efbaed5238dbe87fc73eef")[m-1]
+        gates["replay"] = sha256(trace(a)).hexdigest() == pin
+    if not gates["captured"]:
+        return gates, None
+    at = a[first[0]]
+    return gates, Observables(at.tick, at.fluence, a[-1].fluence, at.rad)
+
+
+def ratios_40(a: Observables | None, b: Observables | None) -> dict[str, F]:
+    if a is None or b is None:
+        return {}
+    old = (F(a.tick), a.first, a.end, a.rad)
+    new = (F(b.tick), b.first, b.end, b.rad)
+    return {key: y/x for key, x, y in zip(Observables._fields, old, new, strict=True) if x > 0 and y > 0}
+
+
+def converges(values: Mapping[str, F]) -> bool:
+    return all(key in values and abs(values[key] - (2 if key == "tick" else 1)) <= F(1, 10)
+               for key in Observables._fields)
+
+
+def wilson(hits: int, n: int) -> tuple[float, float, bool]:
+    """Endpoints for display. Evaluate the inverted score test exactly."""
+    check(0 <= hits <= n and n > 0, "binomial counts")
+    z = F(49, 25)
+    p = F(hits, n)
+    centre = (hits+z*z/2)/(n+z*z)
+    half = float(z/(n+z*z))*sqrt(float(n*p*(1-p)+z*z/4))
+    inside = n*(p-FORECAST)**2 <= z*z*FORECAST*(1-FORECAST)
+    return float(centre)-half, float(centre)+half, inside
+
+
+def tsv(*fields: object) -> str:
+    return "\t".join(str(f) for f in fields)
+
+
+def case_line(name: str, m: int, k: F, target: F, row: Sequence[Reading]) -> str:
+    start, end = row[0], row[-1]
+    inner, outer = turns(row)
+    raw = trace(row)
+    top = barrier(k)[1]
+    prediction = int(target < LOSS_2D-DEPTH) if name.startswith("draw") else "-"
+    return tsv(name, m, target*1000, start.p, f"{float(1000*(start.pair-top)):.15g}",
+               next((z.tick for z in row if z.bonded), "-"), ",".join(map(str, inner)) or "-",
+               ",".join(map(str, outer)) or "-", end.tick, f"{float(end.r):.15g}",
+               f"{float(1000*(end.pair-top)):.15g}",
+               f"{float(1000*(top-row[outer[0]].pair)):.15g}" if outer else "-",
+               f"{float(1000*max(abs(z.drift) for z in row)):.15g}",
+               f"{float(1000*end.fluence):.15g}", prediction, status_40(k, m, row), len(raw), sha256(raw).hexdigest())
+
+
+def report_40(boxes: Mapping[int, Mesh], data: Mapping[str, list[Reading]], dest: Path) -> bool:
+    verify_40()
+    events = [EVENT_HEADER]
+    index = [("case m target_meV p64 actual_meV first_HH inner outer ticks end_A end_excess_meV "
+              "first_depth_meV peak_drift_meV end_Phi_meV forecast outcome bytes sha256").replace(" ", "\t")]
+    ratios = [tsv("m_from", "m_to", "tick", "Phi_first", "Phi_end", "Hrad_first", "pass")]
+    observed: list[Observables | None] = []
+    passed = True
+    hits = shallow = tp = fp = fn = tn = 0
+    for m in (1, 2, 4):
+        box = boxes[m]
+        check(box.factor == m, "mesh label")
+        group: dict[str, list[Reading]] = {}
+        for name, (target, wave) in cases_40(m).items():
+            row = data[name]
+            index.append(case_line(name, m, box.k, target, row))
+            if name.startswith("draw"):
+                status = status_40(box.k, m, row)
+                yes, predicted = status == "capture", target < LOSS_2D-DEPTH
+                hits += yes
+                shallow += status == "shallow"
+                tp += yes and predicted
+                fp += not yes and predicted
+                fn += yes and not predicted
+                tn += not yes and not predicted
+                check(max(abs(z.drift) for z in row) < LOW/4, f"draw drift {name}")
+            else:
+                group[name.split("_")[1]] = row
+                events.extend(report_b(name, box, row, None))
+            if wave:
+                check(all(bare_residual(row[0], z) == z.outside_round-z.drift for z in row), "bare ledger")
+        gates, values = scores_40(box, group)
+        observed.append(values)
+        print("mesh", m, "k rb top curl", *map(float, (box.k, *barrier(box.k), box.curl)), "gates", gates)
+        passed &= all(gates.values())
+    for m, a, b in zip((1, 2), observed[:-1], observed[1:], strict=True):
+        ratios_now = ratios_40(a, b)
+        ok = converges(ratios_now)
+        fields = [f"{float(ratios_now[k]):.15g}" if k in ratios_now else "-" for k in Observables._fields]
+        ratios.append(tsv(m, 2*m, *fields, int(ok)))
+        print("ratio", ratios[-1])
+        passed &= ok
+    check(tp+fp+fn+tn == DRAWS, "sample size")
+    lo, hi, inside = wilson(hits, DRAWS)
+    print("hits n shallow TP FP FN TN", hits, DRAWS, shallow, tp, fp, fn, tn,
+          "Wilson", lo, hi, "prediction", float(FORECAST), "inside", inside)
+    for stem, lines in (("events", events), ("cases", index), ("ratios", ratios)):
+        (dest/f"2027-01-01_rm40_{stem}.tsv").write_bytes(("\n".join(lines)+"\n").encode("ascii"))
+    return passed and inside
+
+
+def compare_40(lib: ct.CDLL) -> None:
+    verify_40()
+    for m in (1, 2, 4):
+        n = 16
+        scalar, fast = (Mesh(n, 3, engine, factor=m) for engine in (None, lib))
+        check(scalar.a == fast.a, "RM-40 genesis")
+        for target, ticks in ((LOW, 24), (HOT, 150*m)):
+            u, v = (capture(b, target, True, limit=ticks, stop_return=True) for b in (scalar, fast))
+            check(u == v and scalar.a[:3*n*n] == fast.a[:3*n*n], "RM-40 scalar mismatch")
+            print("scalar agreement", m, len(u)-1, sha256(trace(u)).hexdigest(), flush=True)
+
+
+def run_40(lib: ct.CDLL, dest: Path) -> bool:
+    verify_40()
+    print("RM-40 registration", REG_40, flush=True)
+    compare_40(lib)
+    boxes: dict[int, Mesh] = {}
+    data: dict[str, list[Reading]] = {}
+    for m in (1, 2, 4):
+        box = boxes[m] = Mesh(m*N, m*RADIUS, lib, factor=m)
+        print("mesh", m, sha256(box.a).hexdigest(), flush=True)
+        for name, (target, wave) in cases_40(m).items():
+            data[name] = capture(box, target, wave, stop_return=True)
+            raw = trace(data[name])
+            (dest/f"{name}.tsv").write_bytes(raw)
+            print(name, sha256(raw).hexdigest(), "CPU", time.process_time(), flush=True)
+    return report_40(boxes, data, dest)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--trace-dir", type=Path, help="write exact per-tick TSVs to an existing directory")
+    parser.add_argument("--scalar", action="store_true", help="production small-box cross-check only")
+    parser.add_argument("--rm39b", action="store_true", help="registered SUBCYCLE32 panel")
+    parser.add_argument("--rm40", action="store_true", help="three meshes and seeded velocity ensemble")
+    parser.add_argument("--parallel", action="store_true", help="use OpenMP for the RM-40 mesh")
+    args = parser.parse_args()
+    if args.rm40:
+        verify_40()
+        if args.scalar:
+            for m in (1, 2, 4):
+                print(m, sha256(trace(capture(Mesh(16, 3, factor=m), LOW, True, limit=24))).hexdigest())
+            return
+        if args.trace_dir is None or not args.trace_dir.is_dir():
+            parser.error("RM-40 needs an existing --trace-dir")
+        with tempfile.TemporaryDirectory() as tmp:
+            passed = run_40(build(Path(tmp), parallel=args.parallel), args.trace_dir)
+        print("RM-40 numerical panel", "PASS" if passed else "FAIL")
+        raise SystemExit(0 if passed else 1)
+    if args.rm39b:
+        verify_b()
+        if args.scalar:
+            print("SUBCYCLE32 smoke", sha256(trace(capture(Mesh(10, 2), LOW, True, limit=16))).hexdigest())
+            return
+        with tempfile.TemporaryDirectory() as tmp:
+            if not run_b(build(Path(tmp)), args.trace_dir):
+                raise SystemExit(1)
+        return
+    verify()
+    print("registration", REG, flush=True)
+    start = time.process_time()
+    if args.scalar:
+        small = Mesh(10, 2)
+        print("production smoke", sha256(trace(run(small, LOW, True, 16))).hexdigest())
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = build(Path(tmp))
+        for n in (8, 12):
+            a, b = Mesh(n, 2), Mesh(n, 2, lib)
+            check(a.a == b.a, "accelerator genesis")
+            one, two = run(a, LOW, True, 300), run(b, LOW, True, 300)
+            check(one == two and a.a[: 3 * n * n] == b.a[: 3 * n * n], "accelerator mismatch")
+            print("scalar agreement", n, len(one) - 1, sha256(trace(one)).hexdigest(), flush=True)
+        mesh = Mesh(N, RADIUS, lib)
+        rb, top = barrier(mesh.k)
+        print(
+            json.dumps(
+                dict(
+                    n=N,
+                    k=float(mesh.k),
+                    rb=float(rb),
+                    barrier=float(top),
+                    max_curl=float(mesh.curl),
+                    tail=float(mesh.tail),
+                    background=float(mesh.background),
+                    bias=BIAS,
+                    field0=float(mesh.f0),
+                )
+            ),
+            flush=True,
+        )
+        rows: dict[str, list[Sample]] = {}
+        for label, excess, wave in (("static", LOW, False), ("low", LOW, True), ("hot", HOT, True)):
+            rows[label] = data = run(mesh, excess, wave)
+            if args.trace_dir:
+                (args.trace_dir / f"rm39_{label}.tsv").write_bytes(trace(data))
+            print(label, json.dumps(summary(data, top), sort_keys=True), flush=True)
+        gates = score(mesh, rows)
+        print("gates", json.dumps(gates, sort_keys=True))
+        print("process_cpu_s", time.process_time() - start)
+        print("RM-39", "PASS" if all(gates.values()) else "FAIL")
+        if not all(gates.values()):
+            raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

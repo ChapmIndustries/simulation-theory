@@ -538,3 +538,233 @@ def test_ge_real_row(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         assert tuple(int(row[k]) for k in ex.RAW[6:17]) == raw[:11]
     with pytest.raises(ValueError, match="new"):
         ex.ge_run(path, 1)
+
+
+def test_ie_freeze_and_core(monkeypatch: pytest.MonkeyPatch) -> None:
+    ex.check_ie()
+    assert ex.IE_GRAINS == (315, 370, 425) and ex.IE_N == 320
+    seeds = {ex.ie_seed(g, i) for i in range(320) for g in ex.IE_GRAINS}
+    assert len(seeds) == 960 and min(seeds) > ex.ge_seed(2000, 11999)
+    for bad in (-1, 320, True):
+        with pytest.raises(ValueError):
+            ex.ie_seed(315, bad)
+    for grain in ex.IE_GRAINS:
+        f, draws = ex.ie_launch(grain, 0)
+        assert draws > 0 and f.momentum() == (0, 0, 0) and type(f) is hp.PathFrame
+        assert ex.ie_seed(grain, 0) == 275202612310000000 + 1000*grain
+        d = [math.dist(f.x[i], f.x[j])/c.Q for i, j in EDGES]
+        assert .96 <= d[0] <= 1.41 and 1.01 <= d[1] <= 1.499 and .71 <= d[5] <= 1.099
+        assert d[2] >= 1.611 and d[3] >= 1.981 and d[4] >= 1.651
+        cm = (float(f.energy()) + 15.86602142 + 104.62/96.48533212331002)*8065.543937
+        assert abs(cm - 35*(grain+.5)) < .01
+        assert f.step().undo() == f
+        assert ex.ie_angular(f) > 0
+    monkeypatch.setattr(ex, "IE_PIN", "0"*64)
+    with pytest.raises(ValueError, match="registration"):
+        ex.check_ie()
+
+
+def test_ie_branch_interval_and_rate() -> None:
+    # At .10 the inclusive band is [.05, .15]. Either exit assignment is allowed.
+    ref = Fraction(1, 10)
+    assert ex.ie_branch(5, 10, 100, ref) == "PASS"
+    assert ex.ie_branch(4, 1, 100, ref) == "INCONCLUSIVE"
+    assert ex.ie_branch(15, 1, 100, ref) == "INCONCLUSIVE"
+    assert ex.ie_branch(4, 0, 100, ref) == ex.ie_branch(16, 20, 100, ref) == "FAIL"
+    with pytest.raises(ValueError):
+        ex.ie_branch(1, 3, 3, ref)
+    rows = [dict(status=str(i), occupied=str(t), first="3", spells="2", ticks="100")
+            for i, t in enumerate((10, 20, 30))]
+    summary, k = ex._ie_summary(rows)
+    assert k == 2/(60*Fraction(str(qct.DT))/1000)
+    assert summary[0:5] == (3, 1, 1, 1, 300)
+    assert summary[7] == 3 and summary[10] == .5 and summary[-3:] == (1/3, 2/3, 1/3)
+    only_open, zero = ex._ie_summary(rows[2:])
+    assert zero == 0 and only_open[10:13] == (None, None, None)
+
+
+def test_ie_mesmer_channels(tmp_path: Path) -> None:
+    source = tmp_path / "a.test"
+    text = "".join(f"k_f(e) grains for {r}:\n{{\n" +
+                   "".join(f"{35*g+17} {k}\n" for g in ex.IE_GRAINS) + "}\n"
+                   for r, k in (("R6", "1e11"), ("R5", "9e11")))
+    source.write_text(text, encoding="ascii")
+    ex.ie_reference(source, source, tmp_path / "ref")
+    ref = tmp_path / "ref_reference.tsv"
+    assert ex._ie_targets(ref) == dict.fromkeys(ex.IE_GRAINS, (1, Fraction(1, 10)))
+    ref.write_text(ref.read_text().replace("1e11", "1.02e11", 1))
+    with pytest.raises(ValueError, match="consistency"):
+        ex._ie_targets(ref)
+    for bad in (text + text, text.replace("R6", "R5"), text.replace("1e11", "nan"),
+                text.replace("11042", "11043", 1), text.replace("11042", "10000")):
+        source.write_text(bad, encoding="ascii")
+        with pytest.raises(ValueError):
+            ex._ie_extract(source)
+
+
+def test_ie_raw_validation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ex, "IE_N", 1)
+    data: list[tuple[object, ...]] = []
+    for g in ex.IE_GRAINS:
+        v = ex.ie_energy(g)
+        data.append((g, 0, ex.ie_seed(g, 0), 1, f"{g:064x}", v, 40., ex.IE_LIMIT, 2, 0,
+                     ex.IE_LIMIT+1, ex.IE_LIMIT+1, 1, ex.IE_LIMIT+1, ex.IE_LIMIT+1, 35, 0, 0, -1,
+                     round(v*c.F), 0., "f"*64))
+    path = tmp_path / "raw.tsv"
+    ex._tsv(path, " ".join(ex.IE_FIELDS), data)
+    row = ex.ie_read(path)[315][0]
+    for key, value in (("ticks", "1"), ("drift_Q40", "-1"), ("energy_eV", "nan"),
+                       ("delta_eV", ".2"), ("L_hbar", "inf"), ("spells", "2"), ("first", "0"),
+                       ("seed", "1"), ("links", "3"), ("end_root", "0"), ("status", "02")):
+        with pytest.raises(ValueError):
+            ex._ie_validate({**row, key: value}, 315, 0)
+    ex._tsv(path, " ".join(ex.IE_FIELDS), data[:-1])
+    with pytest.raises(ValueError):
+        ex.ie_read(path)
+
+
+def test_ie_published_input_replay(tmp_path: Path) -> None:
+    raw = Path(f"{ex.IE}_raw.tsv")
+    ref = Path(f"{ex.IE}_reference.tsv")
+    out = tmp_path / "ie"
+    ex.ie_score(raw, out, ref)
+    for table in ("gate", "angular"):
+        with (Path(f"{out}_{table}.tsv").open(encoding="ascii") as a,
+              Path(f"{ex.IE}_{table}.tsv").open(encoding="ascii") as b):
+            for actual, saved in zip(csv.reader(a, delimiter="\t"), csv.reader(b, delimiter="\t"), strict=True):
+                for value, expected in zip(actual, saved, strict=True):
+                    if value != expected:
+                        assert float(value) == pytest.approx(float(expected), rel=1e-12, abs=1e-15)
+    altered = tmp_path / "altered.tsv"
+    altered.write_bytes(ref.read_bytes().replace(b"1.8402", b"1.2402"))
+    with pytest.raises(ValueError, match="digest"):
+        ex.ie_score(raw, out, altered)
+
+
+@FA_NATIVE
+def test_ie_initial_plateau_against_python() -> None:
+    for g in ex.IE_GRAINS:
+        f, _ = ex.ie_launch(g, 0)
+        stats, end = ex.fa_segment(f, 16)
+        assert stats[:9] == (16, 2, 0, 17, 17, 1, 17, 17, 35)
+        for _ in range(16):
+            f = f.step()
+        assert end == f
+
+
+JE_NATIVE = pytest.mark.skipif(
+    not all(Path(ex.__file__).with_name(n).exists() for n in ("_escape.so", "_escape_ref.so")),
+    reason="optional fast and reference RM-27g libraries"
+)
+
+
+def test_je_addresses_and_shell(monkeypatch: pytest.MonkeyPatch) -> None:
+    ex.check_je()
+    assert ex.JE_LIMIT == math.floor(16000/qct.DT) == 1609350
+    assert ex.EA_PLAN == {1000: 24000, 1500: 16000, 2000: 12000}
+    assert ex.je_seed(315, 0) == 276202701010315000
+    assert ex.je_seed(2000, 11999) == 277202701012011999
+    for job in ((315, 320), (316, 0), (1500, 16000), (315, True), (True, 0)):
+        with pytest.raises(ValueError):
+            ex.je_seed(*job)
+    with pytest.raises(ValueError):
+        ex.launch(1000, 0, path=True, escape=True)
+    f, _, _ = ex.launch(1000, 0, escape=True)
+    assert type(f) is ex.he.EscapeFrame and f.momentum() == (0, 0, 0)
+    for grain in ex.IE_GRAINS:
+        start, draws = ex._shell(grain, ex.je_seed(grain, 0), ex.he.EscapeFrame)
+        assert start.momentum() == (0, 0, 0) and draws >= 1
+        assert math.isclose(float(start.energy()), ex.ie_energy(grain), rel_tol=0., abs_tol=1.e-4)
+        assert start.step().undo() == start
+        with pytest.raises(ValueError):
+            ex.je_segment(start, ex.IE_LIMIT)
+    monkeypatch.setattr(ex, "JE_PIN", "0"*64)
+    with pytest.raises(ValueError, match="RM-27g registration"):
+        ex.check_je()
+
+
+def test_je_slope_is_sole_thermal_vote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tiny synthetic tables. Thermal k and residence deliberately miss."""
+    monkeypatch.setattr(ex, "IE_N", 20)
+    monkeypatch.setattr(ex, "EA_PLAN", {1000: 10, 1500: 10, 2000: 10})
+    micro, thermal, out = (tmp_path / x for x in ("micro", "thermal", "summary"))
+    rows: list[tuple[object, ...]] = []
+    for i in range(20):
+        for g, rate in zip(ex.IE_GRAINS, (.19654, 1.26255, 3.54223), strict=True):
+            h = i == 0
+            v = ex.ie_energy(g)
+            duration = round(1000/(rate*qct.DT))
+            rows.append((g, i, ex.je_seed(g, i), 1, f"{g*100+i:064x}", v, 41.,
+                         duration+(ex.WAIT if h else 1), int(h), 0, duration, duration, 1, duration, 0,
+                         3 if h else 33, 0, 0, duration if h else -1, round(v*c.F), 0., f"{g*100+i+1:064x}"))
+    ex._tsv(micro, " ".join(ex.IE_FIELDS), rows)
+    with pytest.raises(ValueError):
+        ex.ie_read(micro)
+    data: list[tuple[object, ...]] = []
+    for t, n in ex.EA_PLAN.items():
+        for i in range(n):
+            h = i < (2 if t == 2000 else 1)
+            data.append((t, i, ex.je_seed(t, i), 2., .1, f"{t+i:064x}", ex.WAIT+2, int(h), 1,
+                         0, 0, 0, 0, 0, 3 if h else 33, 0, 0, 0., f"{t+10+i:064x}"))
+    ex._tsv(thermal, " ".join(ex.RAW), data)
+    assert ex.je_score(micro, thermal, out) == "PASS"
+    with (tmp_path/"summary_thermal_gate.tsv").open() as f:
+        diagnostic = next(csv.DictReader(f, delimiter="\t"))
+    assert diagnostic["slope_ok"] == "1" and diagnostic["verdict"] == "FAIL"
+    assert diagnostic["rates_ok"] == diagnostic["residence_ok"] == "0"
+    for field, value in ((14, 99), (6, 4*ex.LIMIT+1), (15, 1 << 63), (5, "x"*64),
+                         (5, rows[0][4]), (2, ex.ea_seed(1000, 0))):
+        bad = [*data]
+        bad[0] = (*data[0][:field], value, *data[0][field+1:])
+        ex._tsv(thermal, " ".join(ex.RAW), bad)
+        with pytest.raises(ValueError):
+            ex.je_score(micro, thermal, out)
+    data[0] = (*data[0][:7], 0, *data[0][8:14], 33, *data[0][15:])
+    ex._tsv(thermal, " ".join(ex.RAW), data)
+    assert ex.je_score(micro, thermal, out) == "FAIL"
+    ex._tsv(thermal, " ".join(ex.RAW), data[:-1])
+    with pytest.raises(ValueError):
+        ex.je_score(micro, thermal, out)
+
+
+def test_je_saved_adducts(tmp_path: Path) -> None:
+    """Validate all archived addresses, durations, uncertainty estimates and decisions."""
+    ex.check_je()
+    raw = Path(f"{ex.JE}_raw.tsv")
+    groups = ex.ie_read(raw, escape=True)
+    with pytest.raises(ValueError):
+        ex.ie_read(raw)
+    ref = ex._ie_targets(Path(f"{ex.IE}_reference.tsv"))
+    prefix = tmp_path / "je"
+    ex._decay_tables(groups, prefix, ref, escape=True)
+    ex.je_elapsed(raw, prefix)
+    for suffix in ("gate", "angular", "elapsed"):
+        with (Path(f"{prefix}_{suffix}.tsv").open(encoding="ascii") as f,
+              Path(f"{ex.JE}_{suffix}.tsv").open(encoding="ascii") as saved):
+            for a, b in zip(csv.reader(f, delimiter="\t"), csv.reader(saved, delimiter="\t"), strict=True):
+                for x, y in zip(a, b, strict=True):
+                    if x != y:
+                        assert math.isclose(float(x), float(y), rel_tol=1e-12, abs_tol=1e-30)
+
+
+@JE_NATIVE
+def test_je_integer_replay() -> None:
+    for g in ex.IE_GRAINS:
+        start, _ = ex._shell(g, ex.je_seed(g, 3), ex.he.EscapeFrame)
+        stats, end = ex.je_segment(start, ex.JE_LIMIT, 16)
+        assert (stats, end) == ex.je_segment(start, ex.JE_LIMIT, 16, True)
+        for _ in range(16):
+            start = start.step()
+        assert end == start
+    # Probe the correction, including the s > 2 A tail and both assignments.
+    rng = Random(270101)
+    for i in range(100):
+        r, s, h = rng.uniform(.81, 1.63), rng.uniform(.95, 2.05), rng.uniform(.60, 1.35)
+        sites = ((0., 0.), (-.6*r, .8*r), (s, 0.), (s+.6*h, -.8*h))
+        shift = qct.BOX//2
+        x = tuple((shift+round(sites[k][0]*c.Q), shift+round(sites[k][1]*c.Q), shift)
+                  for k in ((0, 1, 2, 3) if i%2 else (0, 2, 1, 3)))
+        f = ex.he.EscapeFrame(qct.BOX, ex.SP, x, ((0, 0, 0),)*4)
+        fast = ex.je_segment(f, ex.LIMIT, 1)
+        assert fast == ex.je_segment(f, ex.LIMIT, 1, True)
+        assert fast[1] == f.step()

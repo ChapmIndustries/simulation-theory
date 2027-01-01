@@ -1,20 +1,24 @@
-# Roadmap v1.9.50 (2026-12-31)
+# Roadmap v1.9.53 (2027-01-01)
 
 ## Changes since last version
 
-**How can nitric oxide form in every box and still leave us with zero reactions to count?** The gas test asked two questions. We could count nitric oxide (NO) molecules at any instant. To measure how often a particular reaction ran each way, we also had to see which atoms changed partners and when. None of the exchanges met that stricter test.
+**Can two charged atoms lose enough energy to stay together?** In our two-dimensional model, a pulse carried energy away as two hydrogen ions approached. They turned back inside the escape barrier and stayed there until the clock stopped. With the same incoming motion and no initial separating field, the ions moved back out past their starting distance.
 
-- **[RM-34 · PASS](#why-carry-an-electronic-label).** In isolated collisions, law 22 keeps the same electronic state as atoms trade partners. The N + O₂ slope error fell from **47% to 14.6%**, but the predicted rates rose to roughly twice the reference. All 12 kinetic checks passed, and all 64 paths returned with their labels intact.
-- **[GC · PASS](#can-another-program-follow-law-21).** An independent implementation of law 21 agreed on 320 local cases and 64 round trips. Its tests caught all 20 deliberate changes.
-- **[RM-33 · INCONCLUSIVE](#how-can-no-form-without-a-counted-exchange).** With law 21, the heat bath kept pooled species temperatures within 1.22% of target. The [direct follow-up](#how-long-would-a-direct-test-take) would take about a trillion bins per box at 2,500 K. It has not run.
-- **[RM-27e · INCONCLUSIVE against published results](#how-long-should-hoco-last).** All three CO₂ rates and their temperature trend passed. The median duration of a first HOCO episode was **1,405 fs** at 1,000 K. A comparable published median remains unverified.
-- **[GF and GG](#what-did-gf-and-gg-review)** reviewed FA–FE. [Project scores](#project-scorecard) stay at **9.0/10 for science** and **8.5/10 for engineering**.
+- **[JC · RM-39b PASS](#did-light-carry-the-energy-away).** Taking smaller steps cut the energy error. The pair stayed trapped on both grids. The [earlier RM-39 failure](#could-the-ions-escape) stands.
+- **[Methane and ammonia](#how-many-hydrogens-can-one-atom-hold).** In a separate hydrogen-rich chamber, 16 carbon and four nitrogen atoms gave averages of **12.2 CH₄ and 3.4 NH₃**. This was a demonstration.
+- **[JA · RM-36c FAIL](#did-the-rates-predict-the-mixture).** Three isolated reactions passed their rate checks. In four mixtures, the final carbon dioxide total fell from 14 to **8**, one above the limit. Both rules passed **9 of 12** checks.
+- **[JB · RM-38b FAIL](#what-changed-at-2500-k).** At 2,500 K, we counted an average of 0.177 nitric oxide (NO) molecules per cell. Both forecasts were high. A separate check traced most of the earlier 3,500 K discrepancy to one fitted rate ratio.
+- **[JE · RM-27g FAIL](#did-hoco-break-apart-fast-enough).** The four-atom group HOCO broke apart faster. All three rates still fell short. Two product splits passed.
+- **[JF reviewed IA–IE](#what-did-jf-find).** The tests missed a change to the per-step energy limit. The [project scores](#project-scorecard) stay at 9.0/10 for science and 8.5/10 for engineering.
 
-This edition and [white paper v1.0.64](WHITEPAPER.md#changes-in-v1064) cover [GA–GE at ee0b5fa](https://github.com/ChapmIndustries/simulation-theory/tree/ee0b5fa95f5b8e8b7d1e8f92cdcea9592817777c). [What molecules form today](#what-molecules-form-today) · [Previous changes](#changes-since-v1948) · [Finished results](#finished-results) · [Next tests](#upcoming-checks)
+[What molecules form today](#what-molecules-form-today) · [Laws 24–27](#which-chemistry-rule-was-used) · [KA–KC](#upcoming-checks) · [JD and earlier results](#changes-since-v1951) · [White paper v1.0.67](WHITEPAPER.md#changes-in-v1067)
 
 > **Current blocking items**
 >
-> - **Chemistry.** Why does [law 22](#why-carry-an-electronic-label) make NO too quickly from N + O₂? Test whether the [exchange counter](#how-can-no-form-without-a-counted-exchange) sees known reactions when a heat bath interrupts a collision. Find comparable data for [HOCO lifetimes and products](#how-long-should-hoco-last). [OH supply](#why-are-there-too-few-oh-pairs), [HO₂ escape](#what-if-hydrogen-and-oxygen-share-the-same-temperature) and the final water yield remain open.
+> - **Mixed gas.** [KA](#upcoming-checks) will follow the atoms through each CO₂ and NO formation event on the four existing starts. Which routes account for the [excess counts](#did-the-rates-predict-the-mixture)?
+> - **Molecular lifetimes.** [KB](#upcoming-checks) will separate the effects of the classical approximation and the energy surface on [HOCO decay](#did-hoco-break-apart-fast-enough). The [thermal lifetime](#how-long-should-hoco-last), [OH supply](#why-are-there-too-few-oh-pairs), [HO₂ escape](#what-if-hydrogen-and-oxygen-share-the-same-temperature) and final water yield remain open.
+> - **Charged pairs.** [KC](#upcoming-checks) will test the [per-step energy limit](#what-did-jf-find), energy balance, a third grid and a range of launches. Two grids and one successful launch cannot establish a capture probability.
+> - **Nitric oxide.** The [2,500 K cell](#what-changed-at-2500-k) missed both benchmarks. The continuous gas and the [effect of the heat bath](#can-two-starts-reach-the-same-no-count) remain open.
 > - **Quantum chemistry.** [QuantumHeH v0.2](WHITEPAPER.md#did-reducing-the-bias-help) needs a new measurement design and review. The hydrogen proposal has separate calibration and approval requirements.
 > - **Recoil.** Does [XB-17](#xb-17-when-does-the-third-stroke-matter) work on new launches? The [XB-12 dipole error](../runs/2026-12-28_walk_reaction.md#independent-check-after-the-registered-runs) remains open.
 > - **Plasma.** [XB-11b](#xb-11b-can-we-predict-a-fresh-echo) checked the echo given the measured current. Can we predict both current and echo from the launch? Specify which starts the simulator accepts and which qualify for measurement. [LB](#lb-which-starts-count) and [MB](#mb-can-we-reproduce-the-walk) show why this matters.
@@ -41,6 +45,8 @@ This edition and [white paper v1.0.64](WHITEPAPER.md#changes-in-v1064) cover [GA
 
 [NB](../runs/2026-12-28_nb_recoil.md) checked the original refusals. [XB-13](../runs/2026-12-28_massive_walker.md#how-the-forecast-was-made) changed the source so its energy could change even if its position repeated. [XB-14](../runs/2026-12-28_near_far.md) followed the energy across successively larger squares. [XB-15](../runs/2026-12-28_free_recoil.md) let the centre recoil. [XB-16](../runs/2026-12-29_xb16_momentum_ledger.md) measured the momentum that crossed each square. [XB-17](#xb-17-when-does-the-third-stroke-matter) predicted the first signed impulse. [ReactiveMD](https://github.com/ChapmIndustries/simulation-theory/blob/2864ae48a46026c9decdc298adcf6996fdba89e1/docs/contracts/CONTRACT_ReactiveMD_v0.1.md) asks a separate question about matter. Can local forces among atoms reproduce a predictable mixture of molecules?
 
+[Combined test 4](#can-ions-set-the-pace-of-a-wave) connects the atom and field rules. Each ion carries a fixed charge as it moves. We can predict how long a wave takes to repeat when we change the mass of the negative ion.
+
 ## Can you check a world without running all of it?
 
 Watch one cell with six neighbours. One **tick** (a step of simulated time) brings two particles into the cell from opposite sides. On the next tick the rules send them out along one of the other two axes. A **tie bit**, a coin flip that always comes out the same for the same run, tick and cell, chooses the axis. The particles still move in opposite directions, so their total motion stays zero.
@@ -56,27 +62,60 @@ How far could a change travel? Open the [explorer](../viewer/explorer.html) offl
 - **4. Fields.** In the [fluid model](../runs/2026-12-25_light_in_plasma.md), making the plasma denser could stop a wave from crossing the ring. In the [walk model](#xb-5-will-light-travel-or-fade), a slower beat faded at both densities and a faster beat produced travelling peaks. [Two tilted waves](../runs/2026-12-26_walk_light6.md) of equal wavelength had different frequencies. [Three axis waves grew](#ea-which-waves-grow) when charge and field could affect each other. [XB-10](#xb-10-what-gets-through-the-slab) measured how much power crossed a finite layer and how much came back. [XB-10b](#xb-10b-where-did-the-heat-come-from) measured absorption as well. [LB](../runs/2026-12-28_grover_slab_cleanroom.md) reproduced the heat. [XB-11](../runs/2026-12-28_walker_magnetized_plasma.md) missed the returning pulse. [MB](#mb-can-we-reproduce-the-walk) reproduced the walk. [XB-11b](#xb-11b-can-we-predict-a-fresh-echo) predicted new echoes given the current. [XB-9g](../runs/2026-12-28_walk_radiate9g.md) predicted the power pattern in vacuum. Gravity remains open.
 - **5. Quantum tests.** In software, we tested a walker first in a fixed field and then in a changing field. In [test 3](#wa-1-can-the-walker-change-its-own-odds), its own current changed the field and swapped the detector odds. In [a later test](#xa-1-what-travels-away-from-a-turn), reversing one packet sent a disturbance out across the grid. In [YA-1](../runs/2026-12-26_recoiling_walker.md) recoil changed what the next detector saw. [A new turning rule](#xb-7-can-the-walker-turn-back) produced circular motion in a fixed field. In [XB-9](#xb-9-who-pays-for-the-wave) the packet changed its own motion, but the signed measure failed its loss test. [XB-9b](#xb-9b-can-the-same-wave-accompany-opposite-changes-in-k) shows why that measure cannot tell us whether the motion lost energy. [XB-12](#xb-12-can-the-walker-pay-for-the-wave) found that neither unsupported orbit could start. [NB](../runs/2026-12-28_nb_recoil.md) confirmed the refusals. A [bound walker with stored energy](../runs/2026-12-28_massive_walker.md) completed both runs. Under [weaker coupling](../runs/2026-12-28_near_far.md) the smaller charge paid without a measurable change of turn. With a [moving centre and finer turns](../runs/2026-12-28_free_recoil.md#motion-changed-the-current), both charges responded. The [momentum check](#xb-16-where-did-the-momentum-go) also counts the wave still inside each boundary. The [reported Fez job](#we-ab-1-can-one-qubit-show-the-switch) tested a different question, whether two paths would switch the favoured exit.
   - On IBM hardware, Fez and Kingston passed the earlier walk along a line. Only Fez passed the interference test. [Both Schwinger runs failed](#what-failed-in-one-place) one check out of 17. The third plan remains **DRAFT**. The [six-qubit test](#we-ab-2-can-we-keep-track-of-position) passed locally. Its plan is frozen and awaits one Fez run. A verified hardware block is still open. [WE-AB-3](#we-ab-3-which-way-did-the-phase-turn) distinguishes a left turn from a right turn in simulation. [WE-AB-4](#we-ab-4-where-did-the-walker-go) follows the walker around a ring in simulation. Both remain on hold for hardware.
-- **6. Learning.** Open the [offline explorer](../viewer/explorer.html). [Lesson 9](../runs/2026-12-26_explorer_lesson9.md) changes detector odds. [Lesson 10](../runs/2026-12-26_explorer_lesson10.md) shows recoil. In [lesson 11](../runs/2026-12-26_explorer_lesson11.md#see-it-in-a-minute), predict which way charge moves when the field first crosses zero. In [lesson 12](../runs/2026-12-26_explorer_lesson12.md) compare stripe spacings. In [lesson 13](../runs/2026-12-26_explorer_lesson13.md#try-it) compare the beat at two distances. In [lessons 14 and 15](#two-predictions-to-try-offline) compare mirrored waves and track a drifting orbit. Tab 16 has 48 questions. Independent review and timed first visits remain open.
-- **Chemistry.** [Atoms change partners](#atoms-and-molecules). We can watch water, nitric oxide and carbon dioxide form. The [table below](#what-molecules-form-today) shows which predictions held up. The amount of water still depends on how the gas started, and [temperature control](#how-can-no-form-without-a-counted-exchange) alone has yet to establish the final NO mixture.
+- **6. Learning.** Open the [offline explorer](../viewer/explorer.html). [Lesson 9](../runs/2026-12-26_explorer_lesson9.md) changes detector odds. [Lesson 10](../runs/2026-12-26_explorer_lesson10.md) shows recoil. In [lesson 11](../runs/2026-12-26_explorer_lesson11.md#see-it-in-a-minute), predict which way charge moves when the field first crosses zero. In [lesson 12](../runs/2026-12-26_explorer_lesson12.md) compare stripe spacings. In [lesson 13](../runs/2026-12-26_explorer_lesson13.md#try-it) compare the beat at two distances. In [lessons 14 and 15](#two-predictions-to-try-offline) compare mirrored waves and track a drifting orbit. In [16. Molecules](../viewer/explorer.html), pause a movie and pick out a water molecule. The 48 questions are on tab 17. Independent review and timed first visits remain open.
+- **Chemistry.** [Atoms change partners](#what-molecules-form-today). Water, nitric oxide and carbon dioxide form. In a separate experiment we saw methane and ammonia. We still struggle to predict how much of each product a mixture will contain.
 
-[Finished results](#finished-results) · [Upcoming checks](#upcoming-checks) · [If a check misses](#if-a-check-misses) · [Changes since v1.9.49](#changes-since-last-version)
+[Finished results](#finished-results) · [Upcoming checks](#upcoming-checks) · [If a check misses](#if-a-check-misses) · [Changes since v1.9.52](#changes-since-last-version)
 
 ### What molecules form today
 
 Seeing a molecule form is the first check. A harder test asks how often it forms or how long it lasts. Each verdict below grades the prediction in that row. The experiments use different rules and starting mixtures.
 
-| Species we saw | Law that formed it | Test that checked it | Pass or fail? |
+| Molecule or pair observed | Rule in use | What the test checked | Verdict for that test |
 | --- | --- | --- | --- |
 | Water (H₂O) | 9 · `TRANSFER` | [RM-15](../runs/2026-12-29_rm15.md) counted water in 29 of 2,800 H₂ + OH collisions at 1,500 K. | **PASS** for this rate. The estimate was 2.88 times the reference, just inside the allowed factor of three. |
 | Water in a cooling gas | [ReactiveMD v0.2](../runs/2026-12-29_rm9_REGISTRATION.md) | [RM-9](../runs/2026-12-29_rm9.md) started one box with hydrogen and oxygen and another with water. | **FAIL** on final agreement. The boxes ended with 46 and 78 water molecules. |
 | Hydroperoxyl (HO₂) and hydrogen peroxide (H₂O₂) | 7 · `PEROXIDE` | [RM-10](../runs/2026-12-29_reactive_md_rm10.md) saw counts rise from 6 to 14 and 2 to 3 in the ignited gas. | **FAIL** on the forecast for water and HO₂. The test recorded H₂O₂ without predicting its count. |
-| Two hydroxyl radicals (OH) or hydrogen and oxygen (H₂ + O₂) | 17 · `SINGLET_CAPTURE` | [RM-25](../runs/2026-12-30_rm25.md) and [RM-29](../runs/2026-12-31_rm29.md) followed H + HO₂. | **FAIL** on the split between products. The two outcomes occurred 66 and 58 times, closer to a tie than expected. |
-| Nitric oxide (NO) in a gas | 16 · `ZELDOVICH_ENTRY` | [RM-26c](../runs/2026-12-31_rm26c.md) counted early production. [RM-32](../runs/2026-12-31_rm32.md) followed two boxes longer. | **PASS** early. **INCONCLUSIVE** for the final mixture because the gas heated up. |
+| Two hydroxyl radicals (OH) or hydrogen and oxygen (H₂ + O₂) | 17 · `SINGLET_CAPTURE` | [RM-25](../runs/2026-12-30_rm25.md) followed H + HO₂. [RM-29](../runs/2026-12-31_rm29.md) extended the observation window on a subset. | **FAIL** for the RM-25 rate and product ratio (66/58). RM-29 correctly predicted the ratio would stay low. Its subset gave 22/21 at both deadlines. |
+| Nitric oxide (NO) in a gas | 16 · `ZELDOVICH_ENTRY` | [RM-26c](../runs/2026-12-31_rm26c.md) counted early production. [RM-32](../runs/2026-12-31_rm32.md) followed two boxes longer. | RM-26c **PASS** early. RM-32 **INCONCLUSIVE** for the final mixture because the gas heated up. |
 | NO going forward, nitrogen (N₂) or oxygen (O₂) in reverse | 21 · `ZELDOVICH_SADDLE` | [RM-31](../runs/2026-12-31_rm31.md) tested isolated collisions in both directions. | **PASS** on forward rates and balance. The N + O₂ temperature trend remains too steep. |
 | NO, N₂ and O₂ in isolated collisions | 22 · `ZELDOVICH_SURFACES` | [RM-34](../runs/2026-12-31_rm34.md) kept one electronic label through each encounter and its reversal. | **PASS** on six rates, two slopes, four balance ratios and 64 exact returns. N + O₂ still runs high. |
 | NO in a gas held near the chosen temperature | 21 · `ZELDOVICH_SADDLE` | [RM-33](../runs/2026-12-31_rm33.md) started with no NO. All eight boxes had NO at the end of the common interval. | **INCONCLUSIVE** for equilibrium. Both late counts passed the factor-of-two test. Zero exchanges qualified in either direction. |
+| NO, N₂ and O₂ in a single collision cell | 22 · `ZELDOVICH_SURFACES` | [RM-35](../runs/2026-12-31_rm35.md) counted 260 late exchanges at 4,500 K, with one free atom and 20 pairs. | **PASS** for the restricted cell. Mean NO was 2.417 against 2.706 predicted. Equilibrium in the cooler continuous gas remains open. |
+| NO with one free atom and 20 pairs | 22 · `ZELDOVICH_SURFACES` | [RM-38](../runs/2026-12-31_rm38.md) started with 0 or 8 NO. Pooled means were 0.8524 at 3,000 K and 1.3082 at 3,500 K. | **PASS** at both temperatures against model means of 0.9661 and 1.5455. The separate [prediction from early rates](#do-cooler-cells-agree) was unscored. |
+| NO in the cooler cell | 22 · `ZELDOVICH_SURFACES` | [RM-38b](#what-changed-at-2500-k) measured 0.177 NO per cell at 2,500 K. The two forecasts gave 0.484 and 0.271. | **FAIL** on both comparisons. The fresh 4,500 K control passed. |
 | A temporary group (HOCO) and carbon dioxide (CO₂) | 20 · `HOCO_PATH` | [RM-27d](../runs/2026-12-31_rm27d.md) followed the 352 lingering groups. Another 23 produced CO₂. | **FAIL** only on how long HOCO lasted at 1,000 K. All three CO₂ rates passed. |
 | HOCO and CO₂ in fresh CO + OH collisions | 20 · `HOCO_PATH` | [RM-27e](../runs/2026-12-31_rm27e.md) found 1,019 HOCO groups in 52,000 starts. Of these, 91 yielded H + CO₂. | **INCONCLUSIVE** against the literature. Rates and slope passed. Comparable lifetimes and product fractions remain unverified. |
+| Excited HOCO breaking into OH + CO or H + CO₂ | 20 · `HOCO_PATH` | [RM-27f](../runs/2026-12-31_rm27f.md) started with 960 prepared groups at three fixed energies. | **FAIL** on all three decay rates. Product fractions **INCONCLUSIVE** at all three energies with 447 endings unknown. |
+| Excited HOCO with an easier way out | 26 · `HOCO_ESCAPE` | [RM-27g](#did-hoco-break-apart-fast-enough) followed 960 groups. Of these, 27 formed H + CO₂ and 185 remained unresolved. | **FAIL** on three breakup rates and the separate thermal slope. Product split **PASS** at the two higher energies and **INCONCLUSIVE** at the lowest. |
+| CO₂ and water in one mixed gas | 23 · `MIXED_CHEMISTRY` | [RM-36](../runs/2026-12-31_rm36.md) started with no CO₂ or water. The final counts were 17 CO₂ and 7 H₂O. | **FAIL** overall, 8/12. All three CO₂ counts were high. The last water count was low. |
+| OH and NO in the same gas | 23 · `MIXED_CHEMISTRY` | [RM-36 counts](../runs/2026-12-31_rm36_scores.tsv) ended with 13 OH and one NO. | **PASS** on these six counts only. RM-36 **FAIL** overall. Every NO interval included zero. |
+| CO₂, OH, H₂O and NO in a fresh mixture | 24 · `SCREENED_OXIDATION` | [RM-36b](../runs/2026-12-31_rm36b_gates.tsv) compared one matched pair of starts at 2,000 K. The final CO₂ count fell from 12 to 1. | **FAIL** overall, 16/20. CO₂ 7/7 and water 3/3 **PASS**. OH 4/7 and NO 2/3 **FAIL**. No CO₂ group stayed together for 200 consecutive femtoseconds under observation. |
+| CO₂, OH, H₂O and NO across four matched starts | 24 and 25 · screened and activated oxidation | [RM-36c](#did-the-rates-predict-the-mixture) found 14 and 8 CO₂ at the end. The allowed total was 0–7. | Both **FAIL**, 9/12. Law 25 also made too much CO₂ and NO early. All OH and water checks passed. |
+| Methane (CH₄) | 27 · `VALENCE_CHEMISTRY` | [Hydrogen-rich chamber](#how-many-hydrogens-can-one-atom-hold) at 2,000 K. On average 12.2 of the 16 carbon atoms were in methane. | **Demonstration**, no registered yield test. |
+| Ammonia (NH₃) | 27 · `VALENCE_CHEMISTRY` | [Same four chambers](#how-many-hydrogens-can-one-atom-hold). On average 3.4 of the four nitrogen atoms were in ammonia. | **Demonstration**, no registered yield test. |
+| A temporary O–H bond | `CHEMISTRY_EM` · `0x454D0006` | [RM-37 contact](../runs/2026-12-31_rm37_chem_em.md#unscored-checks-involving-short-range-forces) counted the pair as bonded at 151 of 256 steps with and without charge. | **Unscored.** No stable new product established. The **PASS** concerns two plasma periods in separate, dilute tests. |
+| A confined H⁺/H⁻ pair in a separating field | `CHEMISTRY_EM` · `0x454D0006` | [RM-39](../runs/2026-12-31_rm39.md) saw the pair turn back at tick 294 and remain inside the barrier through tick 720. | **FAIL** on energy drift. Both controls escaped. The separate **PASS** for replay establishes software agreement only. Permanent H₂ formation remains unproven. |
+| Radiative capture of an H⁺/H⁻ pair | `SUBCYCLE32` · `0x454D0007` | [RM-39b](#did-light-carry-the-energy-away) followed a wave leaving the pair. With the initial field bias the pair stayed trapped on both grids. | **PASS** through the observed time. The matched pair without bias escaped. The ions kept their charges throughout. |
+
+### Which chemistry rule was used?
+
+Each row describes a separate choice of forces. A larger number does not combine all earlier changes.
+
+| Law | Name | Ruleset | What changes |
+| ---: | --- | --- | --- |
+| 24 | [`SCREENED_OXIDATION`](../src/simtheory/contracts/reactive_md/screened_oxidation.py) | `0x434D0017` | Adds a barrier when oxygen approaches carbon with its O–O bond intact. |
+| 25 | [`ACTIVATED_OXIDATION`](../src/simtheory/contracts/reactive_md/activated_oxidation.py) | `0x434D0018` | Replaces that barrier with separate conditions for CO reacting with O₂, HO₂ or O. |
+| 26 | [`HOCO_ESCAPE`](../src/simtheory/contracts/reactive_md/hoco_escape.py) | `0x434D0019` | Changes the energy along the path out of the HOCO well in law 20. |
+| 27 | [`VALENCE_CHEMISTRY`](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/src/simtheory/contracts/reactive_md/valence.py) | `0x434D001A` | Changes how C–H and N–H bonds share attraction in law 23. Carbon can hold four hydrogen atoms and nitrogen three. |
+
+The [PR 151 chamber note](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/runs/2027-01-01_nature_chamber.md) uses the earlier number 24 and filenames containing `v24` for the valence experiment. Its [contract](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/docs/contracts/CONTRACT_ValenceChemistry_v0.1.md) and code now assign **27** to that rule. In this table **24** always means screened oxidation. The chamber results come from [PR 151](https://github.com/ChapmIndustries/simulation-theory/pull/151), separate from [the January collection](https://github.com/ChapmIndustries/simulation-theory/tree/54eac608dc459ea2cb0159e0a891976639159e23).
+
+#### How many hydrogens can one atom hold?
+
+In the earlier chamber, carbon and nitrogen each held just one hydrogen, making CH and NH. With the valence rule, carbon could keep four hydrogens at once and nitrogen three. In [four runs](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/runs/2027-01-01_nature_chamber.md) at 2,000 K we averaged the last 62.5 picoseconds of each 125.1-picosecond run. That is why a chamber can average **12.2 methane** and **3.4 ammonia** molecules even though each count is a whole number.
+
+Each 256-atom chamber held 208 H, 28 O, 16 C and 4 N. The ratio among oxygen, carbon and nitrogen followed solar proportions. The experiment enriched them about 275-fold relative to hydrogen. At the original solar proportions the small chamber contained only hydrogen. The rule used methane and ammonia binding energies in its fit. These counts show [what formed under that rule](WHITEPAPER.md#what-did-the-chamber-make), with no independent test of the yields.
 
 ### Project scorecard
 
@@ -159,8 +198,13 @@ These are the [project ratings from v1.9.14](https://github.com/ChapmIndustries/
 | [Gemini EG](reviews/REVIEW_EG_Gemini_2026-12-31.md) | **WHOLE 8/7/7/7** out of ten for RM-28, law 19 / RM-27b, the H + HO₂ limit and RM-26b, respectively. | Investigate the gas deficit before scaling. Track the fate of unfinished HOCO groups. |
 | [Grok FF](reviews/REVIEW_FF_Grok_2026-12-31.md) | **WHOLE / 10** for EA–EE. RM-27c **7.6**, RM-26c **7.4**, single Zeldovich reference **8.0**, RM-30 **7.2**. | Detected all 13 deliberate changes. Some compiled tests were unavailable. |
 | [Gemini FG](reviews/REVIEW_FG_Gemini_2026-12-31.md) | **WHOLE / 10** for RM-27c **7**, RM-26c **9** and RM-30 **8**. | Flagged the law 16 reverse failure and the unfinished HOCO sample. [Follow-up and limits](#what-did-ff-and-fg-review). |
-| [Grok GF](reviews/REVIEW_FA-FE_Collection_GF_Grok_2026-12-31.md) | **WHOLE / 10** for law 21 **8.5**, RM-27d **8**, RM-32 **7**, FC tests and drafts **8**. | No P0. The selected tests caught 11 of 13 deliberate changes. [Two boundary cases remain open](#what-did-gf-and-gg-review). |
+| [Grok GF](reviews/REVIEW_FA-FE_Collection_GF_Grok_2026-12-31.md) | **WHOLE / 10** for law 21 **8.5**, RM-27d **8**, RM-32 **7**, FC tests and drafts **8**. | No P0. The selected tests caught 11 of 13 deliberate changes. [HB later proved both boundary edits equivalent](#can-another-program-follow-law-22). |
 | [Gemini GG](reviews/REVIEW_RM31_RM27d_RM32_GG_Gemini_2026-12-31.md) | **WHOLE / 10** for RM-31 **8**, RM-27d **8** and RM-32 **7**. | P0 on the overheated equilibrium comparison. Retain RM-32 as a heating control. The suggested longer HOCO limit leaves the original test intact. |
+| [Grok HF](reviews/REVIEW_GA-GE_Collection_HF_Grok_2026-12-31.md) | **WHOLE / 10** for law 22 **8.7**, GC law 21 replay **8.8**, RM-33 **7.8** and RM-27e **7.6**. | Two law 22 changes were caught on retest. A [different law 21 cutoff change](#what-did-hf-and-hg-review) still passed all 122 selected tests. |
+| [Gemini HG](reviews/REVIEW_RM34_RM33_RM27e_HG_Gemini_2026-12-31.md) | **WHOLE / 10** for RM-34 **6.7**, RM-33 **5.2** and RM-27e **6.0**. | P0 on inferring equilibrium from zero qualifying events. Compare both starts at the same temperature and density. [Scores by criterion](WHITEPAPER.md#what-did-hf-and-hg-review). |
+| [Grok IF](reviews/REVIEW_IF_Grok_ReviewCollection_2026-12-31f.md) | **WHOLE / 10** for RM-35 **9.1**, law 22 replay **9.5**, RM-36 **7.9** and RM-37 **9.2**. | Removing 3,000 K from the allowed temperatures passed the selected tests. [JA added the missing test](../tests/test_screened_oxidation.py#L136). |
+| [Gemini IG](reviews/REVIEW_IG_Gemini_RM35-37_2026-12-31f.md) | **WHOLE / 10** for RM-35 **7.3**, RM-36 **6.8** and RM-37 **8.2**. | [Scope limits](#what-did-if-and-ig-review) include fixed pair counts, missing CO₂ routes and the distinction between contact and lasting capture. |
+| [Grok JF](reviews/REVIEW_JF_Grok_ReviewCollection_2027-01-01a.md) | **WHOLE / 10** for RM-38 **9.0**, law 24 / RM-36b **8.0**, ChemistryEM / RM-39 **8.7** and RM-27f **7.2**. | [IA–IE review](#what-did-jf-find). Tests caught 11 of 12 deliberate changes. KC takes the remaining one. |
 
 **Gemini TS on PR 125.** The review predates KA–KD. Its suggested tests leave the original scores intact.
 
@@ -281,6 +325,12 @@ The [next two collections](https://github.com/ChapmIndustries/simulation-theory/
 [FA–FE at 0ab0d45](https://github.com/ChapmIndustries/simulation-theory/commit/0ab0d45339e46bd02bf667bee81b1cb6ed9f0f5c) adds the law 20 continuation, the first reversible nitrogen barrier tested in both directions, the H + HO₂ and software checks, the hot-air heating control and the FF and FG reviews. FD supplied [Roadmap v1.9.48](https://github.com/ChapmIndustries/simulation-theory/blob/0ab0d45339e46bd02bf667bee81b1cb6ed9f0f5c/docs/ROADMAP.md) and [white paper v1.0.62](https://github.com/ChapmIndustries/simulation-theory/blob/0ab0d45339e46bd02bf667bee81b1cb6ed9f0f5c/docs/WHITEPAPER.md). The [four local plans](WHITEPAPER.md#checking-the-chemistry-follow-ups) have no independent timestamps.
 
 [GA–GE at ee0b5fa](https://github.com/ChapmIndustries/simulation-theory/commit/ee0b5fa95f5b8e8b7d1e8f92cdcea9592817777c) adds the law 21 gas test and independent replay, the law 22 collision test, fresh HOCO measurements and the GF and GG reviews. GD supplied [Roadmap v1.9.49](https://github.com/ChapmIndustries/simulation-theory/blob/ee0b5fa95f5b8e8b7d1e8f92cdcea9592817777c/docs/ROADMAP.md) and [white paper v1.0.63](https://github.com/ChapmIndustries/simulation-theory/blob/ee0b5fa95f5b8e8b7d1e8f92cdcea9592817777c/docs/WHITEPAPER.md). The [plan table](WHITEPAPER.md#checking-the-chemistry-follow-ups) distinguishes the four studies from their supplements and the unrun follow-up.
+
+[HA–HE at 0f5706e](https://github.com/ChapmIndustries/simulation-theory/commit/0f5706e345814574d52908c474a83f7cb6426ad9) adds the hot NO cell, independent law 22 replay, mixed gas and ion–field tests, plus HF and HG on the previous collection. HD supplied [Roadmap v1.9.50](https://github.com/ChapmIndustries/simulation-theory/blob/0f5706e345814574d52908c474a83f7cb6426ad9/docs/ROADMAP.md) and [white paper v1.0.64](https://github.com/ChapmIndustries/simulation-theory/blob/0f5706e345814574d52908c474a83f7cb6426ad9/docs/WHITEPAPER.md). The [local plans](WHITEPAPER.md#checking-the-chemistry-follow-ups) distinguish the primary tests from the supplementary contact replay and later diagnostics.
+
+[IA–IE at 0a7734f](https://github.com/ChapmIndustries/simulation-theory/tree/0a7734f6d54ee410efebf9ba95252d33e87d07e8) adds the cooler NO cells, the mixed-gas comparison, the ChemistryEM contract and replay, a capture test and the HOCO decay test. ID supplied [Roadmap v1.9.51](https://github.com/ChapmIndustries/simulation-theory/blob/0a7734f6d54ee410efebf9ba95252d33e87d07e8/docs/ROADMAP.md) and [white paper v1.0.65](https://github.com/ChapmIndustries/simulation-theory/blob/0a7734f6d54ee410efebf9ba95252d33e87d07e8/docs/WHITEPAPER.md). The [local plans](WHITEPAPER.md#checking-the-chemistry-follow-ups) record what each team decided before measuring.
+
+[The collection at 54eac60](https://github.com/ChapmIndustries/simulation-theory/tree/54eac608dc459ea2cb0159e0a891976639159e23) supplied the four [run records](WHITEPAPER.md#checking-the-chemistry-follow-ups) and the [JF review of IA–IE](reviews/REVIEW_JF_Grok_ReviewCollection_2027-01-01a.md). JD’s [Roadmap v1.9.52](#changes-since-v1951) and [white paper v1.0.66](WHITEPAPER.md#changes-in-v1066) provide the preceding text. The [valence demonstration](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/runs/2027-01-01_nature_chamber.md) comes from a separate branch.
 
 ### Finished results
 
@@ -540,6 +590,26 @@ The [next two collections](https://github.com/ChapmIndustries/simulation-theory/
 | Dec 31 | GD | ChatGPT | [Roadmap](https://github.com/ChapmIndustries/simulation-theory/blob/ee0b5fa95f5b8e8b7d1e8f92cdcea9592817777c/docs/ROADMAP.md) and [white paper](https://github.com/ChapmIndustries/simulation-theory/blob/ee0b5fa95f5b8e8b7d1e8f92cdcea9592817777c/docs/WHITEPAPER.md) | Recorded FA–FE and the FF and FG reviews. |
 | Dec 31 | GE / RM-27e | ChatGPT | [Fresh CO + OH sample](../runs/2026-12-31_rm27e.md) | [**INCONCLUSIVE**](#how-long-should-hoco-last) against published lifetimes and product fractions. The temperature slope passed. |
 | Dec 31 | GF / GG | Grok / Gemini | [Software](reviews/REVIEW_FA-FE_Collection_GF_Grok_2026-12-31.md) and [physics](reviews/REVIEW_RM31_RM27d_RM32_GG_Gemini_2026-12-31.md) | [Reviews of FA–FE](#what-did-gf-and-gg-review). |
+| Dec 31 | HA / RM-35 | ChatGPT | [Exchange cell](../runs/2026-12-31_rm35.md) | [**PASS**](#can-two-starts-reach-the-same-no-count) at 4,500 K. A separate replay kept 0/6 original product assignments. |
+| Dec 31 | HB | ChatGPT | [Independent law 22 implementation](../runs/2026-12-31_hb_clean_room.md) | [**PASS**](#can-another-program-follow-law-22) on 1,088 local cases and 64 round trips. Two earlier GF edits proved equivalent. |
+| Dec 31 | HC / RM-36 | ChatGPT | [Mixed gas](../runs/2026-12-31_rm36.md) | [**FAIL**](#where-did-the-extra-carbon-dioxide-come-from) on four of twelve counts despite exact replay. |
+| Dec 31 | HD | ChatGPT | [Roadmap](https://github.com/ChapmIndustries/simulation-theory/blob/0f5706e345814574d52908c474a83f7cb6426ad9/docs/ROADMAP.md) and [white paper](https://github.com/ChapmIndustries/simulation-theory/blob/0f5706e345814574d52908c474a83f7cb6426ad9/docs/WHITEPAPER.md) | Recorded GA–GE and the GF and GG reviews. |
+| Dec 31 | HE / RM-37 | ChatGPT | [Ions and fields](../runs/2026-12-31_rm37_chem_em.md) | [**Combined test 4 PASS**](#can-ions-set-the-pace-of-a-wave) for both cold oscillations. |
+| Dec 31 collection | HF / HG | Grok / Gemini | [Software](reviews/REVIEW_GA-GE_Collection_HF_Grok_2026-12-31.md) and [physics](reviews/REVIEW_RM34_RM33_RM27e_HG_Gemini_2026-12-31.md) | [Reviews of GA–GE](#what-did-hf-and-hg-review). |
+| Dec 31 | IA / RM-38 | ChatGPT | [Cooler cells](../runs/2026-12-31_rm38.md) | [**PASS** at both temperatures](#do-cooler-cells-agree). [JB](#what-changed-at-2500-k) revisited the rate comparison. |
+| Dec 31 | IB / RM-36b | ChatGPT | [Matched gas](../runs/2026-12-31_rm36b.md) | [**FAIL**](#did-the-barrier-fix-the-mixture) despite seven passing CO₂ checks. |
+| Dec 31 | IC / ChemistryEM | ChatGPT | [Independent replay](../runs/2026-12-31_rm39.md#independent-implementation) | **PASS**, 0 differences in 9,600 transitions. |
+| Dec 31 | IC / RM-39 | ChatGPT | [Radiative capture](../runs/2026-12-31_rm39.md) | [**FAIL** on energy transfer](#could-the-ions-escape), 9/10 groups passed. |
+| Dec 31 | ID | ChatGPT | [Roadmap](https://github.com/ChapmIndustries/simulation-theory/blob/0a7734f6d54ee410efebf9ba95252d33e87d07e8/docs/ROADMAP.md) and [white paper](https://github.com/ChapmIndustries/simulation-theory/blob/0a7734f6d54ee410efebf9ba95252d33e87d07e8/docs/WHITEPAPER.md) | Recorded HA–HE and the HF and HG reviews. |
+| Dec 31 | IE / RM-27f | ChatGPT | [Prepared HOCO](../runs/2026-12-31_rm27f.md) | [**FAIL** on decay](#how-fast-does-prepared-hoco-break-apart). Branching **INCONCLUSIVE**. |
+| Jan 1 | IF / IG | Grok / Gemini | [Software](reviews/REVIEW_IF_Grok_ReviewCollection_2026-12-31f.md) and [physics](reviews/REVIEW_IG_Gemini_RM35-37_2026-12-31f.md) | [Reviews of HA–HE](#what-did-if-and-ig-review). |
+| Jan 1 | JA / RM-36c | ChatGPT | [Four matched starts](../runs/2027-01-01_rm36c.md) | [**FAIL**](#did-the-rates-predict-the-mixture), 9/12 each for laws 24 and 25. |
+| Jan 1 | JB / RM-38b | ChatGPT | [NO cells and independent rates](../runs/2027-01-01_rm38b.md) | [**FAIL** at 2,500 K](#what-changed-at-2500-k). The 4,500 K control passed. |
+| Jan 1 | JC / RM-39b | ChatGPT | [Capture with smaller steps](../runs/2027-01-01_rm39b.md) | [**PASS** on two grids](#did-light-carry-the-energy-away). The earlier drift failure stands. |
+| Jan 1 | JD | ChatGPT | [Roadmap v1.9.52](#changes-since-v1951) and [white paper v1.0.66](WHITEPAPER.md#changes-in-v1066) | Recorded IA–IE and reviews IF and IG. |
+| Jan 1 | JE / RM-27g | ChatGPT | [HOCO escape](../runs/2027-01-01_rm27g.md) | [**FAIL**](#did-hoco-break-apart-fast-enough) on decay and the thermal slope. |
+| Jan 1 | JF | Grok | [Software review](reviews/REVIEW_JF_Grok_ReviewCollection_2027-01-01a.md) | [One change went undetected](#what-did-jf-find) in IA–IE. |
+| Jan 1 | PR 151 | Claude | [Valence chamber](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/runs/2027-01-01_nature_chamber.md) | [Methane and ammonia](#how-many-hydrogens-can-one-atom-hold) formed in a separate, unscored demonstration. |
 | Jan 3 | SCH2 | Grok (draft), Claude (code and run) | Grok (implementation), Gemini (wording) | **Schwinger second device. Registered FAIL**, finished Dec 24. After freeze `b4a3ba4` and [Chris’s typed approval](../runs/2026-12-24_schwinger_v2_ibm_fez.md), one job ran on IBM Fez, excluding Kingston. With the same margins, 16 of 17 checks passed and one failed, test C at tick 6. [Audit](../runs/quantum/2026-12-24_schwinger_v2_ibm.check_output.log) and [review limits](#two-different-hardware-decisions). Both device registrations are closed. |
 | Jan 3 | NOISE | ChatGPT (draft), Claude | Grok, Gemini | **Classical noise control**, finished Dec 24. After [Grok’s review](../handoff/reviews/REVIEW_NoiseControlFreeze_Grok_2026-12-24.md), [Gemini’s three edits](../handoff/reviews/REVIEW_NoiseControl_WP1.0.23_Roadmap1.9.9_Gemini_2026-12-24.md) and [freeze](../runs/2026-12-24_schwinger_noise_REGISTRATION_DRAFT.md), [all seven rows](../runs/quantum/schwinger-n4-noise-v1/run_output.log) were published. Four IBM snapshots passed 17/17. On Fez circuits with only two-qubit noise, 0.002 and 0.004 passed 17/17. The [lowest tested failure](../runs/2026-12-24_schwinger_noise_v1_RESULT.md) was 0.008 (10/17). All three passing would give NONE. Any missing or invalid row means no decision. No quantum time was used. |
 | Jan 5 | EM2 | ChatGPT (TB) | [Grok SH](https://github.com/ChapmIndustries/simulation-theory/blob/3d81a3a028ccf49e578be5408ff611bb75cb4978/handoff/reviews/REVIEW_PR108_Grok_SH_2026-12-25.md), Gemini SI | **Both densities passed the local prediction**, finished Dec 25. The [slab](../runs/2026-12-25_lattice_em_plasma.md) oscillated for 4,096 ticks at each density. Token totals and Gauss checks were exact. Peak fractional energy drift reached 9.35113 × 10⁻⁶ and 8.30359 × 10⁻⁶. No external registration. |
@@ -547,12 +617,15 @@ The [next two collections](https://github.com/ChapmIndustries/simulation-theory/
 
 ### Upcoming checks
 
-**Evidence through [ee0b5fa](https://github.com/ChapmIndustries/simulation-theory/tree/ee0b5fa95f5b8e8b7d1e8f92cdcea9592817777c), 31 December 2026.** The [Fez audit](#we-ab-1-can-one-qubit-show-the-switch) still needs provider evidence. [WE-AB-2](#we-ab-2-can-we-keep-track-of-position), [WE-AB-3](#we-ab-3-which-way-did-the-phase-turn) and [WE-AB-4](#we-ab-4-where-did-the-walker-go) have separate plans. None has run on hardware. The January AB entry in the earlier schedule concerns magnetic flux.
+**Evidence through [54eac60](https://github.com/ChapmIndustries/simulation-theory/tree/54eac608dc459ea2cb0159e0a891976639159e23). Assignments at [12b4bbc](https://github.com/ChapmIndustries/simulation-theory/tree/12b4bbc7ce103f44e9442565037796dea64f148a), 1 January 2027.** The [Fez audit](#we-ab-1-can-one-qubit-show-the-switch) still needs provider evidence. [WE-AB-2](#we-ab-2-can-we-keep-track-of-position), [WE-AB-3](#we-ab-3-which-way-did-the-phase-turn) and [WE-AB-4](#we-ab-4-where-did-the-walker-go) have separate plans. None has run on hardware. The January AB entry in the earlier schedule concerns magnetic flux.
 
-**Open questions.** Can a gas settle to the same mixture from two different starts? Can we predict how fast it gets there as its temperature changes? Which lifetime should we expect for HOCO? The direct extension already has a plan. Each new proposal needs its own plan before data collection.
+**Open work.** KA–KC are assignments. Laws 28 and 29 are conditional options. Each team must record its predictions and decision rules before collecting new results. The [older gas extension](../runs/2026-12-31_rm33long_REGISTRATION.md) has its own plan.
 
 | Target | ID | Builder | Independent reviewer | Required evidence |
 | --- | --- | --- | --- | --- |
+| Open | [KA / RM-36d](https://github.com/ChapmIndustries/simulation-theory/blob/12b4bbc7ce103f44e9442565037796dea64f148a/handoff/briefs/BRIEF_KA_ChatGPT_2027-01-01b.md) | ChatGPT | Pending | Replay the four law 25 starts from receipts. Identify each CO₂ and NO event by atom, time and route. Compare counts by route with the mass-action calculation. Only a verified 2,000 K literature rate defect warrants one change as law 28. Check that route in isolation within a factor of three before registering RM-36e on four fresh starts against law 25 with the same tests. Otherwise explain the gap and propose a test. |
+| Open | [KB / RM-27h](https://github.com/ChapmIndustries/simulation-theory/blob/12b4bbc7ce103f44e9442565037796dea64f148a/handoff/briefs/BRIEF_KB_ChatGPT_2027-01-01b.md) | ChatGPT | Pending | At all three energies compare statistical breakup rates on law 26 with and without reactant zero-point energy and a MESMER calculation with tunnelling off. If quantum effects explain the gap, document the limit and test law 26 against a classical reference on fresh starts over 16 ps within a factor of three. A remaining surface defect permits a single correction as law 29 instead. Preserve laws 20 and 26. |
+| Open | [KC / RM-40](https://github.com/ChapmIndustries/simulation-theory/blob/12b4bbc7ce103f44e9442565037796dea64f148a/handoff/briefs/BRIEF_KC_ChatGPT_2027-01-01b.md) | ChatGPT | Pending | Catch the [missed change](#what-did-jf-find) without compiled code. Register grids with spacing and tick at full, half and quarter size. Check energy through a closed boundary, energy stored inside, capture time and radiation as the grid changes. Compare at least 32 seeded coarse launches and a binomial interval with a two-dimensional Larmor estimate. Keep the field and default rules unchanged and require exact independent replay. |
 | Proposed | Collision replay | Unassigned | Unassigned | Save the integer frames and their [fingerprints](../runs/2026-12-30_yc.md#what-the-digest-covers) at launch. Fix the order of escape, bond and deadline checks. Compare the first difference in the full records. |
 | On hold | WE-AB-3 | Design by ChatGPT | Pending | [Operator conditions](../runs/2026-12-30_gauge_walk_hw3.md#later-hardware-procedure-for-the-designated-operator) include a witnessed freeze, reviewed release, calibration, independently confirmed time limit and Chris’s specific approval for one attempt. |
 | On hold | Fez timing probe | ChatGPT (CE) | Pending | [CE](../runs/2026-12-30_hw4_ce.md) requires independent support for one subjob, the two-second limit, meter precision and the transfer to the full workload. Confirm capacity, witness and Chris’s probe approval separately. |
@@ -561,11 +634,12 @@ The [next two collections](https://github.com/ChapmIndustries/simulation-theory/
 | Proposed | Nitrogen reactions | Unassigned | Unassigned | Compare [law 22](#why-carry-an-electronic-label) with one barrier using the same energy zero on fresh starts. Check angles against independent data. Keep both slopes, forward rates, balance and reversal together. |
 | Registered, unrun | Direct equilibration | GA design | Pending | [RM-33 long run](../runs/2026-12-31_rm33long_REGISTRATION.md) starts above and below the predicted NO count. Keep its full length and screens. Storage, funding and restart checks remain open. |
 | Proposed | Count exchanges | Unassigned | Unassigned | Check the [timing rule](#how-can-no-form-without-a-counted-exchange) against known reactions with and without bath contacts. Register accelerated sampling separately and verify the weights. Keep [RM-32](#why-did-the-gas-get-so-hot) as the heating control. |
+| Proposed | Timing of the bath | Unassigned | Unassigned | Repeat the [timing comparison](#can-two-starts-reach-the-same-no-count) on launches selected before their outcomes are known. Vary the first refresh. Keep the continuous gas distinct from the [restricted cell](#do-cooler-cells-agree). |
+| Proposed | Ion contacts | Unassigned | Unassigned | Separate [field timing](#can-ions-set-the-pace-of-a-wave) from capture. Compare charged and neutral approaches from outside the attractive well under a predeclared survival rule. Track support recoil and both energy measures. |
 | Proposed | Isolated NO | Unassigned | Unassigned | Check [RM-28](#how-did-the-no-rates-change-with-temperature) on fresh starts with fixed rules for reactant and product vibrations. Report both raw and filtered rates. |
-| Proposed | CO + OH | Unassigned | Unassigned | Match [RM-27e](#how-long-should-hoco-last) at all three temperatures. Compare the same capture rule, first exits, returns and eventual products at the same pressure and incident flux. Set the test before new launches. Keep law 19 separate. |
+| Proposed | CO + OH | Unassigned | Unassigned | Seek matched [thermal lifetimes](#how-long-should-hoco-last) with the same capture, return and exit rules. Separately, compare [prepared HOCO](#how-fast-does-prepared-hoco-break-apart) at fixed energy and angular momentum with a second way of preparing the group. Keep law 19 separate. |
 | Proposed | H + HO₂ | Unassigned | Unassigned | Check [spin-specific exit energies](#why-are-there-too-few-oh-pairs) and off-axis geometries against independent calculations before predicting the product split on fresh encounters. |
 | Proposed | Review coverage | Unassigned | Unassigned | Repeat the [FF selection](#what-did-ff-and-fg-review) with the compiled air-box and nitrogen checks available. Record which checks actually run. |
-| Proposed | Law 21 boundaries | Unassigned | Unassigned | Find an input that distinguishes each of [GF’s two edits](#what-did-gf-and-gg-review), or show why the integer outputs agree for every allowed input. |
 | Proposed | Reaction rates | Unassigned | Unassigned | Diagnose [lost splits after contact](#did-more-contacts-make-enough-oh) on matched starts. Compare nearly head-on H₂ + OH encounters within energy bands. Keep the rare H + O₂ exchange separate from capture. |
 | Proposed | HO₂ persistence | Unassigned | Unassigned | Report errors across seeds, vary the initial geometry and count eligible buffered losses before comparing escape fractions. Distinguish newly formed groups from surviving ones. |
 | Proposed | Argon | Unassigned | Unassigned | Check the pressure correction for argon at 1,500 K. Size the study to distinguish rare stabilization from no observed events. [UW](reviews/REVIEW_RM20-22_Zeldovich_UW_Gemini_2026-12-30.md) explains why the first sample leaves this open. |
@@ -647,11 +721,13 @@ Open the [Explorer](../viewer/explorer.html) from a downloaded copy. The [lesson
 1. **14. Turning light.** Will two mirrored wave patterns keep time together? At tick 64 compare the hands with either connection off. Turn on **Walk plasma**. The southeast pattern now cycles 2.04% faster than the northeast one. The clocks measure repetition at a place. A pulse’s travel speed is a separate question.
 2. **15. Crossed fields.** Predict which way the gold squares move at E = +1, B = +16. They move south even when the dot briefly heads north. Flip E. The drift reverses and the turning direction stays the same. Reset, then flip B. Both directions reverse with the matching change in the launch.
 
-**FD reproduction PASS.** The checks covered 390 plotted points in lesson 14 and 1,815 readings across 15 settings in lesson 15. Seven settings came from XB-8 on the 16 × 16 grid. The other eight are labelled **Exploration**. The [quiz](#quiz-and-visits) moved to tab 16. Testing every choice checks the page. Whether a newcomer can make either prediction unaided remains open.
+**FD reproduction PASS.** The checks covered 390 plotted points in lesson 14 and 1,815 readings across 15 settings in lesson 15. Seven settings came from XB-8 on the 16 × 16 grid. The other eight are labelled **Exploration**. At that revision the [quiz](#quiz-and-visits) moved to tab 16. It is now on tab 17. Testing every choice checks the page. Whether a newcomer can make either prediction unaided remains open.
 
 ### Atoms and molecules
 
 **Yes, the atoms can change partners.** Hydrogen pairs (H₂) form and break. Oxygen can join one hydrogen to make OH, two to make water (H₂O), or another oxygen and a hydrogen to make a chain called HO₂. The program [counts bonds](../runs/2026-12-29_rm7_REGISTRATION.md) using distance and bond strength. It counts water only when one oxygen and two hydrogens form their own group with exactly two O–H bonds. Sharing the same formula with a real molecule does not tell us how quickly the group formed or how long it will survive.
+
+**Try it.** Open [16. Molecules](../viewer/explorer.html) and select **Water**. Pause when an O–H bond appears. Does that oxygen already have two hydrogen neighbours? The [recorded examples](../tests/fixtures/molecules_lab.json) show separate mixtures. The mixed-box test below uses a different starting gas.
 
 #### What agrees with experiment?
 
@@ -672,6 +748,14 @@ Open the [Explorer](../viewer/explorer.html) from a downloaded copy. The [lesson
 | Gas with a heat bath | [RM-33](#how-can-no-form-without-a-counted-exchange) held pooled species temperatures within 1.22% of target. | No exchanges qualified. The NO count was still changing too fast at 2,500 K. |
 | Carbon | At 1,500 K the ratio to Joshi–Wang changed from [16.53](#how-often-did-carbon-dioxide-form) to [2.62](#what-did-law-19-fix) to [1.363](#what-did-law-20-change) under laws 18, 19 and 20. | At the longer deadline, [law 20 gave 1.921×](#where-did-the-352-hoco-groups-go) at 1,500 K. The endpoint slope passed and the 1,000 K lifetime failed. |
 | Fresh carbon sample | [RM-27e](#how-long-should-hoco-last) passed the rate tests with 5.13% slope error. | Two indirect comparisons disagree about the fraction making H + CO₂ at 2,000 K. |
+| NO from two starts | [RM-35](#can-two-starts-reach-the-same-no-count) passed both exchange checks in a hot cell. | The target is a model calculation. The number of free atoms cannot change. |
+| Competing reactions | [RM-36](#where-did-the-extra-carbon-dioxide-come-from) compared the mixed gas with rates from separate tests. | An internal check failed. The reference has only one route to CO₂. |
+| Charged atoms | [RM-37](#can-ions-set-the-pace-of-a-wave) reproduced both predicted periods. | This checks a scaled field model. A chemical yield needs a separate test. |
+| Cooler NO cells | [RM-38](#do-cooler-cells-agree) passed at 3,000 and 3,500 K. | [JB](#what-changed-at-2500-k) traced most of the 3,500 K excess to the rate fit. The new 2,500 K test failed. |
+| Competing routes to CO₂ | [RM-36b](#did-the-barrier-fix-the-mixture) put all seven CO₂ counts in range. | OH and NO still missed. [Four new starts](#did-the-rates-predict-the-mixture) left CO₂ high even after the isolated reactions passed. |
+| Pair capture | [RM-39](#could-the-ions-escape) recorded energy leaving the region and a trapped pair. | Both drift checks failed. [RM-39b](#did-light-carry-the-energy-away) passed with smaller steps. Long-term survival remains open. |
+| Prepared HOCO | [RM-27f](#how-fast-does-prepared-hoco-break-apart) measured exits at three energies. | All three rates were low. [RM-27g](#did-hoco-break-apart-fast-enough) resolved two product splits but missed all three decay rates again. |
+| Valence | [Methane and ammonia](#how-many-hydrogens-can-one-atom-hold) formed on the PR 151 branch. | The chamber used enriched gas and fitted bond energies. Its yields are unscored. |
 
 The [white paper](WHITEPAPER.md#what-agrees-with-experiment) explains why a count of passing rate checks can change when the reference changes.
 
@@ -763,6 +847,12 @@ All **12/12** [kinetic checks](../runs/2026-12-31_rm34_REGISTRATION.md) passed. 
 
 **[GC · clean-room PASS](../runs/2026-12-31_gc_clean_room.md).** A second author worked from the [written rule](contracts/CONTRACT_ZeldovichSaddle_v0.1.md) and clarifications. The [independent program](../impl/zeldovich_saddle_ref.py) reproduced 320 local cases and 64 published RM-31 round trips with [zero differences across 65,856 blocks](../runs/2026-12-31_gc_clean_room_summary.tsv). The two programs shared the starting sampler. Each calculated every subsequent step and receipt independently. Tests detected **20/20** deliberate changes. This checks how faithfully the code implements law 21. Its 47% slope error stands.
 
+#### Can another program follow law 22?
+
+**[HB · clean-room PASS](../runs/2026-12-31_hb_clean_room.md).** A separate author worked from the [frozen contract](contracts/CONTRACT_ZeldovichSurfaces_v0.1.md). The [reference program](../impl/zeldovich_surfaces_ref.py) and production code shared the launch sampler. They independently computed the steps for **1,088 labelled local cases** and **64 RM-34 round trips**. They agreed on [66,624 blocks](../runs/2026-12-31_hb_clean_room_summary.tsv) and all 599,616 receipt energy entries. The tests caught **24 of 24** deliberate changes to law 22. Agreement shows that the second program can follow the rule. The high N + O₂ rate still needs a physical explanation.
+
+**Two earlier questions closed.** [HB checked GF’s law 21 edits](../runs/2026-12-31_hb_clean_room.md#gf-review-of-law-21). At the lower boundary the barrier and its slope both vanish. At the midpoint both formulas give exactly one half and the same slope. Changing the branch at either tie leaves the integer outputs unchanged. [HF’s wider cutoff](#what-did-hf-and-hg-review) is a separate question.
+
 #### What did CF and CG find?
 
 [Grok CF](reviews/REVIEW_BA-BE_Collection_CF_Grok_2026-12-30.md) tested BA–BE before the CB and CE changes. The selected suite recorded 145 passes and 28 skips. Six edits survived that selection (M1, M4, M6, M7, M8 and M11). They changed the lower bound of an interpolation, the trajectory duration, a distance threshold, the capture radius, the timing limit and which random draws select singlets. The [six CF cases](WHITEPAPER.md#what-did-cf-and-cg-find) are separate from the five UX edits that [CB checked](../runs/2026-12-30_cb.md#grok-ux-mutations).
@@ -793,9 +883,29 @@ Grok’s selected tests detected **13 of 13** deliberate changes. With the carbo
 
 [Grok GF](reviews/REVIEW_FA-FE_Collection_GF_Grok_2026-12-31.md) and [Gemini GG](reviews/REVIEW_RM31_RM27d_RM32_GG_Gemini_2026-12-31.md) assessed **FA–FE**. See [individual ratings](#project-scorecard) and the [paired scores](WHITEPAPER.md#what-did-gf-and-gg-review). Neither review grades GA–GE.
 
-**Software.** Without compiled extensions, GF recorded 136 passes and 56 skips. Two changes to [law 21](../src/simtheory/contracts/reactive_md/zeldovich_saddle.py) escaped detection. Edit 2 includes the lower N–O boundary at equality. Edit 10 switches which half of the taper handles its midpoint. [GC](#can-another-program-follow-law-21) tested a different set of changes. Each GF case still needs a distinguishing example or an explanation of why no output changes.
+**Software.** Without compiled extensions, GF recorded 136 passes and 56 skips. Two changes to [law 21](../src/simtheory/contracts/reactive_md/zeldovich_saddle.py) escaped detection. Edit 2 includes the lower N–O boundary at equality. Edit 10 switches which half of the taper handles its midpoint. [GC](#can-another-program-follow-law-21) tested a different set of changes. [HB later showed why neither edit changes an output](#can-another-program-follow-law-22).
 
 **Physics.** GG compared law 21’s single 0.55 eV barrier with values attributed to Sayós and colleagues, 0.557 eV for the quartet and 0.299 eV for the doublet. [Law 22](#why-carry-an-electronic-label) uses two heights from a separate source. GG also flagged the [overheated gas](#why-did-the-gas-get-so-hot) and suggested a 2–3 ps limit for cold HOCO. That suggestion leaves the [1 ps decision](#where-did-the-352-hoco-groups-go) unchanged.
+
+#### What did HF and HG review?
+
+[Grok HF](reviews/REVIEW_GA-GE_Collection_HF_Grok_2026-12-31.md) and [Gemini HG](reviews/REVIEW_RM34_RM33_RM27e_HG_Gemini_2026-12-31.md) reviewed **GA–GE**. See the [scorecard](#project-scorecard) and [full breakdown](WHITEPAPER.md#what-did-hf-and-hg-review). Their ratings do not grade HA–HE.
+
+**Which edit did the new tests catch?** Two law 22 changes that passed Grok’s tests failed on rerun. Moving the [law 21 cutoff](../src/simtheory/contracts/reactive_md/zeldovich_saddle.py#L30) from `2 * Q` to `3 * Q` survived 122 selected tests. [IE caught it](../runs/2026-12-31_rm27f.md#hf-review-and-historical-replay) in the shared function and in a law 23 frame with two oxygen atoms 2.25 Å apart. Law 21 and 22 graphs omit the affected edges. HF also requested a check for residual heating.
+
+**What would count as evidence?** HG accepts the carried label as an approximation averaged over electronic states. Turning a labelled path around does not show that real collisions switch states correctly. For HOCO, compare rates at fixed energy and angular momentum, written *k(E,J)*, and the fraction of each product as pressure changes. That keeps [RM-27e](#how-long-should-hoco-last) open where a comparable lifetime is missing.
+
+#### What did IF and IG review?
+
+[Grok IF](reviews/REVIEW_IF_Grok_ReviewCollection_2026-12-31f.md) tested the **HA–HE** software. The selected tests missed one change that would reject 3,000 K in [the mixed rule](https://github.com/ChapmIndustries/simulation-theory/blob/0a7734f6d54ee410efebf9ba95252d33e87d07e8/src/simtheory/contracts/reactive_md/mixed.py#L37). This is separate from the cutoff change IE caught.
+
+[Gemini IG](reviews/REVIEW_IG_Gemini_RM35-37_2026-12-31f.md) asked what the earlier tests could establish. The hot cell excludes breakup. The gas forecast gives CO₂ only one route. A brief bond says little about capture. [The white paper](WHITEPAPER.md#what-did-if-and-ig-review) connects each concern to a follow-up. The [ratings](#project-scorecard) cover the earlier work.
+
+#### What did JF find?
+
+[Grok reviewed IA–IE](reviews/REVIEW_JF_Grok_ReviewCollection_2027-01-01a.md) at `0a7734f`. The tests caught 11 of 12 deliberate edits. Changing `BAND` to `BAND/2` in [the capture driver](https://github.com/ChapmIndustries/simulation-theory/blob/0a7734f6d54ee410efebf9ba95252d33e87d07e8/experiments/rm39_capture.py#L341) left the result unchanged at 92 passes and 49 skips. [KC](#upcoming-checks) will check that the program enforces the per-step limit of **0.1 eV**. The altered program used **0.05 eV**. The separate scientific test at the turn and endpoint uses a much tighter limit of **0.0875 meV**.
+
+[JA](../tests/test_screened_oxidation.py#L136) now exercises 3,000 K. [JB](#what-changed-at-2500-k) investigated the rate ratio and [JC](#did-light-carry-the-energy-away) reduced the integration error on a new path. Those results leave the [original review scores](#project-scorecard) and the earlier failures intact.
 
 #### Why did zero and one both fail?
 
@@ -861,6 +971,40 @@ The [plan](../runs/2026-12-31_rm33_REGISTRATION.md) required at least 20 such ev
 
 The **unrun** plan starts eight boxes with zero NO and eight with 12 NO at each temperature, without free atoms. It calls for **10¹² bins per box at 2,500 K** and **2 × 10⁹ at 3,000 K**, compared with 96 bins analysed here. At the [measured cost](../runs/2026-12-31_rm33.md#longer-run-requirement), the full design would take roughly **6.9 million CPU-years**. First check the timing rule against known exchanges with and without bath contacts. A faster sampling method would need its own plan.
 
+#### Can two starts reach the same NO count?
+
+**[HA / RM-35 · PASS for the local law 22 cell](../runs/2026-12-31_rm35.md).** The [forecast](../runs/2026-12-31_rm35_plan.tsv) tried temperatures from 2,500 to 6,000 K. **4,500 K** was the first temperature expected to give enough exchanges within the computing budget. Only that temperature went into production. Each cell kept 32 nitrogen and nine oxygen atoms arranged as 20 pairs and one free atom. The free atom could trade places with a partner in a pair. The bath refreshed motion **between** encounters.
+
+Eight cells began with no NO. Another eight began with eight NO molecules each. The [last-quarter means](../runs/2026-12-31_rm35_scores.tsv) were **2.256 and 2.579**. Pooled together they gave **2.417** against **2.706** in the full model. The largest error in the entering species temperatures was **0.24%**.
+
+| Exchange | Forward | Reverse |
+| --- | ---: | ---: |
+| O + N₂ ⇄ NO + N | 53 | 50 |
+| N + O₂ ⇄ NO + O | 80 | 77 |
+
+Those **260 late exchanges** let us compare directions. The fixed supply of pairs limits the difference between forward and reverse counts. The test found compatible averages and leaves microscopic balance uncertain. As [HG warned](reviews/REVIEW_RM34_RM33_RM27e_HG_Gemini_2026-12-31.md), heating the cell changes the chemistry. This design also excludes breakup and association. The [2,500–3,000 K continuous gas question](#how-long-would-a-direct-test-take) stays open.
+
+**When does the bath intervene?** A [supplementary replay](../runs/2026-12-31_rm35_contacts.tsv) applied RM-33’s refresh interval during six successful flights. **None of the six** had the original products at the endpoint. Each first refresh came before the original atoms made contact. A kick could redirect an approaching atom. These selected flights cannot tell us how often a bath breaks up an existing product or turns a miss into a hit.
+
+#### Do cooler cells agree?
+
+**[IA / RM-38 · PASS at both temperatures](../runs/2026-12-31_rm38.md).** Keep 20 pairs and one free atom. Start half the cells with no nitric oxide and the rest with eight NO molecules. The free atom can exchange partners. A heat bath resets the motion between encounters. We averaged the number of NO molecules over the final quarter of each history.
+
+| Temperature | From 0 NO | From 8 NO | Pooled mean | Model target | Distinct late exchanges |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 3,000 K | 0.7262 | 0.9785 | **0.8524** | 0.9661 | 194 |
+| 3,500 K | 1.2981 | 1.3183 | **1.3082** | 1.5455 | 202 |
+
+The means from the [two starts](../runs/2026-12-31_rm38_scores.tsv) agreed within a factor of 1.5. Both pooled counts fell within a factor of two of the ideal model. Both temperatures cleared the 150-exchange minimum and passed the balance and bath checks. The shared 4,500 K control also passed. The experiment cannot tell us how a continuous gas with a changing number of free atoms settles.
+
+**Why investigate a pass?** A [master equation](WHITEPAPER.md#what-did-the-early-rates-predict) uses the early reaction rates to predict how often the cell should contain each possible number of NO molecules. It gave **1.765 NO at 3,500 K**. Its equilibrium constant for N₂ + O₂ ⇌ 2 NO was **56.5% above** the JANAF thermodynamic tables. That percentage compares constants. The original test scored the count against the model in the table. [JB](#what-changed-at-2500-k) separated the rate estimate from the test of the cell.
+
+#### What changed at 2,500 K?
+
+**[JB / RM-38b · FAIL](../runs/2027-01-01_rm38b.md).** The cell spent 91% of the late observation time with no NO. Starting with zero or eight NO gave compatible averages and there were 222 distinct late exchanges. The [pooled mean](../runs/2027-01-01_rm38b_scores.tsv) was **0.177 NO per cell**. It fell below half the continuous model’s **0.484** as anticipated. The master equation’s **0.271** was 1.536 times the observation, just above the allowed 1.5. That second miss was unexpected. The fresh 4,500 K control passed.
+
+**The older discrepancy at 3,500 K.** Most of the excess came from the fitted forward-to-reverse ratio for O + N₂ ⇌ NO + N (case 6). With a [fixed number of opportunities in each direction](../runs/2027-01-01_rm38b_comparison.tsv), the net equilibrium constant was **0.970 times JANAF**, down from 1.565. This check measured rates separately. It found no defect requiring a change to law 22. The original cell verdicts stand.
+
 #### How often did carbon dioxide form?
 
 **[CC / RM-27 · FAIL HIGH](../runs/2026-12-30_rm27.md).** Experimental law 18, [`CARBON`](../src/simtheory/contracts/reactive_md/carbon.py) (`0x434D0011`), binds two oxygen atoms on opposite sides of carbon. The [linear geometry and binding energy](../runs/2026-12-30_rm27.md#what-was-calibrated) were calibration targets. The calculated frequency of the bending vibration was about 18% above the comparison value.
@@ -912,6 +1056,57 @@ All 912 first episodes now have measured durations. At 1,000 K the median exceed
 **[GE / RM-27e · INCONCLUSIVE against published results](../runs/2026-12-31_rm27e.md).** In 52,000 new CO + OH collisions, [all three CO₂ rates](../runs/2026-12-31_rm27e_outcomes.tsv) were high but inside the allowed factor of three. The slope error was **5.13%**, inside the 50% limit. At 1,000 K the [median first spell together](../runs/2026-12-31_rm27e_branches.tsv) was **1,405.15 fs**. The clock starts when the HOCO bonds first appear and stops at their first break, even if the atoms rejoin.
 
 The [reference search](drafts/HOCO_LIFETIME_REFERENCES.md) could verify neither this thermal median nor the fraction of comparable groups that make H + CO₂ at any of the three temperatures. At 2,000 K, **32 of 254** groups made that product. This passes against a statistical calculation and fails against a fraction inferred from two rates. The [white paper](WHITEPAPER.md#can-a-good-rate-hide-a-wrong-product-fraction) shows how the total rate can still pass. Law 20 remains experimental and **RM-27d remains FAIL**.
+
+#### How fast does prepared HOCO break apart?
+
+**[IE / RM-27f · FAIL](../runs/2026-12-31_rm27f.md).** Begin with an excited HOCO group already assembled. Time how long it takes to separate. At three increasing energies, law 20 gave only **7.6%, 9.5% and 11.6%** of the rates calculated with the Blitz et al. (2025) MESMER model. The minimum acceptable rate was one third of the reference.
+
+**Which products formed?** By 8 picoseconds (ps), 472 groups had returned to OH + CO and 41 had formed H + CO₂. The **447 unresolved** cases out of 960 could change the conclusion at every energy. [All three product comparisons](../runs/2026-12-31_rm27f_gate.tsv) are **INCONCLUSIVE**. A [prepared group](WHITEPAPER.md#what-if-we-start-inside-the-hoco-well) answers a different question from an incoming CO + OH collision. The earlier RM-27d and RM-27e decisions stand.
+
+#### Did HOCO break apart fast enough?
+
+**[JE / RM-27g · FAIL](../runs/2027-01-01_rm27g.md).** Law 26 makes it easier for the four atoms to separate. The measured breakup rates were 2.4 to 2.9 times those of law 20, comparing a 16 ps window with the earlier 8 ps window. They still reached only **21.9%, 23.8% and 27.7%** of the MESMER model rates. Each needed at least one third.
+
+**Which products formed?** The [split between OH + CO and H + CO₂](../runs/2027-01-01_rm27g_gate.tsv) passed at the two higher energies. At the lowest, 166 of 320 outcomes remained unknown, so the result was **INCONCLUSIVE**. In separate incoming collisions the [temperature trend](../runs/2027-01-01_rm27g_thermal_gate.tsv) missed by 52.3% against a 50% limit. [KB](#upcoming-checks) will examine how much of the gap comes from the reference used for a classical simulation.
+
+#### Where did the extra carbon dioxide come from?
+
+**[HC / RM-36 · FAIL, 8 of 12 checks passed](../runs/2026-12-31_rm36.md).** At 2,000 K the [mixed rule](contracts/CONTRACT_MixedChemistry_v0.1.md) put hydrogen, oxygen, carbon monoxide and nitrogen in one box, with OH and free N and O to start reactions. Water, CO₂ and NO all formed. We compared the counts with a [forecast using our own isolated rates](../runs/2026-12-31_rm36_rates.tsv).
+
+**Why is a mixture harder?** In an isolated collision we choose the two partners. In a mixture, carbon monoxide and hydrogen compete for oxygen. An oxygen atom tied up in CO₂ is unavailable to make water until it breaks free. Predicting the final counts means tracking who meets first and how long each bond lasts.
+
+| Time in trillionths of a second | CO₂ counted | CO₂ predicted | Allowed count |
+| ---: | ---: | ---: | ---: |
+| 2.6062 | **6** | 0.309 | 0–2 |
+| 5.2124 | **11** | 0.541 | 0–2 |
+| 7.8186 | **17** | 0.725 | 0–3 |
+
+Water finished at **7 against 16.1** (allowed 9–32). OH and NO passed all three checks, though zero NO would also have passed. [Atom totals, momentum and the full energy account](../runs/2026-12-31_rm36.md#physical-and-numerical-checks) balanced exactly. The replay reproduced the same counts. The discrepancy survives even when the two runs agree on every count.
+
+**Follow the oxygen.** The forecast makes CO₂ only through CO + OH. Using the observed supply of those partners after the run gave **0.436 expected events**. Even holding both at their largest possible counts gave a mean of only **3.189**. The next test followed the atoms themselves.
+
+#### Did the barrier fix the mixture?
+
+**[IB / RM-36b · FAIL, 16 of 20 checks passed](../runs/2026-12-31_rm36b.md).** Track the first time each of the original 17 final carbon and oxygen trios appeared together. [Eight](../runs/2026-12-31_rm36b_original.tsv) first formed through CO + O, five through CO + O₂ and four in more complicated or unresolved encounters. Counting each trio once avoids counting the same atoms every time a bond flickers.
+
+[Isolated collisions](../runs/2026-12-31_rm36b_qct.tsv) exposed two routes where law 23 makes too much CO₂, from CO with O₂ or with HO₂. Both bring in two linked oxygen atoms. [Law 24](contracts/CONTRACT_MixedChemistry_v0.1.md#optional-law-24-for-rm-36b) adds a barrier to that approach. It peaks at 2.068 eV when the incoming oxygen is 2.25 Å from the carbon. Neither route gave a separated product in the new sample. A rare reaction could easily go unseen.
+
+**One fresh comparison at 2,000 K.** From the same new start, law 23 gave **12 CO₂** and law 24 gave **1** after 7.819 ps. The forecast was **0.725**. [All seven CO₂ and all three water counts passed](../runs/2026-12-31_rm36b_gates.tsv). OH was low three times and NO high once. No CO₂ trio in the screened run stayed together for a full 200 femtoseconds (fs) under observation. Only 4.21 fs remained after the final trio reappeared. [JA](#did-the-rates-predict-the-mixture) extended the comparison to four new starts.
+
+#### Did the rates predict the mixture?
+
+**[JA / RM-36c · FAIL](../runs/2027-01-01_rm36c.md).** Three isolated reactions met the factor-of-three limit at 2,000 K. Would the same rates predict counts when all the atoms compete for partners? Start four boxes twice each, once under law 24 and once under law 25. Sum the four counts at the same instant under each rule.
+
+| Time (ps) | Molecule | Allowed total | Law 24 | Law 25 |
+| ---: | --- | ---: | ---: | ---: |
+| 2.606 | CO₂ | 0–4 | **12** | **7** |
+| 2.606 | NO | 1–9 | 8 | **11** |
+| 5.212 | CO₂ | 0–6 | **15** | 4 |
+| 7.819 | CO₂ | 0–7 | **14** | **8** |
+
+Bold counts fell outside the [allowed ranges](../runs/2027-01-01_rm36c_gates.tsv). The other eight checks passed under both laws, including all six for OH and water. Both scored **9/12**. Law 25 brought one CO₂ count into range and lost one NO check. Each law 25 run replayed exactly.
+
+The final change from 14 to 8 hides one box where the count rose from one to two. Seven of the eight final groups had a [history involving HOCO](../runs/2027-01-01_rm36c_identities.tsv). That clue alone cannot tell us how many reactions took place. The same three atoms can split and rejoin. [KA](#upcoming-checks) will trace each event before considering another change of forces.
 
 #### Why did the kicks disagree?
 
@@ -1229,6 +1424,35 @@ In a [second test](../runs/2026-12-28_reactive_md_rm3.md#does-shell-consistent-c
 ### Fields and the quantum walk
 
 [PR 108](https://github.com/ChapmIndustries/simulation-theory/tree/93e00cb7e85c28c54c7e22994297c171cf6225e2) tested independent replay, an oscillating plasma and a walker in a fixed field. [PR 109 at `e9f3389`](https://github.com/ChapmIndustries/simulation-theory/tree/e9f3389335d52cd0e3cafaf5909933750868ab3e) added a moving field, light in plasma, local replay and a ledger for EM. [PR 110](https://github.com/ChapmIndustries/simulation-theory/tree/58210bbbba24b0642fa096569dd662855e5d57fe) tests magnetic rotation, local answers for the walker and a second implementation of the earlier rules. [PR 111](https://github.com/ChapmIndustries/simulation-theory/tree/dfe5e537db9f6ac7384b47ecdf3ab6af032477c1) adds a walk that changes the field, a separate plasma with moving ions and a local circuit rehearsal. [PR 112](../runs/2026-12-25_closed_system.md) recorded the push from a turn and [PR 113](../runs/2026-12-26_recoiling_walker.md) tested what happens when the object moves. PR 114 tested [finer phases](../runs/2026-12-26_walk_plasma3.md) and [local replay on earlier chains](../runs/2026-12-26_coupled_local_replay.md). PR 115 introduced [standing waves](../runs/2026-12-26_walk_plasma4.md), PR 116 added [transverse light](../runs/2026-12-26_walk_light5.md) and PR 117 tested [direction](../runs/2026-12-26_walk_light6.md). The [white paper v1.0.38](WHITEPAPER.md#contract-3-lattice-electromagnetism) works through the calculations. Each stage reads neighbours. Stored states use integers. Measured frequencies, fits and timings never drive an update. [DB and EA](#db-which-mirrors-preserve-the-beat) follow up the wave measurements. The [magnetic experiments](#xb-7-can-the-walker-turn-back) introduce separate local rules.
+
+#### Can ions set the pace of a wave?
+
+**[HE / RM-37 · combined test 4 PASS](../runs/2026-12-31_rm37_chem_em.md).** Moving atoms carry fixed charges across a 4 × 4 grid. Their motion changes the electric field, which pushes back on the atoms. Replacing the negative hydrogen ion with a heavier oxygen ion lengthened the period from **570.903 to 783.093 ticks**. Each period was within **0.00051%** of the prediction for the [scaled model](contracts/PROPOSAL_ChemistryEM_v0.1.md).
+
+Both 4,096-step tests preserved charge, local continuity, Gauss’s law and total momentum including the grid support exactly. Energy drift stayed within the stated limits. Tests caught **16/16** deliberate changes. The two gases were too dilute to bond.
+
+**Did the field make a molecule?** In a separate [approach test](WHITEPAPER.md#combined-test-4-how-do-charged-atoms-move-a-field), the O–H pair crossed the bond threshold twice in each direction. The field delayed the second interval by one tick. Total time counted as bonded was unchanged. A lasting new product remains unproven.
+
+#### Could the ions escape?
+
+**[IC / ChemistryEM v0.1 replay · PASS](../runs/2026-12-31_rm39.md#independent-implementation).** A second program written from the [contract](contracts/CONTRACT_ChemistryEM_v0.1.md) matched the first in every one of **9,600** steps. Two programs can agree exactly on a calculation that loses track of some energy.
+
+**[IC / RM-39 · FAIL, 9 of 10 groups passed](../runs/2026-12-31_rm39.md).** Send H⁺ and H⁻ towards each other on a two-dimensional grid. An initial electric field tends to pull them apart. The pair turned back inside the escape barrier at **tick 294** (forecast 260) and stayed inside through tick 720. Both the static-field control and a hotter pair escaped.
+
+By the first trapped turn, **1.415 meV** had crossed a square around the pair. A meV is a thousandth of an electron volt. The total energy drift was **+0.208 meV** at that turn and **−0.231 meV** at the end. Both magnitudes exceeded **0.0875 meV**. [Nearly all the error](WHITEPAPER.md#how-much-energy-did-the-pair-lose) came from how the program applied the chemical force over each tick. [JC](#did-light-carry-the-energy-away) repeated the experiment with smaller steps.
+
+#### Did light carry the energy away?
+
+**[JC / RM-39b · PASS](../runs/2027-01-01_rm39b.md).** With `SUBCYCLE32` the chemical force acts in 32 smaller steps per original tick. On the original grid, peak drift for the low-energy pair fell from 9.002 to **0.0046 meV**. On a finer grid it reached **0.0047 meV**. Both stayed below the 0.0875 meV limit used at the two checkpoints.
+
+| Grid | First trapped turn | End of observation | Energy crossing the square by the first turn |
+| --- | ---: | ---: | ---: |
+| Original | Tick 293 | Tick 720 | 1.413 meV |
+| Half the spacing and tick length | Tick 592 | Tick 1,440 | 1.453 meV |
+
+The fine grid takes two ticks in the time the other takes one. The turns came at **293 and 296** on the same clock. The [pair’s energy loss and net outward pulse](WHITEPAPER.md#how-close-was-the-energy-balance) agreed within the limit at both turns and both endpoints. A hotter pair and a pair with the field held static escaped on each grid.
+
+Without the initial separating field the same incoming momentum carried the pair back out to its starting distance at tick **159**. A slower pair stayed inside that distance. The model keeps fixed charges on two ions, so the test establishes only finite trapping in this plane. The unchanged independent program matched **9,600** default steps. A test adapter matched **24** additional steps. Both comparisons had zero differences.
 
 #### EM-CHECK. Can another program replay the rule?
 
@@ -2034,6 +2258,18 @@ At least 80% of measurements must preserve **zero net charge** (positive and neg
 - **[RM-32 INCONCLUSIVE](#why-did-the-gas-get-so-hot).** Both law 16 boxes failed the temperature and stability requirements. All four raw comparisons missed.
 - **[RM-33 INCONCLUSIVE](#how-can-no-form-without-a-counted-exchange).** No exchange qualified at either temperature. The colder gas also missed the NO stability limit.
 - **[RM-34 caveat](#why-carry-an-electronic-label).** The slope now passes. The N + O₂ rate reaches 2.085 times the reference at 3,000 K.
+- **[RM-35 limit](#can-two-starts-reach-the-same-no-count).** The hot exchange cell passed. With bath updates during flight, zero of six selected replays kept the original product assignment.
+- **[RM-36 FAIL](#where-did-the-extra-carbon-dioxide-come-from).** Three high CO₂ counts and one low water count. All four misses stand after replay.
+- **[RM-37 limit](#can-ions-set-the-pace-of-a-wave).** The cold periods passed. In the separate seeded bond example the instantaneous energy account moved by as much as 1.599 eV. The contact example establishes no stable capture.
+- **[RM-38 limit](#do-cooler-cells-agree).** The early rates give a larger NO count at 3,500 K than either start produced.
+- **[RM-36b FAIL](#did-the-barrier-fix-the-mixture).** The CO₂ improvement leaves three low OH counts and a high NO count.
+- **[RM-39 FAIL](#could-the-ions-escape).** Exact replay leaves both drift misses in place.
+- **[RM-27f FAIL](#how-fast-does-prepared-hoco-break-apart).** The rates miss even though the product fractions are inconclusive.
+- **[RM-36c FAIL](#did-the-rates-predict-the-mixture).** The isolated checks passed but the pooled counts missed under both rules.
+- **[RM-38b FAIL](#what-changed-at-2500-k).** The 2,500 K cell missed both forecasts. The separate 3,500 K rate check leaves those misses in place.
+- **[RM-27g FAIL](#did-hoco-break-apart-fast-enough).** Two product splits passed. All decay rates and the thermal slope missed.
+- **[JF test gap](#what-did-jf-find).** The tests missed a change that halved the per-step energy limit. [RM-39b](#did-light-carry-the-energy-away) passed its own checks.
+- **[IF test gap](#what-did-if-and-ig-review).** Removing 3,000 K survived the mixed-rule checks. IE detected [HF’s separate cutoff edit](#what-did-hf-and-hg-review).
 - **[RM-27 FAIL HIGH](#how-often-did-carbon-dioxide-form).** Law 18 gave 16.53× the CO₂ rate at 1,500 K. [RM-27b FAIL](#what-did-law-19-fix) under law 19 on one slope and all three HOCO residence checks.
 - **[RM-27c FAIL](#what-did-law-20-change).** Law 20 passed all three individual rates. The endpoint slope missed and the cold HOCO median was unresolved.
 - **[RM-27d FAIL](#where-did-the-352-hoco-groups-go).** With all 352 HOCO groups resolved, only the 1,000 K median failed.
@@ -2058,6 +2294,20 @@ At least 80% of measurements must preserve **zero net charge** (positive and neg
 - **Choosing outcomes.** In simulation, a dishonest supplier could steer the next state by forcing outcomes, retrying until it liked a result, backdating a promise or picking a favourable randomness schedule. Fixed schedules blocked the tested steering methods in simulation. Choosing a schedule after seeing the draw can still steer the outcome, and the hardware trial must independently establish when the schedule became public. An early automated search underestimated the possible bias by a factor of ten. A supplier could still hide bad runs and publish only good ones.
 - **Schwinger model on hardware.** On [IBM Kingston](../runs/2026-12-23_schwinger_v1_ibm_kingston.md) (2026-12-23), 16 of 17 checks passed. The density error at tick 4 was 0.0401 against 0.0371 allowed. Every field and distance check passed. On [IBM Fez](../runs/2026-12-24_schwinger_v2_ibm_fez.md) (2026-12-24), 16 of 17 checks passed. The tick-6 distance was 0.0963 against 0.0797 allowed. Both verdicts are FAIL and both registrations are closed.
 - **Checking hardware evidence.** Two reviews found faults that blocked approval. Checks now reject edited counts. Even if two operators download identical records, they cannot tell whether someone replaced the entire record or hid other jobs. Hardware clearance remains open.
+
+## Changes since v1.9.51
+
+JD’s Roadmap v1.9.52 and [white paper v1.0.66](WHITEPAPER.md#changes-in-v1066) recorded the RM-38 passes, the RM-36b mixture failure, the independent ChemistryEM replay pass, the RM-39 drift failure, the RM-27f decay failure and inconclusive product splits, and the IF and IG reviews. [JA–JE](#finished-results) follow those decisions.
+
+## Changes since v1.9.50
+
+[Roadmap v1.9.51](https://github.com/ChapmIndustries/simulation-theory/blob/0a7734f6d54ee410efebf9ba95252d33e87d07e8/docs/ROADMAP.md) and [white paper v1.0.65](WHITEPAPER.md#changes-in-v1065) recorded the hot-cell RM-35 pass, independent law 22 replay, the failed RM-36 mixture, the two passing RM-37 oscillations and the HF and HG reviews.
+
+
+## Changes since v1.9.49
+
+[Roadmap v1.9.50](https://github.com/ChapmIndustries/simulation-theory/blob/0f5706e345814574d52908c474a83f7cb6426ad9/docs/ROADMAP.md) and [white paper v1.0.64](WHITEPAPER.md#changes-in-v1064) recorded RM-33’s inconclusive equilibrium result and unrun extension, RM-34’s isolated rate and reversal pass, GC’s independent law 21 replay, RM-27e’s unresolved literature comparison and the GF and GG reviews.
+
 
 ## Changes since v1.9.48
 
@@ -2414,7 +2664,7 @@ nothing about correctness or whether other implementations can win.
 1. Publish a versioned map for every question with its number, correct letter, supporting source revision and section, lesson and reviewer decision. Check the facts behind each answer and explanation. Resolve stale citations before sign-off. Show at least one checked question for each of lessons 1–8. Start with accounts (6), tokens (5), laws (2), blocks (8), cheating (7), light cones (9), driven flow (3) and the limits recap in lesson 8 (21). Check separately whether the quiz tests the new plasma exercise. The original review covers tabs 1–8. Identify any item that checks [lesson 9](../runs/2026-12-26_explorer_lesson9.md). [Lesson 10](../runs/2026-12-26_explorer_lesson10.md#reproduction) adds [questions 31–33](../viewer/quiz_recoil.json) to the same quiz. Record those additions, [questions 34–36](../viewer/quiz_walk_plasma.json) from [lesson 11](../runs/2026-12-26_explorer_lesson11.md), [questions 37–39](../viewer/quiz_walk_waves.json) from [lesson 12](../runs/2026-12-26_explorer_lesson12.md) and [questions 40–42](../viewer/quiz_walk_light.json) from [lesson 13](../runs/2026-12-26_explorer_lesson13.md), plus [43–45 on turning light](../viewer/quiz_walk_light_turn.json) and [46–48 on crossed fields](../viewer/quiz_walk_crossed.json), separately from the original review.
 2. Run [the tests](../tests/test_explorer_quiz.py) with Node, Playwright and Chromium. Require the [browser check](../viewer/check_quiz_browser.js) to exercise all 30 × 4 original choices. The [current check](../runs/2026-12-27_explorer_fd.md#local-verification-and-limits) covers 192 choices including the 72 additions. For each, compare the score, correct answer, full explanation, misconception and source text. Verify answer locking, navigation and restart to zero. Identify the original 120 choices in the saved result and include the reviewer's sign-off. A skipped browser run leaves this open.
 
-**VISITS.** Give each newcomer the same public start page and the opening prediction exercise. Start timing when they receive the instructions. For the original target, stop when they have answered all 30 original items in [16. Quiz](../viewer/explorer.html). Track the 18 questions added by lessons 10–15 separately from the original 30. Record opening time, the prediction before opening lesson 6, first answers, help, hesitations and completion time. Count every participant, including anyone who stops. Require at least five first visits, each unaided and strictly under 15 minutes, with all 30 items answered. The score is descriptive.
+**VISITS.** Give each newcomer the same public start page and the opening prediction exercise. Start timing when they receive the instructions. For the original target, stop when they have answered all 30 original items in [17. Quiz](../viewer/explorer.html). Track the 18 questions added by lessons 10–15 separately from the original 30. Record opening time, the prediction before opening lesson 6, first answers, help, hesitations and completion time. Count every participant, including anyone who stops. Require at least five first visits, each unaided and strictly under 15 minutes, with all 30 items answered. The score is descriptive.
 
 ### Replay instructions
 
@@ -2797,6 +3047,21 @@ Log the ID, observed evidence, responsible person and next action. For completed
 | Dec 31 | GC | Retain the first differing state or receipt on disagreement. Keep the frozen implementation and the GC and GF mutation lists distinct. |
 | Dec 31 | GE / RM-27e | Keep unverified reference values unknown. Neither indirect comparison replaces the primary result or the earlier failure. |
 | Dec 31 | GF / GG | Preserve both boundary cases and distinguish reviewer estimates from inputs to the tests. |
+| Dec 31 | HA / RM-35 | Keep both starts and every replica. Report any failed direction, temperature or information check. Keep the contact replay separate and the cooler equilibrium question open. |
+| Dec 31 | HB | Preserve the first differing block and both receipts on disagreement. Track equivalent edits separately from detected faults. |
+| Dec 31 | HC / RM-36 | Retain all four count misses. Trace the route and survival of each CO₂ before proposing a new rate. A replay adds no independent observations. |
+| Dec 31 | HE / RM-37 | Test both periods and energy bounds separately. A contact example cannot rescue a failed oscillation test or establish a stable yield. |
+| Dec 31 collection | HF / HG | [IE detected the cutoff change](#what-did-hf-and-hg-review). Keep the continuous gas and the isolated model separate. |
+| Dec 31 | IA / RM-38 | Keep each temperature and the shared control visible. Preserve the master equation as a diagnostic in this edition. |
+| Dec 31 | IB / RM-36b | Keep the matched control, all 20 counts and unresolved lifetimes. A replay adds no new draw. |
+| Dec 31 | IC / RM-39 | Report drift at both boundaries even when the replay agrees and both controls escape. |
+| Dec 31 | IE / RM-27f | Keep every unfinished case in the bounds on product fractions. Preserve each decay miss. |
+| Jan 1 | IF / IG | Test the missing temperature case. Verify proposed rate targets before using them. |
+| Jan 1 | JA / RM-36c | Preserve both 9/12 results. Separate instantaneous counts from event histories before changing a route. |
+| Jan 1 | JB / RM-38b | Keep both missed limits. The independent rate estimate cannot rescore either temperature. |
+| Jan 1 | JC / RM-39b | Keep the original drift failure, the two clocks, the control escapes and the endpoint of each observation. |
+| Jan 1 | JE / RM-27g | Retain unresolved cases in the product bounds. Score the thermal slope separately. |
+| Jan 1 | JF | Record the surviving change to the cap until a test catches it. |
 | Dec 29 | READ | Stop on missing privacy information, identity problems or disagreement. Save the refusal privately, block REVIEW and spend no hardware time. |
 | Dec 30 | REPLAY | Preserve both files and the first bad height and entries. Trace the first differing cell and tick. Pause NET and dependent comparisons. |
 | Dec 31 | SCH2-REVIEW | Record missing independence, evidence or signature. Seek an eligible reviewer and leave the review open. Keep both verdicts closed. |
@@ -2953,6 +3218,19 @@ The **Schwinger model** describes charges interacting through an electric field 
 | Carried electronic state | **RM-34 PASS**. All 12 kinetic checks and 64 exact returns. | [GB](../runs/2026-12-31_rm34.md) |
 | Law 21 clean-room replay | **GC PASS**. All 320 local cases and 64 round trips matched. All 20 changes detected. | [GC](../runs/2026-12-31_gc_clean_room.md) |
 | Fresh HOCO sample | **RM-27e INCONCLUSIVE** against the literature despite passing rates and slope. | [GE](../runs/2026-12-31_rm27e.md) |
+| Hot exchange cell | **RM-35 PASS** for opposite starts at 4,500 K. Cooler gas still open. | [HA](../runs/2026-12-31_rm35.md) |
+| Independent law 22 replay | **HB PASS** on 66,624 blocks and 24/24 faults. | [HB](../runs/2026-12-31_hb_clean_room.md) |
+| Mixed H/O/C/N gas | **RM-36 FAIL**. Only 8/12 counts passed. | [HC](../runs/2026-12-31_rm36.md) |
+| Combined test 4 | **RM-37 PASS** on two ion oscillations. Contact unscored. | [HE](../runs/2026-12-31_rm37_chem_em.md) |
+| Lower-temperature cell | **RM-38 PASS** at 3,000 and 3,500 K. Master equation unscored. | [IA](../runs/2026-12-31_rm38.md) |
+| Screened mixture | **RM-36b FAIL** on four counts. | [IB](../runs/2026-12-31_rm36b.md) |
+| Ion pair | **ChemistryEM replay PASS**, **RM-39 FAIL** on drift. | [IC](../runs/2026-12-31_rm39.md) |
+| Prepared HOCO | **RM-27f FAIL** on rates, **INCONCLUSIVE** on product fractions. | [IE](../runs/2026-12-31_rm27f.md) |
+| Four paired boxes | **RM-36c FAIL**, 9/12 under both laws. | [JA](../runs/2027-01-01_rm36c.md) |
+| Colder NO cell | **RM-38b FAIL** at 2,500 K. | [JB](../runs/2027-01-01_rm38b.md) |
+| Ion pair with smaller steps | **RM-39b PASS** at both spacings. | [JC](../runs/2027-01-01_rm39b.md) |
+| HOCO escape | **RM-27g FAIL**. Product fractions passed twice, one **INCONCLUSIVE**. | [JE](../runs/2027-01-01_rm27g.md) |
+| Methane and ammonia | **Demonstration** in four enriched chambers. | [PR 151](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/runs/2027-01-01_nature_chamber.md) |
 | Added forces | **AC zero differences** on 96 selected paths. No rate inference. | [Replay](../runs/2026-12-30_ac.md) |
 | Independent replay | **XD FAIL** on the starting draws. **YC 456/456** on status and product mask with supplied starts. | [XD](../runs/2026-12-30_xd.md) and [YC](../runs/2026-12-30_yc.md) |
 | Chemistry software | YD caught all four UP changes. [ZC](https://drive.google.com/file/d/1Mva6XexEwmQm1BnhyUiyFucJBepVPPD9/view?usp=drivesdk) caught the seven UR changes on its own base. | [YD](https://drive.google.com/file/d/1FvPflc7o9PTMBfSmMvNoEygpAnAqlEx8/view?usp=drivesdk) and [UR](reviews/REVIEW_XA-XD_Collection_UR_Grok_2026-12-30.md) |
@@ -2979,6 +3257,6 @@ The **Schwinger model** describes charges interacting through an electric field 
 | 6 Walk plasma | **Reproduction PASS, predictions FAIL.** Lesson 11 matched the integer traces. Two predictions missed their targets. | [AE-1](../runs/2026-12-26_explorer_lesson11.md) |
 | 6 Walk waves | **PASS.** Lesson 12 matched four XB-4 histories. | [BE-1](../runs/2026-12-26_explorer_lesson12.md) |
 | 6 Light cutoff | **PASS.** Lesson 13 reproduced the four driven histories. That release had 42 questions. | [CE-2](../runs/2026-12-26_explorer_lesson13.md) |
-| 6 Turning light and crossed fields | **Reproduction PASS.** Lessons 14 and 15 bring the quiz to 48 questions on tab 16. Independent source review and timed visits remain open. | [FD](../runs/2026-12-27_explorer_fd.md) |
+| 6 Turning light and crossed fields | **Reproduction PASS.** Lessons 14 and 15 brought the quiz to 48 questions. With lesson 16 on molecules, the quiz is now on tab 17. Independent source review and timed visits remain open. | [FD](../runs/2026-12-27_explorer_fd.md) |
 
 The [schedule test](../runs/2026-12-16_qblock_chain5_review_fixes.md) with 16 schedules hit the target 98.20% of the time with late choice versus 22.10% with early registration. The first review found 12 faults, three blocking. Eleven have tested fixes. The second found 11 more, four blocking. See the [review accounting](ROADMAP_EVIDENCE.md#review-accounting).

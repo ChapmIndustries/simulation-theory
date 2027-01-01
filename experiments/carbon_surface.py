@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import math
 import sys
 from pathlib import Path
@@ -331,7 +332,7 @@ def reaction_path(prefix: Path, cls: type[c.Frame]) -> None:
 
     trace("TS1", np.array(TS[0]), 1)
     trace("TS2", np.array(TS[1]), 2)
-    if cls.identity[2] == 20:
+    if cls.identity[2] in (20, 26):
         tor = root(lambda z: value(z, cls)[1], _start("torsion"), options={"eps": 1.e-10})
         trace("torTS", tor.x, 5)
 
@@ -421,13 +422,147 @@ def path_parameters() -> tuple[int, ...]:
     return tuple(round(float(v)*1.e8) for v in params)
 
 
+def _rovib(energy: float, modes: list[float], saddle: bool) -> float:
+    """35 cm⁻¹ grain average. Quantum harmonic levels with a continuum nonlinear rotor."""
+    size = math.ceil(energy + 17.5)
+    if size <= 0:
+        return 0.
+    counts = [0] * size
+    counts[0] = 1
+    for mode in modes:
+        step = round(mode)
+        if step < 1:
+            raise ValueError("nonpositive frequency bin")
+        for i in range(step, size):
+            counts[i] += counts[i-step]
+    # A rotor contributes sqrt(x) to a well DOS, 2/3 x^(3/2)
+    # to a saddle sum. Integrate both over the grain analytically.
+    power = 2.5 if saddle else 1.5
+    return math.fsum(n*((energy+17.5-i)**power-max(0., energy-17.5-i)**power)
+                     for i, n in enumerate(counts) if n) / (35*power*(1.5 if saddle else 1.))
+
+
+def _site_data(sites: Path) -> tuple[list[float], list[list[float]], list[float]]:
+    labels = ("relax_trans", "relax_cis", "TS1", "TS2")
+    with sites.open(encoding="ascii") as stream:
+        data = {r["label"]: r for r in csv.DictReader(stream, delimiter="\t")}
+    masses = np.array([c.MASS[s] for s in SP])/1024
+    inertia: list[float] = []
+    modes: list[list[float]] = []
+    energies: list[float] = []
+    for i, label in enumerate(labels):
+        row = data[label]
+        xyz = points(np.array([float(row[k]) for k in ("r_A", "s_A", "h_A")] +
+                              [math.radians(float(row[k])) for k in ("OCO_deg", "COH_deg", "abs_phi_deg")]))
+        xyz -= np.average(xyz, axis=0, weights=masses)
+        cov = (xyz.T*masses) @ xyz
+        inertia.append(math.sqrt(float(np.linalg.det(np.eye(3)*np.trace(cov)-cov))))
+        energies.append(float(row["kcal_mol"])*4.184)
+        nu = [float(row[f"w{j}"]) for j in range(1, 7)]
+        modes.append([v for v in nu if v > 0])
+        if len(modes[-1]) != (6 if i < 2 else 5) or not all(math.isfinite(v) for v in nu):
+            raise ValueError("stationary spectrum")
+    return inertia, modes, energies
+
+
+def rrkm(sites: Path, output: Path) -> None:
+    """JE. Two equilibrated harmonic wells, one saddle per channel, no tunnelling."""
+    inertia, modes, energies = _site_data(sites)
+    # The state count at a dividing surface and the well DOS have the
+    # same exponent. Their common Gamma factor cancels in N/(h rho).
+    reference = [-104.62, -104.62+8.690405, 107.10-104.62, 110.04-104.62]
+    cases = {"electronic": energies, "depth_only": [v+reference[0]-energies[0] for v in energies[:2]]+energies[2:],
+             "H_only": energies[:3]+reference[3:], "ME_heights": reference}
+    cm = .00012398419843320026*96.48533212331002
+    fragments = float(c.PARAM[c.CO][2])+float(c.PARAM[1][2])
+    zpe = [v+.5*cm*(math.fsum(modes[j])-fragments) for j, v in enumerate(energies)]
+    rows: list[tuple[object, ...]] = []
+    for g in (315, 370, 425):
+        e = (35*g+17.5)*.00012398419843320026*96.48533212331002-104.62
+        for tag, levels in cases.items():
+            for rotate in (False, True):
+                weights = [(inertia[j] if rotate else 1.)*max(0., e-v)**(6.5 if rotate else 5.)/math.prod(modes[j])
+                           for j, v in enumerate(levels)]
+                back, forward = (0.0299792458*x/math.fsum(weights[:2]) for x in weights[2:])
+                rows.append((g, tag, int(rotate), back, forward, back+forward, forward/(back+forward)))
+        # Additional diagnostic only. No change to the original continuum
+        # calculation or to any simulation, fitted heights or target rates.
+        for tag, levels in (("quantized_ZPE", zpe), ("quantized_ME_heights", reference)):
+            weights = [inertia[j]*_rovib((e-v)/cm, modes[j], j >= 2) for j, v in enumerate(levels)]
+            back, forward = (0.0299792458*x/math.fsum(weights[:2]) for x in weights[2:])
+            rows.append((g, tag, 1, back, forward, back+forward, forward/(back+forward)))
+    with output.open("w", encoding="ascii", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow("grain heights rotation k_OH_ps-1 k_H_ps-1 k_total_ps-1 B_H".split())
+        writer.writerows(rows)
+
+
+def rrkm26(prefix: Path) -> None:
+    """KB. Distinguish a well DOS shift from changing the whole energy scale."""
+    sites = Path("runs/2027-01-01_rm27g_26_sites.tsv")
+    if hashlib.sha256(sites.read_bytes()).hexdigest() != "1f8931b490fbef3257fe3ca7b8fd6e3e65647e763aaaafa6c3ba89ef7df76092":
+        raise ValueError("law 26 sites")
+    inertia, modes, v = _site_data(sites)
+    cm = .00012398419843320026 * 96.48533212331002
+    fragment = .5 * (float(c.PARAM[c.CO][2])+float(c.PARAM[1][2])) * cm
+    half = [.5 * math.fsum(nu) * cm for nu in modes]
+    e0 = [x + h - fragment for x, h in zip(v, half, strict=True)]
+    # Remove the empirical lift first if interpreting the original sites electronically.
+    bare = [x - (.19883395 * 96.48533212331002 if j < 2 else 0.) for j, x in enumerate(v)]
+    corrected = [x + h - fragment for x, h in zip(bare, half, strict=True)]
+    cases = {
+        "law26": v,
+        "reserve_well": [v[i]+half[i] for i in range(2)]+v[2:],
+        "release_well": [v[i]-half[i] for i in range(2)]+v[2:],
+        "reserve_relative": e0[:2]+v[2:],
+        "release_relative": [2*v[i]-e0[i] for i in range(2)]+v[2:],
+        "shift_all_relative": e0,
+        "remove_lift": bare,
+        "replace_lift_ZPE": corrected,
+    }
+    for name, series in (("V", v), ("Z", half), ("Z_frag", [fragment]), ("ZPE_replacing_lift", corrected)):
+        print(name, series)
+    with Path(f"{prefix}_comparison.tsv").open() as stream:
+        table = {int(r["grain"]): r for r in csv.DictReader(stream, delimiter="\t") if r["model"] == "off"}
+    with Path(f"{prefix}_rrkm.tsv").open("w", encoding="ascii", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow("grain origins states k5 k6 k H_frac k_over_classical26 k_over_ME k_over_off k26_over_k".split())
+        for g in (315, 370, 425):
+            e = (35*g+17.5)*cm-104.62
+            data = table[g]
+            baseline = 0.
+            for label, levels in cases.items():
+                for stats in ("Jsum", "J0", "discrete"):
+                    weights: list[float] = []
+                    for j, x in enumerate(levels):
+                        available = (e-x)/cm
+                        if stats == "discrete":
+                            weight = _rovib(available, modes[j], j >= 2)
+                        else:
+                            weight = max(0., available)**(5. if stats == "J0" else 6.5)/math.prod(modes[j])
+                        weights.append(weight if stats == "J0" else weight*inertia[j])
+                    k5, k6 = (.0299792458*w/math.fsum(weights[:2]) for w in weights[2:])
+                    k = k5+k6
+                    if label == "law26" and stats == "Jsum":
+                        baseline = k
+                    writer.writerow((g, label, stats, k5, k6, k, k6/k, k/baseline,
+                                     k/float(data["ME"]), k/float(data["total"]), float(data["k26"])/k))
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 2:
         audit(Path(sys.argv[1]))
+    elif len(sys.argv) == 3 and sys.argv[2] == "rrkm26":
+        rrkm26(Path(sys.argv[1]))
+    elif len(sys.argv) == 3 and sys.argv[2] == "26":
+        from simtheory.contracts.reactive_md.hoco_escape import EscapeFrame
+        reaction_path(Path(sys.argv[1]), EscapeFrame)
+    elif len(sys.argv) == 3 and sys.argv[2] == "rrkm":
+        rrkm(Path("runs/2026-12-31_rm27c_20_sites.tsv"), Path(sys.argv[1]+"_rrkm.tsv"))
     elif len(sys.argv) == 3 and sys.argv[2] in ("19", "20"):
         if sys.argv[2] == "20":
             delta = max(abs(x-y) for x, y in zip(path_parameters(), hp.PATH_PARAMS, strict=True))
             print("maximum parameter difference from registration in native units", delta*1.e-8)
         reaction_path(Path(sys.argv[1]), hs.HocoFrame if sys.argv[2] == "19" else hp.PathFrame)
     else:
-        raise SystemExit("usage: python -m experiments.carbon_surface PREFIX [19|20]")
+        raise SystemExit("usage: python -m experiments.carbon_surface PREFIX [19|20|26|rrkm|rrkm26]")

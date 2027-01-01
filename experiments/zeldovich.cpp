@@ -2,6 +2,7 @@
 // In a triad every edge shares an endpoint with every other,
 // so all norms coincide. The Python law handles general environments.
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <limits>
 
@@ -18,16 +19,37 @@ inline L nearest(I a, L m) {
     q += (r*2>m || (r*2==m && (q&1)));
     return a<0 ? -q : q;
 }
+// Integer Newton iteration. An upper bound from the leading 15 or 16
+// bits saves divisions in long cold runs without changing floor(sqrt).
+constexpr auto root_bounds() {
+    std::array<unsigned short,65536> bounds{};
+    unsigned r=1;
+    for(unsigned i=0;i<bounds.size();++i) {
+        if(r*r<=i) ++r;
+        bounds[i]=static_cast<unsigned short>(r);
+    }
+    return bounds;
+}
 inline L root(I a) {
     if (!a) return 0;
     auto h = uint64_t(a>>64);
     int bits = h ? 128-__builtin_clzll(h) : 64-__builtin_clzll(uint64_t(a));
-    L x = L(1)<<((bits+1)/2);
+    static constexpr auto bounds=root_bounds();
+    int shift=std::max(0,(bits-15)/2);
+    L x=L(bounds[unsigned(a>>(2*shift))])<<shift;
     for (;;) {
         L y = (x+L(a/x))/2;
         if (y>=x) return x;
         x=y;
     }
+}
+// Here p and 128*mass fit in signed words. Round to nearest even
+// directly at that width. Do not take abs(INT64_MIN).
+inline L drift(L p, L den) {
+    L q=p/den, r=p%den;
+    L twice=2*(r<0?-r:r);
+    if(twice>den || (twice==den && (q&1))) q+=p<0?-1:1;
+    return q;
 }
 inline L mul(L a, L t) {
     // floor, including negative products
@@ -171,7 +193,7 @@ static int run(int c,L* x,L* p,const L* no,const L* di,int mode,int limit,int wa
             I dr2=0;
             for(int k=3*i;k<3*i+3;k++) {
                 p[k]+=2*j[k];
-                L move=nearest(p[k],128*mass[i]);
+                L move=drift(p[k],128*mass[i]);
                 dr2+=sq(move); x[k]+=move;
             }
             if (dr2>I(Q)*Q) return -3;

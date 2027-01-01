@@ -31,7 +31,7 @@ def test_batch_validation() -> None:
         r.ia_arms(6, 3000, 7, (h.L * 8)(), 1)
 
 
-@pytest.mark.parametrize("t", (3000, 3500, 4500))
+@pytest.mark.parametrize("t", (2500, 3000, 3500, 4500))
 @pytest.mark.parametrize("c", r.HA_CASES)
 def test_native_batch(t: int, c: int) -> None:
     if r.ia_arm_kernel() is None:

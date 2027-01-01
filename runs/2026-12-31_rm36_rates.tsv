@@ -1,0 +1,13 @@
+source	channel	T_K	reactants	products	k_cm3_molecule_s	use
+2026-12-29_rm15_rates.tsv	1	2000	H2+OH	H2O+H	4.26409403e-11	primary
+2026-12-29_rm15_rates.tsv	2	2000	O+H2	OH+H	1.85647707e-11	primary
+2026-12-29_rm15_rates.tsv	3	2000	H+O2	OH+O	0.0	primary
+2026-12-29_rm15_rates.tsv	4	2000	H+HO2	OH+OH	7.84909682e-11	primary
+2026-12-29_rm15_rates.tsv	5	2000	H+HO2	H2+O2	7.84909682e-11	primary
+2026-12-29_rm15_rates.tsv	6	2000	OH+HO2	H2O+O2	4.7841075e-11	primary
+2026-12-29_rm15_rates.tsv	7	2000	H+O2	HO2	2.26118078e-10	retention proxy, zero in no-capture sensitivity
+2026-12-31_rm27e_outcomes.tsv	CO+OH	2000	CO+OH	CO2+H	1.4791442394643988e-12	primary
+2026-12-31_rm34_rates.tsv	6	2000	O+N2	NO+N	7.922218491612935e-19	primary
+2026-12-31_rm34_rates.tsv	7	2000	N+O2	NO+O	8.012487261900859e-12	primary
+2026-12-31_rm31_rates.tsv	6	2000	O+N2	NO+N	7.38416688514263e-19	RM31 sensitivity only
+2026-12-31_rm31_rates.tsv	7	2000	N+O2	NO+O	4.262236367543654e-12	RM31 sensitivity only

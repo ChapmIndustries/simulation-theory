@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import replace
 from decimal import Decimal, localcontext
 from fractions import Fraction
+from hashlib import blake2b
 from math import lcm
+from struct import pack
 from typing import Any
 
 import pytest
@@ -296,3 +298,92 @@ def test_closed_coincidence_has_zero_radial_impulse() -> None:
     f = marked(chain(NOO, 0, 3 * Q), 6)
     assert f.forces().kick == (b.ZERO,) * 3
     assert f.forces().potential == air.radial(4, 0)[0] << 19
+
+
+def test_hb_exact_counters_and_partitions() -> None:
+    # NOO has period six. Last complete cycle and first residual word.
+    cap = 2**128 - 4
+    assert tuple(z.label(NOO, 3000, w) for w in range(cap - 6, cap + 1)) == (2, 4, 4, 6, 6, 6, None)
+    o, no = Fraction(8616258095683, 10**12), Fraction(3863221875907, 10**12)
+    assert z.probabilities(ONN, 2500)[3] == 3 / o
+    assert z.probabilities(NNO, 2500)[3] == 3 / (4 * no)
+    assert z.probabilities(OON, 2500)[0] == 1 - 6 / (o * no)
+    # Independent byte construction and residue lookup, including the largest u64.
+    for nonce in range(2**64 - 32, 2**64):
+        data = pack("<3BHQQ", *NOO, 3000, nonce, 0)
+        word = int.from_bytes(blake2b(data, digest_size=16, person=b"st-rm34-sheet").digest(), "little")
+        assert word < cap
+        assert z.draw(NOO, 3000, nonce) == (2, 4, 4, 6, 6, 6)[word % 6]
+
+
+def test_hb_seam_distance_and_mark_bytes() -> None:
+    # The first arm reaches exactly 7 Å across the seam. One transverse Q32
+    # unit on either arm violates the *squared* bound but not the floored one.
+    x = (b.ZERO, (BOX - 7 * Q, 0, 0), (0, 7 * Q, 0))
+    launch = air.Frame(BOX, NOO, x, ((-17, 18, -19),) * 3)
+    f = z.prepare(launch, 2000, 0x0123456789ABCDEF)
+    for k in (1, 2):
+        points = list(x)
+        points[k] = (*x[k][:2], 1)
+        with pytest.raises(ValueError):
+            z.prepare(replace(launch, x=tuple(points)), 2000, f.nonce)
+    with pytest.raises(ValueError):
+        replace(f, sheet=4 if f.sheet != 4 else 2)
+    with pytest.raises(ValueError):
+        z.prepare(replace(launch, tick=1), 2000, f.nonce)
+    domain = b"st-chem-v21"
+    for g in (f, f.step()):
+        flat = [c for row in (*g.x, *g.p) for c in row]
+        payload = pack("<5Q3B18q", 0x434D0015, 22, BOX, g.tick, 3, *NOO, *flat)
+        inner = blake2b(payload, digest_size=32, person=domain).digest()
+        mark = pack("<QHB", 0x0123456789ABCDEF, 2000, f.sheet)
+        assert g.root() == blake2b(b"encounter" + inner + mark, digest_size=32, person=domain).hexdigest()
+
+
+@pytest.mark.parametrize("sp,sheet", [(NOO, 6), (OON, 0), (NNO, 0), (ONN, 0)])
+def test_hb_closed_triangle(sp: air.Species, sheet: int) -> None:
+    # Two 3:4:5 repulsive arms meet at the incoming site. The original pair
+    # straddles a cell seam. Each endpoint must retain its own projected kick.
+    x = (b.ZERO, (3 * Q // 4, Q, 0), (BOX - 3 * Q // 4, Q, 0))
+    f = marked(replace(chain(sp), x=x), sheet)
+    pair = air.Frame(BOX, sp[1:], x[1:], (b.ZERO,) * 2).forces()
+    want = pair.potential
+    recoil: list[b.Vector] = []
+    for j, sign in ((1, 1), (2, -1)):
+        rep, _, slope, _ = air.radial(air.KINDS[sp[0]][sp[j]], 5 * Q // 4)
+        want += rep << 19
+        recoil.append((round(Fraction(sign * 3 * slope, 5 * 4096)), round(Fraction(4 * slope, 5 * 4096)), 0))
+    a, c = recoil
+    snap = f.forces()
+    assert snap.potential == LAW.potential(sp, b.neighbours(BOX, x), sheet=sheet) == want
+    assert snap.bonds == tuple((i + 1, j + 1) for i, j in pair.bonds)
+    assert snap.kick == ((a[0] + c[0], a[1] + c[1], 0), *b.plus(pair.kick, tuple(recoil), -1))
+
+
+@pytest.mark.parametrize("sheet,kcal", [(2, "8.07"), (4, "15.01")])
+def test_hb_quantized_amplitude(sheet: int, kcal: str) -> None:
+    # Law 15 supplies only the uncorrected energy. Verify single Q40 units.
+    s = 2 * round(Fraction("1.20752") * Q / 2)
+    line = chain(NOO, 7 * Q // 4, s)
+    bare_delta = line.forces().potential - chain(NOO, 3 * Q, s).forces().potential
+    target = Fraction(kcal) * 4184 / (Fraction("6.02214076e23") * Fraction("1.602176634e-19"))
+    h = round((target - Fraction(bare_delta, b.U)) * air.F)
+    assert z.height(sheet) == h
+    assert extra(marked(line, sheet)) == h << 19
+    assert LAW.potential(NOO, b.neighbours(BOX, line.x), sheet=sheet) == line.forces().potential + (h << 19)
+
+
+@pytest.mark.parametrize("sheet", [2, 4, 6])
+def test_hb_kick_then_tied_drift(sheet: int) -> None:
+    # Construct p so p+2J gives half-unit ties in all three axes. The
+    # transverse motion wraps across zero, so inverse drift must wrap too.
+    first = marked(chain(NOO), sheet)
+    kick = first.forces().kick
+    after = tuple((64 * air.MASS[s], -192 * air.MASS[s], 320 * air.MASS[s]) for s in NOO)
+    f = replace(first, p=b.plus(after, sub.scale(kick, 2), -1))
+    want_x = tuple((x, BOX - 2, 2) for x, _, _ in f.x)
+    end = replace(f, p=after, x=want_x, tick=1)
+    assert f.step() == end
+    assert end.undo() == f
+    assert f.flip() == replace(f, p=sub.scale(after, -1))
+    assert LAW.start(f, 0).frame == replace(f, p=b.plus(sub.scale(f.p, 16), sub.scale(kick, 7)))

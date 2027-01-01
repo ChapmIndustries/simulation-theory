@@ -16,7 +16,7 @@ from fractions import Fraction
 from functools import cache, partial
 from pathlib import Path
 from random import Random
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, overload
 
 from simtheory import qct
 from simtheory.contracts import reactive_bend as b
@@ -39,6 +39,7 @@ from simtheory.zeldovich_core import (
 
 if TYPE_CHECKING:
     from impl import zeldovich_saddle_ref as ref
+    from impl import zeldovich_surfaces_ref as sr
     from simtheory.contracts.reactive_md import carbon
 
 TEMPS = (2000, 2500, 3000)
@@ -1476,8 +1477,14 @@ def _gc_equal(where: str, left: object, right: object) -> None:
         raise ArithmeticError(f"{where}: left={left!r} right={right!r}")
 
 
-def _gc_state(where: str, a: carbon.Boundary, z: ref.Boundary) -> int:
+def _gc_state(where: str, a: carbon.Boundary, z: ref.Boundary | sr.Boundary) -> int:
     f, g = a.frame, z.frame
+    if type(f) is surfaces.Frame:
+        from impl import zeldovich_surfaces_ref as sr
+
+        if type(g) is not sr.Frame:
+            raise ArithmeticError(f"{where}: missing reference mark")
+        _gc_equal(where + " mark", (f.sheet, f.temperature, f.nonce), (g.sheet, g.temperature, g.nonce))
     _gc_equal(where + " frame", (f.box, f.species, f.x, f.p, f.tick), (g.box, g.species, g.x, g.p, g.tick))
     _gc_equal(where + " policy", (a.reference, a.band, a.height), (z.reference, z.band, z.height))
     u, v = f.forces(), g.forces()
@@ -1499,22 +1506,46 @@ def _gc_start(where: str, f: saddle.Frame, band: Fraction) -> tuple[carbon.Bound
     return a, z
 
 
+@overload
+def _gc_block(
+    where: str, a: carbon.Boundary, z: ref.Boundary, *, local: bool = False,
+) -> tuple[carbon.CarbonReceipt, ref.Receipt, int] | None: ...
+
+
+@overload
+def _gc_block(
+    where: str, a: carbon.Boundary, z: sr.Boundary, *, local: bool = False,
+) -> tuple[carbon.CarbonReceipt, sr.Receipt, int] | None: ...
+
+
 def _gc_block(
     where: str,
     a: carbon.Boundary,
-    z: ref.Boundary,
+    z: ref.Boundary | sr.Boundary,
     *,
     local: bool = False,
-) -> tuple[carbon.CarbonReceipt, ref.Receipt, int] | None:
-    from impl import zeldovich_saddle_ref as ref
-
+) -> tuple[carbon.CarbonReceipt, ref.Receipt | sr.Receipt, int] | None:
+    """Check each implementation's decision and compare all committed fields."""
+    law = surfaces.ZELDOVICH_SURFACES if type(a.frame) is surfaces.Frame else saddle.ZELDOVICH_SADDLE
     try:
-        out = saddle.ZELDOVICH_SADDLE.audit_block(a)
+        out = law.audit_block(a)
     except ValueError as exc:
         print(where, "production rejected", exc, flush=True)
         out = None
+    check: ref.Receipt | sr.Receipt | None
     try:
-        check = ref.audit_block(z)
+        if type(a.frame) is surfaces.Frame:
+            from impl import zeldovich_surfaces_ref as sr
+
+            if type(z) is not sr.Boundary:
+                raise ArithmeticError(f"{where}: reference law")
+            check = sr.ZELDOVICH_SURFACES.audit_block(z)
+        else:
+            from impl import zeldovich_saddle_ref as ref
+
+            if type(z) is not ref.Boundary:
+                raise ArithmeticError(f"{where}: reference law")
+            check = ref.audit_block(z)
     except ValueError as exc:
         print(where, "reference rejected", exc, flush=True)
         check = None
@@ -1526,6 +1557,11 @@ def _gc_block(
     _gc_equal(where + " parent", out.parent, check.parent)
     _gc_equal(where + " counts", out.counts, check.counts)
     _gc_equal(where + " energy vector", out.energies, check.energies)
+    f, g = a.frame, out.state.frame
+    if type(f) is surfaces.Frame:
+        if type(g) is not surfaces.Frame:
+            raise ArithmeticError(f"{where}: lost mark")
+        _gc_equal(where + " carried", (f.sheet, f.temperature, f.nonce), (g.sheet, g.temperature, g.nonce))
     potential = _gc_state(where, out.state, check.state)
     _gc_equal(where + " receipt root", out.root(), check.root())
     return out, check, potential
@@ -1549,14 +1585,34 @@ def _gc_panel(kind: int) -> Row:
     return GC_PANELS[kind], kind, 64, accepted, 64 - accepted, 0, exposed, digest.hexdigest()
 
 
-def _gc_flip(z: ref.Boundary) -> ref.Boundary:
-    return replace(z, frame=replace(z.frame.flip(), tick=8192 - z.frame.tick))
+def _gc_flip(z: ref.Boundary | sr.Boundary, marked: bool = False) -> ref.Boundary | sr.Boundary:
+    tick = 8192 - z.frame.tick
+    if marked:
+        from impl import zeldovich_surfaces_ref as sr
+
+        if type(z) is sr.Boundary:
+            return replace(z, frame=replace(z.frame.flip(), tick=tick))
+    else:
+        from impl import zeldovich_saddle_ref as ref
+
+        if type(z) is ref.Boundary:
+            return replace(z, frame=replace(z.frame.flip(), tick=tick))
+    raise ArithmeticError("incompatible mirror boundary")
 
 
 def _gc_mirror(key: tuple[int, int, str, str]) -> Row:
     c, i, start, end = key
     label = f"mirror {c}/{i}"
     a, z = _gc_start(label, saddle_launch(c, i)[0], Fraction(1, 100))
+    return _clean_mirror(key, a, z)
+
+
+def _clean_mirror(
+    key: tuple[int, int, str, str], a: carbon.Boundary, z: ref.Boundary | sr.Boundary,
+) -> Row:
+    """Same complete outbound and return checks for RM-31 and RM-34."""
+    c, i, start, end = key
+    label = f"mirror {c}/{i}"
     _gc_equal(label + " archived start", a.root(), start)
     digest = hashlib.sha256(bytes.fromhex(a.root()))
     # Save history to check symmetry. Only a and z feed the next integration.
@@ -1576,15 +1632,16 @@ def _gc_mirror(key: tuple[int, int, str, str]) -> Row:
         energy_a.append(left.energies)
         energy_z.append(right.energies)
         f = a.frame
-        if abs(c) == 7 and not exposed:
+        if not exposed and (abs(c) == 7 or type(f) is surfaces.Frame):
             exposed = potential > air.Frame(f.box, f.species, f.x, f.p, f.tick).forces().potential
 
-    a, z = replace(a, frame=_reflect(a.frame)), _gc_flip(z)
+    marked = type(a.frame) is surfaces.Frame
+    a, z = replace(a, frame=_reflect(a.frame)), _gc_flip(z, marked)
     _gc_state(label + " turn", a, z)
     digest.update(bytes.fromhex(a.root()))
     for j in range(MIRROR_BLOCKS, -1, -1):
         where = f"{label} return {j}"
-        x, y = replace(a, frame=_reflect(a.frame)), _gc_flip(z)
+        x, y = replace(a, frame=_reflect(a.frame)), _gc_flip(z, marked)
         _gc_equal(where + " production symmetry", x, path_a[j])
         _gc_equal(where + " reference symmetry", y, path_z[j])
         _gc_equal(where + " production root", x.root(), path_a[j].root())
@@ -1642,12 +1699,181 @@ def rm31_clean(prefix: Path, workers: int) -> None:
     )
 
 
+# HB. Keep the law-22 implementation optional for every earlier mode.
+HB = Path("runs/2026-12-31_hb_clean_room")
+HB_PIN = "087f57af2a1a44c04192342da45a8c5ad41d6b601794f6c21f925cdd17bed543"
+HB_TEXT = "2c39304ca18a73fbd8c173460eedb61518b2d8444a7e255ad11ce04a08edd488"
+HB_REF = "61d1d568611f2a3dfcbb1e34b01420ab1c5f0c39b4a92bad5f0a32e615970be0"
+HB_MIRROR = "66c8b2d44d679164fa3a3dabc2cfd1d96c05ed22cfc9abfd72b74af3a178187d"
+HB_PANELS = ("forward", "reverse", "NO_edge", "OO_edge", "two_arms", "controls")
+
+
+def hb_local(index: int) -> tuple[air.Frame, int, tuple[int, ...]]:
+    """One unmarked encounter. Geometry and momentum are fixed across label changes."""
+    if type(index) is not int or not 0 <= index < 384:
+        raise ValueError("HB index")
+    rng = Random(220034000 + index)
+    group, kind = divmod(index, 6)
+    q = b.Q
+    box = rng.choice((7*q, 19*q, 28*q - 2, 28*q, 28*q + 2, 70*q))
+    temp = (0, *TEMPS)[group % 4]
+    reverse = kind == 1 or (kind >= 2 and group % 8 >= 4)
+    sp = air.ONN if kind == 5 else air.NOO
+    labels = (3, 0) if kind == 5 else (2, 4, 0 if reverse else 6)
+
+    def jitter() -> int:
+        return rng.randint(-q // 16, q // 16)
+
+    def edge() -> int:
+        return (6 + group % 3) * q // 4 + (-1024, -1, 0, 1, 1024)[group // 3 % 5]
+
+    r = edge() if kind == 2 else rng.randrange(25*q//16, 31*q//16)
+    s = edge() if kind == 3 else rng.randrange(9*q//8, 31*q//16)
+    if kind == 4:
+        h = rng.randrange(9*q//16, 3*q//4)
+        points = ((jitter(), jitter(), rng.randrange(3*q//2, 7*q//4)), (0, h, 0), (0, -h, 0))
+    elif kind in (2, 3):
+        # Axial displacements preserve every +/-1 edge after wrapping.
+        points = ((-r, 0, 0), b.ZERO, (s, 0, 0))
+    else:
+        points = ((-r, jitter(), jitter()), b.ZERO, (jitter(), s, jitter()))
+    if reverse:
+        sp, points = sp[::-1], points[::-1]
+    axes = rng.sample(range(3), 3)
+    shift = tuple(rng.randrange(box) if group % 2 else jitter() for _ in axes)
+
+    def site(v: b.Vector) -> b.Vector:
+        x, y, z = ((v[k] + d) % box for k, d in zip(axes, shift, strict=True))
+        return x, y, z
+
+    def component() -> int:
+        return rng.randint(-(1 << 38), 1 << 38)
+
+    p = tuple((component(), component(), component()) for _ in points)
+    return air.Frame(box, sp, tuple(site(v) for v in points), p), temp, labels
+
+
+def _hb_start(
+    where: str, raw: air.Frame, temp: int, nonce: int, sheet: int, band: Fraction,
+) -> tuple[carbon.Boundary, sr.Boundary]:
+    from impl import zeldovich_surfaces_ref as sr
+
+    launch = sr.Launch(raw.box, raw.species, raw.x, raw.p, raw.tick)
+    f = surfaces.prepare(raw, temp, nonce)
+    g = sr.prepare(launch, temp, nonce)
+    _gc_equal(where + " selected", (f.sheet, f.nonce, f.temperature), (sheet, nonce, temp))
+    a = surfaces.ZELDOVICH_SURFACES.genesis(f, band)
+    z = sr.ZELDOVICH_SURFACES.genesis(g, band)
+    _gc_state(where, a, z)
+    return a, z
+
+
+def _hb_panel(kind: int) -> Row:
+    from impl import zeldovich_surfaces_ref as sr
+
+    cases = accepted = changed = exposed = draws = 0
+    digest = hashlib.sha256()
+    for i in range(kind, 384, 6):
+        raw, temp, labels = hb_local(i)
+        bare = raw.forces().potential
+        addresses: dict[int, int] = {}
+        for nonce in range(i * 4096, (i + 1) * 4096):
+            sheet = surfaces.draw(raw.species, temp, nonce)
+            _gc_equal(f"local {i}/{nonce} draw", sheet, sr.draw(raw.species, temp, nonce))
+            draws += 1
+            addresses.setdefault(sheet, nonce)
+            if addresses.keys() == set(labels):
+                break
+        _gc_equal(f"local {i} labels", set(addresses), set(labels))
+        roots: set[str] = set()
+        potentials: dict[int, int] = {}
+        for j, sheet in enumerate(labels):
+            cases += 1
+            where = f"local {i} sheet {sheet}"
+            a, z = _hb_start(where, raw, temp, addresses[sheet], sheet, Fraction(1, 10))
+            roots.add(a.root())
+            digest.update(bytes.fromhex(a.root()))
+            potentials[sheet] = a.frame.forces().potential
+            exposed += potentials[sheet] > bare
+            # Change only the sheet. Both engines must reject the unchanged address.
+            for frame in (a.frame, z.frame):
+                try:
+                    replace(frame, sheet=labels[j - 1])
+                except ValueError:
+                    continue
+                raise ArithmeticError(f"{where}: {type(frame)} accepted a forged sheet")
+            out = _gc_block(where, a, z, local=True)
+            if out is None:
+                digest.update(b"R")
+            else:
+                accepted += 1
+                digest.update(b"A" + bytes.fromhex(out[0].root()))
+        _gc_equal(f"local {i} distinct roots", len(roots), len(labels))
+        changed += 2 in potentials and potentials[2] != potentials[4]
+    return (HB_PANELS[kind], kind, cases, accepted, cases - accepted, 0, exposed, digest.hexdigest(),
+            "mixed", "-", draws, changed, cases)
+
+
+def _hb_mirror(row: dict[str, str]) -> Row:
+    from impl import zeldovich_surfaces_ref as sr
+
+    c, i = int(row["case"]), int(row["index"])
+    where = f"mirror {c}/{i}"
+    seed = surface_seed(c, i, True)
+    raw = qct.sample_air(abs(c), SADDLE_TP[c], seed, reverse=c < 0)[0]
+    nonce, sheet = surface_mark(c, i, True)
+    _gc_equal(where + " archive", (sheet, nonce, MIRROR_BLOCKS + 1, "PASS"),
+              (int(row["sheet"]), int(row["nonce"]), int(row["boundaries"]), row["status"]))
+    _gc_equal(where + " draw", sr.draw(raw.species, 2500, nonce), sheet)
+    a, z = _hb_start(where, raw, 2500, nonce, sheet, Fraction(1, 100))
+    values = _clean_mirror((c, i, row["start_root"], row["return_root"]), a, z)
+    return (*values, sheet, str(nonce), 1, 0, 0)
+
+
+def rm34_clean(prefix: Path, workers: int) -> None:
+    """Run registered HB from the project root, writing a new summary only."""
+    from impl import zeldovich_surfaces_ref as sr
+
+    surface_pins()
+    require(Path(f"{HB}_REGISTRATION.md"), HB_PIN)
+    require(Path("docs/contracts/CONTRACT_ZeldovichSurfaces_v0.1.md"), HB_TEXT)
+    require(Path(sr.__file__), HB_REF)
+    require(Path(surfaces.__file__), "78e98c8d8b28ca41c83d2c1cac4a8b480474932b3567ae7f951f811773d1d2c2")
+    archive = Path(f"{RM34}_mirror.tsv")
+    require(archive, HB_MIRROR)
+    with archive.open(encoding="ascii", newline="") as stream:
+        past = list(csv.DictReader(stream, delimiter="\t"))
+    expected = [(c, i) for c in (6, 7, -6, -7) for i in range(16)]
+    _gc_equal("RM-34 keys", [(int(r["case"]), int(r["index"])) for r in past], expected)
+    _gc_equal("mirror length", MIRROR_BLOCKS, 512)
+    print("HB registration", HB_PIN, "contract", HB_TEXT, "reference", HB_REF, flush=True)
+    panels = [_hb_panel(k) for k in range(6)]
+    accepted = sum(int(row[3]) for row in panels)
+    changed = sum(int(row[11]) for row in panels)
+    _gc_equal("HB labelled cases", sum(int(row[2]) for row in panels), 1088)
+    print("local", accepted, "/ 1088 accepted, doublet/quartet potential changes", changed, flush=True)
+    if accepted * 10 < 9 * 1088 or not changed:
+        raise ArithmeticError("HB local gate")
+    with mp.get_context("fork").Pool(workers) as pool:
+        mirrors = list(pool.imap(_hb_mirror, past, chunksize=1))
+    _gc_equal("HB mirrors", len(mirrors), 64)
+    _gc_equal("HB mirror blocks", sum(int(row[3]) for row in mirrors), 65536)
+    _gc_equal("HB reflected checks", sum(int(row[5]) for row in mirrors), 32832)
+    save(
+        Path(f"{prefix}_summary.tsv"),
+        ("panel index cases accepted_blocks rejected_blocks reflected_boundaries positive_vs_law15 sha256 "
+         "sheet nonce draws_compared changed_2_to_4 rejected_switches_per_engine").split(),
+        panels + mirrors,
+    )
+    print("HB PASS, zero differences, 64/64 mirrors, blocks", accepted + 65536, "reflected boundaries", 32832)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=(
         "statics", "run", "score", "electronic", "entry", "rm28", "rm30-run", "rm30",
         "rm31-run", "rm31-mirror", "rm31", "rm31-clean",
-        "rm31-cuts", "rm34-run", "rm34-mirror", "rm34-cuts", "rm34",
+        "rm31-cuts", "rm34-run", "rm34-mirror", "rm34-cuts", "rm34", "rm34-clean",
     ))
     parser.add_argument("--raw", type=Path)
     parser.add_argument("--prefix", type=Path)
@@ -1667,6 +1893,9 @@ if __name__ == "__main__":
     elif args.mode == "rm34-cuts":
         surface_pins()
         saddle_cuts(args.prefix or RM34, law22=True)
+    elif args.mode == "rm34-clean":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        rm34_clean(args.prefix or HB, args.workers)
     elif args.mode == "rm31-clean":
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         rm31_clean(args.prefix or GC, args.workers)

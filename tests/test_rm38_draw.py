@@ -14,7 +14,7 @@ from experiments import thermal_no as r
 from simtheory.contracts import heat_bath as bath
 from simtheory.contracts.reactive_md import nitrogen as air
 
-TEMPS = (3000, 3500, 4500)
+TEMPS = (2500, 3000, 3500, 4500)
 N, O = 14339, 16383
 WIDTH = 1 << 32
 HEIGHT = 1 << 122
@@ -196,7 +196,7 @@ def _compare_prefix(cell: r._HACell, seed: int, n: int, batch: r._IABatch) -> No
     cell.check()
 
 
-@pytest.mark.parametrize(("t", "x"), [(3000, 0), (3500, 8), (4500, 3)])
+@pytest.mark.parametrize(("t", "x"), [(2500, 0), (2500, 8), (2500, 3), (3000, 0), (3500, 8), (4500, 3)])
 def test_optional_speculative_prefix(t: int, x: int) -> None:
     if r.ia_kernel() is None:
         pytest.skip("optional air_ia_prepare accelerator absent")

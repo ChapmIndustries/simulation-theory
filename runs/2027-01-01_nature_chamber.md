@@ -19,19 +19,21 @@ nitrogen hold only one hydrogen under the current bond-order rule.
 Series and final frames: `2027-01-01_nature_chamber_{cosmic,heavy}_{series,metadata}.json`.
 Report: deliverables/2027-01-01/RUN_NaturalAbundanceChamber_2027-01-01.pdf (project files).
 
-## Re-run with law 24 (carbon valence 4, nitrogen valence 3)
+## Re-run with law 27 (carbon valence 4, nitrogen valence 3)
 
-Same heavy chamber, law 24 VALENCE_CHEMISTRY
+Same heavy chamber, law 27 VALENCE_CHEMISTRY
 ([contract](../docs/contracts/CONTRACT_ValenceChemistry_v0.1.md)), four
 independent replicas (seeds 20270102 + 1000 r, r = 0..3; replica 0 has the
 law-23 run's seed and genesis), 12,582,912 fine ticks (125.1 ps) each, run in
-parallel on the cloud container (about 6,400 CPU s each).
+parallel on the cloud container (about 6,400 CPU s each). First run under
+the provisional number law 24; regenerated after renumbering to law 27
+(0x434D001A): every series is identical, only frame roots changed.
 
-    python experiments/nature_chamber.py heavy OUT 12582912 24 R
+    python experiments/nature_chamber.py heavy OUT 12582912 27 R
 
 Molecules per chamber, mean of the last 62.5 ps, averaged over replicas:
 
-| | Law 23 (1 chamber) | Law 24 (mean of 4) |
+| | Law 23 (1 chamber) | Law 27 (mean of 4) |
 |---|---:|---:|
 | H₂ | 70.0 | 49.4 |
 | H₂O | 24.6 | 17.0 |
@@ -54,5 +56,5 @@ and nitrogen to ammonia, as expected for dense H-rich gas; methane pulls
 hydrogen from H₂ and some oxygen ends up as OH. Limits are in the contract
 (heavy–heavy pairs are still diatomic curves; H/O fitted to D0 favours CH₄
 by about 0.5 eV). Series and final frames:
-`2027-01-01_nature_chamber_v24_heavy_r{0..3}_{series,metadata}.json`.
+`2027-01-01_nature_chamber_v27_heavy_r{0..3}_{series,metadata}.json`.
 Report: deliverables/2027-01-01/RUN_ValenceChemistry_MethaneAmmonia_2027-01-01.pdf.

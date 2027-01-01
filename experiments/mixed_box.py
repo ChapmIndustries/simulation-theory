@@ -702,7 +702,14 @@ def residue(g: paths.Graph, left: tuple[int, ...], name: str) -> bool:
 
 
 def encounter(
-    f: mixed.Frame, name: str, target: paths.Triple | None = None, lag: int = 0, *, reverse: bool = False
+    f: mixed.Frame,
+    name: str,
+    target: paths.Triple | None = None,
+    lag: int = 0,
+    *,
+    reverse: bool = False,
+    deadline_fs: int = 1200,
+    checkpoint: tuple[dict[int, tuple[str, str]], dict[str, str]] | None = None,
 ) -> dict[str, object]:
     """Follow every bond change. A matched cluster uses the supplied target and no exit classifier."""
     origin = energy(f, f.forces())
@@ -710,14 +717,23 @@ def encounter(
     first = since = at_lag = -1
     held = ever_hoco = 0
     current = None
-    limit = lag + paths.WAIT + math.ceil(50 / qct.DT) if target else math.ceil(1200 / qct.DT)
+    limit = lag + paths.WAIT + math.ceil(50 / qct.DT) if target else math.ceil(deadline_fs / qct.DT)
     limit = (limit + 7) // 8 * 8
     status = "open"
     g: paths.Graph = ()
     while f.tick < limit:
         start = f.tick
         old = origin - defect
-        f, ev, wire, stat = advance(f, min(PERIOD, limit - start), vacuum=True)
+        panel = min(PERIOD, limit - start)
+        if checkpoint:
+            for boundary in checkpoint[0]:
+                if start < boundary:
+                    panel = min(panel, boundary - start)
+        f, ev, wire, stat = advance(f, panel, vacuum=True)
+        if checkpoint and f.tick in checkpoint[0]:
+            expected, tag = checkpoint[0][f.tick]
+            check(f.root() == expected, "followup prefix")
+            checkpoint[1][tag] = json.dumps(ev.bonds, separators=(",", ":"))
         # The final guard can interrupt a block. Keep all completed phases.
         _, defect, part = audit(wire, old, 0, defect, origin, partial=True)
         peak = max(peak, part)
@@ -760,6 +776,8 @@ def encounter(
             status = "guard"
             break
     check(10 * peak <= DEN, "isolated drift")
+    if checkpoint:
+        checkpoint[1]["terminal"] = json.dumps(ev.bonds, separators=(",", ":"))
     return dict(
         status=status,
         tick=f.tick,
@@ -1652,6 +1670,412 @@ def proximity(source: Path, out: Path) -> None:
     print("24 pre-checkpoint segments replayed exactly,", len(rows), "snapshot triples")
 
 
+STEM_D = "2027-01-01_rm36d_"
+GEOM_PIN = "83a4e39770d550ee3f629a4d2f85e2845b9e606772d2c9943f8d9d0879a057d0"
+
+
+def freeze_d(suffix: str, pin: str) -> None:
+    data = (ROOT / "runs" / (STEM_D + suffix)).read_bytes().replace(b"\r\n", b"\n")
+    check(sha256(data).hexdigest() == pin, "RM-36d freeze " + suffix)
+
+
+def image_sq(x: sub.Vecs, i: int, j: int, side: int) -> int:
+    return sum(((a - b + side // 2) % side - side // 2) ** 2 for a, b in zip(x[i], x[j], strict=True))
+
+
+def describe_at(
+    trace: paths.Trace, f: mixed.Frame, x: sub.Vecs, key: tuple[int, ...], tick: int, incident: int
+) -> dict[str, object]:
+    """Distances use original IDs, even when census bonds have disappeared."""
+    sp = f.species
+    g = trace.g[trace.at(tick)]
+    outside = [j for j in range(len(sp)) if j not in key]
+
+    def nearest(sites: tuple[int, ...], species: int) -> tuple[int, int, int]:
+        return min((image_sq(x, i, j, f.box), i, j) for i in sites for j in outside if sp[j] == species)
+
+    dist, owner, h = nearest(key[1:], 0)
+    data: dict[str, object] = dict(
+        tick=tick,
+        incident=incident,
+        near_O=owner,
+        near_H=h,
+        OH_A=f"{math.sqrt(dist) / Q:.7f}",
+        inner=int(100 * dist <= 169 * Q**2),
+        center_bonds=trace.partners(g, key[0]),
+        donor_bonds=trace.partners(g, incident) if incident >= 0 else "-",
+    )
+    for s, symbol in enumerate(SYMBOLS):
+        if incident >= 0:
+            d, _, j = nearest((incident,), s)
+            data[symbol] = j
+            data["to_" + symbol + "_A"] = f"{math.sqrt(d) / Q:.7f}"
+            if s == 0:
+                data["intact"] = int(100 * d <= 169 * Q**2)
+        else:
+            data[symbol] = -1
+            data["to_" + symbol + "_A"] = "NA"
+            if s == 0:
+                data["intact"] = "NA"
+    return data
+
+
+def observe_draw(folder: Path, out: Path, draw: int) -> None:
+    """Replay the union of the 200 fs windows and scored segments exactly once."""
+    freeze_d("geometry_REGISTRATION.md", GEOM_PIN)
+    freeze_d("REGISTRATION.md", "524e39a80336967fa57e6fad704b94a5879b360e6a693ba57bf49415543c9d5c")
+    freeze("receipts.tsv", "eb8f026e7b741c804e56952147e7065499d24c0da1d39ec3107294cba52dedf8")
+    with (ROOT / "runs" / (STEM_C + "receipts.tsv")).open(encoding="utf8") as stream:
+        (receipt,) = (r for r in csv.DictReader(stream, delimiter="\t") if r["law"] == "25" and int(r["draw"]) == draw)
+    check(all(receipt[k] == v for k, v in hashes(folder).items()), "source streams")
+    base = prepare(draw=draw)
+    trace = paths.read(folder / "links.jsonl", base.species)
+    with (folder / "audit.tsv").open(encoding="utf8") as stream:
+        wire = {int(r["tick"]): r["wire_sha256"] for r in csv.DictReader(stream, delimiter="\t")}
+    with (out / (STEM_D + "events.tsv")).open(encoding="utf8") as stream:
+        events = [r for r in csv.DictReader(stream, delimiter="\t") if int(r["draw"]) == draw]
+    schedules: dict[int, list[tuple[int, tuple[int, ...], int, int]]] = {}
+    route: dict[tuple[int, tuple[int, ...]], str] = {}
+    look = math.floor(200 / qct.DT)
+    for r in events:
+        t, ep, end = (int(r[k]) for k in ("tick", "episode", "exit_excl"))
+        key = tuple(int(w[1:]) for w in r["ids"].split(","))
+        check(r["ids"] == ",".join(SYMBOLS[base.species[j]] + str(j) for j in key), "site order")
+        if t == ep:
+            route[ep, key] = r["route"]
+            first = max(1, t - look)
+            for index in range((first - 1) // PERIOD, (t - 1) // PERIOD + 1):
+                start = index * PERIOD
+                schedules.setdefault(start, []).append((ep, key, max(first, start + 1), min(t, start + PERIOD)))
+        for point in POINTS:
+            if t <= point < end:
+                schedules.setdefault(point - PERIOD, []).append((ep, key, 0, point))
+    lib = library()[0]
+    lib.rm36_observe.argtypes = [I]
+    lib.rm36_observe.restype = None
+    lib.rm36_positions.argtypes = [ct.POINTER(I)]
+    lib.rm36_positions.restype = LP
+    crossings: dict[tuple[int, tuple[int, ...]], dict[str, object]] = {}
+    rows: list[dict[str, object]] = []
+    n = len(base.species)
+    marks = ao.flux_marks(base.species, base.seed, TEMP)
+    audited = 0
+    lib.rm36_observe(1)
+    try:
+        with (folder / "starts.jsonl").open(encoding="utf8") as stream:
+            for t, x, p, k in map(json.loads, stream):
+                if t not in schedules:
+                    continue
+                parent = replace(base, x=tuple(map(tuple, x)), p=tuple(map(tuple, p)), tick=t)
+                check(parent.forces().kick == tuple(map(tuple, k)), "observer kick")
+                child, _, raw, _ = advance(parent, PERIOD)
+                check(sha256(raw).hexdigest() == wire[child.tick], "observer wire")
+                size = I()
+                buf = lib.rm36_positions(ct.byref(size))
+                check(
+                    size.value == 3 * n * (PERIOD + 1)
+                    and vectors(buf, n) == parent.x
+                    and vectors(buf[3 * n * PERIOD : 3 * n * (PERIOD + 1)], n) == child.x,
+                    "position tape",
+                )
+                audited += 1
+                for ep, key, lo, hi in schedules[t]:
+                    if lo:
+                        for tick in range(hi, lo - 1, -1):
+                            offset = (tick - t) * 3 * n
+                            o = crossing(buf, offset, 3 * n, key, base.box)
+                            if o >= 0:
+                                at = vectors(buf[offset : offset + 3 * n], n)
+                                crossings[ep, key] = describe_at(trace, base, at, key, tick, o)
+                                break
+                        if hi < ep:
+                            continue
+                    cross = crossings.get((ep, key))
+                    incident = int(str(cross["incident"])) if cross else -1
+                    offset = (hi - t) * 3 * n
+                    state = describe_at(trace, base, vectors(buf[offset : offset + 3 * n], n), key, hi, incident)
+                    fixed = dict(
+                        draw=draw,
+                        episode=ep,
+                        ids=",".join(SYMBOLS[base.species[j]] + str(j) for j in key),
+                        route=route[ep, key],
+                        mark=marks[key[0]],
+                        cross_tick=cross["tick"] if cross else -1,
+                    )
+                    if lo and cross:
+                        rows.append(dict(**fixed, stage="cross", **cross))
+                    rows.append(dict(**fixed, stage="entry" if lo else "vote", **state))
+    finally:
+        lib.rm36_observe(0)
+    check(audited == len(schedules) and sum(r["stage"] == "entry" for r in rows) == len(route), "observer extent")
+    write_table(out / (STEM_D + f"geometry{draw}.tsv"), rows)
+    print(draw, audited, "matched wires", len(route), "episodes", len(crossings), "crossings", len(rows), "rows")
+
+
+def crossing(buf: Any, offset: int, stride: int, key: tuple[int, ...], side: int) -> int:
+    """Return the ID of the O crossing inward. Ties use increasing ID."""
+    a = 3 * key[0] + offset
+    h = side // 2
+    r2 = (9 * Q // 4) ** 2
+    for j in key[1:]:
+        b0 = 3 * j + offset
+        now = sum(((buf[a + k] - buf[b0 + k] + h) % side - h) ** 2 for k in range(3))
+        if now <= r2:
+            past = sum(((buf[a + k - stride] - buf[b0 + k - stride] + h) % side - h) ** 2 for k in range(3))
+            if past > r2:
+                return j
+    return -1
+
+
+# Direct law-25 checks. These streams do not influence the four box draws.
+PROBES = {"CO+OH": 12288, "N+O2": 6144, "N+OH": 3072}
+PROBE_PIN = "d8b3d2231c5894c0b86cbafecaa421001b8db53b7c6f2f1228402517e8452969"
+BEAM = 4.0
+DEADLINE = 5000
+
+
+def probe_target(route: str) -> float:
+    if route == "CO+OH":
+        return reference("OH")
+    if route == "N+O2":
+        return 9.7e-15 * TEMP**1.01 * math.exp(-3120 / TEMP)
+    check(route == "N+OH", "probe route")
+    return 1.8e-10 * TEMP ** (-0.2)
+
+
+def nitrogen_mass(route: str) -> float:
+    check(route in ("N+OH", "N+O2"), "N entrance")
+    left = MASS[2]
+    right = MASS[1] + MASS[int(route == "N+O2")]
+    return left * right / (1024 * (left + right))
+
+
+def atom_launch(route: str, seed: int) -> tuple[mixed.Frame, float, float]:
+    mu = nitrogen_mass(route)
+    rng = random.Random(seed)
+    impact = BEAM * math.sqrt(rng.random())
+    ev = -KT * (math.log1p(-rng.random()) + math.log1p(-rng.random()))
+    phi = math.tau * rng.random()
+    mid = VAC // 2
+    center = (
+        mid - round(Q * math.sqrt(BEAM**2 - impact**2)),
+        mid + round(Q * impact * math.cos(phi)),
+        mid + round(Q * impact * math.sin(phi)),
+    )
+    unit = 16 * Q * DT_FS
+    beam = round(1024 * unit * math.sqrt(2 * ev * mu / qct.AMU))
+    pair = (1, int(route == "N+O2"))
+    y, w = qct._fragment(rng, KT, 9, pair, (mid, mid, mid), -beam / (unit * sum(MASS[j] for j in pair)))
+    w[-1] = (-beam - w[0][0], -w[0][1], -w[0][2])
+    f = ao.FluxFrame(VAC, (2, *pair), (center, *y), ((beam, 0, 0), *w), seed=seed)
+    check(f.momentum() == b.ZERO and not any(i == 0 for i, j in mixed.neighbours(VAC, f.x)), "N launch")
+    return replace(f, p=b.plus(f.p, f.forces().kick, -1)), impact, ev
+
+
+def scatter_n(f: mixed.Frame) -> dict[str, object]:
+    origin = energy(f, f.forces())
+    defect = peak = 0
+    cutoff = 8 * math.ceil(DEADLINE / (8 * qct.DT))
+    first = -1
+    status = "open"
+    while f.tick < cutoff:
+        start = f.tick
+        f, ev, wire, stat = advance(f, min(PERIOD, cutoff - start), vacuum=True)
+        _, defect, part = audit(wire, origin - defect, 0, defect, origin, partial=True)
+        peak = max(peak, part)
+        states = graphs()
+        check(states[-1][1] == ev.bonds, "N terminal graph")
+        for dt, edges in states:
+            if first < 0 and len(edges) == 1 and edges[0][0] == 0 and f.species[edges[0][1]] == 1:
+                first = start + dt
+        if len(ev.bonds) == 1:
+            i, j = ev.bonds[0]
+            if i == 0 and f.species[j] == 1 and outgoing(f, (0, j), BEAM):
+                status = "product"
+                break
+            if i == 1 and outgoing(f, (0,), BEAM):
+                status = "return"
+                break
+            if i == 0 and f.species[j] == 0 and outgoing(f, (0, j), BEAM):
+                status = "NH+O"
+                break
+        if stat[-1]:
+            status = "guard"
+            break
+    check(10 * peak <= DEN, "N drift")
+    return dict(status=status, tick=f.tick, ever=int(first >= 0), first=first, peak_eV=peak / DEN, end=f.root())
+
+
+def probe_trial(job: tuple[str, int]) -> tuple[float, dict[str, Any]]:
+    began = time.process_time()
+    route, i = job
+    seed = 34020261231 * 10000000 + 1000000 * list(PROBES).index(route) + i
+    if route == "CO+OH":
+        f, impact, ev = launch("OH", seed, ao.FluxFrame)
+        # Separated fragments. An independent immutable C mark does not
+        # change the stagger correction in the absence of cross edges.
+        f = replace(f, seed=seed)
+        result = encounter(f, "OH", deadline_fs=DEADLINE)
+    else:
+        f, impact, ev = atom_launch(route, seed)
+        result = scatter_n(f)
+    mark = ao.flux_marks(f.species, f.seed, TEMP)[0]
+    row = dict(route=route, i=i, seed=seed, mark=mark, b_A=impact, E_eV=ev, initial=f.root(), **result)
+    return time.process_time() - began, row
+
+
+def probe_summary(route: str, rows: list[dict[str, Any]], raw_hash: str) -> dict[str, object]:
+    n = len(rows)
+    check(n == PROBES[route] and all(r["route"] == route and r["i"] == i for i, r in enumerate(rows)), "probe order")
+    counts = Counter(r["status"] for r in rows)
+    hits = counts["product"]
+    unresolved = counts["guard"] + counts["open"]
+    check(n == hits + unresolved + counts["return"] + counts["NH+O"], "outcomes")
+    factor = (
+        coefficient("OH")
+        if route == "CO+OH"
+        else math.pi * BEAM**2 * math.sqrt(8 * KT / (math.pi * qct.AMU * nitrogen_mass(route))) * 1e-9
+    )
+    target = probe_target(route)
+    k = factor * hits / n
+    lo, hi = (factor * v for v in interval(hits, n))
+    upper = factor * interval(hits + unresolved, n)[1]
+    return dict(
+        law=25,
+        T=TEMP,
+        route=route,
+        N=n,
+        flux=factor,
+        graph=sum(r["ever"] for r in rows),
+        product=hits,
+        returned=counts["return"],
+        NH_O=counts["NH+O"],
+        guard=counts["guard"],
+        open=counts["open"],
+        k=k,
+        lo95=lo,
+        hi95=hi,
+        all_open_k=factor * (hits + unresolved) / n,
+        all_open_hi95=upper,
+        target=target,
+        ratio=k / target,
+        point="inside" if 1 / 3 <= k / target <= 3 else "outside",
+        flag="high" if lo > 3 * target else "low" if upper < target / 3 else "none",
+        peak_eV=max(r["peak_eV"] for r in rows),
+        sha256=raw_hash,
+    )
+
+
+def probe_campaign(out: Path, workers: int) -> None:
+    import multiprocessing as mp
+
+    freeze_d("qct_REGISTRATION.md", PROBE_PIN)
+    check(1 <= workers <= 8, "workers")
+    out.mkdir(exist_ok=False)
+    library()
+    results: list[dict[str, object]] = []
+    charge = 0.0
+    with mp.get_context("fork").Pool(workers) as pool:
+        for route, n in PROBES.items():
+            rows: list[dict[str, Any]] = []
+            for elapsed, row in pool.imap(probe_trial, ((route, i) for i in range(n)), chunksize=4):
+                rows.append(row)
+                charge += elapsed
+                check(charge < 6000, "probe budget")
+                if len(rows) % 1024 == 0:
+                    print(route, len(rows), "cumulative shot CPU", round(charge, 3), flush=True)
+            path = out / (route + ".tsv")
+            write_table(path, rows)
+            summary = probe_summary(route, rows, sha256(path.read_bytes()).hexdigest())
+            results.append(summary)
+            print(summary, flush=True)
+    write_table(out / "summary.tsv", results)
+
+
+FOLLOW_PIN = "d1fac6fc768217d7fc35c1c2722a31f0fc0ca527360f9601a98d1e885fcf2619"
+RAW_CO = "ee1048abc7eefd7c17cde279f551122e9343d4ff0664f0bd5c620738d542ca9b"
+
+
+TAIL_PIN = "2a81f462d006002ab53feeae9cccb05c9a7d9a9c194156481a59457d293d478b"
+FOLLOW_DATA = "6a95820f9e58611f52a89894f12a62ada32622b408a9adee374fd235f76a3329"
+
+
+def extend_open(r: dict[str, str]) -> tuple[float, dict[str, Any]]:
+    start = time.process_time()
+    seed = int(r["seed"])
+    f, _, _ = launch("OH", seed, ao.FluxFrame)
+    f = replace(f, seed=seed)
+    check(f.root() == r["initial"] and r["status"] == "open", "followup start")
+    proof: dict[str, str] = {}
+    previous = {int(r["tick"]): (r["end"], "at5")}
+    tail = "tick20" in r
+    if tail:
+        previous[int(r["tick20"])] = (r["end20"], "at20")
+    outcome = encounter(f, "OH", deadline_fs=100000 if tail else 20000, checkpoint=(previous, proof))
+    check(set(proof) == {"terminal", *(v[1] for v in previous.values())}, "followup coverage")
+    if tail:
+        proof["end20"] = r["end20"]
+        check(time.process_time() - start < 220, "tail budget")
+    return time.process_time() - start, dict(
+        i=int(r["i"]), seed=seed, end5=r["end"], ever5=r["ever"], **proof, **outcome
+    )
+
+
+def continuation(source: Path, out: Path, workers: int, *, tail: bool = False) -> None:
+    import multiprocessing as mp
+
+    freeze_d("followup_REGISTRATION.md", FOLLOW_PIN)
+    freeze_d("qct_REGISTRATION.md", PROBE_PIN)
+    data = (source / "CO+OH.tsv").read_bytes()
+    check(sha256(data).hexdigest() == RAW_CO, "pilot raw pin")
+    rows = list(csv.DictReader(data.decode().splitlines(), delimiter="\t"))
+    todo = [r for r in rows if r["status"] == "open"]
+    check(len(todo) == 61 and len(rows) == PROBES["CO+OH"] and 1 <= workers <= 8, "followup set")
+    if tail:
+        freeze_d("tail_REGISTRATION.md", TAIL_PIN)
+        prev = (out / (STEM_D + "followup.tsv")).read_bytes()
+        check(sha256(prev).hexdigest() == FOLLOW_DATA, "20 ps prefix")
+        todo = []
+        for old in csv.DictReader(prev.decode().splitlines(), delimiter="\t"):
+            orig = rows[int(old["i"])]
+            check(orig["end"] == old["end5"], "prior launch")
+            if old["status"] == "open":
+                todo.append(dict(orig, tick20=old["tick"], end20=old["end"]))
+            for key in ("status", "ever", "peak_eV"):
+                orig[key] = old[key]
+        check(len(todo) == 8, "tail set")
+    library()
+    charge = 0.0
+    results: list[dict[str, Any]] = []
+    with mp.get_context("fork").Pool(workers) as pool:
+        for elapsed, record in pool.imap(extend_open, todo):
+            charge += elapsed
+            check(charge < 3000, "followup budget")
+            results.append(record)
+            if tail or len(results) % 10 == 0:
+                print(len(results), "shot CPU", round(charge, 3), flush=True)
+    path = out / (STEM_D + ("tail.tsv" if tail else "followup.tsv"))
+    write_table(path, results)
+    for record in results:
+        original = rows[record["i"]]
+        check(original["end"] == record["end5"], "address match")
+        for key in ("status", "ever", "peak_eV"):
+            original[key] = str(record[key])
+    full = [
+        dict(route=r["route"], i=int(r["i"]), status=r["status"], ever=int(r["ever"]), peak_eV=float(r["peak_eV"]))
+        for r in rows
+    ]
+    summary = probe_summary("CO+OH", full, sha256(path.read_bytes()).hexdigest())
+    print(
+        len(results),
+        "prefixes match. Cumulative through",
+        100 if tail else 20,
+        "ps, hash of extension table",
+        summary,
+        flush=True,
+    )
+
+
 def main() -> None:
     check(sha256(REG_FILE.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == REG, "registration")
     parser = argparse.ArgumentParser(description=__doc__)
@@ -1677,10 +2101,23 @@ def main() -> None:
             "replicate",
             "pool",
             "proximity",
+            "observe",
+            "probes",
+            "followup",
+            "tail",
         ),
     )
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
+    if args.stage in ("followup", "tail"):
+        continuation(args.paths[0], args.paths[1], int(str(args.paths[2])), tail=args.stage == "tail")
+        return
+    if args.stage == "probes":
+        probe_campaign(args.paths[0], int(str(args.paths[1])))
+        return
+    if args.stage == "observe":
+        observe_draw(args.paths[0], args.paths[1], int(str(args.paths[2])))
+        return
     if args.stage == "pilot":
         # Reproduce pre-fit pilot nonces in the isolated worker processes.
         original = ao.WIDTHS

@@ -23,6 +23,10 @@ constexpr L base = 962215268352;
 constexpr L halo = (252*Q+50)/100+1;
 constexpr int kind[4][4]={{0,1,3,6},{1,2,4,7},{3,4,5,8},{6,7,8,9}};
 constexpr int off[]={170,180,200,185,200,200,190,200,200,200};
+constexpr int inner[]={110,130,160,135,150,145,140,150,150,160};
+// Observations are read-only. Store the initial graph and each changed
+// graph in a segment, encoded as [phase, edge count, 256*i+j, ...].
+thread_local std::vector<int> trace;
 using EvalHO = int (*)(const L*, L*, void*);
 thread_local std::string err;
 void check(bool ok, const char* msg) { if (!ok) throw std::runtime_error(msg); }
@@ -48,13 +52,34 @@ struct Box {
     std::vector<Row> rows;
     std::vector<I> sums;
     std::vector<int> first;
-    std::vector<std::vector<Arm>> oxy,hyd;
+    std::vector<std::vector<Arm>> oxy,hyd,molecular;
+    bool screened=false;
     std::vector<int> carbons;
     L counters[6]{};
+    std::vector<int> stamp,links;
+    int phase=0, previous=-1;
+    void observe(){
+        links.clear();
+        bool changed=false;
+        for(const auto& a:rows){
+            const Pair& y=a.p;
+            if(2*I(y.a)<=y.norm || 10000*y.dist>=sq(inner[kind[sp[a.a]][sp[a.b]]]*Q)) continue;
+            int code=256*a.a+a.b;
+            changed |= stamp[code]!=phase-1;
+            stamp[code]=phase;
+            links.push_back(code);
+        }
+        if(changed || int(links.size())!=previous){
+            previous=int(links.size());
+            trace.push_back(phase); trace.push_back(previous);
+            trace.insert(trace.end(),links.begin(),links.end());
+        }
+        phase++;
+    }
     L local_tables[6*rm27::stride];
     Box(int m,L len,const int* z,const int* labels,const L* tab,const L* fit,const L* h,EvalHO fallback)
       :n(m),side(len),sp(z),mark(labels),tables(tab),coeff(fit),heights(h),py(fallback),
-       x(n),p(n),j(n),prev(n),sums(n),first(n),oxy(n),hyd(n) {
+       x(n),p(n),j(n),prev(n),sums(n),first(n),oxy(n),hyd(n),molecular(n) {
         for(int i=0;i<n;i++){
             check(sp[i]>=0 && sp[i]<4,"identity");
             if(sp[i]==3) carbons.push_back(i);
@@ -175,26 +200,47 @@ struct Box {
         for(int l=0;l<12;l++) j[ids[l/3]][l%3]+=k[l];
         return val;
     }
-    I barrier(const Row& no,const Row& oo,int sheet){
-        const Pair& a=no.p; const Pair& b=oo.p;
-        if(a.r<=3*Q/2 || a.r>=2*Q || b.r>=2*Q) return 0;
-        L h=heights[sheet/2-1],u=(4*a.r-7*Q)*256;
+    static Vec shape(L r,L s,L h){
+        if(r<=3*Q/2 || r>=2*Q || s>=2*Q) return {};
+        L u=(4*r-7*Q)*256;
         L y=F-mul(u,u),y2=mul(y,y),e=mul(h,mul(y2,y)),dr=mul(h,-24*mul(u,y2));
         L w=F,dw=0;
-        if(b.r>3*Q/2){
-            L t=(2*b.r-3*Q)*256,d=std::min(t,F-t),d2=mul(d,d);
+        if(s>3*Q/2){
+            L t=(2*s-3*Q)*256,d=std::min(t,F-t),d2=mul(d,d);
             L tail=mul(mul(d2,d),10*F-15*d+6*d2);
             w=t<=F/2?F-tail:tail;
             dw=-60*mul(d2,mul(F-d,F-d));
         }
-        radial(no.a,no.b,a.d,a.r,mul(dr,w));
-        radial(oo.a,oo.b,b.d,b.r,mul(e,dw));
-        return mul(e,w);
+        return {mul(e,w),mul(dr,w),mul(e,dw)};
+    }
+    I barrier(const Row& no,const Row& oo,int sheet){
+        const Pair& a=no.p; const Pair& b=oo.p;
+        auto z=shape(a.r,b.r,heights[sheet/2-1]);
+        radial(no.a,no.b,a.d,a.r,z[1]);
+        radial(oo.a,oo.b,b.d,b.r,z[2]);
+        return z[0];
+    }
+    I screen(int c,const Arm& u,const Arm& v){
+        if(molecular[v.site].empty() || norm(u.d)>=sq(2*Q) ||
+           norm(v.d)<=sq(2*Q) || norm(v.d)>=sq(5*Q/2)) return 0;
+        L r=root(norm(v.d)),s=root(norm(u.d));
+        auto z=shape(r-Q/2,s,heights[2]);
+        I total=0;
+        for(const auto& w:molecular[v.site]) if(w.site!=u.site){
+            L t=root(norm(w.d));
+            auto taper=shape(7*Q/4,t,F);
+            total+=mul(z[0],taper[0]);
+            radial(v.site,c,v.d.data(),r,mul(z[1],taper[0]));
+            radial(u.site,c,u.d.data(),s,mul(z[2],taper[0]));
+            radial(w.site,v.site,w.d.data(),t,mul(z[0],taper[2]));
+        }
+        return total;
     }
     I forces(bool count){
         edges.clear(); rows.clear();
         for(auto& a:oxy) a.clear();
         for(auto& a:hyd) a.clear();
+        if(screened) for(auto& a:molecular) a.clear();
         std::fill(j.begin(),j.end(),Vec{});
         I value=0;
         bool active=false,basin=false,open=false,closed=false,ho_mix=false;
@@ -205,6 +251,10 @@ struct Box {
             int t=kind[sp[a]][sp[b]];
             bool ho=sp[a]<=1 && sp[b]<=1;
             if(ho) edges.push_back({a,b,d});
+            if(screened && t==2 && dist<sq(2*Q)){
+                molecular[a].push_back({b,reverse(d)});
+                molecular[b].push_back({a,d});
+            }
             if(t==7 || t==1){
                 int o=sp[a]==1?a:b, other=a+b-o;
                 if(t==7) oxy[other].push_back({o,o==a?d:reverse(d)});
@@ -221,6 +271,7 @@ struct Box {
             } else rows.push_back({a,b,f,{},ho});
         }
         value+=stars(false);
+        observe();
         // Walk the full graph before constructing the restricted stars.
         for(auto& r:rows){
             if(sp[r.a]==1 && sp[r.b]==1){
@@ -243,6 +294,7 @@ struct Box {
             auto& arms=oxy[c];
             for(auto& v:arms) for(auto& u:arms) if(u.site!=v.site){
                 if(u.site<v.site) value+=bend(c,u,v);
+                if(screened) value+=screen(c,u,v);
                 for(auto& w:hyd[v.site]) value+=chain(c,u,v,w,active,basin);
             }
         }
@@ -261,6 +313,11 @@ struct Box {
         return result;
     }
     void run(int ticks,L* pos,L* mom,L* kick,unsigned char* wire,L* stat){
+        stamp.assign(n*256,-2);
+        trace.clear();
+        const std::vector<int> inventory(sp,sp+n);
+        const bool vacuum=stat[6]!=0;
+        screened=stat[8]!=0;
         for(int i=0;i<n;i++) for(int k=0;k<3;k++){
             x[i][k]=pos[3*i+k]; p[i][k]=mom[3*i+k];
             check(x[i][k]>=0 && x[i][k]<side,"wrapped positions");
@@ -270,6 +327,7 @@ struct Box {
             // Skin 0.5 A: at most 32 * 1/128 A per atom.
             if(t%32==0) rebuild();
             I v=forces(t>0);
+            if(t%8==0) check(std::equal(inventory.begin(),inventory.end(),sp),"per-block atom identity");
             check(rm27::magnitude(v)<(I(1)<<74),"potential range");
             I energy=v*1024*base,delta=(v-old)*1024*base;
             Vec sum{};
@@ -289,7 +347,12 @@ struct Box {
             // n<=256 and the guards above keep both sums below signed 128 bits.
             if(!t) delta=0;
             std::memcpy(wire+32*t,&energy,16); std::memcpy(wire+32*t+16,&delta,16);
-            if(t==ticks) break;
+            // For isolated trials, stop with 1.40 A margin BEFORE any
+            // possible image interaction (largest support 2.52 A).
+            bool guard=false;
+            if(vacuum) for(const auto& v:x) for(L a:v)
+                guard |= 5*std::min(a,side-a)<=7*Q;
+            if(t==ticks || guard){stat[6]=t;stat[7]=guard;break;}
             old=v;
             for(int i=0;i<n;i++){
                 Vec d;
@@ -311,7 +374,12 @@ struct Box {
 };
 }  // namespace
 
-extern "C" const char* rm36(int n, L side,int ticks,const int* sp,const int* labels,
+extern "C" const int* rm36_graphs(int* size){
+    *size=int(trace.size());
+    return trace.data();
+}
+
+extern "C" const char* mixed_segment(int n, L side,int ticks,const int* sp,const int* labels,
     const L* tab,const L* coeff,const L* heights,L* pos,L* mom,L* kick,unsigned char* wire,L* stat,EvalHO py){
     try{
         check(n>0 && n<=256 && side>=7*Q && side<28*Q && side%2==0 && ticks>=0 && ticks<=2048,"RM36 arguments");

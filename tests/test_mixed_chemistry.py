@@ -81,6 +81,16 @@ def test_marked_barrier_and_spectator(sheet: int) -> None:
     _balance(ev)
 
 
+def test_ie_no_sheet_splitting_beyond_oo_support() -> None:
+    """The mixed search admits O–O at 2.25 Å. Both open sheets must add zero."""
+    x = ((BOX - 7 * Q // 4, 0, 0), b.ZERO, (9 * Q // 4, 0, 0))
+    f = mixed.Frame(BOX, air.NOO, x, (b.ZERO,) * 3, seed=_seed(2))
+    assert (1, 2) in mixed.neighbours(BOX, x)
+    assert (1, 2) not in b.neighbours(BOX, x)
+    assert f.forces() == replace(f, seed=_seed(4)).forces()
+
+
+
 def test_parallel_paths_keep_permanent_site_ids() -> None:
     sp = (C, O, O, H, N, O, O, H, H, O)
     x = (b.ZERO, (BOX - Q // 2, Q, 0), (13 * Q // 10, 0, 0), (15 * Q // 10, Q, 0),

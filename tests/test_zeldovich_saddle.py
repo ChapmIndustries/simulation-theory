@@ -66,6 +66,20 @@ def test_hb_supported_endpoint_and_taper_fold() -> None:
         )
 
 
+def test_ie_oo_cutoff() -> None:
+    """HF. A direct call can see radii that a legal neighbour graph removes."""
+    from simtheory.contracts.reactive_md.zeldovich_saddle import HEIGHT, _barrier
+
+    r = 7 * Q // 4
+    assert HEIGHT == round(Fraction(11 * air.F, 20)) == 604731395277
+    assert _barrier(r, 3 * Q // 2) == (HEIGHT, 0, 0)
+    for s in (2 * Q, 2 * Q + 1, 2 * Q + 1449, 9 * Q // 4, 5 * Q // 2, 3 * Q):
+        f = chain(r, s)
+        assert f.forces() == unmodified(f).forces()
+        # At +1449 the extended taper first leaks a slope with zero energy.
+        assert _barrier(r, s) == (0, 0, 0)
+
+
 def test_force_by_coordinate_differences() -> None:
     # Use axial displacements so the Q32 distance floor cannot dominate the derivative.
     h = 1 << 16

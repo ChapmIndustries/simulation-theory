@@ -253,3 +253,44 @@ ASCII without quotes or terminators.
 For example, a stationary lone H at the origin with box `7 Q`, tick zero and band
 zero has A=0. Its first accepted block ends at tick 8, height 1 with unchanged x
 and p, nine zero energies, counts `(8,)` and policy fields `Z(0) || Z(0) || Z(1)`.
+
+## Erratum | IE, 31 December 2026
+
+This clarifies the original law. Its bytes and arithmetic are unchanged.
+The default argument of both `_barrier` and `_evaluate` is
+`height=HEIGHT`, where `HEIGHT = R(11*F,20) = 604731395277`, the Q40
+encoding of 0.55 eV. Law 21 always uses that default. At fixed species
+and geometry its potential and kicks are independent of electronic
+label and temperature. Law 22 can supply another amplitude to the
+shared kernel.
+
+For each nonzero Q40 slope g with edge displacement d and integer
+radius r, add `R(-g*d[k], r*2^12)` to the low-index endpoint's Q28
+kick component and the exact opposite to the other endpoint. Round
+each contribution separately. Multiply owned Q40 energy by 2^19 to
+obtain Q59. Centered momentum is p+J and the outgoing value is p+2J.
+
+### HF cutoff mutation
+
+Changing the O–O rejection from s ≥ 2Q to s ≥ 3Q leaves all legal
+frame trajectories unchanged. The edge bound D ≤ (2Q+1)² leaves only
+s = 2Q or 2Q+1 in the changed interval. Thus t = F or F+512,
+x = 0 or −512 and y = M(x,x) = 0 since 512²/F = 2^−22.
+Both tail and dw vanish, w = tail, and the whole triple is zero for
+every height and r. Graph membership and the pair terms are unchanged.
+The result therefore extends to ownership sums, kicks, steps and receipts.
+
+The kernel's stated compact support also covers radii supplied directly
+without graph filtering. With r = 7Q/4 and s = 2Q+1449 the mutant has
+y = 1, tail = 0 and dw = −60. It returns (0,0,−33) at default height.
+At s = 9Q/4 it even gives w = −19F/8. Both radii must return three
+zeros. The native-free kernel regression distinguishes these cases.
+Neither is a reachable O–O edge in the law-21 frame graph.
+
+The proof has a sharp scope. [Law 23](CONTRACT_MixedChemistry_v0.1.md)
+uses the same kernel with sheet-specific heights on the wider HOCO
+graph (2.52 Å plus one Q32 unit). Place N at (box−7Q/4,0,0), one O
+at the origin and another at (9Q/4,0,0) with box = 16Q. Here the O–O
+edge **is** admitted. Both open sheets must yield identical evaluations
+because the barrier vanishes. The extended taper splits them. Thus
+the edit is observable through a valid mixed frame.

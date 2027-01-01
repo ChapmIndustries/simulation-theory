@@ -1,4 +1,4 @@
-"""MIXED_CHEMISTRY (23). Shared H/O/N/C frame for RM-36.
+"""MIXED_CHEMISTRY (23) and SCREENED_OXIDATION (24). Shared H/O/N/C frame.
 
 Use the law-20 surface once, replace its H/O subgraph with TRANSFER, and
 carry the law-22 incident N + O2 preparation on each N site. See
@@ -38,13 +38,18 @@ def marks(sp: Species, seed: int, temperature: int, ids: tuple[int, ...] | None 
         raise ValueError("mixed preparation temperature")
     if ids is None:
         ids = tuple(range(len(sp)))
-    if (type(ids) is not tuple or len(ids) != len(sp)
-            or any(type(i) is not int or i < 0 for i in ids) or len(set(ids)) != len(ids)):
+    if (
+        type(ids) is not tuple
+        or len(ids) != len(sp)
+        or any(type(i) is not int or i < 0 for i in ids)
+        or len(set(ids)) != len(ids)
+    ):
         raise ValueError("permanent site ids")
     if type(seed) is not int or not 0 <= seed < (1 << 64) - max(ids, default=0):
         raise ValueError("mixed nonce range")
-    return tuple(surfaces.draw(air.NOO, temperature, seed + i) if s == air.N else -1
-                 for s, i in zip(sp, ids, strict=True))
+    return tuple(
+        surfaces.draw(air.NOO, temperature, seed + i) if s == air.N else -1 for s, i in zip(sp, ids, strict=True)
+    )
 
 
 def neighbours(box: int, x: sub.Vecs) -> Graph:
@@ -124,7 +129,7 @@ class Frame(carbon.Frame):
         marks(self.species, self.seed, self.temperature)
 
     def root(self) -> str:
-        h = blake2b(b"mixed" + bytes.fromhex(air.Frame.root(self)), digest_size=32, person=DOMAIN)
+        h = blake2b(b"mixed" + bytes.fromhex(air.Frame.root(self)), digest_size=32, person=self.identity[0])
         h.update(self.seed.to_bytes(8, "little"))
         h.update(self.temperature.to_bytes(2, "little"))
         return h.hexdigest()
@@ -171,10 +176,93 @@ class MixedLaw(carbon.CarbonLaw):
         return evaluate(species, edges, seed=seed, temperature=temperature).potential
 
     def start(self, original: carbon.Frame, band: int | Fraction) -> carbon.Boundary:
-        if type(original) is not Frame or original.tick:
+        if type(original) is not self.FrameType or original.tick:
             raise ValueError("coarse mixed genesis")
         p = b.plus(sub.scale(original.p, 2 * self.N), sub.scale(original.forces().kick, self.N - 1))
         return self.genesis(replace(original, p=p), band)
 
 
 MIXED_CHEMISTRY = MixedLaw()
+
+SCREEN_LAW, SCREEN_RULESET, SCREEN_DOMAIN = 24, 0x434D0017, b"st-chem-v23"
+SCREEN_HEIGHT = b.nearest(2068 * carbon.F, 1000)
+
+
+def screened(
+    sp: Species, edges: Graph, *, seed: int = 0, temperature: int = 2000, ids: tuple[int, ...] | None = None
+) -> b.Evaluation:
+    """Law 23 plus a smooth O–C···O–O approach barrier on each directed path."""
+    base = evaluate(sp, edges, seed=seed, temperature=temperature, ids=ids)
+    co: dict[int, list[tuple[int, b.Edge]]] = {}
+    oo: dict[int, list[tuple[int, b.Edge]]] = {}
+    for edge in edges:
+        a, z = edge
+        if sp[a] == sp[z] == b.O:
+            oo.setdefault(a, []).append((z, edge))
+            oo.setdefault(z, []).append((a, edge))
+        elif (sp[a], sp[z]) in ((carbon.C, b.O), (b.O, carbon.C)):
+            c, o = (a, z) if sp[a] == carbon.C else (z, a)
+            co.setdefault(c, []).append((o, edge))
+    kicks = [list(row) for row in base.kick]
+    extra = 0
+    for arms in co.values():
+        for j, approach in arms:
+            if j not in oo:
+                continue
+            r = isqrt(b.dot(edges[approach], edges[approach]))
+            if not 2 * b.Q < r < 5 * b.Q // 2:
+                continue
+            for i, bound in arms:
+                if i == j:
+                    continue
+                s = isqrt(b.dot(edges[bound], edges[bound]))
+                value, dr, ds = saddle._barrier(r - b.Q // 2, s, SCREEN_HEIGHT)
+                for k, donor in oo[j]:
+                    if k == i:
+                        continue
+                    t = isqrt(b.dot(edges[donor], edges[donor]))
+                    # Unit height at the peak gives the exact law-21 taper.
+                    w, _, dw = saddle._barrier(7 * b.Q // 4, t, carbon.F)
+                    extra += saddle._mul(value, w)
+                    _pulse(kicks, approach, edges[approach], r, saddle._mul(dr, w))
+                    _pulse(kicks, bound, edges[bound], s, saddle._mul(ds, w))
+                    _pulse(kicks, donor, edges[donor], t, saddle._mul(value, dw))
+    return b.Evaluation(base.potential + (extra << 19), tuple(sub.vector(*v) for v in kicks), base.bonds)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ScreenedFrame(Frame):
+    identity: ClassVar[tuple[bytes, int, int]] = (SCREEN_DOMAIN, SCREEN_RULESET, SCREEN_LAW)
+
+    def forces(self) -> b.Evaluation:
+        return screened(self.species, neighbours(self.box, self.x), seed=self.seed, temperature=self.temperature)
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenedBoundary(carbon.Boundary):
+    frame_type: ClassVar[type[carbon.Frame]] = ScreenedFrame
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenedReceipt(carbon.CarbonReceipt):
+    domain: ClassVar[bytes] = SCREEN_DOMAIN
+    ruleset: ClassVar[int] = SCREEN_RULESET
+    boundary_type: ClassVar[type[carbon.Boundary]] = ScreenedBoundary
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenedLaw(MixedLaw):
+    ID = SCREEN_LAW
+    RULESET = SCREEN_RULESET
+    DOMAIN = SCREEN_DOMAIN
+    State: ClassVar[type[carbon.Boundary]] = ScreenedBoundary
+    Receipt: ClassVar[type[carbon.CarbonReceipt]] = ScreenedReceipt
+    FrameType: ClassVar[type[carbon.Frame]] = ScreenedFrame
+    evaluate = staticmethod(screened)
+
+    @staticmethod
+    def potential(species: Species, edges: Graph, *, seed: int = 0, temperature: int = 2000) -> int:
+        return screened(species, edges, seed=seed, temperature=temperature).potential
+
+
+SCREENED_OXIDATION = ScreenedLaw()

@@ -1,4 +1,4 @@
-"""CO + OH campaigns. See runs/2026-12-30_rm27.md and runs/2026-12-31_rm27{b,c,d,e,f}.md."""
+"""CO + OH campaigns. See runs/2026-12-30_rm27.md through runs/2027-01-01_rm27g.md."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from itertools import combinations
 from pathlib import Path
 from random import Random
 from statistics import median
-from typing import Any
+from typing import Any, TypeVar
 
 from simtheory import carbon_score, qct
 from simtheory.carbon_energy import FLOORS, ZPE, modes, partition
@@ -24,6 +24,7 @@ from simtheory.contracts import reactive_bend as b
 from simtheory.contracts import reactive_md as md
 from simtheory.contracts import reactive_subcycle as sub
 from simtheory.contracts.reactive_md import carbon as c
+from simtheory.contracts.reactive_md import hoco_escape as he
 from simtheory.contracts.reactive_md import hoco_path as hp
 from simtheory.contracts.reactive_md import hoco_saddle as hs
 
@@ -67,13 +68,14 @@ def _arm(g: Random, kind: int, kt: float) -> b.Vector:
 
 
 def launch(temp: int, i: int, *, saddle: bool = False, path: bool = False,
-           fresh: bool = False) -> tuple[c.Frame, float, float]:
+           fresh: bool = False, escape: bool = False) -> tuple[c.Frame, float, float]:
     """Two independent internal canonical pairs and flux-weighted relative motion."""
-    if path and saddle:
+    if sum((path, saddle, escape)) > 1:
         raise ValueError("multiple carbon laws")
     if fresh and not path:
         raise ValueError("RM-27e requires HOCO_PATH")
-    g = Random(ge_seed(temp, i) if fresh else ea_seed(temp, i) if path else db_seed(temp, i) if saddle else seed(temp, i))
+    address = je_seed if escape else ge_seed if fresh else ea_seed if path else db_seed if saddle else seed
+    g = Random(address(temp, i))
     kt = qct.KB * temp
     impact = RADIUS * math.sqrt(g.random())
     energy = -kt * (math.log(1 - g.random()) + math.log(1 - g.random()))
@@ -97,7 +99,7 @@ def launch(temp: int, i: int, *, saddle: bool = False, path: bool = False,
         p.extend((first, (momentum - first[0], -first[1], -first[2])))
     if any(l < 2 <= r for l, r in b.neighbours(qct.BOX, tuple(x))):
         raise ArithmeticError("launch overlap")
-    cls = hp.PathFrame if path else hs.HocoFrame if saddle else c.Frame
+    cls = he.EscapeFrame if escape else hp.PathFrame if path else hs.HocoFrame if saddle else c.Frame
     full = cls(qct.BOX, SP, tuple(x), tuple(p))
     return cls(qct.BOX, SP, full.x, b.plus(full.p, full.forces().kick, -1)), impact, energy
 
@@ -292,8 +294,9 @@ def survival(events: list[tuple[int, bool]]) -> tuple[list[float | None], list[f
     return quantiles, tails
 
 
-def read_raw(path: Path, *, saddle: bool = False, ea: bool = False, ge: bool = False) -> dict[int, list[dict[str, str]]]:
-    if sum((ea, saddle, ge)) > 1:
+def read_raw(path: Path, *, saddle: bool = False, ea: bool = False, ge: bool = False,
+             escape: bool = False) -> dict[int, list[dict[str, str]]]:
+    if sum((ea, saddle, ge, escape)) > 1:
         raise ValueError("multiple carbon laws")
     groups: dict[int, list[dict[str, str]]] = {t: [] for t in PLAN}
     roots: set[str] = set()
@@ -301,13 +304,18 @@ def read_raw(path: Path, *, saddle: bool = False, ea: bool = False, ge: bool = F
         reader = csv.DictReader(f, delimiter="\t")
         if reader.fieldnames != (GE_FIELDS if ge else RAW+EXTRA if saddle else RAW):
             raise ValueError("header")
-        plan = GE_PLAN if ge else EA_PLAN if ea else DB_PLAN if saddle else PLAN
+        plan = GE_PLAN if ge else EA_PLAN if ea or escape else DB_PLAN if saddle else PLAN
         limit = math.floor(GE_STAGES[-1]/qct.DT) if ge else LIMIT
+        get_seed = je_seed if escape else ge_seed if ge else ea_seed if ea else db_seed if saddle else seed
         for row, (temp, i) in zip(reader, ((t, j) for t, n in plan.items() for j in range(n)), strict=True):
-            expected = ge_seed(temp, i) if ge else ea_seed(temp, i) if ea else db_seed(temp, i) if saddle else seed(temp, i)
+            expected = get_seed(temp, i)
             if (int(row["T"]), int(row["index"]), int(row["seed"])) != (temp, i, expected):
                 raise ValueError("trajectory order")
             root = row["start_root"]
+            if escape and (None in row or any(not v for v in row.values())
+                           or any(len(row[k]) != 64 or set(row[k])-set("0123456789abcdef")
+                                  for k in ("start_root", "end_root"))):
+                raise ValueError("RM-27g thermal row")
             if root in roots or any(len(bytes.fromhex(row[key])) != 32 for key in ("start_root", "end_root")):
                 raise ValueError("launch digest")
             roots.add(root)
@@ -326,6 +334,13 @@ def read_raw(path: Path, *, saddle: bool = False, ea: bool = False, ge: bool = F
                 raise ValueError("invalid record")
             if ge:
                 _ge_validate(row)
+            if escape and (not 0 <= links < 64 or not 0 <= ticks <= 4*limit or contact > 3*limit
+                           or ticks > (contact+limit if contact >= 0 else 3*limit)
+                           or bool(running) != (links in (19, 35)) or total > ticks+bool(running)
+                           or (spells == 1 and (first != total or running not in (0, first)))
+                           or (spells and (contact < 0 or longest+spells-1 > total))
+                           or abs(int(row["potential_Q40"])) >= 2**63):
+                raise ValueError("RM-27g thermal endpoint")
             groups[temp].append(row)
     return groups
 
@@ -728,7 +743,7 @@ def ea_score(path: Path, prefix: Path) -> None:
     _ea_results(groups, prefix, "RM-27c")
 
 
-def _ea_results(groups: dict[int, list[dict[str, str]]], prefix: Path, label: str) -> None:
+def _ea_results(groups: dict[int, list[dict[str, str]]], prefix: Path, label: str) -> tuple[object, ...]:
     rates: dict[int, Fraction] = {}
     medians: dict[int, float | None] = {}
     outcomes: list[tuple[object, ...]] = []
@@ -768,6 +783,7 @@ def _ea_results(groups: dict[int, list[dict[str, str]]], prefix: Path, label: st
          "T1 T2 slope_K ref_slope_K relative_error median_min_fs median_max_fs rates_ok slope_ok residence_ok verdict",
          [decision])
     print(label, decision)
+    return decision
 
 
 FA = Path("runs/2026-12-31_rm27d")
@@ -1320,7 +1336,7 @@ def _ie_momenta(g: Random, kinetic: float, kick: sub.Vecs) -> sub.Vecs:
     return b.plus(tuple(center), kick, -1)
 
 
-def ie_angular(frame: hp.PathFrame) -> float:
+def ie_angular(frame: c.Frame) -> float:
     """Orbital L of all four sites. The origin drops out at exactly zero P."""
     center = b.plus(frame.p, frame.forces().kick)
     cross = [sum(x[i]*p[j]-x[j]*p[i] for x, p in zip(frame.x, center, strict=True))
@@ -1330,7 +1346,14 @@ def ie_angular(frame: hp.PathFrame) -> float:
 
 def ie_launch(grain: int, index: int) -> tuple[hp.PathFrame, int]:
     """One draw from the core-conditioned shell, with nine free momentum components."""
-    g = Random(ie_seed(grain, index))
+    return _shell(grain, ie_seed(grain, index), hp.PathFrame)
+
+
+_Well = TypeVar("_Well", bound=c.Frame)
+
+
+def _shell(grain: int, address: int, cls: type[_Well]) -> tuple[_Well, int]:
+    g = Random(address)
     target = ie_energy(grain)
     draws = 0
     while True:
@@ -1338,16 +1361,16 @@ def ie_launch(grain: int, index: int) -> tuple[hp.PathFrame, int]:
         x = _ie_core(g)
         if x is None:
             continue
-        f = hp.PathFrame(qct.BOX, SP, x, (b.ZERO,)*4).forces()
+        f = cls(qct.BOX, SP, x, (b.ZERO,)*4).forces()
         kinetic = target - f.potential/b.U
         if kinetic <= 0:
             continue
         if kinetic > target + 17.2:
-            raise ArithmeticError("RM-27f envelope")
+            raise ArithmeticError("HOCO envelope")
         if g.random() < (kinetic / (target + 17.2))**3.5:
-            frame = hp.PathFrame(qct.BOX, SP, x, _ie_momenta(g, kinetic, f.kick))
+            frame = cls(qct.BOX, SP, x, _ie_momenta(g, kinetic, f.kick))
             if frame.momentum() != b.ZERO or abs(float(frame.energy()) - target) > .0001:
-                raise ArithmeticError("RM-27f launch")
+                raise ArithmeticError("HOCO launch")
             return frame, draws
 
 
@@ -1443,17 +1466,19 @@ def _ie_targets(path: Path) -> dict[int, tuple[Fraction, Fraction]]:
     return rates
 
 
-def _ie_validate(row: Row, grain: int, index: int) -> None:
+def _ie_validate(row: Row, grain: int, index: int, *, escape: bool = False) -> None:
+    limit = JE_LIMIT if escape else IE_LIMIT
+    address = je_seed if escape else ie_seed
     if (None in row or any(not v for v in row.values()) or int(row["grain"]) != grain
-            or int(row["index"]) != index or int(row["seed"]) != ie_seed(grain, index) or int(row["draws"]) < 1):
+            or int(row["index"]) != index or int(row["seed"]) != address(grain, index) or int(row["draws"]) < 1):
         raise ValueError("RM-27f launch address")
     for key in ("start_root", "end_root"):
         if len(row[key]) != 64 or any(ch not in "0123456789abcdef" for ch in row[key]):
             raise ValueError("RM-27f root")
     (t, status, contact, occupied, longest, spells, first, running, links, potential, drift, since,
      initial) = (int(row[k]) for k in IE_FIELDS[7:20])
-    if (contact or not 0 < t <= IE_LIMIT or row["status"] not in ("0", "1", "2") or not 0 <= links <= 63
-            or (status == 2 and t != IE_LIMIT) or not -1 <= since <= t
+    if (contact or not 0 < t <= limit or row["status"] not in ("0", "1", "2") or not 0 <= links <= 63
+            or (status == 2 and t != limit) or not -1 <= since <= t
             or (status == 0 and (links not in (18, 33) or since != -1))
             or (status == 1 and (links != 3 or since < 0 or t-since != WAIT))
             or (status != 1 and since >= 0 and (links != 3 or t-since >= WAIT))):
@@ -1471,7 +1496,7 @@ def _ie_validate(row: Row, grain: int, index: int) -> None:
         raise ValueError("RM-27f energy or angular momentum")
 
 
-def ie_read(path: Path) -> dict[int, list[Row]]:
+def ie_read(path: Path, *, escape: bool = False) -> dict[int, list[Row]]:
     seen: set[str] = set()
     groups: dict[int, list[Row]] = {g: [] for g in IE_GRAINS}
     tasks = ((g, i) for i in range(IE_N) for g in IE_GRAINS)
@@ -1480,7 +1505,7 @@ def ie_read(path: Path) -> dict[int, list[Row]]:
         if reader.fieldnames != IE_FIELDS:
             raise ValueError("RM-27f schema")
         for row, (g, i) in zip(reader, tasks, strict=True):
-            _ie_validate(row, g, i)
+            _ie_validate(row, g, i, escape=escape)
             if row["start_root"] in seen:
                 raise ValueError("RM-27f duplicate start")
             seen.add(row["start_root"])
@@ -1524,7 +1549,13 @@ def ie_score(path: Path, prefix: Path, reference: Path) -> str:
     print("reference SHA-256", digest)
     if digest != IE_RATES_PIN:
         raise ValueError("RM-27f reference digest")
-    groups, targets = ie_read(path), _ie_targets(reference)
+    return _decay_tables(ie_read(path), prefix, _ie_targets(reference))
+
+
+def _decay_tables(groups: dict[int, list[Row]], prefix: Path, targets: dict[int, tuple[Fraction, Fraction]],
+                  *, escape: bool = False) -> str:
+    horizon = 16 if escape else 8
+    depth = (104.62 if escape else 29.59*4.184)/96.48533212331002
     scores: list[tuple[object, ...]] = []
     angular: list[tuple[object, ...]] = []
     decisions: list[str] = []
@@ -1536,33 +1567,239 @@ def ie_score(path: Path, prefix: Path, reference: Path) -> str:
         kgate = _ge_band(rate/k)
         decisions.extend((kgate, branch))
         excess = ie_energy(g) - IE_ZERO
-        scores.append((g, excess, excess+29.59*4.184/96.48533212331002, *summary,
-                       float(k), float(rate/k), float(prob), math.exp(-8*float(k)), kgate, branch))
+        scores.append((g, excess, excess+depth, *summary,
+                       float(k), float(rate/k), float(prob), math.exp(-horizon*float(k)), kgate, branch))
         for low, high in ((0, 40.), (40, 80.), (80, math.inf)):
             cohort = [r for r in rows if low <= float(r["L_hbar"]) < high]
             if cohort:
                 angular.append((g, low, high, *_ie_summary(cohort)[0]))
     _tsv(Path(f"{prefix}_gate.tsv"), "grain excess_eV above_trans_eV " + IE_SUMMARY +
-         " k_ref_per_ps ratio H_ref P_ref_8ps k_gate branch_gate", scores)
+         f" k_ref_per_ps ratio H_ref P_ref_{horizon}ps k_gate branch_gate", scores)
     _tsv(Path(f"{prefix}_angular.tsv"), "grain L_lo L_hi " + IE_SUMMARY, angular)
     result = _ge_joint(*decisions)
-    print("RM-27f", result)
+    print("RM-27g micro" if escape else "RM-27f", result)
     return result
 
+
+
+# RM-27g. Only the new field uses the new native entry point.
+JE = Path("runs/2027-01-01_rm27g")
+JE_PIN = "165ae8973ea720b750bffafe5a23a8e2b4fd4da66e49014514829a486c19b719"
+JE_LIMIT = math.floor(16000/qct.DT)
+
+
+def check_je() -> None:
+    check_ge()
+    check_ie()
+    if hashlib.sha256(Path(f"{JE}_REGISTRATION.md").read_bytes()).hexdigest() != JE_PIN:
+        raise ValueError("RM-27g registration")
+    if hashlib.sha256(Path(f"{IE}_reference.tsv").read_bytes()).hexdigest() != IE_RATES_PIN:
+        raise ValueError("RM-27g reference")
+
+
+def je_seed(key: int, index: int) -> int:
+    if key in IE_GRAINS:
+        ie_seed(key, index)
+        series = 27620270101
+    else:
+        ea_seed(key, index)
+        series = 27720270101
+    return series*10**7 + 1000*key + index
+
+
+@cache
+def _je_native(reference: bool = False) -> Any:
+    name = "_escape_ref.so" if reference else "_escape.so"
+    fn = ct.CDLL(str(Path(__file__).resolve().with_name(name))).carbon26
+    ptr = ct.POINTER(ct.c_int64)
+    fn.argtypes = [ptr, ptr, ptr, ct.c_int, ct.c_int, ct.c_int, ptr, ptr]
+    fn.restype = ct.c_int
+    return fn
+
+
+def je_segment(frame: he.EscapeFrame, limit: int, mode: int = 0,
+               reference: bool = False) -> tuple[tuple[int, ...], he.EscapeFrame]:
+    if (type(frame) is not he.EscapeFrame or frame.species != SP or frame.box != qct.BOX
+            or frame.momentum() != b.ZERO or frame.tick or type(mode) is not int or not 0 <= mode <= 600000
+            or type(limit) is not int or limit not in (JE_LIMIT, LIMIT)):
+        raise ValueError("RM-27g start")
+    x, p = ((ct.c_int64 * 12)(*(v for row in data for v in row)) for data in (frame.x, frame.p))
+    out = (ct.c_int64 * 13)()
+    error = _je_native(reference)(x, p, _tables(), mode, limit, WAIT, out, _coeff(True))
+    if error:
+        raise ArithmeticError(f"RM-27g observer error {error}")
+    pos, mom = (tuple((z[k], z[k+1], z[k+2]) for k in (0, 3, 6, 9)) for z in (x, p))
+    end = he.EscapeFrame(qct.BOX, SP, pos, mom, out[0])
+    if end.momentum() != b.ZERO or out[9] << 19 != end.forces().potential:
+        raise ArithmeticError("RM-27g momentum or potential mismatch")
+    return tuple(out), end
+
+
+def je_job(job: tuple[int, int], reference: bool = False) -> tuple[object, ...]:
+    key, i = job
+    address = je_seed(key, i)
+    micro = key in IE_GRAINS
+    if micro:
+        start, draws = _shell(key, address, he.EscapeFrame)
+        prefix: tuple[object, ...] = (key, i, address, draws, start.root(), float(start.energy()), ie_angular(start))
+    else:
+        pair, impact, energy = launch(key, i, escape=True)
+        if type(pair) is not he.EscapeFrame:
+            raise TypeError("wrong thermal law")
+        start = pair
+        prefix = (key, i, address, impact, energy, start.root())
+    stats, end = je_segment(start, JE_LIMIT if micro else LIMIT, reference=reference)
+    delta = end.energy() - start.energy()
+    if ((micro and (stats[2] or stats[1] not in (0, 1, 2) or not stats[6]))
+            or not abs(delta) <= Fraction(stats[10]+12, c.F) <= Fraction(1, 10)):
+        raise ArithmeticError("RM-27g trajectory")
+    return (*prefix, *(stats if micro else stats[:11]), float(delta), end.root())
+
+
+def je_run(path: Path, workers: int, micro: bool) -> None:
+    check_je()
+    print("registration SHA-256", JE_PIN, flush=True)
+    _tables()
+    _je_native()
+    tasks = ([(g, i) for i in range(IE_N) for g in IE_GRAINS] if micro else
+             [(t, i) for t, n in EA_PLAN.items() for i in range(n)])
+    seen: set[str] = set()
+    with path.open("x", encoding="ascii", newline="") as stream, mp.get_context("fork").Pool(workers) as pool:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(IE_FIELDS if micro else RAW)
+        for k, row in enumerate(pool.imap(je_job, tasks, 1 if micro else 8), 1):
+            root = str(row[4 if micro else 5])
+            if root in seen:
+                raise ArithmeticError("duplicate start")
+            seen.add(root)
+            writer.writerow(row)
+            if k % (30 if micro else 1000) == 0:
+                stream.flush()
+                print(k, "completed", flush=True)
+    print("raw SHA-256", hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+def je_score(micro_path: Path, thermal_path: Path, prefix: Path) -> str:
+    """Only the endpoint slope votes from the full EA diagnostic."""
+    check_je()
+    print("registration SHA-256", JE_PIN)
+    print("micro SHA-256", hashlib.sha256(micro_path.read_bytes()).hexdigest())
+    print("thermal SHA-256", hashlib.sha256(thermal_path.read_bytes()).hexdigest())
+    groups = ie_read(micro_path, escape=True)
+    thermal = read_raw(thermal_path, escape=True)
+    starts = {row["start_root"] for cohort in groups.values() for row in cohort}
+    if any(row["start_root"] in starts for cohort in thermal.values() for row in cohort):
+        raise ValueError("RM-27g repeated start across campaigns")
+    decay = _decay_tables(groups, prefix, _ie_targets(Path(f"{IE}_reference.tsv")), escape=True)
+    score = _ea_results(thermal, Path(f"{prefix}_thermal"), "thermal diagnostic")
+    slope = "PASS" if score[8] else "FAIL"
+    decision = _ge_joint(decay, slope)
+    precision = [sum(r["status"] == "2" for r in group)*10 < len(group) for group in groups.values()]
+    _tsv(Path(f"{prefix}_joint.tsv"), "micro slope target315 target370 target425 verdict",
+         [(decay, slope, *map(int, precision), decision)])
+    print("RM-27g", decision)
+    return decision
+
+
+def je_elapsed(micro_path: Path, prefix: Path) -> None:
+    """Post hoc. Use time to confirmation so both cohorts can be censored identically."""
+    check_je()
+    old = Path(f"{IE}_raw.tsv")
+    if hashlib.sha256(old.read_bytes()).hexdigest() != "657b2d5e18bc71c0320f40548a52b0f096782f3c6d4c90e77f53fde9972d9540":
+        raise ValueError("RM-27f raw file")
+    rows: list[tuple[object, ...]] = []
+    for law, groups in ((20, ie_read(old)), (26, ie_read(micro_path, escape=True))):
+        for g, cohort in groups.items():
+            for low, high in ((0, math.inf), (0, 40.), (40, 80.), (80, math.inf)):
+                part = [r for r in cohort if low <= float(r["L_hbar"]) < high]
+                if not part:
+                    continue
+                for target in ((8,) if law == 20 else (8, 16)):
+                    deadline = IE_LIMIT if target == 8 else JE_LIMIT
+                    ticks = sum(min(int(r["ticks"]), deadline) for r in part)
+                    counts = Counter(r["status"] for r in part if int(r["ticks"]) <= deadline)
+                    d = counts["0"] + counts["1"]
+                    ps = ticks*qct.DT/1000
+                    rows.append((law, g, low, high, target, len(part), counts["0"], counts["1"],
+                                 len(part)-d, ps, d/ps, d/len(part), *interval(d, len(part))))
+    _tsv(Path(f"{prefix}_elapsed.tsv"), "law grain L_lo L_hi deadline_ps n OH_CO H_CO2 unresolved "
+         "elapsed_ps k_elapsed resolved Wilson_lo Wilson_hi", rows)
+
+
+def je_sections(prefix: Path) -> None:
+    """Restricted, positive, classical flux. Requires the optional quadrature accelerator."""
+    import numpy as np
+    from scipy.stats import qmc
+
+    check_je()
+    fn = ct.CDLL(str(Path(__file__).resolve().with_name("_escape.so"))).sections26
+    ptr = ct.POINTER(ct.c_int64)
+    fn.argtypes = [ct.c_int, ptr, ptr, ptr, ptr, ct.c_int]
+    fn.restype = ct.c_int
+    mu = M[0]*M[2]/(M[0]+M[2])/1024
+    velocity = 1000*math.sqrt(2/(qct.AMU*mu))*math.gamma(4.5)/(2*math.sqrt(math.pi)*math.gamma(5))
+    sections = [0., 1.65, 1.75, 1.8, 1.85, 1.9, 1.95, 2., 2.04, 2.13, 2.25, 2.5]
+
+    def section(s_fixed: float, draw: np.ndarray, law: int) -> np.ndarray:
+        r, h, co, d, phi, s = draw.T
+        r = .88 + .57*r
+        h = .65 + .67*h
+        co, d, phi = 2*co-1, 2*d-1, math.tau*phi
+        s = np.full_like(s, s_fixed) if s_fixed else .95+.85*s
+        points = np.zeros((len(s), 4, 3))
+        points[:, 1, 0], points[:, 1, 1] = r*co, r*np.sqrt(1-co*co)
+        points[:, 2, 0], points[:, 3, 0] = s, s+h*d
+        transverse = h*np.sqrt(1-d*d)
+        points[:, 3, 1] = transverse*np.cos(phi)
+        points[:, 3, 2] = transverse*np.sin(phi)
+        pos = np.rint(points*b.Q).astype(np.int64)
+        values = np.empty(len(s), dtype=np.int64)
+        if fn(len(s), pos.ctypes.data_as(ptr), _tables(), _coeff(True), values.ctypes.data_as(ptr), law):
+            raise ArithmeticError("section integral")
+        weight = (r*s*h)**2
+        answer: list[float] = []
+        for g in IE_GRAINS:
+            k = np.maximum(0, ie_energy(g)-values/c.F)
+            answer.append(float(np.mean(weight*k**(4 if s_fixed else 3.5))))
+        return np.array(answer)
+
+    rows: list[tuple[object, ...]] = []
+    for law in (20, 26):
+        ratios: list[np.ndarray] = []
+        for seed in range(4):
+            sample = qmc.Sobol(6, scramble=True, seed=27001+seed).random_base2(17)
+            integrals = np.stack([section(s, sample, law) for s in sections])
+            ratios.append(velocity*integrals[1:]/(.85*integrals[0]))
+        mean, se = np.mean(ratios, axis=0), np.std(ratios, axis=0, ddof=1)/math.sqrt(len(ratios))
+        for s, m, sd in zip(sections[1:], mean, se, strict=True):
+            rows.append((law, s, *np.column_stack((m, sd)).ravel()))
+    _tsv(Path(f"{prefix}_sections.tsv"), "law s_A k315 se315 k370 se370 k425 se425", rows)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("statics", "run", "score", "db-run", "diagnose", "db-score", "modes",
                                            "db-modes", "ea-run", "ea-score", "fa-extend", "ge-run", "ge-score",
-                                           "ie-run", "ie-score", "ie-reference"))
+                                           "ie-run", "ie-score", "ie-reference", "je-micro", "je-thermal",
+                                           "je-score", "je-sections", "je-elapsed"))
     parser.add_argument("--raw", type=Path, default=Path("rm27.tsv"))
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--prefix", type=Path, default=PREFIX)
     parser.add_argument("--reference", type=Path, default=Path(f"{IE}_reference.tsv"))
+    parser.add_argument("--thermal", type=Path)
     parser.add_argument("--mesmer", nargs=2, type=Path, metavar=("PRIMARY", "CHECK"))
     args = parser.parse_args()
-    if args.action == "ie-reference":
+    if args.action == "je-elapsed":
+        je_elapsed(args.raw, args.prefix if args.prefix != PREFIX else JE)
+    elif args.action == "je-sections":
+        je_sections(args.prefix if args.prefix != PREFIX else JE)
+    elif args.action == "je-score":
+        if not args.thermal:
+            parser.error("provide --thermal for RM-27g")
+        je_score(args.raw, args.thermal, args.prefix if args.prefix != PREFIX else JE)
+    elif args.action in ("je-micro", "je-thermal"):
+        je_run(args.raw, args.workers, args.action == "je-micro")
+    elif args.action == "ie-reference":
         if not args.mesmer:
             parser.error("provide --mesmer PRIMARY CHECK")
         ie_reference(args.mesmer[0], args.mesmer[1], args.prefix if args.prefix != PREFIX else IE)

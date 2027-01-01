@@ -51,9 +51,14 @@ def extra(species: Species, edges: Graph) -> int:
 def correct(frame: b.State, stencil: reactive_fast._Stencil, evaluated: b.Evaluation) -> b.Evaluation:
     """Equal and opposite graph differences, with both arms varied independently."""
     edges = {e: d for e, d, kind, _ in stencil.edges if kind < 2}
+    return correct_edges(frame.species, edges, evaluated)
+
+
+def correct_edges(species: Species, edges: Graph, evaluated: b.Evaluation) -> b.Evaluation:
+    """Apply the same TRANSFER correction to an already local H/O edge list."""
     value = evaluated.potential
     kick = [list(row) for row in evaluated.kick]
-    for a, c in _stars(frame.species, edges):
+    for a, c in _stars(species, edges):
         x, y = _occ(0, edges[a]), _occ(1, edges[c])
         value += _term(x, y)
         for kind, e in enumerate((a, c)):

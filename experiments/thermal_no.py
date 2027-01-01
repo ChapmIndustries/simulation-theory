@@ -1,4 +1,4 @@
-"""Registered RM-26 series and RM-32/33. Only analysis and the clock use floats."""
+"""Registered thermal NO experiments. Geometry, clock and analysis are off ledger."""
 
 from __future__ import annotations
 
@@ -7,7 +7,10 @@ import csv
 import hashlib
 import math
 import time
+from dataclasses import replace
+from decimal import Decimal, localcontext
 from fractions import Fraction
+from functools import cache
 from itertools import product
 from pathlib import Path
 from random import Random
@@ -15,10 +18,12 @@ from typing import Any
 
 from simtheory import hot_air as h
 from simtheory import qct
+from simtheory import zeldovich_core as zc
 from simtheory.contracts import heat_bath as bath
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts.reactive_md import nitrogen as air
 from simtheory.contracts.reactive_md import zeldovich_saddle as law21
+from simtheory.contracts.reactive_md import zeldovich_surfaces as law22
 
 PIN = "4737b30f96c91cdacc92a681a30db57fa555102140b19fdf04ecc43558417d62"
 RATES = "bb2f890151e9fba5ef79e36db70807f5f6a1699d729aacb799c0b924bb3a1b0e"
@@ -1255,17 +1260,19 @@ FE_VOLUME_M3 = float(V) * 1e-6
 FE_JANAF = {2500: (312.770, 88.012, 58.720), 3000: (278.946, 54.327, 52.439)}
 
 
-def fe_constants(temp: int, source: str) -> tuple[float, float, float, float, float]:
+def fe_constants(temp: int, source: str, *, rm35: bool = False) -> tuple[float, float, float, float, float]:
     """RM-30 K6,K7 plus three absolute count ratios n_AB/(n_A n_B)."""
-    if type(temp) is not int or temp not in TEMPS or source not in ("model", "JANAF"):
+    if type(temp) is not int or temp not in (HA_G if rm35 else TEMPS) or source not in ("model", "JANAF"):
         raise ValueError("RM-32 reference")
     h.check(hashlib.sha256(FE_THERMO.read_bytes()).hexdigest() == FE_THERMO_PIN, "RM-30 thermodynamics")
     rows = {int(r["case"]): r for r in eb_read(FE_THERMO) if int(r["T"]) == temp}
     col = "Kmodel" if source == "model" else "Kjanaf"
-    k6, k7 = float(rows[6][col]), float(rows[7][col])
     kt = FE_KB_SI * temp
     if source == "model":
-        qo, qno = float(rows[6]["QO"]), float(rows[6]["QNO"])
+        if rm35:
+            qo, qno = map(float, ha_q(temp))
+        else:
+            qo, qno = float(rows[6]["QO"]), float(rows[6]["QNO"])
 
         def rrho(i: int, j: int, electronic: float) -> float:
             # Classical vibration, rigid rotation, no zero-point correction.
@@ -1282,12 +1289,16 @@ def fe_constants(temp: int, source: str) -> tuple[float, float, float, float, fl
         oo = rrho(b.O, b.O, 3 / qo**2)
         no = rrho(air.N, b.O, qno / (4 * qo))
     else:
-        gn, go, gno = FE_JANAF[temp]
+        gn, go, gno = (HA_G if rm35 else FE_JANAF)[temp]
         unit = kt / (1e5 * FE_VOLUME_M3)  # partial pressure of one particle divided by p°
         scale = 1000 / (8.31446261815324 * temp)
         nn = unit * math.exp(2 * gn * scale)
         oo = unit * math.exp(2 * go * scale)
         no = unit * math.exp((gn + go - gno) * scale)
+    if rm35:
+        scale_v = (64 / 14) ** 3
+        return no / nn, no / oo, nn * scale_v, oo * scale_v, no * scale_v
+    k6, k7 = float(rows[6][col]), float(rows[7][col])
     h.check(math.isclose(no / nn, k6, rel_tol=1e-12), "RM-30 K6")
     h.check(math.isclose(no / oo, k7, rel_tol=1e-12), "RM-30 K7")
     return k6, k7, no / k6, no / k7, no
@@ -2172,6 +2183,680 @@ def ga_verdict(scores: list[Record]) -> str:
     return "INCONCLUSIVE" if "INCONCLUSIVE" in results else "PASS" if results == {"PASS"} else "FAIL"
 
 
+# RM-35. A single local collision cell. Never feed forecast rates or K to a trial.
+HA_NAME = "2026-12-31_rm35"
+HA_PIN = "8b68ebb2a237403922fc81045869255461ef082a6c7d6ba1c4a4f6aa51733667"
+HA_RATES = "a6bae05f9bb043a5fae0d69ea232a6da04a20ea21d6e69085684566a108db5dd"
+HA_G = {
+    **FE_JANAF,  # 1 bar, kJ/mol, NIST-JANAF N-002, O-001 and N-005
+    3500: (244.915, 20.555, 46.239), 4000: (210.695, -13.270, 40.132),
+    4500: (176.285, -47.133, 34.124), 5000: (141.670, -81.025, 28.218),
+    5500: (106.829, -114.940, 22.416), 6000: (71.742, -148.869, 16.724),
+}
+HA_CASES = (6, 7, -6, -7)
+HA_LIMIT = 1 << 30
+HA_SPEED = HA_LIMIT / (16 * b.Q * 8 * qct.DT)
+HA_C = math.pi * 9e-9 * HA_SPEED
+HA_TOT = 16
+HA_GRID = 8192
+
+
+@cache
+def ha_q(t: int) -> tuple[Fraction, Fraction]:
+    with localcontext() as ctx:
+        ctx.prec = 50
+        qo = 5 + 3 * (Decimal("-227.8") / t).exp() + (Decimal("-326.6") / t).exp()
+        qno = 2 + 2 * (Decimal("-177.1") / t).exp()
+        return Fraction(round(qo * 10**12), 10**12), Fraction(round(qno * 10**12), 10**12)
+
+
+def ha_active(t: int) -> dict[int, Fraction]:
+    o, no = ha_q(t)
+    return {6: 3 / o, 7: Fraction(1, 2), -6: 3 / (4 * no), -7: 6 / (o * no)}
+
+
+def ha_counts(x: int) -> tuple[int, int, int, int, int]:
+    if not 0 <= x <= 9:
+        raise ValueError("NO count")
+    n = x % 2
+    nn = (32 - n - x) // 2
+    return n, 1 - n, nn, 20 - nn - x, x
+
+
+def ha_ref(t: int, source: str) -> Record:
+    k6, k7, nn, oo, no = fe_constants(t, source, rm35=True)
+    full = _air_solution(32, 9, nn, oo, no)
+    terms: list[tuple[float, tuple[int, ...]]] = []
+    for x in range(10):
+        n, o, y, z, _ = ha_counts(x)
+        w = nn**y * oo**z * no**x / (math.factorial(y) * math.factorial(z) * math.factorial(x))
+        terms.append((w, (n, o, y, z, x, o * y, n * z, n * x, o * x)))
+    denom = math.fsum(v for v, _ in terms)
+    names = (*GA_SPECIES, "O_N2", "N_O2", "N_NO", "O_NO")
+    mom = {s: math.fsum(v * a[i] for v, a in terms) / denom for i, s in enumerate(names)}
+    h.check(math.isclose(mom["N_NO"], k6 * mom["O_N2"], rel_tol=1e-10), "conditional K6")
+    h.check(math.isclose(mom["O_NO"], k7 * mom["N_O2"], rel_tol=1e-10), "conditional K7")
+    return dict(T=t, source=source, K6=k6, K7=k7, bN2=nn, bO2=oo, bNO=no,
+                **dict(zip(GA_SPECIES, full, strict=True)), p_bar=sum(full) * FE_KB_SI * t / (1e5 * 14**3 * 1e-30),
+                **{f"cell_{s}": v for s, v in mom.items()})
+
+
+def ha_plan() -> tuple[list[Record], list[Record], Record]:
+    rates = Path("runs/2026-12-31_rm34_rates.tsv")
+    for p, pin in ((Path(f"runs/{HA_NAME}_REGISTRATION.md"), HA_PIN), (rates, HA_RATES), (FE_THERMO, FE_THERMO_PIN)):
+        h.check(hashlib.sha256(p.read_bytes()).hexdigest() == pin, str(p))
+    measured = {(int(r["case"]), int(r["T"])): float(r["k"]) for r in eb_read(rates)}
+    refs = [ha_ref(t, src) for t in HA_G for src in ("model", "JANAF")]
+    plan: list[Record] = []
+    for ref in refs[::2]:
+        t = ref["T"]
+        active = ha_active(t)
+        prob: dict[int, float] = {}
+        project: Record = {}
+        draws = paths = 0.0
+        for c, pair in zip(HA_CASES, ("O_N2", "N_O2", "N_NO", "O_NO"), strict=True):
+            a, d = measured[c, 2500], measured[c, 3000]
+            k = a * (d / a) ** ((1 / t - 1 / 2500) / (1 / 3000 - 1 / 2500))
+            project[f"k{c}"] = k
+            chance = ref["cell_" + pair] / 20
+            prob[c] = chance * k / HA_C
+            draws += chance * float(active[c])
+            speed = math.sqrt(8 * qct.KB * t / (math.pi * qct.AMU * qct.air_mu(abs(c), reverse=c < 0)))
+            z = max(0, ({6: 3.280519, -7: 1.411661}.get(c, 0.0) - 0.10) / (qct.KB * t))
+            survive = min(1.0, 1.5 * math.exp(-z) * (1 + z + z**2 / 2 + z**3 / 6))
+            paths += chance * float(active[c]) * speed / HA_SPEED * survive
+        cost = 8e-6 + 350e-6 * draws + 0.020 * paths
+        cap = HA_GRID * math.floor(12000 / (cost * HA_TOT * HA_GRID))
+        p6, p7 = prob[6] + prob[-6], prob[7] + prob[-7]
+        limit = cap * HA_TOT / 4
+        length = min(cap, HA_GRID * math.ceil(280 * 4 / (HA_TOT * HA_GRID * (p6 + p7))))
+        late = length * HA_TOT / 4
+        eligible = (limit * (p6 + p7) >= 200 and limit * min(p6, p7) >= 20
+                    and 0 < ref["NO"] < 8 and 0 < ref["cell_NO"] < 8)
+        plan.append(dict(T=t, **project, C=HA_C, connections=draws, integrated=paths, seconds_per_trial=cost,
+                         cap_L=cap, cap_events=limit * (p6 + p7), L=length, CPU_s=cost * length * HA_TOT,
+                         late6=late * p6, late7=late * p7, late_total=late * (p6 + p7), eligible=eligible))
+    return refs, plan, next((r for r in plan if r["eligible"]), {})
+
+
+def ha_arm(root: Path, stage: str, jobs: int) -> None:
+    refs, plan, pick = ha_plan()
+    if stage in ("all", "references"):
+        save(root / f"{HA_NAME}_equilibrium.tsv", refs)
+        save(root / f"{HA_NAME}_plan.tsv", plan)
+        print("RM-35 selection", pick)
+    if not pick:
+        raise ValueError("RM-35 infeasible")
+    if stage in ("all", "simulate"):
+        ha_simulate(root, pick["T"], pick["L"], jobs)
+    if stage in ("all", "analyze"):
+        ha_analyze(root, pick["T"], pick["L"])
+
+
+HA_DEPTH = {k: int(Fraction(air.PARAM[k][0]) * 10**6) for k in (2, 4, 5)}
+HA_KINDS = {6: (5, 4), 7: (2, 4), -6: (4, 5), -7: (4, 2)}
+HA_ID = tuple[int, int, int]
+
+
+@cache
+def ha_sampler() -> Any:
+    import ctypes as ct
+    import sys
+
+    if sys.byteorder != "little":
+        return None
+    try:
+        fn = ct.CDLL(str(Path(__file__).with_name("_air_draw.so"))).air_draw_triad
+    except (OSError, AttributeError):
+        return None
+    fn.argtypes = [ct.c_uint64] * 5 + [ct.c_uint, h.LP]
+    fn.restype = ct.c_int
+    return fn
+
+
+def ha_draw(rule: bath.SpeciesRadialLaw, t: int, tick: int, ids: HA_ID, sp: air.Species,
+            fast: bool = True) -> h.Vecs:
+    # Full branch is independent of the previous U. Never replace a radial contact.
+    if tick % 16 or rule.period != 16 or len(set(ids)) != 3 or min(ids) < 0 or max(ids) >= 41:
+        raise ValueError("RM-35 contact")
+    fn = ha_sampler() if fast and t == 4500 else None
+    if fn is None:
+        return tuple(rule.synced_mass(tick, i, air.MASS[e], t, b.ZERO) for i, e in zip(ids, sp, strict=True))
+    out = (h.L * 9)()
+    mask = sum((e == air.N) << j for j, e in enumerate(sp))
+    h.check(fn(rule.seed, tick, *ids, mask, out) == 0, "native RA02")
+    return tuple((out[j], out[j+1], out[j+2]) for j in (0, 3, 6))
+
+
+def ha_sheet(sp: air.Species, rep: int, trial: int) -> tuple[int, int]:
+    if not 0 <= rep < HA_TOT or not 0 < trial < 2**36:
+        raise ValueError("RM-35 address")
+    first = 256 * ((rep << 36) + trial)
+    for nonce in range(first, first + 256):
+        sheet = law22.draw(sp, 0, nonce)
+        if sheet in (2, 3, 4):
+            return nonce, sheet
+    raise ArithmeticError("RM-35 mark exhaustion")
+
+
+def ha_start(rep: int) -> tuple[air.Species, list[b.Edge], int]:
+    if not 0 <= rep < HA_TOT:
+        raise ValueError("replica")
+    n, o = air.N, b.O
+    sp = (n, n) * 16 + (o, o) * 4 if rep < 8 else (n, n) * 12 + (n, o) * 8
+    return (*sp, o), [(i, i + 1) for i in range(0, 40, 2)], 40
+
+
+def ha_order(sp: air.Species, atom: int, pair: b.Edge) -> tuple[int, HA_ID]:
+    i, j = pair
+    if sp[i] == sp[j]:
+        c = 0 if sp[atom] == sp[i] else 6 if sp[atom] == b.O else 7
+        return c, (atom, i, j)
+    if sp[i] != sp[atom]:
+        i, j = j, i
+    return (-6 if sp[atom] == air.N else -7), (atom, i, j)
+
+
+def ha_partner(c: int, ids: HA_ID, pair: int) -> tuple[int, b.Edge]:
+    if c not in HA_CASES or pair not in (1, 2) or (c < 0 and pair == 2) or len(set(ids)) != 3:
+        raise ValueError("invalid RM-35 product")
+    return ids[3-pair], (ids[0], ids[pair])
+
+
+def ha_speed(u: h.Vecs, masses: h.Row) -> int:
+    a, d, e = masses
+    r2 = sum((u[0][k] * (d + e) - (u[1][k] + u[2][k]) * a)**2 for k in range(3))
+    speed = math.isqrt(r2) // (a * (d + e))
+    h.check(speed <= HA_LIMIT, "speed ceiling")
+    return speed
+
+
+def ha_com(u: h.Vecs, masses: h.Row) -> h.Vecs:
+    total = tuple(sum(row[k] for row in u) for k in range(3))
+    rows = [tuple(v - b.nearest(total[k] * m, sum(masses)) for k, v in enumerate(row))
+            for row, m in zip(u[:2], masses[:2], strict=True)]
+    rows.append(tuple(-a - d for a, d in zip(*rows, strict=True)))
+    return tuple((x, y, z) for x, y, z in rows)
+
+
+def ha_disk(g: Random, p: b.Vector) -> b.Vector:
+    # Uniform area perpendicular to the projectile velocity in the COM frame.
+    norm = math.sqrt(b.dot(p, p))
+    x, y, z = (q / norm for q in p)
+    xy = math.hypot(x, y)
+    a, d = (x / xy, y / xy) if xy else (1.0, 0.0)
+    r, phi = 3 * math.sqrt(g.random()), math.tau * g.random()
+    f, s, w = -math.sqrt(9 - r*r), r * math.cos(phi), r * math.sin(phi)
+    mid = qct.BOX // 2
+    return (mid + round(b.Q * (f*x - s*d - w*z*a)), mid + round(b.Q * (f*y + s*a - w*z*d)),
+            mid + round(b.Q * (f*z + w*xy)))
+
+
+def ha_bond(g: Random, t: int, kind: int) -> tuple[b.Vector, int, int]:
+    depth, _, _, inner, _ = air.PARAM[kind]
+    while True:
+        r = (inner / 100) * g.random() ** (1 / 3)
+        z, phi = g.uniform(-1, 1), math.tau * g.random()
+        rho = r * math.sqrt(1 - z*z)
+        u = round(rho*math.cos(phi)*b.Q), round(rho*math.sin(phi)*b.Q), round(r*z*b.Q)
+        sq = b.dot(u, u)
+        if not 0 < 10000*sq < (inner*b.Q)**2:
+            continue
+        length = math.isqrt(sq)
+        rep, att, dr, da = air.radial(kind, length)
+        if qct._accept(g, (rep - att) / air.F + float(depth) + 1e-6, qct.KB * t):
+            # Exact singleton kick and energy. Dimer points are <=0.81 Å from COM.
+            return u, rep - att, dr - da
+
+
+def ha_launch(c: int, sp: air.Species, u: h.Vecs, t: int, nonce: int, g: Random) -> law22.Frame | None:
+    mass = tuple(air.MASS[e] for e in sp)
+    v = ha_com(u, mass)
+    atom = ha_disk(g, v[0])
+    kind, product_kind = HA_KINDS[c]
+    arm, potential, slope = ha_bond(g, t, kind)
+    length = math.isqrt(b.dot(arm, arm))
+    j = tuple(b.nearest(-slope * q, length << 12) for q in arm)
+    p: h.Vecs = (v[0], (v[1][0]-j[0], v[1][1]-j[1], v[1][2]-j[2]),
+                 (v[2][0]+j[0], v[2][1]+j[1], v[2][2]+j[2]))
+    # The two external separations exceed 2 Å. Compute incoming cross energy
+    # before allocating a frame, using J^2 correction for both dimer sites.
+    e0 = ((potential << 19) * 1024 * h.BASE
+          + sum(b.dot(q, q)*h.FACTOR[k] for q, k in zip(v, sp, strict=True))
+          - b.dot(j, j)*(h.FACTOR[sp[1]] + h.FACTOR[sp[2]]))
+    if 10**6 * e0 < -(HA_DEPTH[product_kind] + 100000) * air.DEN:
+        return None
+    origin = tuple(qct.BOX // 2 - b.nearest(mass[1] * a, mass[1] + mass[2]) for a in arm)
+    x1 = tuple(a + j0 for a, j0 in zip(origin, arm, strict=True))
+    x = atom, (x1[0], x1[1], x1[2]), (origin[0], origin[1], origin[2])
+    frame = law22.prepare(air.Frame(qct.BOX, sp, x, p), 0, nonce)
+    h.check(frame.momentum() == b.ZERO and frame.energy() * air.DEN == e0, "RM-35 launch")
+    return frame
+
+
+def ha_fly(c: int, frame: law22.Frame) -> tuple[h.Row, law22.Frame, int]:
+    out, end = zc.native(abs(c), frame, reverse=c < 0)
+    if not isinstance(end, law22.Frame) or (end.nonce, end.sheet) != (frame.nonce, frame.sheet):
+        raise ArithmeticError("changed surface")
+    after = end.energy()
+    defect = (after - frame.energy()) * air.DEN
+    h.check(defect.denominator == 1 and 100 * abs(defect) <= air.DEN, "RM-35 endpoint")
+    if out[1] == 1:
+        h.check(after * 10**6 >= -HA_DEPTH[HA_KINDS[c][1]] - 50000, "product floor")
+        ha_partner(c, (0, 1, 2), out[5])
+    return out, end, int(defect)
+
+
+HA_FLIGHT = ("trial", "slot", "a", "b", "c", "case", "nonce", "sheet", "ticks", "fate", "contact",
+             "seen", "hold", "pair", "defect", "launch", "end")
+HA_SUMS = ("connected", "admitted", "skipped", "integrated", "ticks", "contacts", "inert",
+           *(f"fate{i}" for i in range(5)), *(f"at{x}" for x in range(10)), *GA_COM,
+           *(f"{s}{c}" for c in HA_CASES for s in ("try", "active", "flux", "run", "rxn")),
+           "dF", "qF", "dR", "qR")
+
+
+class _HACell:
+    def __init__(self, rep: int, t: int):
+        self.sp, self.slots, self.atom = ha_start(rep)
+        self.x = 8 * (rep // 8)
+        self.u = [b.ZERO] * 41
+        self.heat = self.binding = 0
+        self.recoil = [0, 0, 0]
+        self.seed = 350000000 + 100 * t + rep
+        self.rule = bath.SpeciesRadialLaw(self.seed, 16)
+        self.t = t
+        self.root = hashlib.sha256(h.canonical([HA_PIN, self.seed, self.sp, self.slots, self.atom]))
+        self.initial = self.wells()
+
+    def wells(self) -> int:
+        return -sum(HA_DEPTH[air.KINDS[self.sp[i]][self.sp[j]]] for i, j in self.slots)
+
+    def refresh(self, ids: HA_ID, sp: air.Species, tick: int, stats: dict[str, int]) -> h.Vecs:
+        atom = "N" if sp[0] == air.N else "O"
+        dimer = "NO" if sp[1] != sp[2] else "O2" if sp[1] == b.O else "N2"
+        for j in range(8 if atom == "N" else 1):
+            u = ha_draw(self.rule, self.t, 16 * (8*tick + j), ids, sp)
+            stats["contacts"] += 1
+            stats["samples_" + atom] += 1
+            stats["samples_" + dimer] += 1
+            stats["p2_" + atom] += b.dot(u[0], u[0])
+            stats["p2_" + dimer] += b.dot(u[1], u[1]) + b.dot(u[2], u[2]) + 2*b.dot(u[1], u[2])
+            for i, q in zip(ids, u, strict=True):
+                old = self.u[i]
+                self.heat += h.FACTOR[self.sp[i]] * (b.dot(old, old) - b.dot(q, q))
+                for k in range(3):
+                    self.recoil[k] += old[k] - q[k]
+                self.u[i] = q
+                self.root.update(h.Axes.pack(*q))
+        return u
+
+    def exchange(self, c: int, slot: int, ids: HA_ID, pair: int) -> None:
+        h.check(ha_order(self.sp, self.atom, self.slots[slot]) == (c, ids), "wrong reactants")
+        self.atom, self.slots[slot] = ha_partner(c, ids, pair)
+        old, new = HA_KINDS[c]
+        self.binding += HA_DEPTH[new] - HA_DEPTH[old]
+        self.x += 1 if c > 0 else -1
+        self.check()
+
+    def check(self) -> None:
+        h.check(sorted([self.atom, *(i for pair in self.slots for i in pair)]) == list(range(41)), "IDs")
+        h.check(self.x == sum(self.sp[i] != self.sp[j] for i, j in self.slots), "NO count")
+        h.check((self.sp[self.atom] == air.N) == bool(self.x % 2), "radical")
+        h.check(self.wells() + self.binding == self.initial, "binding")
+        kin = sum(h.FACTOR[e]*b.dot(v, v) for e, v in zip(self.sp, self.u, strict=True))
+        h.check(kin + self.heat == 0, "heat")
+        h.check(all(sum(q[k] for q in self.u) + self.recoil[k] == 0 for k in range(3)), "recoil")
+
+
+def ha_run(task: tuple[Path, int, int, int]) -> Record:
+    import struct
+
+    root, t, rep, length = task
+    start = time.process_time()
+    cell = _HACell(rep, t)
+    rng, flux, geom = (Random(cell.seed * 4 + i) for i in range(3))
+    active = ha_active(t)
+    species = {c: (qct.AIR_SPECIES if c > 0 else qct.REVERSE_AIR)[abs(c)] for c in HA_CASES}
+    masses = {c: tuple(air.MASS[e] for e in s) for c, s in species.items()}
+    prefix = root / f"cell{rep:02d}"
+    raw = prefix.with_suffix(".tsv")
+    series: list[Record] = []
+    events = 0
+    with raw.open("x", newline="") as f:
+        writer = csv.writer(f, delimiter="\t", lineterminator="\n")
+        writer.writerow(HA_FLIGHT)
+        for part in range(8):
+            stats = dict.fromkeys(HA_SUMS, 0)
+            worst = 0
+            first = cell.x
+            for trial in range(part * (length // 8) + 1, (part + 1) * (length // 8) + 1):
+                if (trial-1) % 256 == 0 and time.process_time() - start >= 805:
+                    raise TimeoutError(f"RM-35 incomplete r={rep} trial={trial}")
+                slot = rng.randrange(20)
+                c, ids = ha_order(cell.sp, cell.atom, cell.slots[slot])
+                if not c:
+                    stats["inert"] += 1
+                else:
+                    stats[f"try{c}"] += 1
+                    p = active[c]
+                    if rng.randrange(p.denominator) < p.numerator:
+                        stats["connected"] += 1
+                        stats[f"active{c}"] += 1
+                        sp = species[c]
+                        cell.root.update(struct.pack("<IBbBBB", trial, slot, c, *ids))
+                        u = cell.refresh(ids, sp, trial, stats)
+                        speed = ha_speed(u, masses[c])
+                        if flux.getrandbits(30) < speed:
+                            stats["admitted"] += 1
+                            stats[f"flux{c}"] += 1
+                            nonce, sheet = ha_sheet(sp, rep, trial)
+                            cell.root.update(struct.pack("<QB", nonce, sheet))
+                            frame = ha_launch(c, sp, u, t, nonce, geom)
+                            if frame is None:
+                                stats["skipped"] += 1
+                            else:
+                                out, end, defect = ha_fly(c, frame)
+                                h.check(frame.sheet == sheet, "sheet")
+                                row = (trial, slot, *ids, c, nonce, sheet, *out, defect, frame.root(), end.root())
+                                writer.writerow(row)
+                                cell.root.update(h.canonical(row))
+                                worst = max(worst, abs(defect))
+                                stats["integrated"] += 1
+                                stats[f"run{c}"] += 1
+                                stats["ticks"] += out[0]
+                                stats[f"fate{out[1]}"] += 1
+                                if out[1] == 1:
+                                    cell.exchange(c, slot, ids, out[5])
+                                    stats[f"rxn{c}"] += 1
+                                    events += 1
+                                    if abs(c) == 7:
+                                        stats[("d" if sheet == 2 else "q") + ("F" if c > 0 else "R")] += 1
+                stats[f"at{cell.x}"] += 1
+            cell.check()
+            cell.root.update(h.canonical([cell.u, cell.slots, cell.atom, cell.heat, cell.binding, cell.recoil, stats]))
+            series.append(dict(T=t, rep=rep, eighth=part+1, start_NO=first, end_NO=cell.x,
+                               **stats, max_defect=worst, heat=cell.heat, binding_ueV=cell.binding,
+                               Px=cell.recoil[0], Py=cell.recoil[1], Pz=cell.recoil[2], chain=cell.root.hexdigest()))
+            f.flush()
+            print("rep", rep, "eighth", part+1, "cpu", round(time.process_time()-start, 3), flush=True)
+    bins = prefix.with_suffix(".bins")
+    save(bins, series)
+    return dict(rep=rep, seed=cell.seed, raw=raw.name, bytes=raw.stat().st_size,
+                sha256=hashlib.sha256(raw.read_bytes()).hexdigest(), bins=hashlib.sha256(bins.read_bytes()).hexdigest(),
+                chain=cell.root.hexdigest(), events=events, cpu_s=time.process_time()-start)
+
+
+def ha_simulate(root: Path, t: int, length: int, jobs: int) -> None:
+    from concurrent.futures import ProcessPoolExecutor
+
+    if length <= 0 or length % HA_GRID or jobs < 1:
+        raise ValueError("RM-35 schedule")
+    tasks = [(root, t, r, length) for r in range(HA_TOT)]
+    with ProcessPoolExecutor(max_workers=min(HA_TOT, jobs)) as pool:
+        rows = list(pool.map(ha_run, tasks))
+    save(root / f"{HA_NAME}_audit.tsv", rows)
+    print("RM-35 complete", len(rows), "CPU s", sum(r["cpu_s"] for r in rows))
+
+
+def ha_parse(row: Record) -> Record:
+    return {k: v if k in ("chain", "launch", "end") else int(v) for k, v in row.items()}
+
+
+def ha_check_bin(row: Record, span: int) -> None:
+    h.check(all(row[k] >= 0 for k in HA_SUMS), "negative tally")
+    h.check(sum(row[f"at{x}"] for x in range(10)) == span, "residence")
+    for prefix, total in (("try", span - row["inert"]), ("active", row["connected"]),
+                          ("flux", row["admitted"]), ("run", row["integrated"]), ("rxn", row["fate1"])):
+        h.check(sum(row[f"{prefix}{c}"] for c in HA_CASES) == total, "RM-35 stage total")
+    for c in HA_CASES:
+        h.check(row[f"try{c}"] >= row[f"active{c}"] >= row[f"flux{c}"] >= row[f"run{c}"] >= row[f"rxn{c}"],
+                "stage order")
+    h.check(row["admitted"] == row["integrated"] + row["skipped"], "energy exclusions")
+    h.check(sum(row[f"fate{i}"] for i in range(5)) == row["integrated"], "observer totals")
+    h.check(row["rxn7"] == row["dF"] + row["qF"] and row["rxn-7"] == row["dR"] + row["qR"], "sheets")
+    h.check(row["max_defect"] * 100 <= air.DEN and row["max_defect"] >= 0, "energy band")
+    contacts = tuple(row[f"samples_{s}"] for s in GA_SPECIES)
+    a, d, e, f = (row[f"active{c}"] for c in HA_CASES)
+    h.check(contacts == (8*(d+e), a+f, a, 8*d, 8*e+f) and sum(contacts) == 2*row["contacts"], "bath counts")
+    before, after = ha_counts(row["start_NO"]), ha_counts(row["end_NO"])
+    for i, c in enumerate((6, 7), start=2):
+        h.check(before[i] - after[i] == row[f"rxn{c}"] - row[f"rxn{-c}"], "net identity")
+    origin = ha_counts(8 * (row["rep"] // 8))
+    change = sum((after[k] - origin[k]) * HA_DEPTH[kind] for k, kind in enumerate((5, 2, 4), start=2))
+    h.check(change == row["binding_ueV"], "well ledger")
+
+
+def ha_replay(rows: list[Record], flights: list[Record], length: int, *, sparse: bool = False) -> None:
+    """Check raw encounters, or reproduce species and exchanges from just the archived events."""
+    h.check(len(rows) == 8 and length > 0 and length % 8 == 0, "RM-35 duration")
+    rep, t = rows[0]["rep"], rows[0]["T"]
+    cell = _HACell(rep, t)
+    span = length // 8
+    index = 0
+    for j, row in enumerate(rows, 1):
+        lo, hi = (j-1)*span, j*span
+        h.check((row["rep"], row["T"], row["eighth"], row["start_NO"]) == (rep, t, j, cell.x), "bin order")
+        ha_check_bin(row, span)
+        hist = [0]*10
+        last, prev = lo+1, lo
+        tally = dict.fromkeys(HA_SUMS, 0)
+        worst = 0
+        while index < len(flights) and flights[index]["trial"] <= hi:
+            ev = flights[index]
+            trial, slot, c, fate = (ev[k] for k in ("trial", "slot", "case", "fate"))
+            h.check(prev < trial and 0 <= slot < 20 and c in HA_CASES and 0 <= fate <= 4, "flight order")
+            prev = trial
+            ids = ev["a"], ev["b"], ev["c"]
+            h.check(ha_order(cell.sp, cell.atom, cell.slots[slot]) == (c, ids), "flight reactants")
+            sp = tuple(cell.sp[i] for i in ids)
+            h.check(ha_sheet(sp, rep, trial) == (ev["nonce"], ev["sheet"]), "flight mark")
+            h.check(100 * abs(ev["defect"]) <= air.DEN and ev["ticks"] >= 0, "flight endpoints")
+            worst = max(worst, abs(ev["defect"]))
+            tally[f"run{c}"] += 1
+            tally["ticks"] += ev["ticks"]
+            tally[f"fate{fate}"] += 1
+            if fate == 1:
+                h.check(0 <= ev["contact"] <= ev["ticks"] - zc.WAIT and ev["seen"] == ev["hold"] == 1,
+                        "premature product")
+                hist[cell.x] += trial - last
+                last = trial
+                cell.exchange(c, slot, ids, ev["pair"])
+                tally[f"rxn{c}"] += 1
+                if abs(c) == 7:
+                    tally[("d" if ev["sheet"] == 2 else "q") + ("F" if c > 0 else "R")] += 1
+            else:
+                h.check(not sparse, "not an event")
+            index += 1
+        hist[cell.x] += hi + 1 - last
+        h.check(hist == [row[f"at{x}"] for x in range(10)] and cell.x == row["end_NO"], "occupation replay")
+        for key in ("dF", "qF", "dR", "qR", *(f"rxn{c}" for c in HA_CASES)):
+            h.check(tally[key] == row[key], "reaction replay")
+        if not sparse:
+            h.check(worst == row["max_defect"], "peak defect")
+            for key in ("ticks", *(f"run{c}" for c in HA_CASES), *(f"fate{i}" for i in range(5))):
+                h.check(tally[key] == row[key], "flight replay")
+    h.check(index == len(flights), "trailing flights")
+
+
+def ha_window(rows: list[Record]) -> Record:
+    counts = [sum(r[f"at{x}"] for r in rows) for x in range(10)]
+    trials = sum(counts)
+    h.check(trials > 0, "empty window")
+    result: Record = dict(trials=trials)
+    for k, (s, mass) in enumerate(zip(GA_SPECIES, GA_MOL_MASS, strict=True)):
+        result[s] = sum(v * ha_counts(x)[k] for x, v in enumerate(counts)) / trials
+        n = sum(r[f"samples_{s}"] for r in rows)
+        result[f"samples_{s}"] = n
+        result[f"T_{s}"] = ga_thermal(sum(r[f"p2_{s}"] for r in rows), mass, n)
+    for name in ("rxn6", "rxn-6", "rxn7", "rxn-7", "dF", "qF", "dR", "qR", "integrated", "contacts"):
+        result[name] = sum(r[name] for r in rows)
+    return result
+
+
+def ha_score(t: int, replicas: list[Record], pooled: Record) -> Record:
+    import statistics as st
+
+    h.check(len(replicas) == 16 and [r["rep"] for r in replicas] == list(range(16)), "replica order")
+    h.check(len({r["trials"] for r in replicas}) == 1 and pooled["trials"] == 16*replicas[0]["trials"], "exposure")
+    groups = [[r["NO"] for r in group] for group in (replicas[:8], replicas[8:])]
+    lo, hi = map(st.mean, groups)
+    lo_se, hi_se = (math.sqrt(st.variance(g)/8) for g in groups)
+    se = math.hypot(lo_se, hi_se)
+    target = ha_ref(t, "model")["NO"]
+    ratio = pooled["NO"] / target
+    h.check(math.isclose((lo+hi)/2, pooled["NO"], abs_tol=1e-12), "pooled NO")
+    result = dict(T=t, low=lo, low_SE=lo_se, high=hi, high_SE=hi_se, gap=abs(lo-hi), combined_SE=se,
+                  converged=abs(lo-hi) <= 3*se, model_NO=target, ratio=ratio, abundance=0.5 <= ratio <= 2, **pooled)
+    sufficient = True
+    for c in (6, 7):
+        f, r = pooled[f"rxn{c}"], pooled[f"rxn{-c}"]
+        net = [a[f"rxn{c}"]-a[f"rxn{-c}"] for a in replicas]
+        contributors = sum(a[f"rxn{c}"]+a[f"rxn{-c}"] > 0 for a in replicas)
+        h.check(sum(net) == f-r, "count aggregate")
+        sufficient &= f+r >= 20 and contributors >= 2
+        result[f"contributors{c}"] = contributors
+        result[f"net{c}"] = f-r
+        result[f"count_SE{c}"] = math.sqrt(f+r)
+        result[f"replica_net_SD{c}"] = st.stdev(net)
+        result[f"balance{c}"] = (f-r)**2 <= 9*(f+r)
+    err = []
+    for s in GA_SPECIES:
+        v = pooled[f"T_{s}"]
+        if pooled[f"samples_{s}"] < 1000 or v is None or not math.isfinite(v) or v <= 0:
+            sufficient = False
+        else:
+            err.append(abs(v - t) / t)
+    result["max_relative_error"] = max(err, default=None)
+    result["thermal"] = len(err) == 5 and max(err) <= 0.03
+    passed = all(result[key] for key in ("converged", "abundance", "balance6", "balance7", "thermal"))
+    result["result"] = "INCONCLUSIVE" if not sufficient else "PASS" if passed else "FAIL"
+    return result
+
+
+def ha_analyze(root: Path, t: int, length: int) -> None:
+    prefix = root / HA_NAME
+    audits = eb_read(Path(f"{prefix}_audit.tsv"))
+    h.check(len(audits) == HA_TOT, "missing replica")
+    series: list[Record] = []
+    events: list[Record] = []
+    replicas: list[Record] = []
+    for rep, audit in enumerate(audits):
+        raw = root / f"cell{rep:02d}.tsv"
+        bins = raw.with_suffix(".bins")
+        h.check(int(audit["rep"]) == rep and int(audit["seed"]) == 350000000+100*t+rep, "cell identity")
+        h.check(raw.name == audit["raw"] and raw.stat().st_size == int(audit["bytes"]), "stream size")
+        for path, field in ((raw, "sha256"), (bins, "bins")):
+            h.check(hashlib.sha256(path.read_bytes()).hexdigest() == audit[field], f"RM-35 raw {path}")
+        rows = [ha_parse(r) for r in eb_read(bins)]
+        flights = [ha_parse(r) for r in eb_read(raw)]
+        h.check(rows[0]["rep"] == rep and rows[0]["T"] == t and rows[-1]["chain"] == audit["chain"], "cell pin")
+        ha_replay(rows, flights, length)
+        products = [e for e in flights if e["fate"] == 1]
+        h.check(len(products) == int(audit["events"]), "number of products")
+        events.extend(dict(rep=rep, **ev) for ev in products)
+        series.extend(rows)
+        replicas.append(dict(rep=rep, group=rep//8, **ha_window(rows[6:])))
+    late = [r for r in series if r["eighth"] >= 7]
+    score = ha_score(t, replicas, ha_window(late))
+    approach: list[Record] = []
+    for a in (0, 1):
+        group = [r for r in series if r["rep"]//8 == a]
+        for part in range(1, 9):
+            approach.append(dict(group=a, eighth=part, **ha_window([r for r in group if r["eighth"] == part])))
+        approach.append(dict(group=a, eighth="late", **ha_window([r for r in group if r["eighth"] >= 7])))
+    for name, data in (("bins", series), ("events", events), ("replicas", replicas),
+                       ("approach", approach), ("scores", [score])):
+        if data:
+            save(Path(f"{prefix}_{name}.tsv"), data)
+        else:
+            Path(f"{prefix}_{name}.tsv").write_text("\t".join(("rep", *HA_FLIGHT))+"\n")
+    print("RM-35", score)
+
+
+HA_CONTACT_PIN = "84b0b365a277e77057b6f0f0f9b0ed5bbcd75ee6b890a0034cf1130d55567dcb"
+
+
+def ha_refresh_flight(f: law22.Frame, ids: HA_ID, seed: int) -> tuple[law22.Frame, int, b.Vector]:
+    """A supplementary RM-33-style contact, including the original stagger."""
+    if not f.tick or f.tick % 1024 or len(set(ids)) != 3:
+        raise ValueError("flight contact")
+    rule = bath.SpeciesRadialLaw(seed, 1024)
+    j = f.forces().kick
+    old = b.plus(f.p, j)
+    new = tuple(rule.synced_mass(f.tick, i, air.MASS[e], 4500, u)
+                for i, e, u in zip(ids, f.species, old, strict=True))
+    child = replace(f, p=b.plus(new, j, -1))
+    heat = sum(h.FACTOR[e] * (b.dot(u, u) - b.dot(v, v)) for e, u, v in zip(f.species, old, new, strict=True))
+    h.check((f.energy()-child.energy()) * air.DEN == heat, "contact heat transfer")
+    recoil = b.plus((f.momentum(),), (child.momentum(),), -1)[0]
+    return child, heat, recoil
+
+
+def ha_branch(f: law22.Frame, ids: HA_ID, event: Record) -> Record:
+    h.check(event["launch"] == f.root() and f.tick == 0, "paired launch")
+    seed = 351000000 + event["trial"]
+    ref = int(f.energy() * air.DEN)
+    heat = worst = contacts = 0
+    recoil = b.ZERO
+    for tick in range(1, event["ticks"]+1):
+        f = f.step()
+        if tick % 1024 == 0 and tick < event["ticks"]:
+            f, q, dp = ha_refresh_flight(f, ids, seed)
+            heat += q
+            recoil = b.plus((recoil,), (dp,))[0]
+            contacts += 1
+        if tick % 8 == 0 or tick == event["ticks"]:
+            h.check(b.plus((recoil,), (f.momentum(),))[0] == b.ZERO, "branch momentum")
+            worst = max(worst, abs(int(f.energy()*air.DEN) + heat - ref))
+            h.check(worst * 100 <= air.DEN and (f.nonce, f.sheet) == (event["nonce"], event["sheet"]),
+                    "branch energy or mark")
+    sq = [sum((min(abs(x-y), f.box-abs(x-y)))**2 for x, y in zip(f.x[i], f.x[j], strict=True))
+          for i, j in ((0, 1), (0, 2), (1, 2))]
+    prod = event["pair"] - 1
+    same = sq[prod] < (2*b.Q)**2 and all(s > (2*b.Q)**2 for k, s in enumerate(sq) if k != prod)
+    return dict(trial=event["trial"], case=event["case"], sheet=f.sheet, pair=event["pair"], ticks=f.tick,
+                seed=seed, contacts=contacts, heat=heat, Px=recoil[0], Py=recoil[1], Pz=recoil[2],
+                max_defect=worst, sq01=sq[0], sq02=sq[1], sq12=sq[2], same=same, launch=event["launch"], end=f.root())
+
+
+def ha_contacts(root: Path) -> None:
+    """Post-registration diagnostic. Only needs the archived event file, no accelerator required."""
+    pin = Path(f"runs/{HA_NAME}_CONTACT_REGISTRATION.md")
+    h.check(hashlib.sha256(pin.read_bytes()).hexdigest() == HA_CONTACT_PIN, "contact registration")
+    source = Path(f"{root / HA_NAME}_events.tsv")
+    events = {int(e["trial"]): ha_parse(e) for e in eb_read(source) if int(e["rep"]) == 0}
+    selected: dict[tuple[int, int], int] = {}
+    for trial, ev in sorted(events.items()):
+        selected.setdefault((ev["case"], ev["sheet"]), trial)
+    cell = _HACell(0, 4500)
+    rng, flux, geom = (Random(cell.seed * 4 + i) for i in range(3))
+    act = ha_active(4500)
+    rows: list[Record] = []
+    for trial in range(1, max(selected.values(), default=0)+1):
+        slot = rng.randrange(20)
+        c, ids = ha_order(cell.sp, cell.atom, cell.slots[slot])
+        if not c or rng.randrange(act[c].denominator) >= act[c].numerator:
+            continue
+        sp = tuple(cell.sp[i] for i in ids)
+        # Only the final independent full draw affects the velocity test.
+        u = ha_draw(cell.rule, 4500, 16*(8*trial + (7 if sp[0] == air.N else 0)), ids, sp)
+        if flux.getrandbits(30) >= ha_speed(u, tuple(air.MASS[e] for e in sp)):
+            continue
+        nonce, sheet = ha_sheet(sp, 0, trial)
+        frame = ha_launch(c, sp, u, 4500, nonce, geom)
+        if trial in events:
+            ev = events[trial]
+            if frame is None or frame.root() != ev["launch"]:
+                raise ArithmeticError("contact replay")
+            if selected[c, sheet] == trial:
+                rows.append(ha_branch(frame, ids, ev))
+            cell.exchange(c, slot, ids, ev["pair"])
+    h.check(len(rows) == len(selected), "missing paired launch")
+    if rows:
+        save(root / f"{HA_NAME}_contacts.tsv", rows)
+    print("paired endpoint agreements", sum(r["same"] for r in rows), "of", len(rows))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
@@ -2182,12 +2867,23 @@ def main() -> None:
     mode.add_argument("--rm26c", action="store_true")
     mode.add_argument("--rm32", action="store_true")
     mode.add_argument("--rm33", action="store_true")
-    parser.add_argument("--stage", choices=("all", "reproduce", "simulate", "analyze", "references"), default="all")
+    mode.add_argument("--rm35", action="store_true")
+    parser.add_argument("--stage", choices=("all", "reproduce", "simulate", "analyze", "references", "contacts"),
+                        default="all")
     args = parser.parse_args()
-    if args.stage == "references" and not (args.rm32 or args.rm33):
-        parser.error("references requires --rm32 or --rm33")
+    if args.stage == "contacts" and not args.rm35:
+        parser.error("contacts requires --rm35")
+    if args.stage == "references" and not (args.rm32 or args.rm33 or args.rm35):
+        parser.error("references requires --rm32, --rm33 or --rm35")
     root = args.directory
     root.mkdir(parents=True, exist_ok=True)
+    if args.rm35:
+        if args.stage == "reproduce" or args.cache or args.jobs < 1:
+            parser.error("use --rm35 with positive jobs and no cache or reproduce stage")
+        ha_arm(root, args.stage, args.jobs)
+        if args.stage in ("all", "contacts"):
+            ha_contacts(root)
+        return
     if args.rm33:
         if args.stage == "reproduce" or args.cache or args.jobs < 1:
             parser.error("use --rm33 with positive jobs and no cache or reproduce stage")

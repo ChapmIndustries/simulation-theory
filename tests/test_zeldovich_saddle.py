@@ -50,6 +50,22 @@ def test_peak_and_support() -> None:
         assert off.forces() == unmodified(off).forces()
 
 
+def test_hb_supported_endpoint_and_taper_fold() -> None:
+    """GF L30/L44 are equal-output changes. Check the values, not branch coverage."""
+    from simtheory.contracts.reactive_md.zeldovich_saddle import _barrier
+
+    lower, fold = 3 * Q // 2, 7 * Q // 4
+    for h in (1, air.F - 1, air.F, round(Fraction(11 * air.F, 20))):
+        for s in (lower, fold - 1, fold, fold + 1, 2 * Q - 1):
+            assert _barrier(lower, s, h) == (0, 0, 0)
+        # u = -1/2. Both value and slope are quantized before applying the taper.
+        v = round(Fraction(27 * h, 64))
+        dr = round(Fraction(27 * h, 4))
+        assert _barrier(13 * Q // 8, fold, h) == (
+            round(Fraction(v, 2)), round(Fraction(dr, 2)), round(Fraction(-15 * v, 4))
+        )
+
+
 def test_force_by_coordinate_differences() -> None:
     # Use axial displacements so the Q32 distance floor cannot dominate the derivative.
     h = 1 << 16

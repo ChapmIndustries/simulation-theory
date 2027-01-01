@@ -82,3 +82,16 @@ extern "C" int air_draw_batch(L temp,L seed,L phases,L atoms,L n_nitrogen,
 extern "C" int air_draw(L temp,int64_t* out){
     return air_draw_batch(temp,30260000+temp,8192,2240,1580,3*2240*512,out);
 }
+
+// RM-35. Sparse ordered triads, fixed T=4500 K. Even for O,
+// 50 * den < 2^128 here. Do not widen T without widening the numerator.
+extern "C" int air_draw_triad(L seed,L tick,L i,L j,L k,unsigned mask,int64_t* out){
+    if(!out || tick%16 || mask>7 || i==j || i==k || j==k) return -1;
+    static const Sampler nitrogen(14339,4500), oxygen(16383,4500);
+    const L ids[] = {i,j,k};
+    for(unsigned id=0;id<3;id++) for(unsigned a=0;a<3;a++){
+        *out=(mask&(1U<<id)?nitrogen:oxygen).draw(seed,tick/8,ids[id],a);
+        if(*out++==INT64_MIN) return -2;
+    }
+    return 0;
+}

@@ -25,15 +25,15 @@ def _mul(x: int, y: int) -> int:
     return b.nearest(x * y, F)
 
 
-def _barrier(r: int, s: int) -> tuple[int, int, int]:
+def _barrier(r: int, s: int, height: int = HEIGHT) -> tuple[int, int, int]:
     """Q40 energy, d/dr_NO, d/ds_OO, for one N-O-O path."""
     if not 3 * Q // 2 < r < 2 * Q or s >= 2 * Q:
         return 0, 0, 0
     u = (4 * r - 7 * Q) << 8
     a = F - _mul(u, u)
     a2 = _mul(a, a)
-    v = _mul(HEIGHT, _mul(a2, a))
-    dr = _mul(HEIGHT, -24 * _mul(u, a2))
+    v = _mul(height, _mul(a2, a))
+    dr = _mul(height, -24 * _mul(u, a2))
     if s <= 3 * Q // 2:
         return v, dr, 0
     t = (2 * s - 3 * Q) << 8
@@ -46,7 +46,9 @@ def _barrier(r: int, s: int) -> tuple[int, int, int]:
     return _mul(v, w), _mul(dr, w), _mul(v, dw)
 
 
-def _evaluate(sp: air.Species, edges: dict[b.Edge, b.Vector], owners: set[int]) -> b.Evaluation:
+def _evaluate(
+    sp: air.Species, edges: dict[b.Edge, b.Vector], owners: set[int], height: int = HEIGHT,
+) -> b.Evaluation:
     base = air._evaluate(sp, edges, owners)
     # Index by the central O. Its home cell owns the path energy. Every
     # endpoint has both edges within 4 Å, inside nitrogen's 7 Å halo.
@@ -66,7 +68,7 @@ def _evaluate(sp: air.Species, edges: dict[b.Edge, b.Vector], owners: set[int]) 
         for center in pair:
             for arm in arms.get(center, []):
                 r = isqrt(b.dot(edges[arm], edges[arm]))
-                v, dr, ds = _barrier(r, s)
+                v, dr, ds = _barrier(r, s, height)
                 if center in owners:
                     energy += v
                 for edge, radius, slope in ((arm, r, dr), (pair, s, ds)):

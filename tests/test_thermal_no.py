@@ -983,3 +983,426 @@ def test_fe_archived_blocks_and_score(temp: int) -> None:
     assert {k: str(v) for k, v in score.items()} == saved
     assert score["result"] == "INCONCLUSIVE" and score["failed_screens"] == "thermal,stable"
     assert score["point6"] == score["point7"] == "FAIL"
+
+
+def test_ga_box_dispatch_without_native(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock, call
+
+    from simtheory.contracts.reactive_md import zeldovich_saddle as saddle
+
+    lib = Mock()
+    lib.air_init.return_value = 16
+    lib.air_init_saddle.return_value = 21
+    monkeypatch.setattr(h, "library", lambda: lib)
+    frames = [
+        cls(32 * Q, a.NOO, (b.ZERO, (2 * Q, 0, 0), (0, Q, 0)), (b.ZERO,) * 3)
+        for cls in (a.Frame, saddle.Frame, a.Frame)
+    ]
+    for frame, expected in zip(frames, (16, 21, 16), strict=True):
+        engine = h.Engine(frame, 2500, 33)
+        try:
+            assert engine.handle == expected
+        finally:
+            engine.close()
+    assert lib.air_init.call_count == 2
+    lib.air_init_saddle.assert_called_once()
+    args = lib.air_init_saddle.call_args.args
+    assert len(args) == 8 and args[:2] == (3, 32 * Q) and tuple(args[2]) == a.NOO
+    assert lib.air_free.call_args_list == [call(16), call(21), call(16)]
+
+
+@NATIVE
+def test_ga_saddle_no_entry_mask() -> None:
+    from simtheory.contracts.reactive_md import zeldovich_saddle as saddle
+
+    # The same inward crossing creates a law-16 mark but none on law 21.
+    f = embedded(7, 0)
+    for trial, marked in ((f, True), (saddle.Frame(f.box, f.species, f.x, f.p), False)):
+        engine = h.Engine(trial, 3000, 33)
+        try:
+            engine.run(8)
+            assert bool(engine.events) == marked
+        finally:
+            engine.close()
+
+
+@NATIVE
+def test_ga_saddle_multiarm_differential() -> None:
+    from simtheory.contracts.reactive_md import zeldovich_saddle as saddle
+
+    rng = Random(33001231)
+    side = 32 * Q
+    for case in range(16):
+        # Two N-O arms and two O-O arms around one central O. Sample
+        # both switch branches, exact cutoffs, the one-unit halo and
+        # skew orientations across periodic seams in shuffled ID order.
+        r1, r2 = 13 * Q // 8, 15 * Q // 8
+        s1, s2 = 5 * Q // 4, (13 if case % 2 else 15) * Q // 8
+        if 2 <= case < 5:
+            r1, s2 = 3 * Q // 2, 2 * Q + case - 3
+        if 5 <= case < 8:
+            r1, s2 = 2 * Q + case - 6, 3 * Q // 2
+        sites = [
+            (b.O, b.ZERO),
+            (a.N, (r1, 0, 0)),
+            (a.N, (-r2, 0, 0)),
+            (b.O, (0, s1, 0)),
+            (b.O, (0, -s2, 0)),
+        ]
+        rng.shuffle(sites)
+        jitter = Q // 32 if case >= 8 else 0
+        sp = tuple(e for e, _ in sites)
+        positions: list[b.Vector] = []
+        momenta: list[b.Vector] = []
+        for _, xyz in sites:
+            x, y, z = ((v + rng.randint(-jitter, jitter)) % side for v in xyz)
+            positions.append((x, y, z))
+            px, py, pz = (rng.randrange(-(1 << 39), 1 << 39) for _ in range(3))
+            momenta.append((px, py, pz))
+        f = saddle.Frame(side, sp, tuple(positions), tuple(momenta))
+        base = a.Frame(side, sp, f.x, f.p).forces()
+        assert f.forces().potential > base.potential and f.forces().kick != base.kick
+        engine = h.Engine(f, 2500, 33)
+        try:
+            start = engine.run(0)
+            assert tuple(start.vectors(2)) == f.forces().kick
+            assert start.end[0] == a._numerator(f)
+            snap = engine.run(8)
+            assert len(snap.rows) == 9 and snap.rows[0] == start.end and not engine.events
+            for tick, row in enumerate(snap.rows):
+                if tick:
+                    f = f.step()
+                assert row[0] == a._numerator(f) and h.total_p(row) == f.momentum()
+                synced = b.plus(f.p, f.forces().kick)
+                for element in (b.O, a.N):
+                    assert row[element] == h.FACTOR[element] * sum(
+                        b.dot(u, u) for s, u in zip(sp, synced, strict=True) if s == element
+                    )
+            assert tuple(snap.vectors(0)) == f.x and tuple(snap.vectors(1)) == f.p
+            assert tuple(snap.vectors(2)) == f.forces().kick
+        finally:
+            engine.close()
+
+
+@pytest.mark.parametrize("gap", [0, 1, 2048, 2049])
+@pytest.mark.parametrize("gain_first", [True, False])
+def test_ga_same_ids_reciprocal_and_quiet_bounds(gap: int, gain_first: bool) -> None:
+    sp = (b.O, a.N, b.O)
+    t, u = 200, 200 + gap
+    for forward in (1, 0):
+        old, new = ((0, 2), (1, 2)) if forward else ((1, 2), (0, 2))
+        loss, gain = (0, *old), (1, *new)
+        x, y = (gain, loss) if gain_first else (loss, gain)
+        edits: list[h.Row] = [(t, *x), (u, *y)]
+        want = [(t, u, forward, 1, 2, 0)] if gap <= 2048 else []
+        assert r.ga_events(sp, (old,), edits, t - 129, u + 128) == want
+        assert not r.ga_events(sp, (old,), edits, t - 128, u + 128)
+        assert not r.ga_events(sp, (old,), edits, t - 129, u + 127)
+
+
+def test_ga_event_exclusivity_and_late_history() -> None:
+    sp = (a.N, b.O, b.O, a.N, b.O)
+    initial = ((1, 2),)
+    change: list[h.Row] = [(300, 0, 1, 2), (400, 1, 0, 1)]
+    # A disconnected fourth/fifth reaction does not interfere.
+    assert r.ga_events(sp, initial, [change[0], (350, 1, 3, 4), change[1]], 0, 1200) == [(300, 400, 1, 0, 1, 2)]
+    for atom in (0, 1, 2):
+        for when in (172, 300, 350, 400, 528):
+            edits = sorted([*change, (when, 1, atom, 3)])
+            assert not r.ga_events(sp, initial, edits, 0, 1200)
+        # A persistent spectator bond predating the window also disqualifies.
+        assert not r.ga_events(sp, initial, [(1, 1, atom, 3), *change], 100, 1200)
+    # Same N and O can exchange again later, with the other direction.
+    back: list[h.Row] = [(900, 1, 1, 2), (950, 0, 0, 1)]
+    both = [(300, 400, 1, 0, 1, 2), (900, 950, 0, 0, 1, 2)]
+    assert r.ga_events(sp, initial, change + back, 0, 1200) == both
+    assert r.ga_events(sp, initial, change + back, 600, 1200) == both[1:]
+    assert r.ga_events(sp, initial, change + back, 0, 600) == both[:1]
+    # NO formation without the O2 loss, or exchange of one O for another.
+    assert not r.ga_events(sp, (), [(300, 1, 0, 1)], 0, 1200)
+    assert not r.ga_events(sp, initial, [(300, 0, 1, 2), (400, 1, 1, 4)], 0, 1200)
+    assert not r.ga_events(sp, ((0, 1),), [(300, 0, 0, 1), (400, 1, 0, 2)], 0, 1200)
+
+
+def test_ga_event_replay_rejects_malformed_graph() -> None:
+    sp = (a.N, b.O, b.O)
+    cases: tuple[list[h.Row], ...] = (
+        [(300, 0, 0, 1)],
+        [(300, 1, 1, 2)],
+        [(300, 0, 1, 2), (300, 1, 1, 2)],
+        [(300, 0, 1, 2), (200, 1, 0, 1)],
+        [(300, 2, 0, 1)],
+    )
+    for edits in cases:
+        with pytest.raises(ArithmeticError):
+            r.ga_events(sp, ((1, 2),), edits, 0, 1000)
+    with pytest.raises(ArithmeticError):
+        r.ga_events(sp, ((0, 1), (1, 2)), [], 0, 1000)
+
+
+@pytest.mark.parametrize("temp", [2500, 3000])
+def test_ga_reference_and_seed(temp: int) -> None:
+    from simtheory.contracts.reactive_md import zeldovich_saddle as saddle
+
+    r.ga_pins()
+    seeds: set[str] = set()
+    for i in range(4):
+        f = r.geometry(i, temp, rm33=True)
+        assert isinstance(f, saddle.Frame) and f.box == 28 * Q
+        assert f.species == (a.N,) * 158 + (b.O,) * 42
+        assert f.forces().bonds == r.GA_PAIRS
+        assert f.p == (b.ZERO,) * 200
+        assert r.eb_seed(temp, i) == 31272000 + temp + i
+        seeds.add(f.root())
+    assert len(seeds) == 4
+    assert r.ga_inventory(next(h.census_changes(r.GA_SP, r.GA_PAIRS, ()))) == (8, 4, 75, 19, 0, 0, 0, 152, 0)
+    # Separate construction of N,O using the equilibrium NO quotient.
+    for source in ("model", "JANAF", "bare"):
+        ref = r.ga_reference(temp, source)
+        assert ref["NO"] ** 2 / (ref["N2"] * ref["O2"]) == pytest.approx(ref["K6"] * ref["K7"])
+        assert ref["Bno"] * ref["N"] * ref["O"] == pytest.approx(ref["NO"])
+        for prefix in ("", "finite_"):
+            assert 2 * ref[prefix + "N2"] + ref[prefix + "N"] + ref[prefix + "NO"] == pytest.approx(158)
+            assert 2 * ref[prefix + "O2"] + ref[prefix + "O"] + ref[prefix + "NO"] == pytest.approx(42)
+        if source != "bare":
+            assert ref["Bnn"] == pytest.approx(r.fe_constants(temp, source)[2] * (64 / 28) ** 3)
+    assert r.ga_reference(temp, "model")["NO"] == pytest.approx({2500: 2.3227836663, 3000: 4.6303275311}[temp])
+    assert r.ga_reference(temp, "JANAF")["NO"] == pytest.approx({2500: 2.3299755758, 3000: 4.6185270861}[temp])
+
+
+def test_ga_particle_kinetic_and_contact() -> None:
+    # A mixed dimer with opposed momenta contributes no translation.
+    from struct import pack
+
+    graph = {(0, 1), (2, 158), (159, 160)}
+    inventory = r.ga_inventory(next(h.census_changes(r.GA_SP, tuple(graph), ())))
+    m = [b.ZERO] * 200
+    m[0], m[1], m[2], m[158] = (10, 0, 0), (1, 0, 0), (15, 0, 0), (-15, 0, 0)
+    m[3], m[161] = (5, 0, 0), (7, 0, 0)
+    kicks = [b.ZERO] * 200
+    kicks[0], kicks[1] = (2, 0, 0), (-2, 0, 0)
+    kicks[161], kicks[159] = (1, 0, 0), (-1, 0, 0)
+    wire = b"".join(h.Axes.pack(*v) for v in ([b.ZERO] * 200 + m + kicks))
+    wire += pack("<q", 3) + b"".join(h.Axes.pack(i, j, 33) for i, j in sorted(graph)) + pack("<q", 0)
+    snap = h.Snapshot(200, wire, ((0,) * 9 + (1, 155, 1, 155, 39),))
+    sample = r.ga_sample(snap, graph, inventory)
+    assert sample == (155, 39, 1, 1, 1, 25, 64, 121, 1, 0)
+    assert r.ga_thermal(0, 14339, 0) is None
+    assert r.ga_thermal(25, 14339, 155) == r.temperature(25 * h.FACTOR[a.N], 1, 155)
+    law = bath.SpeciesRadialLaw(31274500, 1024, 2500, 2500)
+    t = 1024
+    draw = h.draw_row(law, r.GA_SP, t, 2500)
+    new, changes = h.contact(snap, r.GA_SP, draw, True)
+    heat = [0] * 8
+    for i, (s, p, j) in enumerate(zip(r.GA_SP, m, kicks, strict=True)):
+        u = (p[0] + j[0], p[1] + j[1], p[2] + j[2])
+        v = law.synced_mass(t, i, a.MASS[s], 2500, u)
+        assert h.Axes.unpack_from(new, i * 24) == tuple(x - y for x, y in zip(v, j, strict=True))
+        heat[s - 1] += h.FACTOR[s] * (sum(x * x for x in u) - sum(x * x for x in v))
+        for k in range(3):
+            heat[2 + (s - 1) * 3 + k] += u[k] - v[k]
+    assert tuple(heat) == changes
+    with pytest.raises(ArithmeticError):
+        r.ga_sample(snap, graph, (0,) * 9)
+
+
+def test_ga_simultaneous_observer() -> None:
+    graph = set(r.GA_PAIRS)
+    old = r.ga_inventory(next(h.census_changes(r.GA_SP, r.GA_PAIRS, ())))
+    x, y = (0,) * 9 + (0, 8, 0, 0, 4), (0,) * 9 + (1, 7, 0, 0, 5)
+    snap = h.Snapshot(200, b"", (x,) * 3 + (y,) * 6)
+    edits = ((11, 1, 150, 158), (11, 0, 158, 159))
+    changed, sums = r.ga_counts(graph, old, edits, snap, 8)
+    assert changed == (7, 5, 75, 18, 1, 0, 0, 126, 5)
+    assert sums == tuple(2 * u + 6 * v for u, v in zip(old, changed, strict=True))
+    assert (158, 159) not in graph and (150, 158) in graph
+    with pytest.raises(ArithmeticError):
+        r.ga_counts(graph, old, (), snap, 8)
+
+
+def test_ga_balance_and_invalid_windows() -> None:
+    zero = r.ga_balance([(0, 0)] * 4)
+    assert zero["z"] is None and zero["balance_gate"] == "NA" and not zero["powered"]
+    assert not r.ga_balance([(10, 10), (0, 0)])["powered"]
+    assert not r.ga_balance([(10, 8), (1, 0)])["powered"]
+    assert r.ga_balance([(26, 8), (1, 1)])["z"] == 3
+    assert r.ga_balance([(26, 8), (1, 1)])["balance_gate"] == "PASS"
+    assert r.ga_balance([(27, 7), (1, 1)])["balance_gate"] == "FAIL"
+    with pytest.raises(ValueError):
+        r.ga_balance([(-1, 1), (1, 1)])
+    with pytest.raises(ArithmeticError):
+        r.ga_score(2500, 16, [], [(0, 0)] * 4)
+    obs: r.Record = dict(
+        element_N=2575,
+        element_O=2425,
+        mean_other_N=3,
+        mean_other_O=7,
+        pairs_N_O2=1,
+        pairs_NO_O=1,
+        drift_NO=0.2,
+        model_NO=2,
+        mean_NO=1,
+        **r.ga_balance([(6, 4), (4, 6)]),
+    )
+    obs.update({"T_" + k: 2500 for k in r.GA_SPECIES})
+    assert r.ga_classify(2500, obs) == "PASS"
+    assert r.ga_classify(2500, dict(obs, mean_NO=4)) == "PASS"
+    assert r.ga_classify(2500, dict(obs, mean_NO=4.001)) == "FAIL"
+    assert r.ga_classify(2500, dict(obs, balance_gate="FAIL")) == "FAIL"
+    for key, value in (
+        ("T_NO", None),
+        ("element_N", 2576),
+        ("T_O", 2424),
+        ("mean_other_N", 4),
+        ("powered", False),
+        ("drift_NO", 0.201),
+        ("pairs_N_O2", 0),
+        ("pairs_NO_O", 0),
+    ):
+        assert r.ga_classify(2500, {**obs, key: value}) == "INCONCLUSIVE"
+    assert r.ga_verdict([dict(T=2500, result="FAIL"), dict(T=3000, result="INCONCLUSIVE")]) == "INCONCLUSIVE"
+
+
+def test_ga_raw_audit_mutations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # One synthetic eight-phase bin, no native library or sample.
+    monkeypatch.setattr(r, "EB_STEPS", 8)
+    values = (8, 4, 75, 19, 0, 0, 0, 152, 0, 2, 1)
+    totals = [8 * v for v in values]
+    origin = h.canonical((0,) * 8)
+    raw = b"header\n8\ttest\t1\t2\t" + h.canonical(totals) + b"\t" + h.canonical(values[:7])
+    raw += b"\t" + origin + b"\t[]\t[]\n"
+    (tmp_path / "a_raw.tsv").write_bytes(raw)
+    (tmp_path / "a_edits.tsv").write_text("tick\tadd\ti\tj\n")
+    row: r.Record = dict(tick=8, chain="test", raw_bytes=len(raw), defect=1, max_defect=2)
+    row.update(dict.fromkeys((*r.GA_COM, *r.GA_ACCOUNT), 0))
+    row.update(zip(r.FE_FIELDS, values[:7], strict=True))
+    row.update({"sum_" + k: v for k, v in zip(r.GA_SUMS, totals, strict=True)})
+    audit: r.Record = dict(
+        raw_sha256=hashlib.sha256(raw).hexdigest(),
+        raw_bytes=len(raw),
+        ticks=8,
+        bins=1,
+        chain="test",
+        initial_delta=origin.decode(),
+    )
+    assert r.ga_verify(tmp_path, "a", [row], audit) == []
+    for field in ("sum_N", "max_defect", "raw_bytes", "heat_O", "p2_O2", "chain"):
+        with pytest.raises(ArithmeticError):
+            r.ga_verify(tmp_path, "a", [dict(row, **{field: -1})], audit)
+    with pytest.raises(ArithmeticError):
+        r.ga_verify(tmp_path, "a", [row], dict(audit, raw_sha256="invalid"))
+
+
+def test_ga_archive_native_free(tmp_path: Path) -> None:
+    """Rebuild all bin counts and scores from the compact evidence with no engine."""
+    from collections import defaultdict
+
+    prefix = Path("runs") / r.GA_NAME
+    ref = tmp_path / "eq.tsv"
+    r.save(ref, r.ga_references())
+    assert ref.read_bytes() == Path(f"{prefix}_equilibrium.tsv").read_bytes()
+    audits = r.eb_read(Path(f"{prefix}_audit.tsv"))
+    span = min(int(aud["bins"]) for aud in audits) // 8 * 8
+    assert 8 <= span <= 192 and len(audits) == 8
+    ids: dict[tuple[int, int], list[h.Row]] = defaultdict(list)
+    for rec in r.eb_read(Path(f"{prefix}_edits.tsv")):
+        t, i, *change = map(int, rec.values())
+        ids[t, i].append(tuple(change))
+    scores: list[r.Record] = []
+    end = span * 32768
+    start = end * 3 // 4
+    full_events: list[h.Row] = []
+    for t in r.TEMPS:
+        rows = r.ga_rows(Path(f"{prefix}_series_{t}.tsv"))
+        counts: list[tuple[int, int]] = []
+        for i in range(4):
+            (meta,) = (aud for aud in audits if int(aud["T"]) == t and int(aud["rep"]) == i)
+            arm = [row for row in rows if row["rep"] == i]
+            assert meta["genesis"] == r.geometry(i, t, rm33=True).root()
+            assert len(arm) == int(meta["bins"]) == int(meta["ticks"]) // 32768
+            assert arm[-1]["raw_bytes"] <= int(meta["raw_bytes"])
+            assert len(bytes.fromhex(meta["raw_sha256"])) == 32
+            history = ids[t, i]
+            stream = h.census_changes(r.GA_SP, r.GA_PAIRS, tuple(history))
+            state = next(stream)
+            change_c = next(stream, None)
+            for index, row in enumerate(arm, 1):
+                stop = index * 32768
+                assert (row["T"], row["seed"], row["bin"], row["tick"]) == (t, 31272000 + t + i, index, stop)
+                assert abs(row["defect"]) <= row["max_defect"] <= a.DEN // 10
+                assert len(bytes.fromhex(row["chain"])) == 32
+                first = stop - 32768 + 1
+                occ = [0] * 9
+                samples = [0] * 5
+                while first <= stop:
+                    if change_c and change_c.tick == first:
+                        state = change_c
+                        change_c = next(stream, None)
+                    last = min(stop, change_c.tick - 1 if change_c else stop)
+                    n, o, n2, o2, no = len(state.free_n), len(state.free_o), state.n2, len(state.o2), len(state.no)
+                    v = n, o, n2, o2, no, 158 - n - 2 * n2 - no, 42 - o - 2 * o2 - no, n * o2, no * o
+                    for k in range(9):
+                        occ[k] += (last - first + 1) * v[k]
+                    for k in range(5):
+                        samples[k] += (last // 1024 - (first - 1) // 1024) * v[k]
+                    first = last + 1
+                assert [row["sum_" + name] for name in r.GA_SUMS[:9]] == occ
+                assert [row["samples_" + name] for name in r.GA_SPECIES] == samples
+                assert tuple(row[k] for k in r.FE_FIELDS) == v[:7]
+            late = r.ga_events(r.GA_SP, r.GA_PAIRS, history, start, end)
+            full_events.extend((t, i, *e, int(e in late)) for e in r.ga_events(r.GA_SP, r.GA_PAIRS, history, 0, end))
+            forward = sum(e[2] for e in late)
+            counts.append((forward, len(late) - forward))
+        scores.append(r.ga_score(t, span, rows, counts))
+    assert [tuple(map(int, row.values())) for row in r.eb_read(Path(f"{prefix}_events.tsv"))] == full_events
+    excluded = tmp_path / "excluded.tsv"
+    r.ga_gap_audit(excluded, ids, start, end)
+    assert excluded.read_bytes() == Path(f"{prefix}_excluded.tsv").read_bytes()
+    assert all(int(x["gap"]) > 2048 for x in r.eb_read(excluded))
+    target = tmp_path / "scores.tsv"
+    r.save(target, scores)
+    assert target.read_bytes() == Path(f"{prefix}_scores.tsv").read_bytes()
+
+
+def _ga_initial_block(t: int, replica: int) -> str:
+    """Independent Python replay of the first production block including the full sorted wire."""
+    from struct import pack
+
+    seed = 31272000 + t + replica
+    f = r.geometry(replica, t, rm33=True)
+    key = hashlib.sha256(
+        b"st-rm33-law21" + bytes.fromhex(r.GA_PIN) + bytes.fromhex(f.root()) + h.canonical((t, seed))
+    ).digest()
+    law = bath.SpeciesRadialLaw(seed, 1024, t, t)
+    kick = f.forces().kick
+    draw = tuple(law.synced_mass(0, i, a.MASS[s], t, j) for i, (s, j) in enumerate(zip(f.species, kick, strict=True)))
+    f = replace(f, p=b.plus(draw, kick, -1))
+    exchange = [0] * 8
+    for i, s in enumerate(f.species):
+        exchange[s - 1] += h.FACTOR[s] * (b.dot(kick[i], kick[i]) - b.dot(draw[i], draw[i]))
+        for k in range(3):
+            exchange[2 + 3 * (s - 1) + k] -= f.p[i][k]
+    rows: list[h.Row] = []
+    for tick in range(9):
+        if tick:
+            f = f.step()
+        g = f.forces()
+        assert g.bonds == r.GA_PAIRS
+        kinetic = [g.potential * (a.DEN // b.U)] + [0] * 8
+        for s, p, j in zip(f.species, f.p, g.kick, strict=True):
+            kinetic[0] += h.FACTOR[s] * (b.dot(p, p) + 2 * b.dot(p, j))
+            kinetic[s] += h.FACTOR[s] * sum((x + y) ** 2 for x, y in zip(p, j, strict=True))
+            for k in range(3):
+                kinetic[3 + (s - 1) * 3 + k] += p[k]
+        rows.append((*kinetic, 0, 8, 0, 8, 4))
+        h.audit(rows[-1], rows[0], (0,) * 8)
+    wire = b"".join(pack("<qqq", *v) for group in (f.x, f.p, g.kick) for v in group)
+    wire += pack("<q", 94) + b"".join(pack("<qqq", i, j, 33) for i, j in r.GA_PAIRS) + pack("<q", 0)
+    meta = h.canonical([8, rows, [], [0] * 8, exchange])
+    return hashlib.sha256(h.DOMAIN + key + pack("<Q", len(meta)) + meta + wire).hexdigest()
+
+
+def test_ga_prefix_without_native() -> None:
+    audits = r.eb_read(Path("runs") / f"{r.GA_NAME}_audit.tsv")
+    for row in audits:
+        assert _ga_initial_block(int(row["T"]), int(row["rep"])) == row["first_chain"]

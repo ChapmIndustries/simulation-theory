@@ -1,4 +1,4 @@
-"""Registered RM-26 series and RM-32. Only analysis and the clock use floats."""
+"""Registered RM-26 series and RM-32/33. Only analysis and the clock use floats."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from simtheory import qct
 from simtheory.contracts import heat_bath as bath
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts.reactive_md import nitrogen as air
+from simtheory.contracts.reactive_md import zeldovich_saddle as law21
 
 PIN = "4737b30f96c91cdacc92a681a30db57fa555102140b19fdf04ecc43558417d62"
 RATES = "bb2f890151e9fba5ef79e36db70807f5f6a1699d729aacb799c0b924bb3a1b0e"
@@ -38,9 +39,17 @@ def require_pins() -> None:
         h.check(hashlib.sha256(path.read_bytes()).hexdigest() == pin, str(path))
 
 
-def geometry(replica: int | None = None, ensemble_temp: int | None = None) -> air.Frame:
+def geometry(replica: int | None = None, ensemble_temp: int | None = None, *, rm33: bool = False) -> air.Frame:
     """Rejection on a periodic Cartesian grid. Axes from uniform integer balls."""
-    if ensemble_temp is not None:
+    kinds: tuple[int, ...]
+    side, cells_per_axis = SIDE, 8
+    if rm33:
+        if replica not in GA_REPS or replica is None or ensemble_temp is None:
+            raise ValueError("RM-33 arm")
+        rng, sp = Random(eb_seed(ensemble_temp, replica) - 10000), GA_SP
+        kinds = (5,) * 75 + (0,) * 8 + (2,) * 19 + (0,) * 4
+        side, cells_per_axis = GA_SIDE * b.Q, 4
+    elif ensemble_temp is not None:
         if replica is None:
             raise ValueError("missing replica")
         rng, sp = Random(eb_seed(ensemble_temp, replica) - 10000), EB_SP
@@ -54,15 +63,15 @@ def geometry(replica: int | None = None, ensemble_temp: int | None = None) -> ai
         kinds = (5,) * DD_N2 + (0,) * DD_N + (2,) * DD_O2 + (0,) * DD_O
     cells: dict[tuple[int, ...], list[tuple[b.Vector, int]]] = {}
     positions: list[b.Vector] = []
-    width = 8 * b.Q
+    width = side // cells_per_axis
     limits = (2 * b.Q, 3 * b.Q, 7 * b.Q // 2 if ensemble_temp is None else 29 * b.Q // 8)
     for kind in kinds:
         while True:
-            x = (rng.randrange(SIDE), rng.randrange(SIDE), rng.randrange(SIDE))
+            x = (rng.randrange(side), rng.randrange(side), rng.randrange(side))
             key = tuple(v // width for v in x)
-            near = product(*[[(u - 1) % 8, u, (u + 1) % 8] for u in key])
+            near = product(*[[(u - 1) % cells_per_axis, u, (u + 1) % cells_per_axis] for u in key])
             if all(
-                sum(((a - c + SIDE // 2) % SIDE - SIDE // 2) ** 2 for a, c in zip(x, y, strict=True))
+                sum(((a - c + side // 2) % side - side // 2) ** 2 for a, c in zip(x, y, strict=True))
                 > limits[2 if replica is None else int(bool(kind)) + int(bool(other))] ** 2
                 for cell in near
                 for y, other in cells.get(cell, ())
@@ -72,11 +81,11 @@ def geometry(replica: int | None = None, ensemble_temp: int | None = None) -> ai
         if not kind:
             positions.append(x)
             continue
-        if ensemble_temp is not None:
+        if ensemble_temp is not None and not rm33:
             dx = h.oxygen_stretch(rng, ensemble_temp)
             for sign in (-1, 1):
                 positions.append(
-                    ((x[0] + sign * dx[0]) % SIDE, (x[1] + sign * dx[1]) % SIDE, (x[2] + sign * dx[2]) % SIDE)
+                    ((x[0] + sign * dx[0]) % side, (x[1] + sign * dx[1]) % side, (x[2] + sign * dx[2]) % side)
                 )
             continue
         while True:
@@ -89,9 +98,10 @@ def geometry(replica: int | None = None, ensemble_temp: int | None = None) -> ai
         axis = tuple(b.nearest(u * length * b.Q, 2 * r) for u in d)
         for sign in (-1, 1):
             positions.append(
-                ((x[0] + sign * axis[0]) % SIDE, (x[1] + sign * axis[1]) % SIDE, (x[2] + sign * axis[2]) % SIDE)
+                ((x[0] + sign * axis[0]) % side, (x[1] + sign * axis[1]) % side, (x[2] + sign * axis[2]) % side)
             )
-    return air.Frame(SIDE, sp, tuple(positions), (b.ZERO,) * len(sp))
+    cls = law21.Frame if rm33 else air.Frame
+    return cls(side, sp, tuple(positions), (b.ZERO,) * len(sp))
 
 
 def forecast(temp: int, source: str, count: int, mean_n: Fraction) -> Record:
@@ -1299,26 +1309,31 @@ def fe_exchange(k6: float, k7: float) -> tuple[float, float, float, float, float
     return n, o, n2, o2, no
 
 
+def _air_solution(total_n: int, total_o: int, bnn: float, boo: float, bno: float) -> tuple[float, ...]:
+    # For fixed x = NO, free atom a solves a + 2 b_aa a² = remaining.
+    # Both free populations decrease as x increases, so the root is unique.
+    def free(remaining: float, assoc: float) -> float:
+        return 2 * remaining / (1 + math.sqrt(1 + 8 * assoc * remaining))
+
+    lo, hi = 0.0, float(min(total_n, total_o))
+    for _ in range(100):
+        no = (lo + hi) / 2
+        n, o = free(total_n - no, bnn), free(total_o - no, boo)
+        if no < bno * n * o:
+            lo = no
+        else:
+            hi = no
+    n2, o2 = bnn * n**2, boo * o**2
+    return n, o, n2, o2, no
+
+
 def fe_equilibrium(temp: int, source: str, *, exchange: bool = False) -> Record:
     """Fixed T,V. Default permits net association. Exchange is a separate constrained comparison."""
     k6, k7, bnn, boo, bno = fe_constants(temp, source)
     if exchange:
         n, o, n2, o2, no = fe_exchange(k6, k7)
     else:
-        # For fixed x = NO, free atom a solves a + 2 b_aa a² = remaining.
-        # Both free populations decrease as x increases, so the root is unique.
-        def free(remaining: float, assoc: float) -> float:
-            return 2 * remaining / (1 + math.sqrt(1 + 8 * assoc * remaining))
-
-        lo, hi = 0.0, float(min(EB_N, 2 * EB_O2))
-        for _ in range(100):
-            no = (lo + hi) / 2
-            n, o = free(EB_N - no, bnn), free(2 * EB_O2 - no, boo)
-            if no < bno * n * o:
-                lo = no
-            else:
-                hi = no
-        n2, o2 = bnn * n**2, boo * o**2
+        n, o, n2, o2, no = _air_solution(EB_N, 2 * EB_O2, bnn, boo, bno)
     h.check(abs(n + 2 * n2 + no - EB_N) < 1e-9, "N reference residual")
     h.check(abs(o + 2 * o2 + no - 2 * EB_O2) < 1e-9, "O reference residual")
     h.check(math.isclose(no * n / (o * n2), k6, rel_tol=1e-12), "K6 reference residual")
@@ -1559,6 +1574,604 @@ def fe_analyze(root: Path) -> None:
     print("RM-32 law 16 dry run", "FAIL" if "FAIL" in verdicts else "PASS" if verdicts == {"PASS"} else "INCONCLUSIVE")
 
 
+GA_NAME = "2026-12-31_rm33"
+GA_PIN = "96cceaaebd651320b01903e165971399afbf7c35123c677410a29466f17e7b17"
+GA_SIDE, GA_N, GA_O = 28, 158, 42
+GA_SP = (air.N,) * GA_N + (b.O,) * GA_O
+GA_PAIRS = tuple((i, i + 1) for i in (*range(0, 150, 2), *range(158, 196, 2)))
+GA_SPECIES = FE_FIELDS[:5]
+GA_PERIOD, GA_BINS, GA_CPU = 1024, 192, 1480
+GA_REPS = range(4)
+GA_MASSES = (air.MASS[air.N], air.MASS[b.O])
+GA_MOL_MASS = (*GA_MASSES, 2 * GA_MASSES[0], 2 * GA_MASSES[1], sum(GA_MASSES))
+
+
+def ga_pins() -> None:
+    fe_pins()
+    for suffix, pin in (
+        ("rm33_REGISTRATION.md", GA_PIN),
+        ("rm30_thermo.tsv", FE_THERMO_PIN),
+        ("rm31_rates.tsv", "6d853407d5ef9d3e88f4d8996a492fc933ec9805ca8463094a79d3b2bae81f16"),
+        ("rm32_series.tsv", "07fa00f61394069e34332b86e156e9a3d959556c9ee1ee660a8fd3655219e16e"),
+        ("rm32_scores.tsv", "b757e9e37856776db5146bc3aa3a51d80cd6e0b3ad13fb28770d9b84b6fdbd54"),
+    ):
+        h.check(hashlib.sha256(Path("runs/2026-12-31_" + suffix).read_bytes()).hexdigest() == pin, suffix)
+    h.check((law21.LAW, law21.RULESET) == (21, 0x434D0014), "wrong surface")
+
+
+def ga_reference(temp: int, source: str) -> Record:
+    """Absolute association constants close the two exchange equations."""
+    k6, k7, nn, oo, no = fe_constants(temp, "model" if source == "bare" else source)
+    if source == "bare":
+        row = next(r for r in eb_read(FE_THERMO) if int(r["T"]) == temp)
+        qo = float(row["QO"])
+        nn, oo, no = nn * 16, oo * qo**2 / 3, no * 4 * qo / float(row["QNO"])
+        k6, k7 = no / nn, no / oo
+    nn, oo, no = (v * (64 / GA_SIDE) ** 3 for v in (nn, oo, no))
+    counts = _air_solution(GA_N, GA_O, nn, oo, no)
+    m = _fe_moments(GA_N, GA_O, nn, oo, no)
+    n, o, n2, o2, x = counts
+    for left, right in (
+        (n + 2 * n2 + x, GA_N),
+        (o + 2 * o2 + x, GA_O),
+        (x * n / (n2 * o), k6),
+        (x * o / (n * o2), k7),
+        (m["NO_N"] / m["O_N2"], k6),
+        (m["NO_O"] / m["N_O2"], k7),
+    ):
+        h.check(math.isclose(left, right, rel_tol=1e-9), "RM-33 mass action")
+    out = dict(T=temp, source=source, K6=k6, K7=k7, Bnn=nn, Boo=oo, Bno=no)
+    out.update(zip(GA_SPECIES, counts, strict=True))
+    out.update(("finite_" + k, v) for k, v in m.items())
+    rates = {
+        int(r["case"]): float(r["k"]) for r in eb_read(Path("runs/2026-12-31_rm31_rates.tsv")) if int(r["T"]) == temp
+    }
+    for case, key in ((6, "O_N2"), (7, "N_O2"), (-7, "NO_O")):
+        out[f"per_ps_{case}"] = rates[case] * m[key] * 1e12 / GA_SIDE**3 if source == "model" else None
+    return out
+
+
+def ga_references() -> list[Record]:
+    ga_pins()
+    return [ga_reference(t, src) for t in TEMPS for src in ("model", "JANAF", "bare")]
+
+
+def ga_inventory(c: h.Census) -> h.Row:
+    n, o, n2, o2, no = len(c.free_n), len(c.free_o), c.n2, len(c.o2), len(c.no)
+    other_n, other_o = GA_N - n - 2 * n2 - no, GA_O - o - 2 * o2 - no
+    h.check(min(other_n, other_o) >= 0, "RM-33 residuals")
+    return n, o, n2, o2, no, other_n, other_o, n * o2, no * o
+
+
+GA_SUMS = (*FE_FIELDS, "N_O2", "NO_O", "K_N", "K_O")
+GA_COM = tuple(f"{name}_{s}" for name in ("samples", "p2") for s in GA_SPECIES)
+GA_ACCOUNT = ("heat_O", "heat_N", "Px_O", "Py_O", "Pz_O", "Px_N", "Py_N", "Pz_N")
+
+
+def ga_sample(snap: h.Snapshot, graph: set[b.Edge], inventory: h.Row) -> h.Row:
+    """Exact pre-contact particle counts and squared total centered momenta."""
+    pairs = h.isolated_pairs(snap, GA_SP)
+    u = b.plus(tuple(snap.vectors(1)), tuple(snap.vectors(2)))
+    used = {v for edge in graph for v in edge}
+    counts, p2 = [0] * 5, [0] * 5
+    for i, vec in enumerate(u):
+        if i not in used:
+            k = int(i >= GA_N)
+            counts[k] += 1
+            p2[k] += b.dot(vec, vec)
+    for i, j in pairs:
+        k = 2 if j < GA_N else 3 if i >= GA_N else 4
+        counts[k] += 1
+        p2[k] += sum((a + c) ** 2 for a, c in zip(u[i], u[j], strict=True))
+    h.check(tuple(counts) == inventory[:5], "RM-33 endpoint census")
+    return *counts, *p2
+
+
+def ga_boundary(snap: h.Snapshot, tick: int) -> None:
+    f = law21.Frame(GA_SIDE * b.Q, GA_SP, tuple(snap.vectors(0)), tuple(snap.vectors(1)), tick)
+    h.check(f.forces().kick == tuple(snap.vectors(2)), "RM-33 kick")
+    h.check(air._numerator(f) == snap.end[0] and f.momentum() == h.total_p(snap.end), "RM-33 E,P")
+
+
+def ga_counts(
+    graph: set[b.Edge],
+    counts: h.Row,
+    edits: tuple[h.Row, ...],
+    snap: h.Snapshot,
+    tick: int,
+) -> tuple[h.Row, h.Row]:
+    if not edits:
+        h.check(all((r[10], r[13], r[9]) == (counts[0], counts[1], counts[4]) for r in snap.rows[1:]), "census")
+        return counts, tuple(v * 8 for v in counts)
+    changes = iter(h.census_changes(GA_SP, tuple(graph), edits))
+    next(changes)
+    updated = {c.tick: ga_inventory(c) for c in changes}
+    for t, add, i, j in edits:
+        h.check(tick < t <= tick + 8 and add in (0, 1), "law 21 observer")
+        (graph.add if add else graph.remove)((i, j))
+    phases: list[h.Row] = []
+    for t, row in enumerate(snap.rows[1:], tick + 1):
+        counts = updated.get(t, counts)
+        h.check((row[10], row[13], row[9]) == (counts[0], counts[1], counts[4]), "change census")
+        phases.append(counts)
+    return counts, tuple(map(sum, zip(*phases, strict=True)))
+
+
+def ga_run(task: tuple[Path, int, int]) -> None:
+    root, temp, rep = task
+    started = time.process_time()
+    ga_pins()
+    seed = eb_seed(temp, rep)
+    initial = geometry(rep, temp, rm33=True)
+    h.check(isinstance(initial, law21.Frame), "RM-33 requires saddle")
+    engine = h.Engine(initial, temp, seed)
+    try:
+        ga_integrate(root, temp, rep, seed, initial, engine, started)
+    finally:
+        engine.close()
+
+
+def ga_integrate(
+    root: Path,
+    temp: int,
+    rep: int,
+    seed: int,
+    initial: air.Frame,
+    engine: h.Engine,
+    started: float,
+) -> None:
+    stem = f"{temp}_{rep}"
+    rule = bath.SpeciesRadialLaw(seed, GA_PERIOD, temp, temp)
+    snap = engine.run(0)
+    ga_boundary(snap, 0)
+    graph = set(GA_PAIRS)
+    h.check(not engine.observe() and set(h.isolated_pairs(snap, GA_SP)) == graph, "RM-33 genesis")
+    counts = ga_inventory(next(h.census_changes(GA_SP, GA_PAIRS, ())))
+    chain = hashlib.sha256(
+        b"st-rm33-law21" + bytes.fromhex(GA_PIN) + bytes.fromhex(initial.root()) + h.canonical((temp, seed))
+    ).digest()
+    origin: h.Row = ()
+    account: h.Row = (0,) * 8
+    init: h.Row = ()
+    tick = 0
+    bins: list[Record] = []
+    path = root / f"{stem}_raw.tsv"
+    with path.open("xb") as dst, (root / f"{stem}_edits.tsv").open("x") as changes:
+        dst.write(b"tick\tchain\tdefect\tmax_abs\tphase_sums\tend\theat_recoil_delta\tcom\tedits\n")
+        changes.write("tick\tadd\ti\tj\n")
+        for index in range(1, GA_BINS + 1):
+            sums = [0] * len(GA_SUMS)
+            moments = [0] * len(GA_COM)
+            peak = 0
+            for _ in range(EB_STEPS // 8):
+                if time.process_time() - started >= GA_CPU:
+                    break
+                prev = snap.end
+                delta: h.Row = ()
+                sample: h.Row = ()
+                momentum = None
+                if tick % GA_PERIOD == 0:
+                    draw = h.draw_row(rule, GA_SP, tick, temp)
+                    momentum, delta = h.contact(snap, GA_SP, draw, True)
+                    if tick:
+                        account = tuple(a + d for a, d in zip(account, delta, strict=True))
+                    else:
+                        init = delta
+                snap = engine.run(8, momentum)
+                h.check(not engine.events, "entry on saddle")
+                if delta:
+                    h.check_contact(prev, snap.rows[0], delta)
+                else:
+                    h.check(prev == snap.rows[0], "boundary")
+                if not tick:
+                    origin = snap.rows[0]
+                errors = tuple(h.audit(row, origin, account) for row in snap.rows)
+                high = max(map(abs, errors))
+                peak = max(peak, high)
+                edits = tuple(h.observations(engine.observe()))
+                for e in edits:
+                    changes.write("\t".join(map(str, e)) + "\n")
+                counts, occ = ga_counts(graph, counts, edits, snap, tick)
+                tick += 8
+                total = (*occ, sum(r[2] for r in snap.rows[1:]), sum(r[1] for r in snap.rows[1:]))
+                for j, v in enumerate(total):
+                    sums[j] += v
+                if tick % GA_PERIOD == 0:
+                    sample = ga_sample(snap, graph, counts)
+                    for j, v in enumerate(sample):
+                        moments[j] += v
+                chain = h.commit(chain, tick, snap, list(edits), account, delta)
+                dst.write(
+                    b"\t".join(
+                        (
+                            str(tick).encode(),
+                            chain.hex().encode(),
+                            str(errors[-1]).encode(),
+                            str(high).encode(),
+                            h.canonical(total),
+                            h.canonical(counts[:7]),
+                            h.canonical(delta),
+                            h.canonical(sample),
+                            h.canonical(edits),
+                        )
+                    )
+                    + b"\n"
+                )
+            else:
+                if index == 1 or index % 32 == 0:
+                    ga_boundary(snap, tick)
+                data: Record = dict(
+                    T=temp,
+                    rep=rep,
+                    seed=seed,
+                    bin=index,
+                    tick=tick,
+                    chain=chain.hex(),
+                    max_defect=peak,
+                    defect=errors[-1],
+                    raw_bytes=dst.tell(),
+                )
+                data.update(zip(FE_FIELDS, counts[:7], strict=True))
+                data.update(zip(GA_ACCOUNT, account, strict=True))
+                data.update(zip(GA_COM, moments, strict=True))
+                data.update(("sum_" + k, v) for k, v in zip(GA_SUMS, sums, strict=True))
+                bins.append(data)
+                dst.flush()
+                if index == 1 or index % 16 == 0:
+                    print(stem, index, "cpu_s", round(time.process_time() - started, 3), flush=True)
+                continue
+            break
+    h.check(bool(bins), "no bins")
+    ga_boundary(snap, tick)
+    save(root / f"{stem}_bins.tsv", bins)
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    summary = dict(
+        T=temp,
+        rep=rep,
+        seed=seed,
+        genesis=initial.root(),
+        initial_delta=h.canonical(init).decode(),
+        bins=len(bins),
+        ticks=tick,
+        chain=chain.hex(),
+        raw_bytes=path.stat().st_size,
+        raw_sha256=digest,
+        cpu_seconds=round(time.process_time() - started, 6),
+    )
+    save(root / f"{stem}_audit.tsv", [summary])
+    print(stem, "complete", h.canonical(summary).decode(), flush=True)
+
+
+def ga_events(sp: air.Species, initial: tuple[b.Edge, ...], edits: list[h.Row], start: int, stop: int) -> list[h.Row]:
+    """Only the registered 2048-phase window decides RM-33."""
+    return [e for e in _ga_replacements(sp, initial, edits, start, stop) if e[1] - e[0] <= 2048]
+
+
+def _ga_replacements(
+    sp: air.Species, initial: tuple[b.Edge, ...], edits: list[h.Row], start: int, stop: int
+) -> list[h.Row]:
+    """Same-ID replacements wholly in (start, stop], including quiet margins.
+
+    Replay from genesis even for a late window. Each history entry holds
+    (tick, gain, partner, prior degree). Histories are ordered by tick only.
+    """
+    from bisect import bisect_left, bisect_right
+    from itertools import pairwise
+    from operator import itemgetter
+
+    h.check(0 <= start < stop and set(sp) <= {air.N, b.O}, "event window or species")
+    graph = set(initial)
+    degree = [0] * len(sp)
+    h.check(len(graph) == len(initial), "duplicate initial edge")
+    for i, j in initial:
+        h.check(0 <= i < j < len(sp) and not degree[i] and not degree[j], "initial dimers")
+        degree[i] = degree[j] = 1
+    history: list[list[h.Row]] = [[] for _ in sp]
+    previous = 0
+    seen: set[b.Edge] = set()
+    for tick, gain, i, j in edits:
+        h.check(0 < tick >= previous and gain in (0, 1) and 0 <= i < j < len(sp), "event edit")
+        if tick != previous:
+            seen.clear()
+        previous = tick
+        edge = i, j
+        h.check(edge not in seen and (edge in graph) != bool(gain), "event transition")
+        seen.add(edge)
+        if gain:
+            graph.add(edge)
+        else:
+            graph.remove(edge)
+        for u, v in ((i, j), (j, i)):
+            history[u].append((tick, gain, v, degree[u]))
+            degree[u] += 2 * gain - 1
+
+    events: list[h.Row] = []
+    by_tick = itemgetter(0)
+    for center, changes in enumerate(history):
+        if sp[center] != b.O:
+            continue
+        for (first, gain, i, _), (last, added, j, _) in pairwise(changes):
+            lo, hi = first - 128, last + 128
+            if lo <= start or hi > stop or gain == added or sp[i] == sp[j]:
+                continue
+            # The only permitted edits in the padded interval are this pair.
+            # Valid replay plus these initial degrees imply the exact incoming
+            # and outgoing isolated species, even if gain precedes loss.
+            for atom, count, before in ((center, 2, 1), (i, 1, 1 - gain), (j, 1, 1 - added)):
+                rows = history[atom]
+                left = bisect_left(rows, lo, key=by_tick)
+                right = bisect_right(rows, hi, key=by_tick)
+                if right - left != count or rows[left][3] != before:
+                    break
+            else:
+                n, o, forward = (i, j, gain) if sp[i] == air.N else (j, i, added)
+                events.append((first, last, forward, n, center, o))
+    return sorted(events)
+
+
+def ga_gap_audit(path: Path, edits: dict[tuple[int, int], list[h.Row]], start: int, end: int) -> None:
+    """Post hoc description of candidates excluded by lag alone. Never used for scoring."""
+    with path.open("x") as dst:
+        dst.write("T\trep\tfirst\tlast\tforward\tN\tshared_O\tother_O\tlate\tgap\tgap_fs\toverlap\tcontacts\n")
+        for (temp, rep), changes in sorted(edits.items()):
+            for e in _ga_replacements(GA_SP, GA_PAIRS, changes, 0, end):
+                first, last, _, _, center, _ = e
+                gap = last - first
+                if gap <= 2048:
+                    continue
+                # A gain before a release leaves both buffered links present.
+                (overlap,) = (gain for t, gain, i, j in changes if t == first and center in (i, j))
+                contacts = (last - 1) // GA_PERIOD - (first - 1) // GA_PERIOD
+                row = (temp, rep, *e, int(first - 128 > start), gap, gap * qct.DT, overlap, contacts)
+                dst.write("\t".join(map(str, row)) + "\n")
+
+
+def ga_simulate(root: Path, jobs: int) -> None:
+    from concurrent.futures import ProcessPoolExecutor
+
+    with ProcessPoolExecutor(max_workers=min(2 * len(GA_REPS), jobs)) as pool:
+        list(pool.map(ga_run, [(root, t, i) for i in GA_REPS for t in TEMPS]))
+
+
+def ga_rows(path: Path) -> list[Record]:
+    return [{k: v if k == "chain" else int(v) for k, v in row.items()} for row in eb_read(path)]
+
+
+def ga_verify(root: Path, stem: str, rows: list[Record], audit: Record) -> list[h.Row]:
+    """Read the raw table again, independently of the native engine and the bin accumulator."""
+    import json
+
+    edits: list[h.Row] = []
+    account = [0] * 8
+    digest = hashlib.sha256()
+    n = 0
+    with (root / f"{stem}_raw.tsv").open("rb") as stream:
+        digest.update(stream.readline())
+        for n, line in enumerate(stream, 1):
+            digest.update(line)
+            tick, chain, defect, peak, phase_raw, end_raw, delta_raw, sample_raw, edits_raw = line.split(b"\t")
+            t = n * 8
+            if n == 1:
+                audit["first_chain"] = chain.decode()
+            if (t - 8) % EB_STEPS == 0:
+                sums = [0] * len(GA_SUMS)
+                moments = [0] * len(GA_COM)
+                high = 0
+            h.check(int(tick) == t and abs(int(defect)) <= int(peak) <= air.DEN // 10, "block audit")
+            high = max(high, int(peak))
+            phase, end = json.loads(phase_raw), json.loads(end_raw)
+            h.check(all(type(v) is int and v >= 0 for v in phase + end), "phase integers")
+            for values, duration in ((phase, 8), (end, 1)):
+                h.check(values[0] + 2 * values[2] + values[4] + values[5] == GA_N * duration, "N supply")
+                h.check(values[1] + 2 * values[3] + values[4] + values[6] == GA_O * duration, "O supply")
+            for j, amount in enumerate(phase):
+                sums[j] += amount
+            if (t - 8) % GA_PERIOD == 0:
+                delta = json.loads(delta_raw)
+                if t == 8:
+                    h.check(delta == json.loads(audit["initial_delta"]), "initial delta")
+                else:
+                    account = [v + d for v, d in zip(account, delta, strict=True)]
+            else:
+                h.check(delta_raw == b"[]", "extra bath")
+            if t % GA_PERIOD == 0:
+                sample = json.loads(sample_raw)
+                h.check(sample[:5] == end[:5] and all(v >= 0 for v in sample), "particle sample")
+                moments = [u + v for u, v in zip(moments, sample, strict=True)]
+            else:
+                h.check(sample_raw == b"[]", "extra sample")
+            if edits_raw != b"[]\n":
+                for change in json.loads(edits_raw):
+                    h.check(t - 8 < change[0] <= t, "edit time")
+                    edits.append(tuple(change))
+            if t % EB_STEPS == 0:
+                row = rows[t // EB_STEPS - 1]
+                h.check(row["tick"] == t and row["raw_bytes"] == stream.tell(), "bin extent")
+                h.check(row["defect"] == int(defect) and row["max_defect"] == high, "bin energy")
+                h.check(row["chain"] == chain.decode(), "bin chain")
+                for keys, values in ((GA_ACCOUNT, account), (GA_COM, moments), (FE_FIELDS, end)):
+                    h.check([row[k] for k in keys] == values, "bin ledger")
+                h.check([row["sum_" + k] for k in GA_SUMS] == sums, "bin phase sums")
+        h.check(audit["raw_sha256"] == digest.hexdigest() and stream.tell() == int(audit["raw_bytes"]), "raw hash")
+    h.check(n * 8 == int(audit["ticks"]) and len(rows) == n * 8 // EB_STEPS == int(audit["bins"]), "length")
+    h.check(n > 0 and chain.decode() == audit["chain"], "final chain")
+    sidecar = [tuple(map(int, x.values())) for x in eb_read(root / f"{stem}_edits.tsv")]
+    h.check(edits == sidecar, "buffered edge edits")
+    return edits
+
+
+def ga_thermal(total_p2: int, mass: int, observations: int) -> float | None:
+    """COM kinetic temperature, in the same cross units as temperature()."""
+    if not observations:
+        return None
+    return float(Fraction(2 * total_p2 * bath.KB_DEN, 3 * 1024 * b.U * mass * observations * bath.KB_NUM))
+
+
+def ga_window(rows: list[Record]) -> Record:
+    """Combine sums before ratios. Missing particle samples have no temperature."""
+    out: Record = {}
+    steps = len(rows) * EB_STEPS
+    for k in FE_FIELDS:
+        out["mean_" + k] = sum(p["sum_" + k] for p in rows) / steps
+    for k in ("N_O2", "NO_O"):
+        out["pairs_" + k] = sum(p["sum_" + k] for p in rows)
+    for k, count in (("N", GA_N), ("O", GA_O)):
+        out["element_" + k] = temperature(sum(p["sum_K_" + k] for p in rows), steps, count)
+    for k, mass in zip(GA_SPECIES, GA_MOL_MASS, strict=True):
+        samples = sum(p["samples_" + k] for p in rows)
+        out["samples_" + k] = samples
+        out["T_" + k] = ga_thermal(sum(p["p2_" + k] for p in rows), mass, samples)
+    return out
+
+
+def ga_balance(counts: list[tuple[int, int]]) -> Record:
+    """SE conditional on the number of exchanges. Replica SE estimates dispersion of the sum."""
+    import statistics
+
+    if len(counts) < 2 or any(type(v) is not int or v < 0 for pair in counts for v in pair):
+        raise ValueError("independent count pairs")
+    f, r = map(sum, zip(*counts, strict=True))
+    n = f + r
+    se = math.sqrt(n)
+    replica_se = statistics.stdev([a - c for a, c in counts]) * math.sqrt(len(counts))
+    contributors = sum(a + c > 0 for a, c in counts)
+    gate = "NA" if not n else "PASS" if (f - r) ** 2 <= 9 * n else "FAIL"
+    return dict(
+        F=f,
+        R=r,
+        SE=se,
+        z=(f - r) / se if n else None,
+        replica_SE=replica_se,
+        contributors=contributors,
+        balance_gate=gate,
+        powered=n >= 20 and contributors >= 2,
+    )
+
+
+def ga_classify(temp: int, row: Record) -> str:
+    temps = [row["T_" + s] for s in GA_SPECIES] + [row["element_N"], row["element_O"]]
+    row["thermal"] = all(v is not None and 97 * temp <= 100 * v <= 103 * temp for v in temps)
+    row["inventory"] = row["mean_other_N"] + row["mean_other_O"] <= 0.05 * len(GA_SP)
+    row["exposed"] = min(row["pairs_N_O2"], row["pairs_NO_O"]) > 0
+    row["plateau"] = row["drift_NO"] <= 0.2
+    row["NO_ratio"] = row["mean_NO"] / row["model_NO"]
+    row["NO_gate"] = "PASS" if 0.5 <= row["NO_ratio"] <= 2 else "FAIL"
+    if not all(row[k] for k in ("powered", "thermal", "inventory", "exposed", "plateau")):
+        return "INCONCLUSIVE"
+    return "PASS" if row["NO_gate"] == row["balance_gate"] == "PASS" else "FAIL"
+
+
+def ga_score(temp: int, bins: int, rows: list[Record], counts: list[tuple[int, int]]) -> Record:
+    import statistics
+
+    h.check(bins >= 8 and bins % 8 == 0 and len(counts) == len(GA_REPS), "insufficient RM-33 bins or replicas")
+    late = [p for p in rows if 3 * bins // 4 < p["bin"] <= bins]
+    h.check(
+        sorted((p["rep"], p["bin"]) for p in late) == list(product(GA_REPS, range(3 * bins // 4 + 1, bins + 1))),
+        "incomplete window",
+    )
+    a, c = (ga_window([p for p in late if (p["bin"] > 7 * bins // 8) == second]) for second in (False, True))
+    row = dict(
+        T=temp,
+        bins=bins,
+        late_ps=bins * EB_STEPS * qct.DT / 4000,
+        model_NO=ga_reference(temp, "model")["NO"],
+        **ga_window(late),
+        **ga_balance(counts),
+    )
+    for key in ("N", "O", "NO"):
+        x, y = a["mean_" + key], c["mean_" + key]
+        row["first_" + key], row["second_" + key] = x, y
+        row["drift_" + key] = abs(x - y) * 2 / (x + y) if x + y else 0
+    no = [ga_window([p for p in late if p["rep"] == i])["mean_NO"] for i in GA_REPS]
+    row["NO_replica_SE"] = statistics.stdev(no) / math.sqrt(len(no))
+    row["result"] = ga_classify(temp, row)
+    return row
+
+
+def ga_analyze(root: Path) -> None:
+    ga_pins()
+    audits: list[Record] = []
+    edits: dict[tuple[int, int], list[h.Row]] = {}
+    series: dict[int, list[Record]] = {t: [] for t in TEMPS}
+    for temp, rep in product(TEMPS, GA_REPS):
+        stem = f"{temp}_{rep}"
+        (audit,) = eb_read(root / f"{stem}_audit.tsv")
+        rows = ga_rows(root / f"{stem}_bins.tsv")
+        h.check(audit["genesis"] == geometry(rep, temp, rm33=True).root(), "genesis hash")
+        h.check(
+            all(
+                (r["T"], r["rep"], r["seed"], r["bin"]) == (temp, rep, eb_seed(temp, rep), i)
+                for i, r in enumerate(rows, 1)
+            ),
+            "series identity",
+        )
+        edits[temp, rep] = ga_verify(root, stem, rows, audit)
+        series[temp].extend(rows)
+        audits.append(audit)
+        print("verified", stem, audit["raw_sha256"], flush=True)
+    span = min(int(p["bins"]) for p in audits) // 8 * 8
+    h.check(span >= 8, "INCONCLUSIVE: fewer than eight complete common bins")
+    end = span * EB_STEPS
+    start = end * 3 // 4
+    prefix = root / GA_NAME
+    scores: list[Record] = []
+    replicas: list[Record] = []
+    approach: list[Record] = []
+    with Path(f"{prefix}_edits.tsv").open("x") as dst, Path(f"{prefix}_events.tsv").open("x") as log:
+        dst.write("T\trep\ttick\tadd\ti\tj\n")
+        log.write("T\trep\tfirst\tlast\tforward\tN\tshared_O\tother_O\tlate\n")
+        for temp in TEMPS:
+            data = series[temp]
+            save(Path(f"{prefix}_series_{temp}.tsv"), data)
+            counts: list[tuple[int, int]] = []
+            for rep in GA_REPS:
+                history = edits[temp, rep]
+                for change in history:
+                    dst.write("\t".join(map(str, (temp, rep, *change))) + "\n")
+                events = ga_events(GA_SP, GA_PAIRS, history, 0, end)
+                late = ga_events(GA_SP, GA_PAIRS, history, start, end)
+                for e in events:
+                    log.write("\t".join(map(str, (temp, rep, *e, int(e in late)))) + "\n")
+                f = sum(e[2] for e in late)
+                counts.append((f, len(late) - f))
+                r = [p for p in data if p["rep"] == rep and p["bin"] <= span]
+                obs = ga_window(r[3 * span // 4 :])
+                all_f = sum(e[2] for e in events)
+                replicas.append(
+                    dict(
+                        T=temp,
+                        rep=rep,
+                        full_F=all_f,
+                        full_R=len(events) - all_f,
+                        F=f,
+                        R=len(late) - f,
+                        max_defect_eV=max(p["max_defect"] for p in r) / air.DEN,
+                        heat_eV=(r[-1]["heat_N"] + r[-1]["heat_O"]) / air.DEN,
+                        **obs,
+                    )
+                )
+            for index in range(1, span + 1):
+                points = [p for p in data if p["bin"] == index]
+                obs = ga_window(points)
+                approach.append(
+                    dict(T=temp, bin=index, end_ps=index * EB_STEPS * qct.DT / 1000, late=index > 3 * span // 4, **obs)
+                )
+            scores.append(ga_score(temp, span, data, counts))
+            print(h.canonical(scores[-1]).decode())
+    for name, table in (("audit", audits), ("replicas", replicas), ("approach", approach), ("scores", scores)):
+        save(Path(f"{prefix}_{name}.tsv"), table)
+    ga_gap_audit(Path(f"{prefix}_excluded.tsv"), edits, start, end)
+    print("RM-33", ga_verdict(scores))
+
+
+def ga_verdict(scores: list[Record]) -> str:
+    h.check(tuple(s["T"] for s in scores) == TEMPS, "both temperatures required")
+    results = {r["result"] for r in scores}
+    return "INCONCLUSIVE" if "INCONCLUSIVE" in results else "PASS" if results == {"PASS"} else "FAIL"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
@@ -1568,12 +2181,24 @@ def main() -> None:
     mode.add_argument("--rm26b", action="store_true")
     mode.add_argument("--rm26c", action="store_true")
     mode.add_argument("--rm32", action="store_true")
+    mode.add_argument("--rm33", action="store_true")
     parser.add_argument("--stage", choices=("all", "reproduce", "simulate", "analyze", "references"), default="all")
     args = parser.parse_args()
-    if args.stage == "references" and not args.rm32:
-        parser.error("references requires --rm32")
+    if args.stage == "references" and not (args.rm32 or args.rm33):
+        parser.error("references requires --rm32 or --rm33")
     root = args.directory
     root.mkdir(parents=True, exist_ok=True)
+    if args.rm33:
+        if args.stage == "reproduce" or args.cache or args.jobs < 1:
+            parser.error("use --rm33 with positive jobs and no cache or reproduce stage")
+        ga_pins()
+        if args.stage in ("all", "references"):
+            save(root / f"{GA_NAME}_equilibrium.tsv", ga_references())
+        if args.stage in ("simulate", "all"):
+            ga_simulate(root, args.jobs)
+        if args.stage in ("analyze", "all"):
+            ga_analyze(root)
+        return
     if args.rm32:
         if args.stage == "reproduce" or args.cache or args.jobs < 1:
             parser.error("use --rm32 with a positive job count, no cache and no historical control")

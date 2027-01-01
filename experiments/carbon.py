@@ -66,11 +66,14 @@ def _arm(g: Random, kind: int, kt: float) -> b.Vector:
             return v
 
 
-def launch(temp: int, i: int, *, saddle: bool = False, path: bool = False) -> tuple[c.Frame, float, float]:
+def launch(temp: int, i: int, *, saddle: bool = False, path: bool = False,
+           fresh: bool = False) -> tuple[c.Frame, float, float]:
     """Two independent internal canonical pairs and flux-weighted relative motion."""
     if path and saddle:
         raise ValueError("multiple carbon laws")
-    g = Random(ea_seed(temp, i) if path else db_seed(temp, i) if saddle else seed(temp, i))
+    if fresh and not path:
+        raise ValueError("RM-27e requires HOCO_PATH")
+    g = Random(ge_seed(temp, i) if fresh else ea_seed(temp, i) if path else db_seed(temp, i) if saddle else seed(temp, i))
     kt = qct.KB * temp
     impact = RADIUS * math.sqrt(g.random())
     energy = -kt * (math.log(1 - g.random()) + math.log(1 - g.random()))
@@ -289,18 +292,19 @@ def survival(events: list[tuple[int, bool]]) -> tuple[list[float | None], list[f
     return quantiles, tails
 
 
-def read_raw(path: Path, *, saddle: bool = False, ea: bool = False) -> dict[int, list[dict[str, str]]]:
-    if ea and saddle:
+def read_raw(path: Path, *, saddle: bool = False, ea: bool = False, ge: bool = False) -> dict[int, list[dict[str, str]]]:
+    if sum((ea, saddle, ge)) > 1:
         raise ValueError("multiple carbon laws")
     groups: dict[int, list[dict[str, str]]] = {t: [] for t in PLAN}
     roots: set[str] = set()
     with path.open(encoding="ascii", newline="") as f:
         reader = csv.DictReader(f, delimiter="\t")
-        if reader.fieldnames != (RAW+EXTRA if saddle else RAW):
+        if reader.fieldnames != (GE_FIELDS if ge else RAW+EXTRA if saddle else RAW):
             raise ValueError("header")
-        plan = EA_PLAN if ea else DB_PLAN if saddle else PLAN
+        plan = GE_PLAN if ge else EA_PLAN if ea else DB_PLAN if saddle else PLAN
+        limit = math.floor(GE_STAGES[-1]/qct.DT) if ge else LIMIT
         for row, (temp, i) in zip(reader, ((t, j) for t, n in plan.items() for j in range(n)), strict=True):
-            expected = ea_seed(temp, i) if ea else db_seed(temp, i) if saddle else seed(temp, i)
+            expected = ge_seed(temp, i) if ge else ea_seed(temp, i) if ea else db_seed(temp, i) if saddle else seed(temp, i)
             if (int(row["T"]), int(row["index"]), int(row["seed"])) != (temp, i, expected):
                 raise ValueError("trajectory order")
             root = row["start_root"]
@@ -316,10 +320,12 @@ def read_raw(path: Path, *, saddle: bool = False, ea: bool = False) -> dict[int,
                 or not 0 <= spells <= total or bool(spells) != bool(first) or bool(first) != bool(total)
                 or (status == 1 and (links != 3 or contact < 0 or ticks < contact + WAIT))
                 or (status == 0 and links not in (18, 33))
-                or (status == 2 and (contact < 0 or ticks != contact + LIMIT))
+                or (status == 2 and (contact < 0 or ticks != contact + limit))
                 or (status == 3 and (contact != -1 or ticks != 3*LIMIT))
                 or drift < 0 or not abs(float(row["delta_eV"])) <= (drift + 12) / c.F <= 0.1):
                 raise ValueError("invalid record")
+            if ge:
+                _ge_validate(row)
             groups[temp].append(row)
     return groups
 
@@ -955,15 +961,322 @@ def fa_extend(path: Path, prefix: Path, workers: int) -> None:
     fa_score(groups, stages, prefix)
 
 
+GE = Path("runs/2026-12-31_rm27e")
+GE_PIN = "75a99b8517501bef92b4298e1ce58e97e43843389895e7006bc444a968fa7760"
+GE_BRANCH_PIN = "aff742a17ad94d8a6e5b16280892caad559de685e9a5aac413b777ed48d22d94"
+GE_STAGES = FA_STAGES[:4]
+GE_PLAN = {1000: 24000, 1500: 16000, 2000: 12000}
+GE_FIELDS = RAW + ["deadline_fs", "timeout_mask", "resident_mask"]
+
+
+def check_ge() -> None:
+    check_fa()
+    for path, pin in (
+        (Path(f"{GE}_REGISTRATION.md"), GE_PIN),
+        (Path(f"{GE}_branch_REGISTRATION.md"), GE_BRANCH_PIN),
+        (Path("experiments/carbon.cpp"), "f698ccb0a9daa5613d7ac7ffc595153426a4b446dcfdb474382e22b52259f39a"),
+        (Path("src/simtheory/contracts/reactive_md/hoco_path.py"),
+         "7598f33cc6b6358a38f35486d08891646cf6a3d469a93fcd5ad6ae57a6a4e13b"),
+    ):
+        if hashlib.sha256(path.read_bytes()).hexdigest() != pin:
+            raise ValueError(f"RM-27e pin mismatch: {path}")
+
+
+def ge_seed(temp: int, i: int) -> int:
+    if type(temp) is not int or temp not in GE_PLAN or type(i) is not int or not 0 <= i < GE_PLAN[temp]:
+        raise ValueError("RM-27e index")
+    return 27420261231 * 10**7 + 1000 * temp + i
+
+
+def _ge_job(job: tuple[int, int]) -> tuple[object, ...]:
+    """Follow all contact timeouts. Preserve observer, absolute clock and staggered state."""
+    t, i = job
+    start, impact, energy = launch(t, i, path=True, fresh=True)
+    frame = start
+    initial = start.energy()
+    prior: tuple[int, ...] = ()
+    timeouts = residents = 0
+    for j, deadline in enumerate(GE_STAGES):
+        limit = math.floor(deadline/qct.DT)
+        stats, frame = fa_segment(frame, limit, prior)
+        if prior and (stats[2] != prior[2] or stats[10] < prior[10] or stats[12] != prior[12]
+                      or stats[3] < prior[3] or stats[5] < prior[5]
+                      or (prior[5] and (prior[5] > 1 or not prior[7]) and stats[6] != prior[6])):
+            raise ArithmeticError("RM-27e history")
+        change = frame.energy() - initial
+        if not abs(change) <= Fraction(stats[10]+12, c.F) <= Fraction(1, 10):
+            raise ArithmeticError("RM-27e energy")
+        if stats[1] != 2:
+            break
+        if stats[2] < 0 or stats[0]-stats[2] != limit:
+            raise ArithmeticError("RM-27e timeout")
+        prior = stats
+        timeouts |= 1 << j
+        if stats[7]:
+            residents |= 1 << j
+    return (t, i, ge_seed(t, i), impact, energy, start.root(), *stats[:11],
+            float(change), frame.root(), deadline, timeouts, residents)
+
+
+def ge_run(path: Path, workers: int) -> None:
+    """Produce canonical ordered raw rows, with a scratch journal in completion order."""
+    check_ge()
+    if path.exists() or not 1 <= workers <= 32:
+        raise ValueError("use a new RM-27e path and 1..32 workers")
+    _tables()
+    tasks = [(t, i) for i in range(max(GE_PLAN.values())) for t, n in GE_PLAN.items() if i < n]
+    journal = path.with_suffix(".partial")
+    records: dict[tuple[int, int], tuple[object, ...]] = {}
+    with journal.open("x", encoding="ascii", newline="") as stream, mp.get_context("fork").Pool(workers) as pool:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(GE_FIELDS)
+        for row in pool.imap_unordered(_ge_job, tasks, chunksize=4):
+            writer.writerow(row)
+            records[int(str(row[0])), int(str(row[1]))] = row
+            if len(records) % 1000 == 0:
+                stream.flush()
+                print("completed", len(records), flush=True)
+        pool.close()
+        pool.join()
+    _tsv(path, " ".join(GE_FIELDS), [records[key] for key in sorted(tasks)])
+    journal.unlink()
+
+
+def _ge_counts(origin: int, frequencies: tuple[float, ...], rotor: tuple[float, float, float],
+               well: bool) -> Iterator[tuple[int, list[int]]]:
+    """Yield energy origin and a reused array of state counts for J = 0,...,420."""
+    # Preserve decimal ties such as TS1 at K=50 (8610.5 cm^-1).
+    a, rb, rc = (Fraction(str(x)) for x in rotor)
+    mean = (rb+rc)/2
+    # Well index i represents an upper window edge, 50 above the bin centre.
+    origin -= 50 if well else 0
+    size = 40000-origin
+    vib = [0]*size
+    vib[0] = 1
+    for frequency in frequencies:
+        step = round(frequency)
+        for i in range(step, size):
+            vib[i] += vib[i-step]
+    for i in range(1, size):
+        vib[i] += vib[i-1]
+    if well:
+        for i in range(size-1, 100, -1):
+            vib[i] -= vib[i-101]
+    # At J=0 only K=0 contributes. Each subsequent J admits K=±J.
+    counts = vib.copy()
+    for j in range(421):
+        if j:
+            shift = round((a-mean)*j*j)
+            for i in range(size-shift):
+                counts[i+shift] += 2*vib[i]
+        yield origin+round(mean*j*(j+1)), counts
+
+
+def _ge_mixture(cells: list[tuple[int, int, float, float]], temp: int) -> tuple[float, float]:
+    """Median of the mixture of exponential survivals and eventual product probability."""
+    weights = [w*math.exp(-1.4387768775*e/temp) for e, w, _, _ in cells]
+    total = math.fsum(weights)
+    kinetics = [(w, cell[2]) for w, cell in zip(weights, cells, strict=True)]
+    branch = math.fsum(w*cell[3] for w, cell in zip(weights, cells, strict=True))/total
+    lo, hi = 0.0, 1e9
+    if math.fsum(w*math.exp(-k*hi) for w, k in kinetics) > total/2:
+        raise ArithmeticError("unbracketed RRKM median")
+    for _ in range(60):
+        mid = (lo+hi)/2
+        if math.fsum(w*math.exp(-k*mid) for w, k in kinetics) > total/2:
+            lo = mid
+        else:
+            hi = mid
+    return (lo+hi)/2, branch
+
+
+def ge_proxy() -> dict[int, tuple[float, float]]:
+    """Secondary RRKM estimate (fs, H+CO2 fraction). Never a published observation."""
+    # Nguyen et al., doi:10.1021/jz300443a SI, rovibrational data and Table S1.
+    # Order: trans, cis, TS1, TS2. Omit imaginary modes. Energies in kJ/mol.
+    modes_cm = (
+        (536.0050, 620.9276, 1085.7326, 1257.8806, 1894.8421, 3828.9101),
+        (577.6555, 603.9571, 1079.5105, 1313.4618, 1854.7858, 3664.1719),
+        (200.6920, 202.0826, 642.6287, 2143.4310, 3752.7140),
+        (519.4919, 648.6065, 947.4748, 1305.4485, 2165.8350),
+    )
+    rotors = ((5.5298, .3826, .3578), (4.6928, .3931, .3627),
+              (3.6640, .2264, .2132), (7.4417, .3689, .3515))
+    heat = (-123.24, -116.08, -2.63, 10.45)
+    zeros = [v/0.0119626565638697 + sum(freq)/2 for v, freq in zip(heat, modes_cm, strict=True)]
+    sources = [_ge_counts(round(zeros[i]-zeros[2]), modes_cm[i], rotors[i], i < 2) for i in range(4)]
+    cells: list[tuple[int, int, float, float]] = []
+    for j, ((xt, dt), (xc, dc), (x1, n1), (x2, n2)) in enumerate(zip(*sources, strict=True)):
+        for e in range(10, 40000, 20):
+            if e < x1:
+                continue
+            back = n1[e-x1]
+            forward = n2[e-x2] if e >= x2 else 0
+            pooled = (dt[e-xt] if e >= xt else 0) + (dc[e-xc] if e >= xc else 0)
+            if back and pooled:
+                k_fs = 2.99792458e-5*(back+forward)/(pooled/101)
+                cells.append((e, (2*j+1)*back, k_fs, forward/(back+forward)))
+    return {t: _ge_mixture(cells, t) for t in (1000, 1500, 2000)}
+
+
+def _ge_validate(row: Row) -> None:
+    if None in row or any(row[k] is None for k in GE_FIELDS):
+        raise ValueError("RM-27e fields")
+    status, tick, contact, links, first, spells, running, deadline, mask, on = (
+        int(row[k]) for k in "status ticks contact links first spells running deadline_fs timeout_mask resident_mask".split()
+    )
+    j = GE_STAGES.index(deadline)
+    expected = (1 << (j + int(status == 2))) - 1
+    elapsed = tick-contact
+    if (mask != expected or on < 0 or on & ~mask or not 0 <= links < 64
+            or bool(running) != (links in (19, 35)) or (running and status != 2)
+            or (status == 2 and bool(running) != bool(on & (1 << j)))
+            or (spells == 1 and running and first != running)
+            or (on and not spells) or (spells and contact < 0)
+            or (contact == -1 and (j or tick > 3*LIMIT))
+            or (contact >= 0 and (contact > 3*LIMIT or elapsed > math.floor(deadline/qct.DT)))
+            or (j and elapsed <= math.floor(GE_STAGES[j-1]/qct.DT))):
+        raise ValueError("RM-27e observer")
+
+
+def ge_association(t: int) -> float:
+    """High-pressure association fit in Jaziri et al., Table A1, p. 2437."""
+    return 1.52e-17*t**1.858*math.exp(28.8/t) + 4.78e-8*t**(-1.851)*math.exp(-318/t)
+
+
+def _ge_band(ratio: Fraction | None) -> str:
+    if ratio is None:
+        return "UNKNOWN"
+    return "PASS" if 1 <= 3*ratio and ratio <= 3 else "FAIL"
+
+
+def _ge_joint(*statuses: str) -> str:
+    if not statuses or not set(statuses) <= {"PASS", "FAIL", "UNKNOWN", "INCONCLUSIVE"}:
+        raise ValueError("RM-27e components")
+    if "FAIL" in statuses:
+        return "FAIL"
+    return "PASS" if all(s == "PASS" for s in statuses) else "INCONCLUSIVE"
+
+
+def _ge_deadlines(t: int, rows: list[Row]) -> Iterator[tuple[object, ...]]:
+    """Cumulative outcomes, with all timeouts included at each horizon."""
+    for j, horizon in enumerate(GE_STAGES):
+        counts = Counter(2 if int(r["timeout_mask"]) & (1 << j) else int(r["status"]) for r in rows)
+        resident = sum(bool(int(r["resident_mask"]) & (1 << j)) for r in rows)
+        yield horizon, t, len(rows), counts[0], counts[1], counts[2], counts[3], resident
+
+
+def _ge_ratio(value: Fraction | None, ref: float) -> float | None:
+    return float(value/ref) if value is not None else None
+
+
+def ge_tables(groups: dict[int, list[Row]], proxy: dict[int, tuple[float, float]], prefix: Path) -> None:
+    """Score a validated ensemble. No proxy can fill a missing primary reference."""
+    rates: dict[int, Fraction] = {}
+    medians: dict[int, float | None] = {}
+    outcomes: list[tuple[object, ...]] = []
+    branches: list[tuple[object, ...]] = []
+    references: list[tuple[object, ...]] = []
+    km: list[tuple[object, ...]] = []
+    stages: list[tuple[object, ...]] = []
+    life_gates: list[str] = []
+    branch_gates: list[str] = []
+    capture_gates: list[str] = []
+    for t in GE_PLAN:
+        rows = groups[t]
+        n = len(rows)
+        if not n:
+            raise ValueError("empty RM-27e group")
+        counts = Counter(int(r["status"]) for r in rows)
+        k, u = counts[1], counts[2]+counts[3]
+        stages.extend(_ge_deadlines(t, rows))
+        scale, ref = flux(t)*electronic(t), Fraction(evaluated(t))
+        rates[t] = Fraction(scale)*k/n
+        lo, hi = interval(k, n)
+        outcomes.append((t, n, sum(int(r["ticks"]) for r in rows), sum(int(r["contact"]) >= 0 for r in rows),
+                         counts[0], k, counts[2], counts[3], k/n, scale, float(rates[t]), lo*scale, hi*scale,
+                         float(ref), float(rates[t]/ref), _ge_band(rates[t]/ref), scale*(k+u)/n/float(ref),
+                         max(int(r["drift_Q40"])+12 for r in rows)/c.F, max(abs(float(r["delta_eV"])) for r in rows)))
+        cohort = [r for r in rows if int(r["spells"])]
+        events = [first_spell(r) for r in cohort]
+        for tick, risk, exits, censored, s in _first_km(events):
+            km.append((t, tick, tick*qct.DT, risk, exits, censored, s.numerator, s.denominator, float(s)))
+        med = medians[t] = first_median(events)
+        m = len(cohort)
+        f, back, unresolved = (sum(r["status"] == str(j) for r in cohort) for j in (1, 0, 2))
+        if f+back+unresolved != m:
+            raise ValueError("guard in HOCO cohort")
+        frac = Fraction(f, m) if m else None
+        rank = (m-1)//2
+        complete = sorted(tick for tick, cens in events if not cens)
+        early = sorted(events)[rank][0]*qct.DT if m else None
+        late = complete[rank]*qct.DT if 0 <= rank < len(complete) else None
+        branches.append((t, m, f, back, unresolved, k-f, f/m if m else None,
+                         *(interval(f, m) if m else (None, None)), (f+unresolved)/m if m else None,
+                         back/m if m else None, sum(int(r["spells"]) > 1 for r in cohort),
+                         m-len(complete), med, early, late, scale*m/n))
+        lifetime, product = proxy[t]
+        capture = ge_association(t)
+        model = ref/Fraction(capture)
+        time_ratio = Fraction(med)/Fraction(lifetime) if med is not None else None
+        life_gates.append(_ge_band(time_ratio))
+        branch_gates.append(_ge_band(frac/Fraction(product) if frac is not None else None))
+        capture_gates.append(_ge_band(frac/model if frac is not None else None))
+        references.append((t, "NA", "UNKNOWN", "NA", "UNKNOWN", lifetime,
+                           float(time_ratio) if time_ratio is not None else None, life_gates[-1],
+                           product, _ge_ratio(frac, product), branch_gates[-1], capture, float(model),
+                           float(frac/model) if frac is not None else None, capture_gates[-1],
+                           med/3 if med is not None else None, 3*med if med is not None else None,
+                           f/(3*m) if m else None, min(1., 3*f/m) if m else None))
+    # Share the old rate and endpoint tests only. Never reuse its lifetime decision.
+    a, d, slope, jw, error, _, _, rok, sok, _, _ = ea_gate(rates, medians)
+    rate_test = "PASS" if rok else "FAIL"
+    slope_test = "PASS" if sok else "FAIL"
+    rr_life = _ge_joint(*life_gates)
+    rr_branch = _ge_joint(*branch_gates)
+    jw_branch = _ge_joint(*capture_gates)
+    decisions: list[tuple[object, ...]] = []
+    for name, life, branch in (("published", "UNKNOWN", "UNKNOWN"),
+                               ("RRKM", rr_life, rr_branch), ("RRKM_JW", rr_life, jw_branch)):
+        verdict = _ge_joint(rate_test, slope_test, life, branch)
+        decisions.append((name, a, d, slope, jw, error, rate_test, slope_test, life, branch, verdict))
+        print("RM-27e", decisions[-1])
+    _tsv(Path(f"{prefix}_gate.tsv"),
+         "reference T1 T2 slope_K JW_slope_K relative_error rates slope lifetime branch joint", decisions)
+    _tsv(Path(f"{prefix}_outcomes.tsv"),
+         "T N ticks contact return hit timeout guard hit_per_N weighted_flux k lo95 hi95 JW ratio rate_gate "
+         "ratio_all_open_hit max_drift_bound_eV max_endpoint_eV", outcomes)
+    _tsv(Path(f"{prefix}_branches.tsv"),
+         "T ever_HOCO forward back open bypass B lo95 hi95 B_all_open_hit back_fraction reentries "
+         "first_censored KM_median_fs min_median_fs max_median_fs k_ever_HOCO", branches)
+    _tsv(Path(f"{prefix}_references.tsv"),
+         "T published_median_fs lifetime_gate published_B branch_gate RRKM_fs median_over_RRKM RRKM_time_gate "
+         "RRKM_B B_over_RRKM RRKM_branch_gate JW_capture JW_B B_over_JW JW_branch_gate "
+         "compatible_median_low_fs compatible_median_high_fs compatible_B_low compatible_B_high", references)
+    _tsv(Path(f"{prefix}_km.tsv"), "T ticks fs at_risk exits censored S_num S_den survival", km)
+    _tsv(Path(f"{prefix}_deadlines.tsv"), "deadline_fs T N return hit timeout guard resident", stages)
+
+
+def ge_score(path: Path, prefix: Path) -> None:
+    check_ge()
+    print("input SHA-256", hashlib.sha256(path.read_bytes()).hexdigest(), flush=True)
+    groups = read_raw(path, ge=True)
+    ge_tables(groups, ge_proxy(), prefix)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("statics", "run", "score", "db-run", "diagnose", "db-score", "modes",
-                                           "db-modes", "ea-run", "ea-score", "fa-extend"))
+                                           "db-modes", "ea-run", "ea-score", "fa-extend", "ge-run", "ge-score"))
     parser.add_argument("--raw", type=Path, default=Path("rm27.tsv"))
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--prefix", type=Path, default=PREFIX)
     args = parser.parse_args()
-    if args.action == "fa-extend":
+    if args.action == "ge-score":
+        ge_score(args.raw, args.prefix if args.prefix != PREFIX else GE)
+    elif args.action == "ge-run":
+        ge_run(args.raw, args.workers)
+    elif args.action == "fa-extend":
         fa_extend(args.raw, args.prefix if args.prefix != PREFIX else FA, args.workers)
     elif args.action == "ea-run":
         ea_run(args.raw, args.workers)

@@ -99,6 +99,37 @@ inline L share(L a, const Row& h) {
     if (!q.fits_slong_p()) throw std::runtime_error("air share overflow");
     return L(q.get_si());
 }
+
+// Law 21, one O-centred N-O-O path. The caller has checked the two
+// supports. Round each path's impulses before adding to the base forces.
+inline L saddle_path(const Edge& no, L r, const Edge& oo, L s, Vec* kicks) {
+    auto mul = [](L x, L y) { return nearest(I(x) * y, F); };
+    auto impulse = [kicks](const Edge& e, L radius, L slope) {
+        if (!slope) return;
+        for (int k = 0; k < 3; ++k) {
+            const L z = nearest(-I(slope) * e.d[k], radius << 12);
+            kicks[e.i][k] = narrow(I(kicks[e.i][k]) + z);
+            kicks[e.j][k] = narrow(I(kicks[e.j][k]) - z);
+        }
+    };
+    const L height = nearest(11 * F, 20);
+    const L u = (4 * r - 7 * Q) * 256;
+    const L a = F - mul(u, u), a2 = mul(a, a);
+    const L v = mul(height, mul(a2, a));
+    const L dr = mul(height, -24 * mul(u, a2));
+    if (s <= 3 * Q / 2) {
+        impulse(no, r, dr);
+        return v;
+    }
+    const L t = (2 * s - 3 * Q) * 256;
+    const L x = std::min(t, F - t), x2 = mul(x, x);
+    const L tail = mul(mul(x2, x), 10 * F - 15 * x + 6 * x2);
+    const L w = t <= F / 2 ? F - tail : tail;
+    const L dw = -60 * mul(x2, mul(F - x, F - x));
+    impulse(no, r, mul(dr, w));
+    impulse(oo, s, mul(v, dw));
+    return mul(v, w);
+}
 }  // namespace air_detail
 
 // Caller provides distinct canonical i<j edges with d=x_i-x_j (minimum
@@ -106,7 +137,8 @@ inline L share(L a, const Row& h) {
 // to 401 rows of four signed Q40 integers for kinds 2, 4 and 5.
 // Returns Q40 potential. Multiply by 2^19 to recover evaluation units.
 inline I forces(const std::vector<Edge>& edges, const int* species, int n,
-                const L* const* tables, Vec* kicks, std::vector<std::pair<int, int>>& bonds) {
+                const L* const* tables, Vec* kicks, std::vector<std::pair<int, int>>& bonds,
+                bool saddle = false) {
     using namespace air_detail;
     if (n < 0 || (n && (!species || !kicks)) || !tables ||
         edges.size() > std::size_t(std::numeric_limits<int>::max()))
@@ -189,6 +221,24 @@ inline I forces(const std::vector<Edge>& edges, const int* species, int n,
             const L z = nearest(-I(slope) * d[k], row.r << 12);
             kicks[i][k] = narrow(I(kicks[i][k]) + z);
             kicks[j][k] = narrow(I(kicks[j][k]) - z);
+        }
+    }
+    if (saddle) {
+        // Each unlike arm has exactly one central O. Enumerate all of
+        // its O-O neighbours, independently of the passive bond graph.
+        for (int e = 0; e < count; ++e) {
+            const Edge& no = edges[e];
+            const L r = rows[e].r;
+            if (r <= 3 * Q / 2 || r >= 2 * Q || species[no.i] == species[no.j]) continue;
+            const int center = species[no.i] == 1 ? no.i : no.j;
+            for (int h = stars[center].head; h >= 0; h = next(h, center)) {
+                const Edge& oo = edges[h];
+                if (species[oo.i] != species[oo.j]) continue;
+                // Outside the support rows[h].r defaults to zero, also
+                // a possible physical radius. Test the displacement.
+                if (sq(oo.d[0]) + sq(oo.d[1]) + sq(oo.d[2]) >= sq(2 * Q)) continue;
+                energy += saddle_path(no, r, oo, rows[h].r, kicks);
+            }
         }
     }
     std::sort(bonds.begin(), bonds.end());

@@ -76,3 +76,39 @@ ID. The final frame hash is BLAKE2b-256 personalized by the new domain,
 over ASCII `mixed`, the raw 32-byte first hash, seed (8 bytes) and
 temperature (2 bytes), both unsigned little-endian. Thus even a dormant
 surface preparation is committed.
+
+## Optional law 24 for RM-36b
+
+The experimental `SCREENED_OXIDATION` dispatch uses `mixed.ScreenedFrame`,
+ruleset `0x434D0017`, domain `st-chem-v23`, and the domain-specific
+boundary and receipt. The original law 23 has the same bytes and
+dynamics as before. Use the same graph, marks, integrator, groups,
+units and paired impulses. No path label, thermal draw or global count
+enters the added term.
+
+For every **ordered** path O(i)–C(c)···O(j)–O(k) of four distinct sites
+in the supplied graph, take the floor integer Q32 radii r = cj,
+s = ci and t = jk. The C atom owns the term. Set Q = 2³², F = 2⁴⁰
+and H = nearest-even(2068 F / 1000). Evaluate the existing law-21
+Q40 barrier function twice.
+
+    (v, dr, ds) = barrier(r - Q/2, s, H)
+    (w,  _, dw) = barrier(7Q/4, t, F)
+
+Use nearest-even Q40 multiplication M(a,b) = nearest-even(ab/F).
+Add M(v,w) shifted left 19 to the Q59 potential. Use slopes M(dr,w),
+M(ds,w) and M(v,dw) on cj, ci and jk respectively. Apply the ordinary
+mixed projection once per edge **per path**, before summation. The
+second call supplies exactly the taper and its derivative. The
+approach support is open at 2 and 2.5 Å. Each other arm has full
+weight through 1.5 Å, tapering to zero at 2 Å. All three edges are
+inside the existing halo. No new state or neighborhood is required.
+
+This suppresses access to the strong carbon bend when oxygen arrives
+on an O–O arm. Both O2 and HO2 can present that geometry. More than
+one path can contribute. Isolated CO + O, CO + OH and HOCO have
+only two oxygen sites. Their dynamics cannot change. The barrier is
+an intervention at a literature energy scale, with no fitted spin
+crossing or third-body stabilization law. See the
+[pre-registration](../../runs/2026-12-31_rm36b_REGISTRATION.md)
+and [test](../../runs/2026-12-31_rm36b.md).

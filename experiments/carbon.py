@@ -1,4 +1,4 @@
-"""CO + OH campaigns. See runs/2026-12-30_rm27.md and runs/2026-12-31_rm27{b,c,d}.md."""
+"""CO + OH campaigns. See runs/2026-12-30_rm27.md and runs/2026-12-31_rm27{b,c,d,e,f}.md."""
 
 from __future__ import annotations
 
@@ -1264,15 +1264,313 @@ def ge_score(path: Path, prefix: Path) -> None:
     ge_tables(groups, ge_proxy(), prefix)
 
 
+# RM-27f. Everything below is preparation, observation or scoring, off-ledger.
+IE = Path("runs/2026-12-31_rm27f")
+IE_PIN = "96bfa0526238b02ab9c8edcc7289f3a4ba7bf51d6d978227dd3a873f8a4bb203"
+# Frozen output of the two published-input MESMER runs, separate from the prospective pin.
+IE_RATES_PIN = "6e8d0e25e1b857e63f013431df3181e78bd7d6d262990ca1a3bb6ada1e2060fe"
+IE_GRAINS = (315, 370, 425)
+IE_N = 320
+IE_LIMIT = math.floor(8000 / qct.DT)
+IE_ZERO = -15.86602142
+IE_FIELDS = ("grain index seed draws start_root energy_eV L_hbar ticks status contact occupied longest "
+             "spells first running links potential_Q40 drift_Q40 since initial_Q40 delta_eV end_root").split()
+
+
+def check_ie() -> None:
+    if hashlib.sha256(Path(f"{IE}_REGISTRATION.md").read_bytes()).hexdigest() != IE_PIN:
+        raise ValueError("RM-27f registration")
+
+
+def ie_seed(grain: int, index: int) -> int:
+    if type(grain) is not int or grain not in IE_GRAINS or type(index) is not int or not 0 <= index < IE_N:
+        raise ValueError("RM-27f address")
+    return 27520261231 * 10**7 + 1000 * grain + index
+
+
+def ie_energy(grain: int) -> float:
+    """Align the CO + OH opening, not the two different well bottoms."""
+    return IE_ZERO + (35 * grain + 17.5) * 0.00012398419843320026 - 104.62 / 96.48533212331002
+
+
+def _ie_core(g: Random) -> sub.Vecs | None:
+    """Uniform radial volume, two direction cosines and the torsion."""
+    r, s, h = (g.uniform(lo**3, hi**3)**(1/3) for lo, hi in ((.96, 1.41), (1.01, 1.499), (.71, 1.099)))
+    co, d, phi = g.uniform(-1, 1), g.uniform(-1, 1), math.tau*g.random()
+    w = h*math.sqrt(1-d*d)
+    points = ((0., 0., 0.), (r*co, r*math.sqrt(1-co*co), 0.), (s, 0., 0.),
+              (s+h*d, w*math.cos(phi), w*math.sin(phi)))
+    x = tuple(sub.vector(*(qct.BOX//2 + round(t*b.Q) for t in row)) for row in points)
+    for i, j, floor in ((0, 3, 1611), (1, 2, 1981), (1, 3, 1651)):
+        if 10**6 * sum((x[i][k] - x[j][k])**2 for k in range(3)) < (floor*b.Q)**2:
+            return None
+    return x
+
+
+def _ie_momenta(g: Random, kinetic: float, kick: sub.Vecs) -> sub.Vecs:
+    """Sample the zero-P sphere. Leapfrog energy uses (p+J)^2 - J^2."""
+    raw = [[g.gauss(0, math.sqrt(m)) for _ in range(3)] for m in M]
+    com = [sum(row[k] for row in raw)/sum(M) for k in range(3)]
+    projected = [[u - m*v for u, v in zip(row, com, strict=True)] for row, m in zip(raw, M, strict=True)]
+    norm = sum(sum(v*v for v in row)/m for row, m in zip(projected, M, strict=True))
+    offset = sum(b.dot(j, j)/m for j, m in zip(kick, M, strict=True))
+    scale = math.sqrt((kinetic * 1024*b.U + offset)/norm)
+    center = [sub.vector(*(round(v*scale) for v in row)) for row in projected[:3]]
+    center.append(sub.vector(*(-sum(row[k] for row in center) for k in range(3))))
+    return b.plus(tuple(center), kick, -1)
+
+
+def ie_angular(frame: hp.PathFrame) -> float:
+    """Orbital L of all four sites. The origin drops out at exactly zero P."""
+    center = b.plus(frame.p, frame.forces().kick)
+    cross = [sum(x[i]*p[j]-x[j]*p[i] for x, p in zip(frame.x, center, strict=True))
+             for i, j in ((1, 2), (2, 0), (0, 1))]
+    return math.hypot(*cross) * qct.AMU / (16*b.Q**2 * 1024 * md.DT_FS * .6582119569)
+
+
+def ie_launch(grain: int, index: int) -> tuple[hp.PathFrame, int]:
+    """One draw from the core-conditioned shell, with nine free momentum components."""
+    g = Random(ie_seed(grain, index))
+    target = ie_energy(grain)
+    draws = 0
+    while True:
+        draws += 1
+        x = _ie_core(g)
+        if x is None:
+            continue
+        f = hp.PathFrame(qct.BOX, SP, x, (b.ZERO,)*4).forces()
+        kinetic = target - f.potential/b.U
+        if kinetic <= 0:
+            continue
+        if kinetic > target + 17.2:
+            raise ArithmeticError("RM-27f envelope")
+        if g.random() < (kinetic / (target + 17.2))**3.5:
+            frame = hp.PathFrame(qct.BOX, SP, x, _ie_momenta(g, kinetic, f.kick))
+            if frame.momentum() != b.ZERO or abs(float(frame.energy()) - target) > .0001:
+                raise ArithmeticError("RM-27f launch")
+            return frame, draws
+
+
+def _ie_job(job: tuple[int, int]) -> tuple[object, ...]:
+    frame, draws = ie_launch(*job)
+    start = frame.energy()
+    stats, end = fa_segment(frame, IE_LIMIT)
+    delta = end.energy() - start
+    if (stats[2] or stats[1] not in (0, 1, 2) or not stats[6]
+            or not abs(delta) <= Fraction(stats[10]+12, c.F) <= Fraction(1, 10)):
+        raise ArithmeticError("RM-27f trajectory")
+    return (*job, ie_seed(*job), draws, frame.root(), float(start), ie_angular(frame), *stats, float(delta), end.root())
+
+
+def ie_run(path: Path, workers: int) -> None:
+    check_ie()
+    print("registration SHA-256", IE_PIN, flush=True)
+    _tables()
+    _fa_native()
+    tasks = [(grain, i) for i in range(IE_N) for grain in IE_GRAINS]
+    seen: set[str] = set()
+    with path.open("x", encoding="ascii", newline="") as f, mp.get_context("fork").Pool(workers) as pool:
+        writer = csv.writer(f, delimiter="\t", lineterminator="\n")
+        writer.writerow(IE_FIELDS)
+        for k, row in enumerate(pool.imap(_ie_job, tasks), 1):
+            if str(row[4]) in seen:
+                raise ArithmeticError("duplicate start")
+            seen.add(str(row[4]))
+            writer.writerow(row)
+            if k % 60 == 0:
+                f.flush()
+                print(k, "completed", flush=True)
+    print("raw SHA-256", hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+
+IE_REF_FIELDS = "grain E_cm1 R5_s R6_s check_E_cm1 check_R5_s check_R6_s"
+IE_SUMMARY = ("n OH_CO H_CO2 unresolved ticks exposure_ps first_ps reentries k_per_ps k_SE "
+              "H_per_exit Wilson_lo Wilson_hi H_floor H_ceiling U_per_launch")
+
+
+def _ie_extract(path: Path) -> dict[int, tuple[str, str, str]]:
+    """Parse two forward micro-rate blocks from MESMER's test output."""
+    data: dict[str, dict[int, tuple[str, str]]] = {}
+    lines = iter(path.read_text(encoding="utf-8").splitlines())
+    for line in lines:
+        if not line.strip().startswith("k_f(e) grains for "):
+            continue
+        channel = line.strip().removeprefix("k_f(e) grains for ").removesuffix(":")
+        if channel not in ("R5", "R6") or channel in data or next(lines, "").strip() != "{":
+            raise ValueError("unexpected MESMER channel")
+        data[channel] = {}
+        for pair in lines:
+            if pair.strip() == "}":
+                break
+            e, rate = pair.split()
+            g = int(float(e)//35)
+            if g in IE_GRAINS:
+                if g in data[channel] or not 0 < float(rate) < math.inf:
+                    raise ValueError("invalid MESMER grain")
+                data[channel][g] = e, rate
+        else:
+            raise ValueError("unterminated MESMER output")
+        if set(data[channel]) != set(IE_GRAINS):
+            raise ValueError("missing MESMER grain")
+    if set(data) != {"R5", "R6"} or any(data["R5"][g][0] != data["R6"][g][0] for g in IE_GRAINS):
+        raise ValueError("inconsistent MESMER channels")
+    return {g: (*data["R5"][g], data["R6"][g][1]) for g in IE_GRAINS}
+
+
+def ie_reference(primary: Path, check: Path, prefix: Path) -> None:
+    check_ie()
+    a, z = _ie_extract(primary), _ie_extract(check)
+    rows: list[tuple[object, ...]] = [(g, *a[g], *z[g]) for g in IE_GRAINS]
+    _tsv(Path(f"{prefix}_reference.tsv"), IE_REF_FIELDS, rows)
+
+
+def _ie_targets(path: Path) -> dict[int, tuple[Fraction, Fraction]]:
+    """Convert the two sink rates to total decay per ps and H probability."""
+    rates: dict[int, tuple[Fraction, Fraction]] = {}
+    with path.open(encoding="ascii", newline="") as f:
+        reader = csv.DictReader(f, delimiter="\t", strict=True)
+        if reader.fieldnames != IE_REF_FIELDS.split():
+            raise ValueError("RM-27f reference schema")
+        for row, g in zip(reader, IE_GRAINS, strict=True):
+            if (None in row or int(row["grain"]) != g
+                    or any(Fraction(row[key])//35 != g for key in ("E_cm1", "check_E_cm1"))):
+                raise ValueError("RM-27f reference grid")
+            a, h, b5, b6 = (Fraction(row[key]) for key in ("R5_s", "R6_s", "check_R5_s", "check_R6_s"))
+            if min(a, h, b5, b6) <= 0 or 100*abs(b5-a) > a or 100*abs(b6-h) > h:
+                raise ValueError("RM-27f reference consistency")
+            rates[g] = (a+h)/10**12, h/(a+h)
+    return rates
+
+
+def _ie_validate(row: Row, grain: int, index: int) -> None:
+    if (None in row or any(not v for v in row.values()) or int(row["grain"]) != grain
+            or int(row["index"]) != index or int(row["seed"]) != ie_seed(grain, index) or int(row["draws"]) < 1):
+        raise ValueError("RM-27f launch address")
+    for key in ("start_root", "end_root"):
+        if len(row[key]) != 64 or any(ch not in "0123456789abcdef" for ch in row[key]):
+            raise ValueError("RM-27f root")
+    (t, status, contact, occupied, longest, spells, first, running, links, potential, drift, since,
+     initial) = (int(row[k]) for k in IE_FIELDS[7:20])
+    if (contact or not 0 < t <= IE_LIMIT or row["status"] not in ("0", "1", "2") or not 0 <= links <= 63
+            or (status == 2 and t != IE_LIMIT) or not -1 <= since <= t
+            or (status == 0 and (links not in (18, 33) or since != -1))
+            or (status == 1 and (links != 3 or since < 0 or t-since != WAIT))
+            or (status != 1 and since >= 0 and (links != 3 or t-since >= WAIT))):
+        raise ValueError("RM-27f endpoint")
+    if (not 1 <= first <= longest <= occupied <= t+bool(running)
+            or not 0 <= running <= longest or bool(running) != (links in (19, 35))
+            or not 1 <= spells <= min(occupied, t+2-occupied)
+            or (spells == 1 and first != occupied) or longest+spells-1 > occupied
+            or (spells == 1 and running and running != first)):
+        raise ValueError("RM-27f occupancy")
+    if (not 0 <= float(row["L_hbar"]) < math.inf or not abs(potential) < 2**63
+            or not abs(float(row["energy_eV"]) - ie_energy(grain)) <= .0001
+            or not abs(float(row["energy_eV"]) - initial/c.F) <= 6.01/c.F
+            or drift < 0 or not abs(float(row["delta_eV"])) <= (drift+12)/c.F <= .1):
+        raise ValueError("RM-27f energy or angular momentum")
+
+
+def ie_read(path: Path) -> dict[int, list[Row]]:
+    seen: set[str] = set()
+    groups: dict[int, list[Row]] = {g: [] for g in IE_GRAINS}
+    tasks = ((g, i) for i in range(IE_N) for g in IE_GRAINS)
+    with path.open(encoding="ascii", newline="") as f:
+        reader = csv.DictReader(f, delimiter="\t", strict=True)
+        if reader.fieldnames != IE_FIELDS:
+            raise ValueError("RM-27f schema")
+        for row, (g, i) in zip(reader, tasks, strict=True):
+            _ie_validate(row, g, i)
+            if row["start_root"] in seen:
+                raise ValueError("RM-27f duplicate start")
+            seen.add(row["start_root"])
+            groups[g].append(row)
+    return groups
+
+
+def ie_branch(h: int, unresolved: int, n: int, ref: Fraction) -> str:
+    """Both branches are complements. Compare the entire completion interval."""
+    if not (0 <= h <= h+unresolved <= n and n and 0 <= ref <= 1):
+        raise ValueError("RM-27f branch")
+    lo, hi = Fraction(h, n), Fraction(h+unresolved, n)
+    a, z = ref - Fraction(1, 20), ref + Fraction(1, 20)
+    if a <= lo and hi <= z:
+        return "PASS"
+    return "FAIL" if hi < a or lo > z else "INCONCLUSIVE"
+
+
+def _ie_summary(rows: list[Row]) -> tuple[tuple[object, ...], Fraction]:
+    """Ratio estimate with a trajectory-level delta-method standard error."""
+    n = len(rows)
+    counts = Counter(int(row["status"]) for row in rows)
+    h, u = counts[1], counts[2]
+    dt = Fraction(str(qct.DT))/1000
+    occupied = [int(row["occupied"]) for row in rows]
+    total = sum(occupied)*dt
+    rate = (n-u)/total
+    residual = [int(row["status"] != "2") - float(rate*dt*t) for row, t in zip(rows, occupied, strict=True)]
+    se = math.sqrt(n/(n-1)*math.fsum(x*x for x in residual))/float(total) if n > 1 else None
+    ci = interval(h, n-u) if n > u else (None, None)
+    return (n, counts[0], h, u, sum(int(row["ticks"]) for row in rows), float(total),
+            float(sum(int(row["first"]) for row in rows)*dt), sum(int(row["spells"]) > 1 for row in rows),
+            float(rate), se, h/(n-u) if n > u else None, *ci, h/n, (h+u)/n, u/n), rate
+
+
+def ie_score(path: Path, prefix: Path, reference: Path) -> str:
+    check_ie()
+    print("registration SHA-256", IE_PIN)
+    print("raw SHA-256", hashlib.sha256(path.read_bytes()).hexdigest())
+    digest = hashlib.sha256(reference.read_bytes()).hexdigest()
+    print("reference SHA-256", digest)
+    if digest != IE_RATES_PIN:
+        raise ValueError("RM-27f reference digest")
+    groups, targets = ie_read(path), _ie_targets(reference)
+    scores: list[tuple[object, ...]] = []
+    angular: list[tuple[object, ...]] = []
+    decisions: list[str] = []
+    for g, rows in groups.items():
+        k, prob = targets[g]
+        summary, rate = _ie_summary(rows)
+        counts = Counter(row["status"] for row in rows)
+        branch = ie_branch(counts["1"], counts["2"], len(rows), prob)
+        kgate = _ge_band(rate/k)
+        decisions.extend((kgate, branch))
+        excess = ie_energy(g) - IE_ZERO
+        scores.append((g, excess, excess+29.59*4.184/96.48533212331002, *summary,
+                       float(k), float(rate/k), float(prob), math.exp(-8*float(k)), kgate, branch))
+        for low, high in ((0, 40.), (40, 80.), (80, math.inf)):
+            cohort = [r for r in rows if low <= float(r["L_hbar"]) < high]
+            if cohort:
+                angular.append((g, low, high, *_ie_summary(cohort)[0]))
+    _tsv(Path(f"{prefix}_gate.tsv"), "grain excess_eV above_trans_eV " + IE_SUMMARY +
+         " k_ref_per_ps ratio H_ref P_ref_8ps k_gate branch_gate", scores)
+    _tsv(Path(f"{prefix}_angular.tsv"), "grain L_lo L_hi " + IE_SUMMARY, angular)
+    result = _ge_joint(*decisions)
+    print("RM-27f", result)
+    return result
+
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("statics", "run", "score", "db-run", "diagnose", "db-score", "modes",
-                                           "db-modes", "ea-run", "ea-score", "fa-extend", "ge-run", "ge-score"))
+                                           "db-modes", "ea-run", "ea-score", "fa-extend", "ge-run", "ge-score",
+                                           "ie-run", "ie-score", "ie-reference"))
     parser.add_argument("--raw", type=Path, default=Path("rm27.tsv"))
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--prefix", type=Path, default=PREFIX)
+    parser.add_argument("--reference", type=Path, default=Path(f"{IE}_reference.tsv"))
+    parser.add_argument("--mesmer", nargs=2, type=Path, metavar=("PRIMARY", "CHECK"))
     args = parser.parse_args()
-    if args.action == "ge-score":
+    if args.action == "ie-reference":
+        if not args.mesmer:
+            parser.error("provide --mesmer PRIMARY CHECK")
+        ie_reference(args.mesmer[0], args.mesmer[1], args.prefix if args.prefix != PREFIX else IE)
+    elif args.action == "ie-score":
+        ie_score(args.raw, args.prefix if args.prefix != PREFIX else IE, args.reference)
+    elif args.action == "ie-run":
+        ie_run(args.raw, args.workers)
+    elif args.action == "ge-score":
         ge_score(args.raw, args.prefix if args.prefix != PREFIX else GE)
     elif args.action == "ge-run":
         ge_run(args.raw, args.workers)

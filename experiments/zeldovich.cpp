@@ -192,3 +192,62 @@ extern "C" int integrate_surface(int c,L* x,L* p,const L* no,const L* di,int mod
     if((c==6 || c==-6) ? h!=0 : (h<=0 || h>=F)) return -4;
     return run(c,x,p,no,di,mode,limit,wait,out,h);
 }
+
+// RM-38. Off-ledger inner bond preparation for a batch of flux admissions.
+// No changes to the integrator. Each output triple is the accepted Q32
+// arm, replaced by zero only for the RM-35 energetically excluded stratum.
+#include <cmath>
+#include <random>
+
+extern "C" int air_ia_arms(int c, double kt, uint64_t seed, const L* draws,
+                           L n, const L* table, int inner, double depth,
+                           int product_uev, int keep_all, L* out) {
+    if ((c!=6 && c!=-6 && c!=7 && c!=-7) || !(kt>0 && kt<1) ||
+        !draws || !table || !out || n<0 || n>65536 || inner<1 || inner>160 ||
+        !(depth>0 && depth<11) || product_uev<0 || product_uev>11000000) return -1;
+    const bool n2=c==6 || c==-6;
+    const L same=n2?14339:16383, other=n2?16383:14339;
+    const L m[]={c>0?other:same, same, c>0?same:other};
+    // Cancel the common factor h.BASE / (m_N*m_O) on both sides.
+    constexpr L base=14339*16383;
+    const L a[]={base/m[0],base/m[1],base/m[2]};
+    const I floor=-((I(product_uev+100000)*base*(I(1)<<69))/1000000);
+    std::mt19937_64 rng(seed);
+    auto unit=[&rng]() { return (rng()>>11)*0x1p-53; };
+    for (L i=0;i<n;++i,draws+=9,out+=3) {
+        L length, potential, slope;
+        for (;;) {
+            double r=(inner/100.0)*std::pow(unit(),1.0/3.0);
+            double z=2*unit()-1;
+            double phi=0x1.921fb54442d18p+2*unit();
+            double rho=r*std::sqrt(1-z*z);
+            out[0]=std::llrint(rho*std::cos(phi)*Q);
+            out[1]=std::llrint(rho*std::sin(phi)*Q);
+            out[2]=std::llrint(r*z*Q);
+            I d=sq(out[0])+sq(out[1])+sq(out[2]);
+            if (!d || 10000*d>=sq(inner*Q)) continue;
+            length=root(d);
+            L k=200*length/Q, t=200*length%Q;
+            auto rep=cubic(table+4*k,t), att=cubic(table+4*k+2,t);
+            potential=rep.y-att.y;
+            slope=rep.dy-att.dy;
+            double gap=double(potential)/F+depth+1e-6;
+            if (gap < -1e-10) return -2;
+            if (unit()<std::exp(-gap/kt)) break;
+        }
+        // Bounds: |v_i| < 2^51, a_i < 2^14, |potential| < 2^57 for the
+        // checked knots. Reject unexpected kicks to keep all sums in i128.
+        I e=I(potential)*(L(1)<<29)*base;
+        for (int k=0;k<9;k++) if (draws[k]<=-(L(1)<<48) || draws[k]>=(L(1)<<48)) return -3;
+        for (int k=0;k<3;k++) {
+            L total=draws[k]+draws[3+k]+draws[6+k];
+            L v0=draws[k]-nearest(I(total)*m[0],m[0]+m[1]+m[2]);
+            L v1=draws[3+k]-nearest(I(total)*m[1],m[0]+m[1]+m[2]);
+            L j=nearest(-I(slope)*out[k],length<<12);
+            if (j<=-(L(1)<<51) || j>=(L(1)<<51)) return -4;
+            e+=sq(v0)*a[0]+sq(v1)*a[1]+sq(-v0-v1)*a[2]-sq(j)*(a[1]+a[2]);
+        }
+        if (!keep_all && e<floor) std::fill_n(out,3,0);
+    }
+    return 0;
+}

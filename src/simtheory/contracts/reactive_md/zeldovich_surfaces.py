@@ -2,7 +2,9 @@
 
 The three site identities are ordered at preparation. The mark is shared
 by these sites for the entire encounter, including after partner exchange.
-See runs/2026-12-31_rm34_REGISTRATION.md for the surface convention.
+See runs/2026-12-31_rm34_REGISTRATION.md §Law 22 for the surface convention.
+Section references below point to docs/contracts/CONTRACT_ZeldovichSurfaces_v0.1.md.
+§Commitment bytes specifies the identifiers, field widths and byte order.
 """
 
 from __future__ import annotations
@@ -20,8 +22,9 @@ from simtheory.contracts.reactive_md import carbon, nitrogen as air, zeldovich_s
 
 LAW, RULESET, DOMAIN = 22, 0x434D0015, b"st-chem-v21"
 OON, NNO = air.NOO[::-1], air.ONN[::-1]
-# RM-30 fine structure rounded separately at 10^-12. Zero denotes
-# unresolved spin-orbit components, not a zero-kelvin ensemble.
+# §Local preparation and electronic mark, first table. These are the frozen
+# RM-30 O and NO partitions separately rounded at 10^-12. The tag 0 leaves
+# spin-orbit components unresolved. Keep integer entries for exact bin widths.
 _PARTITIONS = {
     0: (9 * 10**12, 4 * 10**12),
     2000: (8526377907704, 3830514693449),
@@ -37,6 +40,8 @@ def _channel(sp: air.Species) -> None:
 
 def probabilities(species: air.Species, temperature: int) -> dict[int, Fraction]:
     """Connected multiplicities over the incident partition, plus the closed mass."""
+    # Same section, second table. Keys 2, 3, 4 and 6 are spin multiplicities.
+    # 0 is spectator mass. Table order also fixes rejection-sampling bins.
     _channel(species)
     if type(temperature) is not int or temperature not in _PARTITIONS:
         raise ValueError("preparation tag")
@@ -76,6 +81,8 @@ def label(species: air.Species, temperature: int, word: int) -> int | None:
 
 @lru_cache(maxsize=256, typed=True)
 def _draw(species: air.Species, temperature: int, nonce: int) -> int:
+    # §Local preparation and electronic mark specifies the u64 counter,
+    # domain, 16-byte digest and unbiased u128 rejection rule in label().
     data = bytes(species) + temperature.to_bytes(2, "little") + nonce.to_bytes(8, "little")
     for attempt in range(1 << 64):
         h = blake2b(data + attempt.to_bytes(8, "little"), person=b"st-rm34-sheet", digest_size=16)
@@ -98,6 +105,8 @@ def draw(species: air.Species, temperature: int, nonce: int) -> int:
 @cache
 def height(sheet: int) -> int:
     """Q40 amplitude, anchored to Table 1 TS1, DOI 10.1039/C9CP06085E."""
+    # §Anchored doublet and quartet. Triplet uses bare law 15. For 2/4,
+    # anchor at NO = 7Q/4 with OO rounded to an even number of Q32 units.
     if sheet == 3:
         return 0
     target = {2: air.DOUBLE[1], 4: air.QUARTET[1]}[sheet]
@@ -109,6 +118,8 @@ def height(sheet: int) -> int:
 
 
 def _closed(sp: air.Species, edges: dict[b.Edge, b.Vector], owners: set[int]) -> b.Evaluation:
+    # §Saturation and impulses. Closed 0 and 6 retain the target pair.
+    # Q40 to Q28 kicks divides by 2^12, Q40 to Q59 energy shifts by 19.
     # A local species tag on site 0 survives halo reindexing. Only the
     # original diatom has an attractive term. Its norm ignores cross edges.
     keep = {e: d for e, d in edges.items() if sp[e[0]] < 3 and sp[e[1]] < 3}
@@ -131,6 +142,8 @@ def _closed(sp: air.Species, edges: dict[b.Edge, b.Vector], owners: set[int]) ->
 
 
 def _tag(sp: air.Species) -> air.Species:
+    # Three species codes (H, O, N). Offset the projectile by the alphabet
+    # size so _closed can recover it after reindexing. This is not a sheet.
     return (sp[0] + 3, *sp[1:])
 
 
@@ -180,6 +193,8 @@ def prepare(f: air.Frame, temperature: int, nonce: int) -> Frame:
     if type(f) is not air.Frame or f.tick:
         raise ValueError("unmarked launch")
     sheet = draw(f.species, temperature, nonce)
+    # §Local preparation and electronic mark. Inclusive launch sphere only.
+    # §Local graph and ownership specifies the separate 7Q cell-width bound.
     for point in f.x[1:]:
         d = sub.vector(*(min(abs(a - c), f.box - abs(a - c)) for a, c in zip(point, f.x[0], strict=True)))
         if b.dot(d, d) > (7 * b.Q)**2:

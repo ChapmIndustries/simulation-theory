@@ -1,4 +1,4 @@
-"""MIXED_CHEMISTRY (23). Shared H/O/N/C frame for RM-36.
+"""MIXED_CHEMISTRY (23). Shared H/O/N/C frame (law 24 lives in screened_oxidation.py).
 
 Use the law-20 surface once, replace its H/O subgraph with TRANSFER, and
 carry the law-22 incident N + O2 preparation on each N site. See
@@ -38,13 +38,18 @@ def marks(sp: Species, seed: int, temperature: int, ids: tuple[int, ...] | None 
         raise ValueError("mixed preparation temperature")
     if ids is None:
         ids = tuple(range(len(sp)))
-    if (type(ids) is not tuple or len(ids) != len(sp)
-            or any(type(i) is not int or i < 0 for i in ids) or len(set(ids)) != len(ids)):
+    if (
+        type(ids) is not tuple
+        or len(ids) != len(sp)
+        or any(type(i) is not int or i < 0 for i in ids)
+        or len(set(ids)) != len(ids)
+    ):
         raise ValueError("permanent site ids")
     if type(seed) is not int or not 0 <= seed < (1 << 64) - max(ids, default=0):
         raise ValueError("mixed nonce range")
-    return tuple(surfaces.draw(air.NOO, temperature, seed + i) if s == air.N else -1
-                 for s, i in zip(sp, ids, strict=True))
+    return tuple(
+        surfaces.draw(air.NOO, temperature, seed + i) if s == air.N else -1 for s, i in zip(sp, ids, strict=True)
+    )
 
 
 def neighbours(box: int, x: sub.Vecs) -> Graph:
@@ -124,7 +129,7 @@ class Frame(carbon.Frame):
         marks(self.species, self.seed, self.temperature)
 
     def root(self) -> str:
-        h = blake2b(b"mixed" + bytes.fromhex(air.Frame.root(self)), digest_size=32, person=DOMAIN)
+        h = blake2b(b"mixed" + bytes.fromhex(air.Frame.root(self)), digest_size=32, person=self.identity[0])
         h.update(self.seed.to_bytes(8, "little"))
         h.update(self.temperature.to_bytes(2, "little"))
         return h.hexdigest()
@@ -171,7 +176,7 @@ class MixedLaw(carbon.CarbonLaw):
         return evaluate(species, edges, seed=seed, temperature=temperature).potential
 
     def start(self, original: carbon.Frame, band: int | Fraction) -> carbon.Boundary:
-        if type(original) is not Frame or original.tick:
+        if type(original) is not self.FrameType or original.tick:
             raise ValueError("coarse mixed genesis")
         p = b.plus(sub.scale(original.p, 2 * self.N), sub.scale(original.forces().kick, self.N - 1))
         return self.genesis(replace(original, p=p), band)

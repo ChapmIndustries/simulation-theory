@@ -143,10 +143,10 @@ def test_activated_marks_3000_and_carbon_bins(monkeypatch: pytest.MonkeyPatch) -
     assert ao.BINS == 2**20 and 0 < ao.WIDTHS[2] < ao.BINS
     # Digest 5f1b28ca4b6f38f1, first three little-endian 20-bit fields.
     fields = (531295, 310434, 79983)
-    monkeypatch.setattr(mixed, "WIDTHS", fields)
+    monkeypatch.setattr(ao, "WIDTHS", fields)
     assert ao.sheet(seed, 77) == 0
     for bit in range(3):
-        monkeypatch.setattr(mixed, "WIDTHS", tuple(w + (i == bit) for i, w in enumerate(fields)))
+        monkeypatch.setattr(ao, "WIDTHS", tuple(w + (i == bit) for i, w in enumerate(fields)))
         assert ao.flux_marks(sp, seed, 3000, ids) == (n, 1 << bit, -1)
     assert ao.flux_marks(sp, seed, 3000)[1] != ao.flux_marks(sp, seed, 3000, ids)[1]
     with pytest.raises(ValueError, match="site ids"):
@@ -164,7 +164,7 @@ def _increment(sp: tuple[int, ...], x: tuple[X, ...]) -> tuple[int, tuple[X, ...
 
 @pytest.mark.parametrize("mask", range(8))
 def test_activated_channel_peaks_and_oh_exclusion(mask: int, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(mixed, "WIDTHS", tuple(ao.BINS if mask & (1 << i) else 0 for i in range(3)))
+    monkeypatch.setattr(ao, "WIDTHS", tuple(ao.BINS if mask & (1 << i) else 0 for i in range(3)))
     assert ao.sheet(0, 1) == mask
     closed = 6 * b.U
     kb = Fraction("0.00008617333262145")
@@ -189,7 +189,7 @@ def test_activated_channel_peaks_and_oh_exclusion(mask: int, monkeypatch: pytest
 
 
 def test_activated_competing_half_tapers(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(mixed, "WIDTHS", (ao.BINS, ao.BINS, 0))
+    monkeypatch.setattr(ao, "WIDTHS", (ao.BINS, ao.BINS, 0))
     x = line(t=15 * Q // 8)
     h = 7 * Q // 4 - Q // 5
     # O-O, incoming O-H and donor O-H are each halfway through the taper.
@@ -206,7 +206,7 @@ def test_activated_competing_half_tapers(monkeypatch: pytest.MonkeyPatch) -> Non
 
 def test_activated_product_rule_and_id_remap(monkeypatch: pytest.MonkeyPatch) -> None:
     # Closed O, open O2 and HO2. All three tapers vary simultaneously.
-    monkeypatch.setattr(mixed, "WIDTHS", (900000, 300000, 500000))
+    monkeypatch.setattr(ao, "WIDTHS", (900000, 300000, 500000))
     seed = 0x98AB
     assert ao.sheet(seed, 1) == 3 and ao.sheet(seed, 2) == 5
     a, c, j, k = line(17 * Q // 8, 7 * Q // 4, 15 * Q // 8)

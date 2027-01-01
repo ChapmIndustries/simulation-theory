@@ -130,7 +130,12 @@ jobs:
           node experiments/walk_crossed_lab_mutants.js
           python -m pytest -q tests/test_explorer_fd.py
           node viewer/check_lesson15_browser.js
-      - name: Tab 16, all 48 quiz questions in Chromium
+      - name: Lesson 16, molecule movies from one offline HTML file
+        run: |
+          python viewer/embed_explorer.py --check
+          python tests/fixtures/generate_molecules_lab.py --check
+          node viewer/check_lesson16_browser.js
+      - name: Tab 17, all 48 quiz questions in Chromium
         run: node viewer/check_quiz_browser.js
   go-implementation:
     # Fourth implementation, written by Grok from the specification alone (Go, own BLAKE2b).

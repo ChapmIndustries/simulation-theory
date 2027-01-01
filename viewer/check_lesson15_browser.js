@@ -182,7 +182,7 @@ async function check(browser,url) {
   await click("crReset");
   await hidden();
   await fits();
-  await tab(15).click();
+  await tab(16).click();
   assert.equal(await read("qscore"),"Score 1 of 1 answered (48 questions)");
   await tab(0).click();
   assert.equal(await read("block"),block);
@@ -200,7 +200,7 @@ async function check(browser,url) {
   try {
     const html=path.join(dir,"explorer.html");
     fs.copyFileSync(path.join(__dirname,"explorer.html"),html);
-    assert.ok(fs.statSync(html).size<1300000);
+    assert.ok(fs.statSync(html).size<2200000);
     browser=await chromium.launch();
     await check(browser,pathToFileURL(html).href);
   } finally {

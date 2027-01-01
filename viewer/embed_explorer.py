@@ -1,11 +1,12 @@
 """Refresh the offline page, or test its embedded copies without modifying it."""
 
 import argparse
+import base64
 import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MODULES = ("stledger", "lattice_em", "light_lab", "walk_lab", "recoil_lab", "walk_plasma_lab", "walk_waves_lab", "walk_light_lab", "walk_light_turn", "walk_crossed_lab")
+MODULES = ("stledger", "lattice_em", "light_lab", "walk_lab", "recoil_lab", "walk_plasma_lab", "walk_waves_lab", "walk_light_lab", "walk_light_turn", "walk_crossed_lab", "molecules_lab")
 QUIZZES = {
     "quizdata": "quiz_v0.2.json",
     "recoilquiz": "quiz_recoil.json",
@@ -140,7 +141,20 @@ def render(html: str) -> str:
                 raise ValueError("Invalid XB-8 displacement")
         runs.append(dict(e=e, b=b, published=c["published"], path=path))
     src = json.dumps(runs, separators=(",", ":"))
-    return replace(html, '<script type="application/json" id="xb8paths">', src)
+    html = replace(html, '<script type="application/json" id="xb8paths">', src)
+
+    # Explorer 16. Precomputed ReactiveMD movies, played back only.
+    movies = json.loads(PLASMA.with_name("molecules_lab.json").read_text(encoding="utf-8"))["movies"]
+    if [m["key"] for m in movies] != ["water", "air", "co2", "mix"]:
+        raise ValueError("Unexpected molecule movies")
+    for m in movies:
+        n, frames = len(m["species"]), m["frames"]
+        if set(m["species"]) - set("HONC") or len(m["bondCounts"]) != frames or len(m["temperature"]) != frames:
+            raise ValueError("Incomplete molecule movie")
+        if len(base64.b64decode(m["positions"])) != 6 * n * frames or not m["momentumExact"]:
+            raise ValueError("Bad molecule positions")
+    src = json.dumps(movies, separators=(",", ":")).replace("<", r"\u003c")
+    return replace(html, '<script type="application/json" id="moleculesdata">', src)
 
 
 def main() -> None:
@@ -150,12 +164,12 @@ def main() -> None:
     page = HERE / "explorer.html"
     original = page.read_bytes()
     result = render(original.decode("utf-8")).encode("utf-8")
-    if len(result) >= 1_300_000:
-        raise SystemExit("Offline page must stay below 1,300,000 bytes")
+    if len(result) >= 2_200_000:
+        raise SystemExit("Offline page must stay below 2,200,000 bytes")
     if args.check:
         if result != original:
             raise SystemExit("Stale offline page. Run python viewer/embed_explorer.py")
-        print("PASS explorer.html matches ten modules, seven quiz sources and XB-3 through XB-6 plus XB-8 data")
+        print("PASS explorer.html matches eleven modules, seven quiz sources, XB-3 through XB-6, XB-8 and the molecule movies")
     else:
         page.write_bytes(result)
 

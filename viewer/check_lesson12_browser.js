@@ -201,7 +201,7 @@ async function check(browser, url) {
   await click("openWaves");
   await click("wwReset");
   await before(1);
-  await tab(15).click();
+  await tab(16).click();
   assert.equal(await text("qscore"), "Score 1 of 1 answered (48 questions)");
   await tab(0).click();
   assert.ok(await el("gasView").isVisible());

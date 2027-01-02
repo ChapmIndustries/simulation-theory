@@ -1,4 +1,4 @@
-"""Mixed chemistry. See runs/2026-12-31_rm36{,b}.md and runs/2027-01-01_rm36c.md."""
+"""Mixed chemistry. See runs/2026-12-31_rm36{,b}.md and runs/2027-01-01_rm36{c,d,e}.md."""
 
 from __future__ import annotations
 
@@ -19,33 +19,6 @@ from pathlib import Path
 from typing import Any
 
 from simtheory import mixed_reference as ref, mixed_paths as paths, qct
-# Re-exported: tests and replays use these as mixed_box attributes.
-from simtheory.mixed_native import (
-    BASE,  # noqa: F401
-    BATH,  # noqa: F401
-    DEN,  # noqa: F401
-    FAC,  # noqa: F401
-    FALLBACK,  # noqa: F401
-    LP,  # noqa: F401
-    MASS,  # noqa: F401
-    PERIOD,  # noqa: F401
-    SIDE,  # noqa: F401
-    TEMP,  # noqa: F401
-    I,  # noqa: F401
-    L,  # noqa: F401
-    P,  # noqa: F401
-    Q,  # noqa: F401
-    V,  # noqa: F401
-    add,  # noqa: F401
-    advance,  # noqa: F401
-    audit,  # noqa: F401
-    check,  # noqa: F401
-    contact,  # noqa: F401
-    energy,  # noqa: F401
-    library,  # noqa: F401
-    valence_params,  # noqa: F401
-    vectors,  # noqa: F401
-)
 from simtheory.contracts import heat_bath, reactive_bend as b, reactive_subcycle as sub
 from simtheory.contracts.reactive_md import (
     DT_FS,
@@ -56,13 +29,52 @@ from simtheory.contracts.reactive_md import (
     mixed,
     screened_oxidation as so,
 )
+from simtheory.mixed_box_core import (
+    BASE as BASE,
+    BOX_PIN,
+    CHANNELS,
+    DEN,
+    FAC,
+    FIT_PIN,
+    I,
+    INITIAL,
+    KT,
+    LP,
+    MASS,
+    PERIOD,
+    PIN_C,
+    PIN_E,
+    POINTS,
+    Q,
+    ROOT,
+    SIDE,
+    STEM_C,
+    STEM_E,
+    TEMP,
+    V,
+    VAC,
+    add,
+    advance,
+    audit,
+    box_rates,
+    check,
+    energy,
+    freeze,
+    freeze_e,
+    graphs,
+    interval,
+    library,
+    outgoing,
+    reference,
+    vectors,
+    write_table,
+)
 
+NATIVE = Path(__file__).with_name("_rm36.so")
 REG = "1673efefd3cad27ba179be4000a3701b400073f725f555a6c23a47d932258613"
-ROOT = Path(__file__).resolve().parents[1]
 REG_FILE = ROOT / "runs/2026-12-31_rm36_REGISTRATION.md"
-INITIAL = {"H2": 22, "O2": 24, "CO": 24, "N2": 8, "OH": 23, "N": 16, "O": 8}
-POINTS = (262144, 524288, 786432)
 SYMBOLS = "HONC"
+BATH = heat_bath.SpeciesRadialLaw(361232, PERIOD, TEMP, TEMP)
 FRESH = "1c0f87f3ea33bc60ae3f1c2035503fd8b47b96e377e14f2394d37b0248906cd5"
 EARLY = (32768, 65536, 131072, 196608)
 NEW_BATH = heat_bath.SpeciesRadialLaw(362232, PERIOD, TEMP, TEMP)
@@ -72,17 +84,11 @@ def canonical(data: object) -> bytes:
     return json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
 
 
-def write_table(path: Path, rows: list[dict[str, object]]) -> None:
-    with path.open("w", encoding="utf8", newline="") as out:
-        writer = csv.DictWriter(out, list(rows[0]), delimiter="\t", lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-
-
 def prepare(*, fresh: bool = False, screened: bool = False, draw: int | None = None) -> mixed.Frame:
     base = 362231 if fresh else 361231
     if draw is not None:
-        check(draw in range(4) and not fresh, "RM-36c draw")
+        check(type(draw) is int and draw in range(8) and not fresh, "RM-36c/e draw")
+        check(draw < 4 or not screened, "RM-36e holdout is law 25 only")
         base = 363231 + 1000 * draw
     rng = random.Random(base)
     box = SIDE * Q
@@ -166,19 +172,25 @@ def census(f: mixed.Frame, ev: b.Evaluation) -> dict[str, int]:
     return counts
 
 
-def graphs() -> list[tuple[int, tuple[b.Edge, ...]]]:
-    lib = library()[0]
-    size = I()
-    buf = lib.rm36_graphs(ct.byref(size))
-    result: list[tuple[int, tuple[b.Edge, ...]]] = []
-    offset = 0
-    while offset < size.value:
-        t, n = buf[offset : offset + 2]
-        offset += 2
-        check(n >= 0 and offset + n <= size.value, "trace extent")
-        result.append((t, tuple(sorted(divmod(i, 256) for i in buf[offset : offset + n]))))
-        offset += n
-    return result
+def contact(
+    f: mixed.Frame, ev: b.Evaluation, bath: heat_bath.SpeciesRadialLaw = BATH
+) -> tuple[mixed.Frame, int, V, list[int]]:
+    p: list[V] = []
+    heat = 0
+    recoil = b.ZERO
+    ke = [0] * 4
+    check(f.tick % PERIOD == 0, "contact clock")
+    for i, (s, r, k) in enumerate(zip(f.species, f.p, ev.kick, strict=True)):
+        u = add(r, k)
+        v = bath.synced_mass(f.tick, i, MASS[s], TEMP, u)
+        p.append(add(v, k, -1))
+        ke[s] += FAC[s] * b.dot(u, u)
+        heat += FAC[s] * (b.dot(u, u) - b.dot(v, v))
+        recoil = add(recoil, add(u, v, -1))
+    child = replace(f, p=tuple(p))
+    check(energy(f, ev) - energy(child, ev) == heat, "bath energy")
+    check(add(child.momentum(), recoil) == f.momentum(), "bath recoil")
+    return child, heat, recoil, ke
 
 
 def simulate(out: Path, *, fresh: bool = False, screened: bool = False, draw: int | None = None) -> None:
@@ -192,13 +204,16 @@ def simulate(out: Path, *, fresh: bool = False, screened: bool = False, draw: in
     if draw is not None:
         bath = heat_bath.SpeciesRadialLaw(f.seed - 1, PERIOD, TEMP, TEMP)
         registration = BOX_PIN
+        if draw >= 4:
+            freeze_e()
+            registration = PIN_E
     ev = f.forces()
     counts = census(f, ev)
     check({k: v for k, v in counts.items() if v} == INITIAL, "genesis census")
     f, q0, r0, _ = contact(f, ev, bath)
     first, origin, momentum = f.root(), energy(f, ev), f.momentum()
     labels = mixed.marks(f.species, f.seed, TEMP)
-    check(advance(f, 0)[0] == f, "accelerated genesis")
+    check(advance(NATIVE, f, 0)[0] == f, "accelerated genesis")
     chain = blake2b(digest_size=32, person=b"st-rm36-box")
     chain.update(canonical([registration, first, bath.seed, PERIOD, TEMP, labels, q0, r0, origin, momentum]))
     history: list[dict[str, object]] = []
@@ -216,8 +231,8 @@ def simulate(out: Path, *, fresh: bool = False, screened: bool = False, draw: in
         with (out / "starts.jsonl").open("ab") as stream:
             stream.write(canonical([f.tick, f.x, f.p, ev.kick]) + b"\n")
         before = ev.bonds
-        f, ev, raw, stat = advance(f, PERIOD)
-        events = graphs()
+        f, ev, raw, stat = advance(NATIVE, f, PERIOD)
+        events = graphs(NATIVE)
         check(events[0] == (0, before) and events[-1][1] == ev.bonds, "native bonds")
         with (out / "links.jsonl").open("ab") as stream:
             for t, links in events:
@@ -502,8 +517,6 @@ def summarize(source: Path, out: Path, label: str) -> None:
 # centered momenta are integers and the same mixed dispatch advances them.
 CELLS = {"O": (1,), "O2": (1, 1), "OH": (1, 0), "HO2": (0, 1, 1)}
 RADIUS = {"O": 4.0, "O2": 4.8, "OH": 4.8, "HO2": 5.6}
-VAC = 26 * Q
-KT = qct.KB * TEMP
 QCT_PIN = "b550b67c83b2c3dda3a8577154ccd93f69330391591d46d635551ad6df03b560"
 
 
@@ -557,22 +570,6 @@ def launch(name: str, seed: int, cls: type[mixed.Frame] = mixed.Frame) -> tuple[
     return replace(f, p=b.plus(f.p, f.forces().kick, -1)), impact, energy_ev
 
 
-def outgoing(f: mixed.Frame, left: tuple[int, ...], radius: float) -> bool:
-    """Unwrapped coordinates, intact fragments, no cross forces, increasing COM distance."""
-    right = tuple(i for i in range(len(f.x)) if i not in left)
-    if not right:
-        return False
-    if any(b.dot(d := add(f.x[i], f.x[j], -1), d) <= hoco_saddle.HALO**2 for i in left for j in right):
-        return False
-    m = [MASS[s] for s in f.species]
-    a, z = sum(m[i] for i in left), sum(m[i] for i in right)
-    delta = sub.vector(
-        *(z * sum(m[i] * f.x[i][k] for i in left) - a * sum(m[i] * f.x[i][k] for i in right) for k in range(3))
-    )
-    rel = sub.vector(*(z * sum(f.p[i][k] for i in left) - a * sum(f.p[i][k] for i in right) for k in range(3)))
-    return b.dot(delta, delta) >= (a * z * round(radius * Q)) ** 2 and b.dot(delta, rel) > 0
-
-
 def residue(g: paths.Graph, left: tuple[int, ...], name: str) -> bool:
     rest = [i for i in range(len(g)) if i not in left]
     if len(rest) <= 1:
@@ -612,7 +609,7 @@ def encounter(
             for boundary in checkpoint[0]:
                 if start < boundary:
                     panel = min(panel, boundary - start)
-        f, ev, wire, stat = advance(f, panel, vacuum=True)
+        f, ev, wire, stat = advance(NATIVE, f, panel, vacuum=True)
         if checkpoint and f.tick in checkpoint[0]:
             expected, tag = checkpoint[0][f.tick]
             check(f.root() == expected, "followup prefix")
@@ -620,7 +617,7 @@ def encounter(
         # The final guard can interrupt a block. Keep all completed phases.
         _, defect, part = audit(wire, old, 0, defect, origin, partial=True)
         peak = max(peak, part)
-        events = graphs()
+        events = graphs(NATIVE)
         check(events[-1][1] == ev.bonds, "scatter bonds")
         if reverse and stat[-2]:
             status = "recross"
@@ -737,23 +734,6 @@ def coefficient(name: str) -> float:
     return math.pi * RADIUS[name] ** 2 * math.sqrt(8 * KT / (math.pi * qct.AMU * reduced(name))) * 1e-9
 
 
-def reference(name: str) -> float:
-    t, r, na = TEMP, 8.31446261815324 / 4.184, 6.02214076e23
-    return {
-        "O2": 4.2e-12 * math.exp(-24000 / t),
-        "O": 1.880e11 * math.exp(-2430 / (r * t)) / na,
-        "OH": 1.17e-19 * t**2.053 * math.exp(139 / t) + 9.56e-12 * t ** (-0.664) * math.exp(-167 / t),
-        "HO2": 1.57e5 * t**2.18 * math.exp(-9030 / t) / na,
-    }[name]
-
-
-def interval(hits: int, n: int) -> tuple[float, float]:
-    z = 1.959963984540054
-    a = hits + z * z / 2
-    radius = z * math.sqrt(hits * (n - hits) / n + z * z / 4)
-    return max(0.0, (a - radius) / (n + z * z)), min(1.0, (a + radius) / (n + z * z))
-
-
 def trial(job: tuple[str, int, int]) -> dict[str, object]:
     began = time.process_time()
     name, i, law = job
@@ -780,7 +760,7 @@ def qct_campaign(out: Path, law: int, workers: int) -> None:
     check(law in (23, 24), "QCT law")
     check(sha256((ROOT / "runs" / (paths.STEM + "qct_REGISTRATION.md")).read_bytes()).hexdigest() == QCT_PIN, "QCT pin")
     out.mkdir(exist_ok=False)
-    library()
+    library(NATIVE)
     table: list[dict[str, object]] = []
     charge = 0.0
     with mp.get_context("fork").Pool(workers) as pool:
@@ -970,7 +950,7 @@ def differential() -> None:
             x[4] = (box - 2 * q, 2 * q, 0)
             x[5] = (box - q // 2, 2 * q, 0)
         f = mixed.Frame(box, sp, tuple(x), (b.ZERO,) * len(x), seed=i)
-        g, _, raw, stat = advance(f, 8)
+        g, _, raw, stat = advance(NATIVE, f, 8)
         native = [int.from_bytes(raw[t : t + 16], "little", signed=True) for t in range(0, len(raw), 32)]
         exact = [energy(f, f.forces())]
         for _ in range(8):
@@ -985,11 +965,11 @@ def differential() -> None:
     g0 = mixed.Frame(box, (1, 0, 0, 0, 0, 0), x0, (b.ZERO,) * 6)
     g1 = replace(g0, species=(1, 0, 0, 0, 0, 1), x=(*x0[:-1], (0, 0, 6 * q // 5)))
     for dense in (g0, g1):
-        step, _, _, stat = advance(dense, 1)
+        step, _, _, stat = advance(NATIVE, dense, 1)
         check(step == dense.step() and stat[-1] == 0, "crowded transfer")
     f = prepare()
     f = contact(f, f.forces())[0]
-    g, ev, raw, stat = advance(f, 8)
+    g, ev, raw, stat = advance(NATIVE, f, 8)
     rec = MIXED_CHEMISTRY.audit_block(MIXED_CHEMISTRY.genesis(f, Fraction(1, 10)))
     check(rec.state.frame == g and energy(g, ev) == rec.energies[-1], "genesis replay")
     print("96 mixed blocks exact, positive-phase support counts", counters, "crowded and full genesis blocks exact")
@@ -1023,8 +1003,8 @@ def verify(*, flux: bool = False) -> None:
         f = cls(18 * Q, sp, xyz, (b.ZERO,) * len(sp), seed=seeds[i % 5] if flux else i)
         if f.forces().potential != mixed.Frame(f.box, sp, xyz, f.p, seed=f.seed).forces().potential:
             active += 1
-        new, _, wire, _ = advance(f, 8)
-        graph = dict(graphs())
+        new, _, wire, _ = advance(NATIVE, f, 8)
+        graph = dict(graphs(NATIVE))
         links: tuple[b.Edge, ...] = ()
         for t in range(9):
             if t:
@@ -1044,22 +1024,14 @@ def verify(*, flux: bool = False) -> None:
     for flag in (False, True):
         frame = prepare(fresh=True, screened=flag)
         frame = contact(frame, frame.forces(), NEW_BATH)[0]
-        result, ev, _, _ = advance(frame, 8)
+        result, ev, _, _ = advance(NATIVE, frame, 8)
         law = so.SCREENED_OXIDATION if flag else MIXED_CHEMISTRY
         receipt = law.audit_block(law.genesis(frame, Fraction(1, 10)))
         check(receipt.state.frame == result and receipt.energies[-1] == energy(result, ev), "fresh genesis")
     print("96 screened blocks exact, active starting motifs", active, "both paired genesis blocks exact")
 
 
-STEM_C = "2027-01-01_rm36c_"
-PIN_C = "85118f893a86d5bc7134bf7358cc455b90a6a14dff7ce90fb927291317a5997b"
-CHANNELS = ("O2", "HO2", "O")
 ATOM_MU = MASS[1] * MASS[3] / (1024 * (MASS[1] + MASS[3]))
-
-
-def freeze(suffix: str, pin: str) -> None:
-    path = ROOT / "runs" / (STEM_C + suffix)
-    check(sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == pin, "RM-36c freeze " + suffix)
 
 
 def conditioned(seed: int, name: str, pilot: bool) -> int:
@@ -1186,7 +1158,7 @@ def flux_campaign(out: Path, pilot: bool, workers: int, temperature: int = TEMP)
     if not pilot:
         freeze("fit_REGISTRATION.md", FIT_PIN)
     out.mkdir(exist_ok=False)
-    library()
+    library(NATIVE)
     table: list[dict[str, object]] = []
     with mp.get_context("fork").Pool(workers) as pool:
         for j, name in enumerate(CHANNELS[:2] if pilot else CHANNELS if temperature == TEMP else ("O2",)):
@@ -1245,29 +1217,6 @@ def flux_campaign(out: Path, pilot: bool, workers: int, temperature: int = TEMP)
             write_table(out / "summary.tsv", table)
 
 
-FIT_PIN = "cf95f9c905972f3f18fd6e451f83a1985f9e10f39ff9519df310934fc1d14139"
-
-BOX_PIN = "9b7e2088b1e1928a447b4ab4c2ebfdc0d0bb5f1e8ca6dde1e7510bbe76e77da1"
-RATE_PIN = "2f39c32870f792e25018bc704b0b6cd5d34ad8c5bc73235a9b95952414925e51"
-
-
-def box_rates() -> dict[str, float]:
-    freeze("REGISTRATION.md", BOX_PIN)
-    freeze("fit_REGISTRATION.md", FIT_PIN)
-    freeze("qct_REGISTRATION.md", PIN_C)
-    freeze("qct.tsv", RATE_PIN)
-    with (ROOT / "runs" / (STEM_C + "qct.tsv")).open(encoding="utf8") as f:
-        rows = list(csv.DictReader(f, delimiter="\t"))
-    check(tuple(r["channel"] for r in rows) == CHANNELS, "missing channel")
-    check(tuple(int(r["width"]) for r in rows) == ao.WIDTHS, "changed calibration")
-    for r in rows:
-        check(
-            1 / 3 <= float(r["k"]) / reference(r["channel"]) <= 3 and float(r["max_drift_eV"]) <= 0.1,
-            "failed isolated gate",
-        )
-    return {r["channel"]: float(r["ode_k"]) for r in rows}
-
-
 def pair_check(draw: int) -> None:
     box_rates()
     left = prepare(draw=draw, screened=True)
@@ -1280,7 +1229,7 @@ def pair_check(draw: int) -> None:
         frame = contact(f, f.forces(), bath)[0]
         check(frame.p == contact(left, left.forces(), bath)[0].p, "unpaired momentum")
         law = ao.ACTIVATED_OXIDATION if type(f) is ao.FluxFrame else so.SCREENED_OXIDATION
-        child, ev, wire, _ = advance(frame, 8)
+        child, ev, wire, _ = advance(NATIVE, frame, 8)
         rec = law.audit_block(law.genesis(frame, Fraction(1, 10)))
         check(child == rec.state.frame and rec.energies[-1] == energy(child, ev), "genesis verification")
         check(
@@ -1294,6 +1243,81 @@ def pair_check(draw: int) -> None:
 def hashes(folder: Path) -> dict[str, str]:
     files = ("audit.tsv", "census.tsv", "metadata.json", "starts.jsonl", "links.jsonl")
     return {Path(name).stem + "_sha256": sha256((folder / name).read_bytes()).hexdigest() for name in files}
+
+
+def read_box(
+    source: Path, law: int, draw: int, ticks: list[int], audits: list[dict[str, object]], *, repaired: bool
+) -> tuple[dict[int, dict[str, int]], dict[str, object]]:
+    """Shared RM-36c/e checks and summaries. Recompute every stream digest."""
+    folder = source / f"law{law}_{draw}"
+    meta = json.loads((folder / "metadata.json").read_bytes())
+    check(
+        (meta["registration"], meta["tick"], meta["blocks"], meta["law"], meta["draw"])
+        == (BOX_PIN if draw < 4 else PIN_E, POINTS[-1], POINTS[-1] // 8, law, draw),
+        "identity or duration",
+    )
+    check(meta["element_counts"] == dict(H=67, O=103, N=32, C=24), "inventory")
+    check(
+        (meta["placement"], meta["bath"], meta["preparation"]) == tuple(363231 + 1000 * draw + i for i in range(3)),
+        "seeds",
+    )
+    counts = _census(folder / "census.tsv", ticks)
+    with (folder / "audit.tsv").open(encoding="utf8") as f:
+        log = list(csv.DictReader(f, delimiter="\t"))
+    check([int(r["tick"]) for r in log] == list(range(PERIOD, POINTS[-1] + 1, PERIOD)), "missing receipt")
+    check(log[-1]["root"] == meta["root"] and meta["den"] == DEN, "chain")
+    for r in log:
+        check(sum(int(r[a]) for a in ("gas", "heat", "defect")) == meta["energy0"], "energy closure")
+        check(10 * abs(int(r["defect"])) <= 10 * int(r["peak_abs_segment"]) <= DEN, "energy band")
+        audits.append(dict(law=law, draw=draw, **r))
+    check(max(int(r["peak_abs_segment"]) for r in log) == meta["max_residual"], "peak")
+    digest = hashes(folder)
+    if repaired and draw < 4:
+        with (ROOT / "runs" / (STEM_C + "receipts.tsv")).open(encoding="utf8") as stream:
+            (old,) = (
+                r for r in csv.DictReader(stream, delimiter="\t") if (int(r["law"]), int(r["draw"])) == (law, draw)
+            )
+        check(all(meta[k] == old[k] for k in ("initial_root", "frame_root", "root")), "original roots")
+        check(all(v == old[k] for k, v in digest.items()), "original streams")
+    repeat = source / f"repeat{law}_{draw}"
+    replay = "unrequested"
+    if repeat.exists():
+        check(hashes(repeat) == digest, "replay")
+        replay = "identical"
+    if law == 25 and draw == (4 if repaired else 0):
+        check(replay == "identical", "missing primary repeat")
+    if repaired and draw < 4:
+        replay = "pinned"
+    keys = (
+        "placement",
+        "bath",
+        "preparation",
+        "initial_root",
+        "frame_root",
+        "root",
+        "energy0",
+        "initial_heat",
+        "initial_recoil",
+        "tick",
+        "blocks",
+        "element_counts",
+        "marks",
+        "carbon_marks",
+        "max_residual",
+        "den",
+        "counters",
+    )
+    temp = sum(meta["temperatures"][s] * n for s, n in meta["element_counts"].items()) / 226
+    receipt = dict(
+        law=law,
+        draw=draw,
+        **{k: meta[k] for k in keys},
+        peak_eV=meta["max_residual"] / DEN,
+        temperature=temp,
+        replay=replay,
+        **digest,
+    )
+    return counts, receipt
 
 
 def replication(source: Path, out: Path) -> None:
@@ -1322,70 +1346,12 @@ def replication(source: Path, out: Path) -> None:
         draws = []
         for draw in range(4):
             folder = source / f"law{law}_{draw}"
-            meta = json.loads((folder / "metadata.json").read_bytes())
-            check(
-                (meta["registration"], meta["tick"], meta["blocks"], meta["law"], meta["draw"])
-                == (BOX_PIN, POINTS[-1], POINTS[-1] // 8, law, draw),
-                "identity or duration",
-            )
-            check(meta["element_counts"] == dict(H=67, O=103, N=32, C=24), "inventory")
-            check(
-                (meta["placement"], meta["bath"], meta["preparation"])
-                == tuple(363231 + 1000 * draw + i for i in range(3)),
-                "seeds",
-            )
-            counts = _census(folder / "census.tsv", ticks)
+            counts, receipt = read_box(source, law, draw, ticks, audits, repaired=False)
+            receipts.append(receipt)
             draws.append(counts)
             histories.append(retention(folder, law, draw, counts, identities))
             for t in ticks:
                 series.append(dict(law=law, draw=draw, tick=t, **counts[t]))
-            with (folder / "audit.tsv").open(encoding="utf8") as f:
-                log = list(csv.DictReader(f, delimiter="\t"))
-            check([int(r["tick"]) for r in log] == list(range(PERIOD, POINTS[-1] + 1, PERIOD)), "missing receipt")
-            check(log[-1]["root"] == meta["root"] and meta["den"] == DEN, "chain")
-            for r in log:
-                check(sum(int(r[a]) for a in ("gas", "heat", "defect")) == meta["energy0"], "energy closure")
-                check(10 * abs(int(r["defect"])) <= 10 * int(r["peak_abs_segment"]) <= DEN, "energy band")
-                audits.append(dict(law=law, draw=draw, **r))
-            check(max(int(r["peak_abs_segment"]) for r in log) == meta["max_residual"], "peak")
-            digest = hashes(folder)
-            repeat = source / f"repeat{law}_{draw}"
-            replay = "unrequested"
-            if repeat.exists():
-                check(hashes(repeat) == digest, "replay")
-                replay = "identical"
-            check(law == 24 or draw != 0 or replay == "identical", "missing primary repeat")
-            keys = (
-                "placement",
-                "bath",
-                "preparation",
-                "initial_root",
-                "frame_root",
-                "root",
-                "energy0",
-                "initial_heat",
-                "initial_recoil",
-                "tick",
-                "blocks",
-                "element_counts",
-                "marks",
-                "carbon_marks",
-                "max_residual",
-                "den",
-                "counters",
-            )
-            temp = sum(meta["temperatures"][s] * n for s, n in meta["element_counts"].items()) / 226
-            receipts.append(
-                dict(
-                    law=law,
-                    draw=draw,
-                    **{k: meta[k] for k in keys},
-                    peak_eV=meta["max_residual"] / DEN,
-                    temperature=temp,
-                    replay=replay,
-                    **digest,
-                )
-            )
         for t in POINTS:
             for s in ("CO2", "OH", "H2O", "NO"):
                 values = [counts[t][s] for counts in draws]
@@ -1491,6 +1457,238 @@ def retention(
     )
 
 
+def predictions_e(out: Path) -> tuple[dict[int, dict[str, float]], dict[int, dict[str, float]]]:
+    """The reference is independent of the trajectory directory."""
+    rates = box_rates()
+    old = ref.rates(oxidation=rates)
+    net = ref.rm36e_rates(rates)
+    times = [0, *POINTS]
+    measured = ref.integrate(INITIAL, SIDE, times, oxidation=rates)
+    y, flux = ref.solve(INITIAL, SIDE, times, net)
+    fine, fine_flux = ref.solve(INITIAL, SIDE, times, net, subdivisions=2)
+    check(len(net) == len({(r.reactants, r.products) for r in net}) == 17, "network")
+    means: list[dict[str, object]] = []
+    inputs: list[dict[str, object]] = []
+    tests: list[dict[str, object]] = []
+    baseline = {(r.reactants, r.products): r for r in old}
+    variants: dict[str, tuple[ref.Rate, ...]] = {}
+    for i, term in enumerate(net):
+        prior = baseline.get((term.reactants, term.products))
+        if prior != term:
+            reverted = prior if prior else replace(term, k=0.0)
+            variants["revert_" + term.channel] = (*net[:i], reverted, *net[i + 1 :])
+        if term.channel == "N+O+M":
+            variants["all_air"] = (*net[:i], replace(term, k=term.k * 125 / 56), *net[i + 1 :])
+        inputs.append(
+            dict(
+                source=term.source,
+                channel=term.channel,
+                reactants="+".join(term.reactants),
+                products="+".join(term.products),
+                old_k=prior.k if prior else "absent",
+                k=term.k,
+                **{f"extent4_{t}": 4 * flux[t][i] for t in POINTS},
+            )
+        )
+    check(len(variants) == 7, "sensitivity list")
+    for t in POINTS:
+        for s in ref.SPECIES:
+            value = INITIAL.get(s, 0) + math.fsum(
+                (r.products.count(s) - r.reactants.count(s)) * v for r, v in zip(net, flux[t], strict=True)
+            )
+            check(math.isclose(value, y[t][s], rel_tol=0, abs_tol=1e-9), "flux closure " + s)
+            means.append(
+                dict(
+                    tick=t,
+                    species=s,
+                    old=measured[t][s],
+                    mean=y[t][s],
+                    fine=fine[t][s],
+                    error=abs(y[t][s] - fine[t][s]),
+                    closure_error=abs(value - y[t][s]),
+                )
+            )
+    error = max(abs(y[t][s] - fine[t][s]) for t in POINTS for s in ref.SPECIES)
+    change = max(abs(v - w) for t in POINTS for v, w in zip(flux[t], fine_flux[t], strict=True))
+    print("max count and extent changes", error, change, flush=True)
+    check(max(error, change) <= 1e-6, "convergence")
+    for label, network in variants.items():
+        alt, _ = ref.solve(INITIAL, SIDE, times, network)
+        for t in POINTS:
+            tests.append(dict(scenario=label, tick=t, **{s: 4 * v for s, v in alt[t].items()}))
+    for name, rows in (("rates", inputs), ("means", means), ("sensitivity", tests)):
+        write_table(out / (STEM_E + name + ".tsv"), rows)
+    return measured, y
+
+
+def settled(age: float) -> bool:
+    """Continuous age in fs at the vote. No credit at exactly 200 fs."""
+    check(math.isfinite(age) and age >= 0, "spell age")
+    return age > 200.0
+
+
+def score_e(source: Path, out: Path, *, holdout: bool) -> None:
+    """Reproduce all 24 original gates, then apply the two separate changes."""
+    freeze_e()
+    measured, y = predictions_e(out)
+    with (ROOT / "runs" / (STEM_C + "gates.tsv")).open(encoding="utf8") as stream:
+        original = {(int(r["law"]), int(r["tick"]), r["species"]): r for r in csv.DictReader(stream, delimiter="\t")}
+    ticks = list(range(0, POINTS[-1] + 1, 4096))
+    receipts: list[dict[str, object]] = []
+    identities: list[dict[str, object]] = []
+    audits: list[dict[str, object]] = []
+    history: list[dict[str, object]] = []
+    votes: list[dict[str, object]] = []
+    gates: list[dict[str, object]] = []
+    arms = [("replay24", 24, 0), ("replay25", 25, 0)]
+    if holdout:
+        arms.append(("held25", 25, 4))
+    for arm, law, start in arms:
+        for d in range(start, start + 4):
+            folder = source / f"law{law}_{d}"
+            counts, receipt = read_box(source, law, d, ticks, audits, repaired=True)
+            receipts.append(dict(arm=arm, registration=PIN_E if start else BOX_PIN, **receipt))
+            live: list[dict[str, object]] = []
+            history.append(retention(folder, law, d, counts, live))
+            for row in live:
+                row["settled"] = int(settled(float(str(row["continuous_fs"]))))
+            identities.extend(live)
+            for t in POINTS:
+                chosen = [r for r in live if r["tick"] == t]
+                check(len(chosen) == counts[t]["CO2"], "occupancy")
+                kept = sum(r["settled"] == 1 for r in chosen)
+                votes.append(
+                    dict(arm=arm, law=law, draw=d, tick=t, **counts[t], transient=len(chosen) - kept, settled=kept)
+                )
+        for t in POINTS:
+            rows = [r for r in votes if r["arm"] == arm and r["tick"] == t]
+            check([r["draw"] for r in rows] == list(range(start, start + 4)), "pool")
+            for species in ("CO2", "OH", "H2O", "NO"):
+                raw = [int(str(r[species])) for r in rows]
+                primary = [int(str(r["settled"])) for r in rows] if species == "CO2" else raw
+                before = ref.pooled_gate(measured[t][species], raw)
+                if not start:
+                    old = original.pop((law, t, species))
+                    check(raw == [int(old[f"d{i}"]) for i in range(4)], "prior samples")
+                    check(all(str(before[k]) == old[k] for k in ("observed", "band", "status", "draws")), "prior gate")
+                    check(
+                        all(
+                            math.isclose(float(str(before[k])), float(old[k]), rel_tol=1e-12, abs_tol=1e-12)
+                            for k in ("expected", "lo", "hi")
+                        ),
+                        "prior bounds",
+                    )
+                gates.append(
+                    dict(
+                        arm=arm,
+                        law=law,
+                        tick=t,
+                        ps=t * qct.DT / 1000,
+                        species=species,
+                        raw=sum(raw),
+                        old_expected=before["expected"],
+                        old_lo=before["lo"],
+                        old_hi=before["hi"],
+                        old_raw=before["status"],
+                        old_residence=ref.pooled_gate(measured[t][species], primary)["status"],
+                        new_raw=ref.pooled_gate(y[t][species], raw)["status"],
+                        **ref.pooled_gate(y[t][species], primary),
+                    )
+                )
+        print(
+            arm,
+            "passed /12",
+            {
+                key: sum(r[key] == "PASS" for r in gates if r["arm"] == arm)
+                for key in ("old_raw", "old_residence", "new_raw", "status")
+            },
+            flush=True,
+        )
+    check(not original, "incomplete prior gates")
+    for suffix, rows in (
+        ("receipts", receipts),
+        ("identities", identities),
+        ("history", history),
+        ("votes", votes),
+        ("gates", gates),
+    ):
+        write_table(out / (STEM_E + suffix + ".tsv"), rows)
+    if holdout:
+        write_table(out / (STEM_E + "audit.tsv"), [r for r in audits if int(str(r["draw"])) >= 4])
+
+        # Diagnostic only, after all gates are fixed.
+        exposure_e(source, out, receipts)
+
+
+EXPOSURE_E = "169a3abcbeba6e947ce7be035818dba6332e4b0c7c36e33e6ec10b74a7b28d52"
+PRIOR_EXPOSURE = "d1de716d5f3c798c60657898906397147a1ed2801f7fba804f960dd23b718e81"
+
+
+def pair_phases(trace: paths.Trace, frame: mixed.Frame, net: tuple[ref.Rate, ...]) -> dict[int, list[int]]:
+    """Integrate simultaneous isolated populations, excluding the vote phase itself."""
+    totals = {t: [0] * len(net) for t in POINTS}
+    for i, (tick, graph) in enumerate(zip(trace.t, trace.g, strict=True)):
+        until = trace.t[i + 1] if i + 1 < len(trace.t) else POINTS[-1]
+        bonds = tuple((u, v) for u, row in enumerate(graph) for v in row if u < v)
+        counts = census(frame, b.Evaluation(0, frame.p, bonds))
+        for t in POINTS:
+            span = min(t, until) - tick
+            if span > 0:
+                for j, r in enumerate(net):
+                    left, right = r.reactants
+                    totals[t][j] += span * counts[left] * counts[right]
+    return totals
+
+
+def exposure_e(source: Path, out: Path, receipts: list[dict[str, object]]) -> None:
+    """Secondary diagnostic only. Always run after emitting the gates."""
+
+    def pin(path: Path, expected: str) -> None:
+        check(sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == expected, "exposure pin")
+
+    pin(ROOT / "runs" / (STEM_E + "exposure_REGISTRATION.md"), EXPOSURE_E)
+    prior = ROOT / "runs" / "2027-01-01_rm36d_exposure.tsv"
+    pin(prior, PRIOR_EXPOSURE)
+    with prior.open(encoding="utf8") as f:
+        known = {(int(r["tick"]), r["route"]): int(r["pair_phases"]) for r in csv.DictReader(f, delimiter="\t")}
+    check(len(known) == 24, "RM-36d exposure rows")
+    net = ref.rm36e_rates(box_rates())
+    results: list[dict[str, object]] = []
+    for arm in ("replay24", "replay25", "held25"):
+        draws = [r for r in receipts if r["arm"] == arm]
+        check(len(draws) == 4, "exposure pool")
+        data: list[dict[int, list[int]]] = []
+        for row in draws:
+            law, d = int(str(row["law"])), int(str(row["draw"]))
+            frame = prepare(draw=d, screened=law == 24)
+            path = source / f"law{law}_{d}" / "links.jsonl"
+            check(sha256(path.read_bytes()).hexdigest() == row["links_sha256"], "links changed")
+            data.append(pair_phases(paths.read(path, frame.species), frame, net))
+        for t in POINTS:
+            for j, term in enumerate(net):
+                pair = "+".join(term.reactants)
+                name = "CO+O(+M)" if pair == "CO+O" else pair
+                samples = [x[t][j] for x in data]
+                total = sum(samples)
+                if arm == "replay25" and (t, name) in known:
+                    check(total == known.pop((t, name)), "historical pair exposure")
+                results.append(
+                    dict(
+                        arm=arm,
+                        tick=t,
+                        term=j + 1,
+                        reactants=pair,
+                        products="+".join(term.products),
+                        **{f"box{i}": n for i, n in enumerate(samples)},
+                        pair_phases=total,
+                        conditioned=total * qct.DT * 1e9 / SIDE**3 * term.k,
+                    )
+                )
+    check(not known, "incomplete RM-36d comparison")
+    write_table(out / (STEM_E + "exposure.tsv"), results)
+    print("matched all 24 prior pair sums", flush=True)
+
+
 def proximity(source: Path, out: Path) -> None:
     """Post hoc physical distances for the scored CO2 graph components."""
     box_rates()
@@ -1509,7 +1707,7 @@ def proximity(source: Path, out: Path) -> None:
                         continue
                     parent = replace(base, x=tuple(map(tuple, x)), p=tuple(map(tuple, p)), tick=t)
                     check(parent.forces().kick == tuple(map(tuple, k)), "restart kick")
-                    frame, ev, raw, _ = advance(parent, PERIOD)
+                    frame, ev, raw, _ = advance(NATIVE, parent, PERIOD)
                     check(sha256(raw).hexdigest() == wire[frame.tick], "checkpoint replay")
                     graph = paths.adjacency(len(frame.x), ev.bonds)
                     for row in identities:
@@ -1633,7 +1831,7 @@ def observe_draw(folder: Path, out: Path, draw: int) -> None:
         for point in POINTS:
             if t <= point < end:
                 schedules.setdefault(point - PERIOD, []).append((ep, key, 0, point))
-    lib = library()[0]
+    lib = library(NATIVE)[0]
     lib.rm36_observe.argtypes = [I]
     lib.rm36_observe.restype = None
     lib.rm36_positions.argtypes = [ct.POINTER(I)]
@@ -1651,7 +1849,7 @@ def observe_draw(folder: Path, out: Path, draw: int) -> None:
                     continue
                 parent = replace(base, x=tuple(map(tuple, x)), p=tuple(map(tuple, p)), tick=t)
                 check(parent.forces().kick == tuple(map(tuple, k)), "observer kick")
-                child, _, raw, _ = advance(parent, PERIOD)
+                child, _, raw, _ = advance(NATIVE, parent, PERIOD)
                 check(sha256(raw).hexdigest() == wire[child.tick], "observer wire")
                 size = I()
                 buf = lib.rm36_positions(ct.byref(size))
@@ -1763,10 +1961,10 @@ def scatter_n(f: mixed.Frame) -> dict[str, object]:
     status = "open"
     while f.tick < cutoff:
         start = f.tick
-        f, ev, wire, stat = advance(f, min(PERIOD, cutoff - start), vacuum=True)
+        f, ev, wire, stat = advance(NATIVE, f, min(PERIOD, cutoff - start), vacuum=True)
         _, defect, part = audit(wire, origin - defect, 0, defect, origin, partial=True)
         peak = max(peak, part)
-        states = graphs()
+        states = graphs(NATIVE)
         check(states[-1][1] == ev.bonds, "N terminal graph")
         for dt, edges in states:
             if first < 0 and len(edges) == 1 and edges[0][0] == 0 and f.species[edges[0][1]] == 1:
@@ -1855,7 +2053,7 @@ def probe_campaign(out: Path, workers: int) -> None:
     freeze_d("qct_REGISTRATION.md", PROBE_PIN)
     check(1 <= workers <= 8, "workers")
     out.mkdir(exist_ok=False)
-    library()
+    library(NATIVE)
     results: list[dict[str, object]] = []
     charge = 0.0
     with mp.get_context("fork").Pool(workers) as pool:
@@ -1927,7 +2125,7 @@ def continuation(source: Path, out: Path, workers: int, *, tail: bool = False) -
             for key in ("status", "ever", "peak_eV"):
                 orig[key] = old[key]
         check(len(todo) == 8, "tail set")
-    library()
+    library(NATIVE)
     charge = 0.0
     results: list[dict[str, Any]] = []
     with mp.get_context("fork").Pool(workers) as pool:
@@ -1983,6 +2181,8 @@ def main() -> None:
             "paircheck",
             "replicate",
             "pool",
+            "rescore",
+            "confirm",
             "proximity",
             "observe",
             "probes",
@@ -2026,6 +2226,9 @@ def main() -> None:
         law = int(str(args.paths[1]))
         check(law in (24, 25), "replicate law")
         simulate(args.paths[0], draw=int(str(args.paths[2])), screened=law == 24)
+        return
+    if args.stage in ("rescore", "confirm"):
+        score_e(args.paths[0], args.paths[1], holdout=args.stage == "confirm")
         return
     if args.stage == "pool":
         replication(*args.paths)

@@ -4,19 +4,20 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.67** · 2027-01-01 · [Roadmap v1.9.53](ROADMAP.md) · [Changes since v1.0.66](#changes-since-last-version) · [Experiment index](#experiment-index)
+**White paper v1.0.70** · 2027-01-01 · [Roadmap v1.9.56](ROADMAP.md) · [Changes since v1.0.69](#changes-since-last-version) · [Experiment index](#experiment-index)
 
 ## Changes since last version
 
-**Why did two charged atoms stay together?** They started with enough energy to escape. As they approached each other, they sent out a wave. By the time they turned back, the wave had carried more than four times their initial surplus through a square around them. The earlier calculation lost track of too much energy to settle the question. A smaller step let us check the balance on two grids.
+**How much energy holds a molecule together?** Start with eight different molecules whose energies played no part in fitting the new rule. Place their atoms close to the expected positions. Let each arrangement settle, then calculate the energy needed to pull it apart into free atoms. [Law 28 kept all eight structures](#can-we-predict-the-energy-of-eight-new-molecules) with a **mean absolute percentage error of 4.59%**. Law 27 kept only one.
 
-- **[JC · RM-39b PASS](#how-close-was-the-energy-balance).** The first trapped turns came at 293 and 296 on a common clock. With the same momentum and no initial separating field, the pair returned to its launch distance at tick 159. The result covers a finite time in two dimensions.
-- **[JA · RM-36c FAIL](#can-isolated-rates-predict-four-mixtures).** Law 25 passed three isolated checks. Across four matched boxes it reduced the final CO₂ total from 14 to 8. The limit was seven. Both laws passed 9/12 checks.
-- **[JB · RM-38b FAIL](#why-was-there-so-little-no).** The 2,500 K cell averaged 0.177 nitric oxide (NO) molecules against 0.484 and 0.271 predicted. A separate rate measurement traced most of the earlier 3,500 K discrepancy to a fitted ratio. Law 22 stayed unchanged.
-- **[JE · RM-27g FAIL](#how-much-did-opening-the-exit-help).** Excited HOCO decayed faster under law 26. Its three rates still missed. The product split passed twice and remained inconclusive once.
-- **[PR 151 · demonstration](#what-did-the-chamber-make).** Methane and ammonia formed from separate atoms in hydrogen-rich gas. The model used their binding energies as inputs.
+This is our first **PASS on a held-out molecular energy test (RM-44)**. Total energies can still hide significant errors. Propyne and allene contain the same atoms in different arrangements. Law 28 got both total energies within 2.5%, yet it gave only about one ninth of the energy difference between them. We have no formation rates or lifetimes from this test.
 
-[Appendix D](#changes-in-v1067) records [the January results at 54eac60](https://github.com/ChapmIndustries/simulation-theory/tree/54eac608dc459ea2cb0159e0a891976639159e23) and [JF’s review of IA–IE](#what-did-jf-find). See [what molecules form today](ROADMAP.md#what-molecules-form-today), [laws 24–27](#which-chemistry-rule-was-used), the [local plans](#checking-the-chemistry-follow-ups) and [open assignments KA–KC](#what-remains-to-be-tested).
+- **[Methane · RM-46 FAIL](#can-the-barriers-explain-the-rate-errors).** Can the height of the barrier explain the errors in law 27’s reaction rates? The predicted error for OH came within 1% of the observed error. The prediction for atomic oxygen missed by a factor of 3.48 on a single event. The hydrogen result supplies an upper limit.
+- **[Nitric oxide · RM-36f FAIL](#where-did-the-free-nitrogen-go).** Nitrogen removed NO too quickly in isolated collisions. In the mixed gas, the biggest gap was on the formation side. Free nitrogen became scarce and too few N + OH episodes produced NO.
+- **[Late waves · RM-45 primary FAIL](#why-did-three-runs-stop).** The rule forbids sideways motion, so three runs stopped when a transverse force grew large enough to change the momentum. The periodic control and three centred cases finished. A separate prediction about the effect of the boundary passed.
+- **[MF and MG reviews](#what-did-mf-and-mg-review).** The forecast assumes a particular gas mixture. Two software changes escaped the tests. We separate the reviewers’ suggestions from the measurements.
+
+[What molecules form today](ROADMAP.md#what-molecules-form-today) · [Rules and branches](#which-chemistry-rule-was-used) · [Next tests](#what-remains-to-be-tested) · [Edition record](#changes-in-v1070)
 
 > **The idea in one minute**
 >
@@ -950,7 +951,59 @@ We kept the physical duration fixed and halved both grid spacing and tick length
 
 **Two clocks and two zero-bias trials.** The fine-to-coarse ratio was 2.0205 for local turn ticks and 1.0285 for first-turn fluence, within the [registered ranges](../runs/2027-01-01_rm39b_REGISTRATION.md) of 1.70–2.30 and 0.70–1.30. On the original clock the turns occurred at **293 and 296**. Removing the uniform bias but keeping the incoming momentum led to a return to the launch distance at tick **159**. A different, slower unbiased pair stayed inside that distance through tick 720. Without bias there is no separating saddle, so this second observation depends on the chosen radius.
 
-**Limits and replay.** The unchanged [independent implementation](../impl/chemistry_em_ref.py) matched 9,600 default transitions. A [test adapter](../tests/test_chemistry_em_differential.py) used its primitives on 24 more steps, also with zero differences. The adapter shares the inner encoders. The static restoring force per unit displacement changed by about one third between grids. Two spacings leave convergence open. This planar calculation keeps H⁺ and H⁻ labels on a neutral short-range force. It establishes neither electronic recombination nor a permanent molecule.
+**Limits and replay.** The unchanged [independent implementation](../impl/chemistry_em_ref.py) matched 9,600 default transitions. A [test adapter](../tests/test_chemistry_em_differential.py) used its primitives on 24 more steps, also with zero differences. The adapter shares the inner encoders. The static restoring force per unit displacement changed by about one third between grids. RM-39b alone covered two spacings. [RM-40](#does-capture-survive-a-third-grid) added a third. This planar calculation keeps H⁺ and H⁻ labels on a neutral short-range force. It establishes neither electronic recombination nor a permanent molecule.
+
+##### Does capture survive a third grid?
+
+**[KC · RM-40 locally registered PASS](../runs/2027-01-01_rm40.md).** Give the pair 0.350 meV more than the escape energy on each grid. Keep the initial separating field, the physical size of the box, the 7 Å width of the charge distribution and the observation time fixed. Each refinement halves both the grid spacing and the field tick. The first two rows repeat known cases. The third tests the trend.
+
+| Grid | Spacing (Å) | Tick at first trapped turn | Time in original ticks | Net outward pulse at turn (meV) | Depth below escape energy (meV) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 768² | 7 | 293 | 293 | 1.41305 | 1.07419 |
+| 1,536² | 3.5 | 592 | 296 | 1.45337 | 1.11350 |
+| 3,072² | 1.75 | 1,193 | 298.25 | 1.47227 | 1.13176 |
+
+On the last refinement the elapsed time changed by **0.76%** and the outward pulse energy by **1.30%**. All four [successive changes](../runs/2027-01-01_rm40_ratios.tsv) shrank. Peak energy drift stayed below 0.00483 meV in all three low-energy runs, within the 0.0875 meV limit. The ions stayed inside the barrier through 720 original ticks. The static-field control and the hotter live pair escaped at all three spacings. This is convergence over the tested scales. The field’s self-energy changes with the grid and the chemical integration step stays fixed.
+
+**Two ways to account for the energy.** Draw a square with its sides 168 Å from the centre. At the first trapped turn and the end on each grid, compare the energy lost by the pair, including its reversible electrostatic energy, with the outgoing disturbance measured relative to the initial field. The largest absolute difference across the [six checkpoints](../runs/2027-01-01_rm40_events.tsv) was **0.01233 meV** to five decimal places, below **0.0875 meV**. Between checkpoints, a pulse can still be travelling to the square.
+
+Count the entire field, including the initial bias, and the net flow through the boundary is inward at these checkpoints. Now compare the loss of kinetic and short-range potential energy with the signed outward flow **plus the change in field energy inside**. The largest absolute residual was below **0.000329 meV**. The two accounts use different energy terms and agree on where the energy went.
+
+**How often?** The [48 separate launches](../runs/2027-01-01_rm40_cases.tsv) used the original grid and sampled excess energy uniformly on a discrete grid from 0 to 2 meV. All were head-on. Capture required the pair to turn more than 0.175 meV below the escape threshold, reach a second minimum separation and remain inside the barrier through tick 720. **32** met that rule, **three** remained inside with too little margin and **13** returned to the starting distance. Counting every draw gives **66.7%** with a **95% Wilson interval of 52.5–78.3%**. The two-dimensional dipole estimate gave 1.410 meV of energy loss. Subtracting the 0.175 meV margin gives 1.235 meV, or **61.75%** of the sampled range. That estimate falls inside the interval.
+
+This probability describes only these speeds, this initial field and this finite window. The ions have fixed charge labels and interact at short range through a neutral hydrogen-pair model. Glancing encounters, electron transfer, permanent binding and a thermal reaction rate remain outside this measurement.
+
+##### When could an echo return?
+
+**[LC · RM-42 locally registered PASS through 720 ticks](../runs/2027-01-01_rm42.md).** RM-40 changed the grid spacing. Here the spacing stayed at 7 Å, the pair started with the same bias and 0.350 meV excess energy, and the detector stayed 24 cells from the centre. The test changed the box width and how many times the ions moved during one field tick. Each of the [nine absorbing cases](../runs/2027-01-01_rm42_cases.tsv) and the 768-cell periodic control met the capture rule. These ten runs test sensitivity to numerical choices for one launch.
+
+| Ion steps per field tick | Absorbing box widths in cells | First trapped turn | Largest absolute drift including absorption (meV) |
+| ---: | --- | ---: | ---: |
+| 16 | 768, 1,152, 1,536 | 293 | 0.0176181 |
+| 32 | 768, 1,152, 1,536 | 293 | 0.0047253 |
+| 64 | 768, 1,152, 1,536 | 293 | 0.0014244 |
+
+The table rounds the drift bounds upwards. All were below the **0.0875 meV** cap. By the first turn about **1.413 meV** of outgoing pulse energy had crossed the detector. Across all ten cases the [spread](../runs/2027-01-01_rm42_spreads.tsv) in this energy was **0.00043%** and the turn time never changed. Both limits were 5%. Including energy removed at the boundary keeps the drift calculation separate from the signed energy crossing the detector.
+
+**What does the power check measure?** In the 768-cell absorbing box with 32 steps, the [time-aligned detector average](../runs/2027-01-01_rm42_power.tsv) was **0.004857059 meV per tick**. A two-dimensional dipole calculation using the recorded current predicted **0.004870409** for that emission interval. Measured power was about **0.274% lower** across the panel. This diagnostic used the observed motion and had no separate pass threshold.
+
+**The first turn preceded appreciable absorption.** In the smallest box the edge first removed energy at tick 453. At half a cell per tick a disturbance would need about **1,016 ticks** to travel 254 cells out and back. The larger boxes lost only about 5 × 10⁻²⁵ meV each by tick 720. The [pulse check](../runs/2027-01-01_rm42_pulse.tsv) measures energy removal. [RM-45](#why-did-three-runs-stop) follows the 32-substep cases beyond this interval. **RM-40 and RM-42 show classical 2D capture under an imposed initial field. They provide no evidence of 3D atomic stability.**
+
+##### Why did three runs stop?
+
+**[MC · RM-45 locally registered primary FAIL](../runs/2027-01-01_rm45.md).** The earlier test ended at tick 720. For a square of width *n*, a wave travelling half a cell per tick takes about 2*n* ticks to cross the box. MC followed the same biased launch for 2*n* + 720 ticks where possible. All seven runs with 32 motion steps per field tick gave the first trapped turn at **tick 293**. The original absorbers and periodic control reproduced the first 720 ticks byte for byte. The first turn was already in that history. The primary test required all three original absorbers and the periodic control to finish without escape or a rejected step.
+
+| Width in cells | Required last tick | Last accepted with original absorber | Rejected step | Centred absorber | Periodic control |
+| ---: | ---: | ---: | ---: | --- | --- |
+| 768 | 2,256 | 1,495 | 1,496 | PASS | PASS |
+| 1,152 | 3,024 | 2,588 | 2,589 | PASS | Unrun |
+| 1,536 | 3,792 | 3,785 | 3,786 | PASS | Unrun |
+
+**A rejected step leaves the rest of the trajectory unknown.** Motion is restricted to one axis. The original absorbing layer starts two cells closer to the centre on one side than on the other. This asymmetry can leave a small transverse field. At the three rejected transitions the provisional transverse field in integer units reached −7,394,899, −7,473,024 and −7,529,979. Each magnitude exceeded 7,340,032, the half-unit threshold. The impulse rounded to **−1** where the rule requires zero. The program stopped before committing the step. No accepted step showed escape. Even the last case, short by only seven ticks, failed completion.
+
+The [centred cases](../runs/2027-01-01_rm45_cases.tsv) put the two layer entrances at equal distances. Both transverse checks stayed in force. The three centred cases and periodic control stayed trapped for their full windows. Across all accepted portions the absolute energy drift, including energy removed at the edge, stayed below 0.00762 meV against a 0.0875 meV limit. Those separate passes leave the original failure intact.
+
+**Did the boundary matter?** In the two completed 768-cell runs, the separations first differed at tick 1,022, before periodic wrap. From 1,536 to 2,256 the [absolute difference](../runs/2027-01-01_rm45_contrast.tsv) peaked at **0.01687867 Å at tick 2,223**. This passed both thresholds, 10⁻⁶ Å and ten times the early maximum of zero. The comparison includes the absorber’s own response and the wave returning through the periodic boundary. It cannot identify a reflection coefficient. The ions kept their charges. This finite, classical two-dimensional comparison gives no lifetime for neutral H₂ in three dimensions.
 
 ##### Where did the energy go when one packet turned?
 
@@ -1978,8 +2031,25 @@ Each experiment records the force rule it runs. Rules 24 and 25 explore competin
 | 25 | [`ACTIVATED_OXIDATION`](../src/simtheory/contracts/reactive_md/activated_oxidation.py) | `0x434D0018` | Replaces that barrier with separate conditions for CO reacting with O₂, HO₂ or O. |
 | 26 | [`HOCO_ESCAPE`](../src/simtheory/contracts/reactive_md/hoco_escape.py) | `0x434D0019` | Changes the energy along the path out of the HOCO well in law 20. |
 | 27 | [`VALENCE_CHEMISTRY`](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/src/simtheory/contracts/reactive_md/valence.py) | `0x434D001A` | Changes how C–H and N–H bonds share attraction in law 23. Carbon can hold four hydrogen atoms and nitrogen three. |
+| 28 | [`BOND_ORDER_VALENCE`](../handoff/patches/MA-ME_2027-01-01d/0001-land-MA-ME-on-PR151-7f1ba65.patch) | `0x434D001B` | Shares the capacity for multiple bonds among neighbouring C, N and O atoms. MA tested static binding in the patch for PR 151. |
 
-The [PR 151 chamber note](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/runs/2027-01-01_nature_chamber.md) uses the earlier number 24 and filenames containing `v24` for the valence experiment. Its [contract](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/docs/contracts/CONTRACT_ValenceChemistry_v0.1.md) and code now assign **27** to that rule. In this table **24** always means screened oxidation. The chamber results come from [PR 151](https://github.com/ChapmIndustries/simulation-theory/pull/151), separate from [the January collection](https://github.com/ChapmIndustries/simulation-theory/tree/54eac608dc459ea2cb0159e0a891976639159e23).
+The [PR 151 chamber note](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/runs/2027-01-01_nature_chamber.md) uses the earlier number 24 and filenames containing `v24` for the valence experiment. Its [contract](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/docs/contracts/CONTRACT_ValenceChemistry_v0.1.md) and code now assign **27** to that rule. In this table **24** always means screened oxidation. The chamber results come from [PR 151](https://github.com/ChapmIndustries/simulation-theory/pull/151), separate from [the January collection](https://github.com/ChapmIndustries/simulation-theory/tree/2f767ae5e748753e37160d61c29568ce02d87796).
+
+[Law 25](../runs/2027-01-01_rm36e.md) remains experimental. RM-27h left laws 20 and 26 unchanged.
+
+**Where to find the results.** The two branches share [main at 5ff36f1](https://github.com/ChapmIndustries/simulation-theory/tree/5ff36f19dbd0cdaebbc29070d9a246b4cab20742). That snapshot includes RM-36d, RM-27h and RM-40. Neither branch’s later work was on that main snapshot.
+
+| Revision | What a checkout contains |
+| --- | --- |
+| [Collection at 8016899](https://github.com/ChapmIndustries/simulation-theory/tree/80168999593e0d7bd382f6ab97765fea651fa8fe), built on [PR 155](https://github.com/ChapmIndustries/simulation-theory/pull/155) | Live run notes for [RM-36e](../runs/2027-01-01_rm36e.md), [RM-42](../runs/2027-01-01_rm42.md), [RM-36f](../runs/2027-01-01_rm36f.md) and [RM-45](../runs/2027-01-01_rm45.md), plus [MF](reviews/REVIEW_LA-LE_Collection_MF_Grok_2027-01-01.md) and [MG](reviews/REVIEW_RM36e-43_MG_Gemini_2027-01-01.md). The valence work is stored here as handoff material. |
+| [PR 151 at 7f1ba65](https://github.com/ChapmIndustries/simulation-theory/tree/7f1ba65c065fd89fd48344f48087f01799631241) | Law 27, the chamber demonstration, [RM-41](https://github.com/ChapmIndustries/simulation-theory/blob/7f1ba65c065fd89fd48344f48087f01799631241/runs/2027-01-01_rm41.md) and [RM-43](https://github.com/ChapmIndustries/simulation-theory/blob/7f1ba65c065fd89fd48344f48087f01799631241/runs/2027-01-01_rm43.md). |
+| [MA/ME patch](../handoff/patches/MA-ME_2027-01-01d/0001-land-MA-ME-on-PR151-7f1ba65.patch) applied to that PR 151 checkout | Adds `bond_order.py` and the RM-44 and RM-46 files. RM-44 compares laws 28 and 27. RM-46 uses law 27 alone. The patch is a separate step even on PR 151. |
+
+#### What the valence law can and cannot do yet
+
+Law 27 lets carbon hold four hydrogen atoms and nitrogen hold three. We fitted the rule to the binding energies of methane (CH₄) and ammonia (NH₃). Both formed in the chamber. Those runs did not test how much of each should form. For acetylene (C₂H₂), which has a carbon–carbon triple bond, the model [underestimated the energy needed to separate all the atoms by 31%](#how-well-do-the-binding-energies-transfer). In [three tests of hydrogen removal from methane](#who-can-take-hydrogen-from-methane), the OH reaction ran too fast and the H and O reactions ran too slowly.
+
+The [next panel](#can-we-predict-the-energy-of-eight-new-molecules) tests law 28 on prepared structures. The [methane barrier test](#can-the-barriers-explain-the-rate-errors) asks why law 27 missed the rates. Only the chamber shows methane and ammonia forming from separate atoms in this comparison.
 
 #### What did the chamber make?
 
@@ -1997,6 +2067,99 @@ Under law 23, adding an equally strong bond reduced the share of attraction avai
 The means cover the last 31 ps of one 62.55 ps law 23 run and the last 62.5 ps of four independent 125.1 ps valence runs. Only the first valence run shared the earlier start. The final column counts one instant. For example, the final methane counts were 14, 11, 11 and 14. Their average of 12.5 differs from the time average of 12.2.
 
 The model used methane and ammonia binding energies in the [fit](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/runs/2027-01-01_valence_benchmark.md). Different energy conventions for hydrogen and carbon favour methane relative to H₂ by about 0.5 eV. Bonds between heavier atoms still use simple two-atom curves. The result shows formation under this rule. The experiment set no pass threshold for yields, equilibrium or rates. The [molecule table](ROADMAP.md#what-molecules-form-today) separates this demonstration from the [charged pair](#how-close-was-the-energy-balance) and the mixed-gas tests.
+
+#### Can an extra hydrogen stay nearby?
+
+**[KE · exact reproduction from the original text FAIL](../handoff/patches/KE_valence_clean_room_2027-01-01b/2027-01-01_valence_clean_room.md).** An independent implementation of law 27 used the written rules before consulting the production code. It agreed on the bond lists and net momentum changes in all 2,074 configurations. Energy or individual momentum increments differed in **4 of 13 relaxed**, **1,351 of 2,048 randomized** and **3 of 13 directed** cases. Counting each case once across the two stages gives **1,358 differences in 2,074 configurations**. These contacts deliberately stressed the rule, so the fractions do not estimate the error frequency in a gas.
+
+The order of rounding mattered in three places. Ordinary bonds needed an explicit sequence for the energy share and its derivative. The C–H and N–H derivatives needed rounding of intermediate products before summation. Recomputing those corrections after inspection explained every difference. The [v0.1.1 contract errata on PR 151](https://github.com/ChapmIndustries/simulation-theory/blob/55ac74463812ed1ca48ac66097da7169f2c778d2/docs/contracts/CONTRACT_ValenceChemistry_v0.1.md) specify that sequence and leave the code unchanged. The original text-only result remains a failure. This check shared some inherited HOCO terms and did not independently validate a full trajectory.
+
+**An atom outside the bond count can still lower the energy.** In a separate exploratory scan, KE relaxed methane and ammonia with one extra hydrogen each. The table compares each local minimum with its relaxed core and a distant hydrogen.
+
+| Core | Extra H distance from centre | Energy below the separated core + H | Counted bonds to H |
+| --- | ---: | ---: | ---: |
+| Methane (CH₄) | 1.8296 Å | 20.199 meV | 4 |
+| Ammonia (NH₃) | 1.7621 Å | 28.168 meV | 3 |
+
+At 1.15 Å, the approach was costly for both. Farther out, a shallow attractive well remained even though the extra H had no bond flag. These static examples leave the lifetime and the existence of a bound quantum state unknown. The following tests use the unchanged [PR 151 implementation at 9e7c857](https://github.com/ChapmIndustries/simulation-theory/tree/9e7c857ac8bab99380da72699d18327afbd90c72).
+
+#### Who can take hydrogen from methane?
+
+**[LB · RM-41 locally registered FAIL for all three channels](../handoff/patches/LB_2027-01-01c/runs_2027-01-01_rm41.md.txt).** A collision partner X takes one hydrogen from CH₄ and leaves a methyl group, CH₃. For the products to count, the required fragments had to appear in two consecutive observations, move apart and clear the interaction range. Their centres had to be at least 4.5 Å apart by the second observation. Unresolved encounters stayed in the denominator.
+
+| Incoming partner | Other product | Transfers at 1,500 K | Rate / Baulch rate | Apparent activation energy, model / reference (kJ/mol) |
+| --- | --- | ---: | ---: | ---: |
+| OH | H₂O | 192 / 3,840 | 8.06 | 55.690 / 35.912 |
+| H | H₂ | 0 / 9,216 | 0 observed | Undefined / 68.429 |
+| O(³P) | OH | 1 / 3,840 | 0.030 | Undefined / 55.832 |
+
+The [rate test](../handoff/patches/LB_2027-01-01c/runs_2027-01-01_rm41_rates.tsv.txt) required a ratio between one third and three against the tabulation by [Baulch et al.](https://doi.org/10.1063/1.1748524). For H the one-sided exact 95% upper bound was **0.215 times** the reference, conditional on the sampled encounters. Zero observed transfers leaves room for a nonzero rate. For OH, 886 encounters timed out. Crediting every unresolved encounter as a transfer would raise the OH ratio to 45.23 and the O ratio to just 0.181. Neither would enter the allowed range.
+
+The [temperature test](../handoff/patches/LB_2027-01-01c/runs_2027-01-01_rm41_scores.tsv.txt) used the slope of log rate against inverse temperature at 1,000, 1,500 and 2,000 K. The OH activation energy was **55.07% high** against a 50% limit. Only eight transfers set the coldest point. H had none at any temperature and O had none at 1,000 K. Those two slopes were undefined and failed the rule. [Constrained paths](../handoff/patches/LB_2027-01-01c/runs_2027-01-01_rm41_barriers.tsv.txt) suggest easy entry for OH and large barriers for H and O. Other approaches may have different barriers.
+
+#### How well do the binding energies transfer?
+
+**[LE · RM-43 locally registered FAIL](../handoff/patches/LE_2027-01-01c/runs_2027-01-01_rm43.md.txt).** The atomization energy *Dₑ* is the energy needed to separate a relaxed molecule into free atoms, measured from the bottom of its energy well. The reference adds zero-point energy to the 0 K atomization energy. The [comparison](../handoff/patches/LE_2027-01-01c/runs_2027-01-01_rm43.tsv.txt) excludes the two molecules used to fit the hydrogen saturation bonus. It includes CH and NH, whose two-atom well depths the law inherited. Earlier calculations had already examined several targets.
+
+| Target | Model *Dₑ* (eV) | Reference *Dₑ* (eV) | Signed error | Starts retaining the target |
+| --- | ---: | ---: | ---: | ---: |
+| Acetylene, C₂H₂ | 12.1223 | 17.5541 | **−30.94%** | 5/5 |
+| Hydrogen cyanide, HCN | 11.0785 | 13.5685 | −18.35% | 5/5 |
+| Ethylene, C₂H₄ | 19.7166 | 24.4085 | −19.22% | 5/5 |
+| Ethane, C₂H₆ | 28.0749 | 30.8549 | −9.01% | 5/5 |
+| Hydrazine, N₂H₄ | — | 18.9421 | — | 0/5 |
+| Methanol, CH₃OH | — | 22.2010 | — | 0/5 |
+
+The table shows six of the twelve targets. **Two conditions had to hold.** The mean absolute percentage error over all ten retained structures was **9.61%**, within the 10% limit. Each molecule also had to fall within 25%. The model gave **12.12 eV** for acetylene against **17.55 eV** in the reference, a shortfall of 5.43 eV or **30.9%**. The law counts a C–C contact as one valence unit regardless of bond order. The pattern across acetylene, ethylene and ethane motivates checking that choice. The 31% figure refers to separating the entire acetylene molecule into atoms.
+
+**Why leave two rows blank?** No hydrazine start kept the N–N bond and all four N–H bonds together at a qualifying minimum. Four methanol starts ended with separate CH₃ and OH groups in the bond count. The fifth kept the C–O bond but only one C–H bond. Scoring these fragments as the intended molecules would answer a different question. Excluding CH and NH as a separate sensitivity check raised the mean error to 12.01% for the other eight. The original ten-molecule score stands.
+
+#### Can we predict the energy of eight new molecules?
+
+**[MA · RM-44 locally registered PASS](../handoff/patches/MA-ME_2027-01-01d/0001-land-MA-ME-on-PR151-7f1ba65.patch).** Law 27 shares attraction among neighbours. Its accounting can suppress a bond even when the atoms are in the right places. In hydrazine it charges the N–N contact for up to three units of valence. In methanol it charges C–O for up to two. At the nominal starting positions this puts nitrogen at 4.31 units against a capacity of three and carbon at 4.75 against four. The rule then weakens bonds to hydrogen. Acetylene has a different problem. Even removing the screening in MA’s idealised three-bond calculation gives at most 15.47 eV against 17.55 eV.
+
+**What changed in law 28?** A single bond uses a first share of attraction, called σ. Extra shares, called π, can strengthen a multiple bond. For C–C, C–N, N–N and C–O contacts, `BOND_ORDER_VALENCE` estimates the capacity left at both ends after their other neighbours have made their claims. If several contacts compete for extra shares at the same atom, each gets a fraction. This local calculation never looks up the name of a molecule.
+
+MA fitted three constants from RM-43 alone. The first share is 3.94 eV, or 1.71 eV for N–N, and each extra share is 2.77 eV. On that calibration set law 28 retained all 50 starts with 1.11% mean absolute percentage error across the twelve molecules. That is a fit check. The [original RM-43 failure](#how-well-do-the-binding-energies-transfer) belongs to law 27 and stands.
+
+**What counted as a success?** The eight new molecules were excluded from the fit. The target structures and reference data were visible when the local plan was frozen. For each molecule, five nearby arrangements relaxed separately. A qualifying endpoint had to be stationary within the specified numerical tolerance, have exactly the intended neighbours and hydrogen attachments, and cost more than 0.0001 eV to separate across every bond with positions frozen. One qualifying start sufficed. The lowest energy among qualifying endpoints supplied the score. The rule for identity checks connectivity, leaving bond multiplicity and spin untested.
+
+| Prepared molecule | Reference *Dₑ* (eV) | Law 28 *Dₑ* (eV) | Signed error | Qualifying starts |
+| --- | ---: | ---: | ---: | ---: |
+| Cyanogen, C₂N₂ | 21.72874 | 18.74500 | −13.73% | 5/5 |
+| Methanimine, CH₂NH | 19.01496 | 19.73502 | +3.79% | 5/5 |
+| Methylamine, CH₃NH₂ | 25.13171 | 26.22658 | +4.36% | 5/5 |
+| Acetaldehyde, CH₃CHO | 29.32157 | 28.76686 | −1.89% | 5/5 |
+| Isocyanic acid, HNCO | 18.81613 | 17.54437 | −6.76% | 5/5 |
+| Propyne, C₃H₄ | 30.54401 | 31.22920 | +2.24% | 5/5 |
+| Acetonitrile, CH₃CN | 26.69276 | 27.09097 | +1.49% | 5/5 |
+| Allene, C₃H₄ | 30.47513 | 31.22167 | +2.45% | 5/5 |
+
+The [MA tables in the patch](../handoff/patches/MA-ME_2027-01-01d/0001-land-MA-ME-on-PR151-7f1ba65.patch) give the source entries and all endpoints. MA derived the energy at 0 K from Active Thermochemical Tables version 1.148 and added the zero-point energy once. For these molecules the correction uses half the sum of the fundamental frequencies tabulated by NIST CCCBDB. The reference energies are estimates. Extra digits identify the calculation.
+
+**All three conditions passed.** Law 28 retained **8/8** identities on **40/40** starts. The unweighted mean absolute percentage error across the eight selected endpoints was **4.59%** against 10%. The largest absolute error was **13.73%** against 25%. The inherited N₂ and CO controls had no vote. Law 27 retained **1/8**, allene on three starts, with a 30.38% shortfall. Its other 37 starts gave 34 stationary arrangements with the wrong connections and three unresolved cases. Assigning energies to the missing identities would make the comparison misleading.
+
+**Where does the new rule fall short?** In cyanogen, N≡C–C≡N, each carbon has two π shares to distribute. Competing demands leave one on each terminal contact and half on the middle contact, just 2.5 in total. The resulting 3 × 3.94 + 2.5 × 2.77 = 18.745 eV explains the largest miss. The computed propyne–allene difference was just 0.00754 eV against 0.06888 eV using unrounded totals. These examples limit what a good total energy tells us about bond order or relative stability. The test covers static atomization and connectivity. It supplies no test of spontaneous assembly, accurate bond lengths, thermal survival or kinetics.
+
+#### Can the barriers explain the rate errors?
+
+**[ME · RM-46 locally registered FAIL](../handoff/patches/MA-ME_2027-01-01d/0001-land-MA-ME-on-PR151-7f1ba65.patch).** This is a separate calculation on **unchanged law 27**. A partner X approaches the hydrogen it will take from methane. ME fixed the transfer axis, varied the approaching and departing bond lengths and searched for the highest energy along the constrained route. These peaks are estimates along chosen paths. Finding the lowest saddle over all possible geometries remains open.
+
+The question is whether the barrier error predicts the size of the [RM-41 rate error](#who-can-take-hydrogen-from-methane) at 1,500 K. For a peak *B* above separated reactants, take the predicted ratio of model rate to reference rate as `exp[−(B₂₇ − B_ref)/(RT)]`, with *RT* = 2.98081 kcal/mol. This assumes equal prefactors. ME had seen the rates and earlier exploratory scans before freezing the calculation. It tests an explanation of existing measurements.
+
+| Partner X | Law 27 peak (kcal/mol) | Electronic reference (kcal/mol) | Predicted rate ratio | RM-41 rate ratio | Explanation within a factor of two? |
+| --- | ---: | ---: | ---: | ---: | --- |
+| OH | 0.10943 | 6.30000 | 7.97899 | 8.05656 | **PASS** |
+| O(³P) | 20.80244 | 14.08128 | 0.10489 | 0.03016 | **FAIL**, 3.48× |
+| H | 42.17067 | 14.82000 | 0.00010354 | 0 observed | **UNTESTED** |
+
+The [ME score table](../handoff/patches/MA-ME_2027-01-01d/0001-land-MA-ME-on-PR151-7f1ba65.patch) uses the classical electronic barriers cited there from [Gruber and Czakó](https://doi.org/10.1039/D0CP02560G) for OH, [Czakó and Bowman](https://doi.org/10.1073/pnas.1202307109) for O and [de Carvalho and colleagues](https://doi.org/10.1007/s00894-026-06930-1) for H. [MG](reviews/REVIEW_RM36e-43_MG_Gemini_2027-01-01.md) recalled approximately 6.7, 14.1 and 15.0 kcal/mol in that order. Those unverified recollections played no part in scoring.
+
+- **OH.** The predicted error came within 1% of the observed error. The reaction itself still ran about eight times too fast. Of 3,840 launches, 192 counted and 886 remained unresolved.
+- **O.** Just one of 3,840 launches counted. The predicted ratio falls inside the 95% Wilson interval of 0.00532–0.17067 for that measurement. The point estimate fails the specified comparison, but the sample cannot establish a mismatch with high precision.
+- **H.** With no events in 9,216 launches, the exact one-sided 95% upper limit on the rate ratio was 0.215. The tiny prediction is compatible with zero observations. Under the stated rule it cannot earn a pass.
+
+All three original RM-41 rate failures remain. The model also mixes electronic well depths for carbon with zero-point-adjusted depths for H/O. A constrained energy scan alone cannot establish thermal rates or validate law 28.
 
 #### What agrees with experiment?
 
@@ -2033,7 +2196,9 @@ For law 15, an [independent implementation](#can-the-written-law-reproduce-every
 
 **Carbon and oxygen.** A stable molecule tells us where the forces balance. How often do approaching atoms reach that arrangement? [Law 18](#how-fast-did-carbon-dioxide-form) holds CO₂ in a straight line, yet CO + OH formed CO₂ + H over sixteen times as fast as the reference at 1,500 K. [Law 19](#what-did-law-19-fix) reduced that excess to 2.62 times the reference. The rate still changed too quickly between 1,000 and 1,500 K. [Law 20](#what-did-law-20-change) restored two bent forms of HOCO and gave 1.363 times the reference at 1,500 K. When [the same launches ran longer](#what-did-the-extra-time-reveal), that ratio rose to 1.921 and the overall temperature trend passed. At 1,000 K the median time together still exceeded the stated limit. A [fresh sample](#can-a-good-rate-hide-a-wrong-product-fraction) again gave a median above one picosecond. The available comparisons leave the right target uncertain.
 
-**Why is a mixed box harder?** Give carbon monoxide a single OH partner and we can ask how often the collision makes CO₂. In a mixture, hydrogen can reach that OH first and make water. Carbon monoxide might pick up oxygen from somewhere else. Even after a molecule forms, another collision can split it. The [mixed-box test](#why-did-the-mixed-box-make-so-much-carbon-dioxide) asks whether the separate rates predict how many molecules are still there when we look.
+A separate [prepared HOCO experiment](#why-does-the-choice-of-reference-matter) starts with the four atoms already together at a known energy. The ZPE-stripped classical RRKM comparison met its three rate limits. All three rates still missed the quantum reference. The time a group survives after an incoming collision is a different measurement.
+
+**Why is a mixed box harder?** Give carbon monoxide a single OH partner and we can ask how often the collision makes CO₂. In a mixture, hydrogen can reach that OH first and make water. Carbon monoxide might pick up oxygen from somewhere else. Even after a molecule forms, another collision can split it. The [mixed-box test](#why-did-the-mixed-box-make-so-much-carbon-dioxide) asks whether the separate rates predict how many molecules are still there when we look. [Tracking the same atoms](#what-counts-as-a-product) shows how often a group leaves that count and returns. In the [revised comparison](#why-did-the-mixture-still-fail), counting persistent CO₂ left a shortfall in nitric oxide.
 
 **Try this in [16. Molecules](../viewer/explorer.html).** Pause the carbon dioxide movie when a straight O=C=O group appears. Can you tell from that one frame which oxygen joined last? The [movies](../tests/fixtures/molecules_lab.json) show separate examples. Identifying the reaction in the mixed gas requires a history of the partners.
 
@@ -2710,11 +2875,18 @@ In [XB-7](#why-did-the-walker-miss-the-turn) the plan predicted that the origina
 | Ion and field replay | Can a second program reproduce the written rule? | [ChemistryEM PASS](#how-much-energy-did-the-pair-lose), 0 differences across 9,600 transitions. | The programs can reproduce the same drift. |
 | Radiative capture | Does the energy loss account for confinement? | [RM-39 FAIL](#how-much-energy-did-the-pair-lose) on drift at ticks 294 and 720. | The original integration scheme exceeded the drift limit twice. |
 | Prepared HOCO | How fast does it separate and into which products? | [RM-27f FAIL](#what-if-we-start-inside-the-hoco-well) on three rates. Product fractions **INCONCLUSIVE**. | Match energy, angular momentum and preparation. |
-| Competing reactions | Do isolated rates predict the mixture? | [RM-36c FAIL](#can-isolated-rates-predict-four-mixtures), 9/12 under laws 24 and 25. | Identify each route for CO₂ and NO. |
+| Competing reactions | Do isolated rates predict the mixture? | [RM-36c FAIL](#can-isolated-rates-predict-four-mixtures), 9/12 under laws 24 and 25. | [RM-36d](#what-counts-as-a-product) found omitted routes and short CO₂ visits. [RM-36e FAIL](#why-did-the-mixture-still-fail), low final NO on both law 25 panels. |
 | Coldest cell | How many NO molecules remain? | [RM-38b FAIL](#why-was-there-so-little-no) at 2,500 K. Both reference values were high. | The finite cell spends most of its time with zero NO. |
-| Capture with smaller steps | Can a wave account for the loss? | [RM-39b PASS](#how-close-was-the-energy-balance) at four checkpoints. | Two grids and a finite window leave scaling and frequency of capture open. |
-| HOCO escape | Does opening the path fix the rate? | [RM-27g FAIL](#how-much-did-opening-the-exit-help) on decay and the thermal slope. | Separate classical limits from errors in the force rule. |
+| Capture with smaller steps | Can a wave account for the loss? | [RM-39b PASS](#how-close-was-the-energy-balance) at four checkpoints. | [RM-40 PASS](#does-capture-survive-a-third-grid) on three grids, 32/48 captures for the stated head-on sample only. [RM-42 PASS](#when-could-an-echo-return) before a reflected wave could return. |
+| HOCO escape | Does opening the path fix the rate? | [RM-27g FAIL](#how-much-did-opening-the-exit-help) on decay and the thermal slope. | [RM-27h PASS](#why-does-the-choice-of-reference-matter) for the ZPE-stripped classical RRKM comparison. Quantum failure retained. The force surface remains unverified. |
 | Valence | Can carbon hold four hydrogens and nitrogen three? | [Methane and ammonia formed](#what-did-the-chamber-make) in four enriched boxes. | Demonstration with fitted binding energies. No yield prediction. |
+| Methane abstraction | How quickly does a collision remove H? | [RM-41 FAIL](#who-can-take-hydrogen-from-methane) on all three partners. | OH high, H and O low at 1,500 K. |
+| Other molecules | Does the fitted rule predict binding? | [RM-43 FAIL](#how-well-do-the-binding-energies-transfer) on acetylene. | Ten structures retained. Hydrazine and methanol failed the identity checks. |
+| Valence instructions | Can another program reproduce law 27 exactly? | [KE FAIL](#can-an-extra-hydrogen-stay-nearby) from the original text. Rounding order explains the discrepancies. | The corrected arithmetic is explicit. The extra-H wells measure energy only. |
+| Prepared structures | Can a rule predict binding outside its fit? | [RM-44 PASS](#can-we-predict-the-energy-of-eight-new-molecules) for law 28 on all eight identities and both energy limits. | Connectivity survived all 40 starts. No rate or lifetime measured. |
+| Barrier errors | Do the peaks explain the rate errors? | [RM-46 FAIL](#can-the-barriers-explain-the-rate-errors) under law 27. | OH passed the explanation test. O missed on one event. H was untested. |
+| Missing NO | Is loss too frequent in the mixture? | [RM-36f FAIL](#where-did-the-free-nitrogen-go) for isolated loss rates. | The largest box deficit was missing N + OH formation. |
+| Late waves | Does the biased pair stay trapped? | [RM-45 primary FAIL](#why-did-three-runs-stop) on completion. | The centred and periodic controls and the late contrast passed separately. |
 | Exact replay | Can another implementation reproduce every law 15 kick? | [BE FAIL and CB PASS](#can-the-written-law-reproduce-every-kick) on the original and clarified rules. [EC](#which-reference-is-live) kept the corrected version. | The corrected replay uses known production conventions. |
 | Law 21 replay | Can another program implement the written barrier? | [GC PASS](#can-another-program-follow-law-21). Zero differences across 65,856 blocks, 20/20 deliberate changes detected. | [HB resolved GF’s two boundary changes](#can-another-program-follow-law-22). |
 | Law 22 replay | Can an independent program reproduce labelled steps? | [HB PASS](#can-another-program-follow-law-22). Zero differences in 66,624 blocks, 24/24 changes detected. | The two programs share the launch sampler. |
@@ -2750,13 +2922,15 @@ In [XB-7](#why-did-the-walker-miss-the-turn) the plan predicted that the origina
 
 ### What remains to be tested?
 
-The [roadmap](ROADMAP.md#upcoming-checks) lists three **open assignments** at [12b4bbc](https://github.com/ChapmIndustries/simulation-theory/tree/12b4bbc7ce103f44e9442565037796dea64f148a/handoff/briefs). Each requires a plan before any new predictive run. The [earlier decisions](#checking-the-chemistry-follow-ups) retain their original windows and thresholds. Neither proposed chemistry law has a result here.
+The [roadmap](ROADMAP.md#upcoming-checks) separates the [results through 8016899](#changes-in-v1070) from the following assignments. None is scored here.
 
-| Open assignment | What would distinguish the explanations? |
+| Assignment | Question and comparison |
 | --- | --- |
-| [KA · RM-36d](https://github.com/ChapmIndustries/simulation-theory/blob/12b4bbc7ce103f44e9442565037796dea64f148a/handoff/briefs/BRIEF_KA_ChatGPT_2027-01-01b.md) | Use the four law 25 receipts again. Record atom identities, times and routes for every CO₂ and NO formation. Compare route totals with the mass-action reference. Distinguish a rate defect supported by a published 2,000 K value from a missing process in the reference. Only the former warrants one correction as law 28, an isolated factor-of-three check and then a registered RM-36e comparison with law 25 on four fresh paired starts under the RM-36c limits. Otherwise explain the remaining gap and propose the next test. |
-| [KB · RM-27h](https://github.com/ChapmIndustries/simulation-theory/blob/12b4bbc7ce103f44e9442565037796dea64f148a/handoff/briefs/BRIEF_KB_ChatGPT_2027-01-01b.md) | Compare statistical rates (RRKM) on law 26 at all three energies with and without reactant zero-point energy. Recalculate the MESMER reference with tunnelling off. If quantum effects dominate, document the classical limit and compare law 26 with a classical reference within a factor of three on fresh 16 ps runs. A remaining defect in the energy surface would instead call for one repair as law 29. Preserve laws 20 and 26. |
-| [KC · RM-40](https://github.com/ChapmIndustries/simulation-theory/blob/12b4bbc7ce103f44e9442565037796dea64f148a/handoff/briefs/BRIEF_KC_ChatGPT_2027-01-01b.md) | Detect the per-step energy limit change reported by JF in a test without native extensions. At full, half and quarter spacing with matching tick lengths, compare loss, net Poynting flux and stored field energy. Check the ratios of turn times and radiation against the two-dimensional scaling. Use at least 32 seeded coarse launches with different impact parameters and velocities for a capture fraction with a binomial interval against a predeclared Larmor estimate. Preserve the field rule, default path and exact independent replay. |
+| [NA · RM-47](https://github.com/ChapmIndustries/simulation-theory/blob/486c9c5946484f9afa896c266cd4d5e993fb31ea/handoff/briefs/BRIEF_NA_ChatGPT_2027-01-01e.md) | Can law 28 predict methane barriers, rates and temperature trends? Test it unchanged first. A possible law 29 must preserve the [static checks](#can-we-predict-the-energy-of-eight-new-molecules) and face barriers outside its fit. |
+| [NB · reproducibility](https://github.com/ChapmIndustries/simulation-theory/blob/486c9c5946484f9afa896c266cd4d5e993fb31ea/handoff/briefs/BRIEF_NB_ChatGPT_2027-01-01e.md) | Can a second implementation reproduce the integer forces and energies from a written description of law 28? Which deliberate errors escape the tests? |
+| [NC · nitrogen](https://github.com/ChapmIndustries/simulation-theory/blob/486c9c5946484f9afa896c266cd4d5e993fb31ea/handoff/briefs/BRIEF_NC_ChatGPT_2027-01-01e.md) | Compare N + OH and competing nitrogen reactions in isolation. Address [MF’s software findings](#what-did-mf-and-mg-review) while preserving prior outputs. If a channel needs correction, test law 30 in RM-36g on eight replayed and four fresh boxes. |
+| [NE · RM-45b](https://github.com/ChapmIndustries/simulation-theory/blob/486c9c5946484f9afa896c266cd4d5e993fb31ea/handoff/briefs/BRIEF_NE_ChatGPT_2027-01-01e.md) | Can the original boundaries complete 4,000 ticks while preserving the passing traces, the first turn and the energy limits? What would coupling adjacent planes require? |
+| [NF · independent review](https://github.com/ChapmIndustries/simulation-theory/blob/486c9c5946484f9afa896c266cd4d5e993fb31ea/handoff/briefs/BRIEF_NF_Grok_ReviewCollection_2027-01-01e.md) | Review the collection and the patch for PR 151 separately. Test which deliberate edits change the verdicts or evade detection. |
 
 Other open questions include the continuous gas, the timing of heat-bath contacts and the choice of reference for short-lived groups.
 
@@ -2766,7 +2940,7 @@ Other open questions include the continuous gas, the timing of heat-bath contact
 | Why did the slope improve? | Compare [law 22](#why-carry-an-electronic-label) against a single barrier with the same energy zero. Use fresh launches and independent data for the N–O–O angle and barrier position. Retain both slopes, absolute rates, balance and reversal. |
 | Can we predict a final NO mixture? | Keep [RM-32](#what-happened-after-peak-no) as the heating control. Calibrate [RM-33’s exchange counter](#what-does-the-heat-bath-control) on known exchanges with and without bath contacts. Keep the [direct test from opposite starts](#how-much-time-would-a-direct-test-need) separate from any new method that samples rare paths more often. |
 | What does bath timing change? | Select launches before learning the outcomes. Vary the first refresh time in [RM-35](#what-can-a-hot-collision-cell-tell-us) and include failures as well as successes. Compare with the between-flight thermostat in [RM-38](#what-did-the-early-rates-predict). |
-| Which CO₂ groups persist? | [RM-36b](#which-oxygen-reached-the-carbon) found no continuous 200 fs spell under law 24. [RM-36c](#can-isolated-rates-predict-four-mixtures) found four groups at least that old at the final count under each law. Distinguish re-entry from a new reaction. |
+| Which CO₂ groups persist? | [RM-36b](#which-oxygen-reached-the-carbon) found no continuous 200 fs spell under law 24. [RM-36c](#can-isolated-rates-predict-four-mixtures) found four groups at least that old at the final count under each law. [RM-36d](#what-counts-as-a-product) traced re-entry. [RM-36e](#why-did-the-mixture-still-fail) found three settled groups out of seven on the final fresh count. How many later separate into lasting products? |
 | Does a field help capture an atom? | Start [charged and neutral pairs](#combined-test-4-how-do-charged-atoms-move-a-field) outside the attractive well, match their incoming motion and fix the survival time in advance. Include grid recoil and both energy measures. |
 | How well do the forward rates generalize? | Freeze the treatment of initial and final vibration before collecting new data. Compare raw and filtered estimates with [RM-28](#how-did-the-no-rates-change-with-temperature). |
 | Is one picosecond a defensible ceiling? | Seek direct comparisons for [the six thermal targets](#can-a-good-rate-hide-a-wrong-product-fraction). Match incident flux, pressure, first geometric exit, re-entry and capture. Separately, vary preparation at matched energy and angular momentum for [isolated HOCO](#what-if-we-start-inside-the-hoco-well). Keep any extension of [law 19](#what-did-law-19-fix) separate. |
@@ -3510,7 +3684,25 @@ The [comparison rates](../runs/2026-12-31_rm27f_reference.tsv) come from running
 
 **Which product?** Of 960 groups, 748 returned to OH + CO, 27 formed H + CO₂ and 185 had no confirmed outcome. The ranges in the table assign all open cases first to one channel and then to the other. The middle and high ranges fit entirely within five percentage points of their respective targets. At low energy, zero H + CO₂ among 154 exits still leaves more than half the starts unresolved.
 
-**A separate test of incoming CO + OH.** The [thermal slope](../runs/2027-01-01_rm27g_thermal_gate.tsv) of log rate against inverse temperature between 1,000 and 2,000 K was −3,265 K against −2,144 K. The error of **52.3%** exceeded the 50% limit. Only this slope from the thermal sample counted in the new decision. Law 26 remains experimental. [KB](#what-remains-to-be-tested) asks how much of the deficit a classical calculation can explain.
+**A separate test of incoming CO + OH.** The [thermal slope](../runs/2027-01-01_rm27g_thermal_gate.tsv) of log rate against inverse temperature between 1,000 and 2,000 K was −3,265 K against −2,144 K. The error of **52.3%** exceeded the 50% limit. Only this slope from the thermal sample counted in the new decision. Law 26 remains experimental.
+
+#### Why does the choice of reference matter?
+
+**[KB · RM-27h locally registered PASS for total classical decay](../runs/2027-01-01_rm27h.md).** The [quantum comparison](#how-much-did-opening-the-exit-help) counts distinct vibrational levels and includes the minimum energy of each vibration, called its zero-point energy. Law 26 follows classical motion. A vibration can hold any nonnegative amount of energy. KB asked how the gap depends on the choice of reference.
+
+Using the Blitz et al. model, KB removed tunnelling, treated rotation and vibration continuously and removed the differences in zero-point energies while holding the excess above OH + CO fixed. This **ZPE-stripped classical RRKM comparison** changes the reference ensemble. The statistical rate calculation (RRKM) counts the ways a group can cross the exit relative to the ways it can stay in the well. It uses an external model for those counts. A [separate estimate from law 26’s own local curvatures](../runs/2027-01-01_rm27h.md#rrkm-from-law-26-itself) gives much faster rates and was outside the score.
+
+**Fresh starts, previously studied energies.** At each energy, 960 new groups ran until an exit or 16 ps. The total rate divides confirmed exits through either route by the total time spent in HOCO, including time from unresolved cases and returns. The [decision](../runs/2027-01-01_rm27h_gate.tsv) used each point estimate divided by the classical rate, with an allowed range from one third to three.
+
+| Energy above OH + CO (eV) | Exits / 960 | Measured (ps⁻¹) | Classical RRKM (ps⁻¹) | Measured / classical [approx. 95% interval] | Measured / full MESMER |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.284786 | 487 | 0.047233 | 0.016797 | 2.812 [2.547, 3.077] | 0.240 |
+| 0.523455 | 905 | 0.308055 | 0.265989 | 1.158 [1.043, 1.273] | 0.244 |
+| 0.762125 | 955 | 0.952549 | 1.239039 | 0.769 [0.678, 0.860] | 0.269 |
+
+**Why the low-energy result is marginal.** Its sampling interval extends beyond three and 473 cases were still open. Retaining the 0 K threshold heights in the continuous calculation would give **4.597** there. At the two higher energies the main change comes from counting vibrations continuously. Switching off only the tunnelling correction (WKB) for H + CO₂ formation (R6) changed the sum of the forward rates for OH + CO (R5) and H + CO₂ before energy transfer by **−1.490%, −0.554% and −0.323%** in energy bins 315, 370 and 425. R5 was unchanged at printed precision. [Product fractions](../runs/2027-01-01_rm27h.md#fresh-16-ps-results) were diagnostic, inconclusive at the first two energies and within bounds at the highest.
+
+**The pass depends on the chosen reference.** The measured-to-classical ratio crosses one as energy rises. The calculation cannot establish a general limit on the accuracy of classical dynamics. All three fresh ratios against the full quantum calculation still fall below one third. Retain the RM-27g quantum and thermal **FAIL** results. Agreement within a factor of three against the classical reference leaves uncertainties in the force surface and in the [thermal lifetime target](#can-a-good-rate-hide-a-wrong-product-fraction). Laws 20 and 26 stay unchanged.
 
 #### Why did the mixed box make so much carbon dioxide?
 
@@ -3583,7 +3775,74 @@ All three [holdout estimates](../runs/2027-01-01_rm36c_qct.tsv) passed the facto
 
 All OH and water counts passed. The last CO₂ expectation was 3.061. The four pairs changed from 5 to 2, 4 to 1, 4 to 3 and 1 to 2. All four [replays of law 25](../runs/2027-01-01_rm36c_receipts.tsv) matched byte for byte. Repetition checks the same history and adds no independent draw.
 
-**An atom history can include many returns.** Under law 25 there were 4,533 entries into a counted CO₂ group but just 14 distinct triples summed across draws. Of the eight present at the end, four had stayed together for over 470 fs and four for under 8 fs. Seven of eight first appeared with a [history involving HOCO](../runs/2027-01-01_rm36c_identities.tsv). These after-the-fact labels cannot distinguish every elementary reaction. [KA](#what-remains-to-be-tested) will examine CO₂ and NO by route. Law 25 remains experimental.
+**An atom history can include many returns.** Under law 25 there were 4,533 entries into a counted CO₂ group but just 14 distinct triples summed across draws. Of the eight present at the end, four had stayed together for over 470 fs and four for under 8 fs. Seven of eight first appeared with a [history involving HOCO](../runs/2027-01-01_rm36c_identities.tsv). These after-the-fact labels cannot distinguish every elementary reaction. Law 25 remains experimental.
+
+#### What counts as a product?
+
+**[KA · RM-36d, diagnosis of the RM-36c failure](../runs/2027-01-01_rm36d.md).** The [four law 25 replays](../runs/2027-01-01_rm36d_replay.tsv) reproduced the earlier runs. The 13-channel calculation adds products as reactions proceed. The simulation checks which atoms count as bonded at an instant. One encounter can leave that count and return many times. We kept the original score and traced the same atom identities.
+
+**Nitric oxide.** At 2.606 ps, 11 NO molecules were present. All had persisted for at least 200 femtoseconds (fs). The [reference](../runs/2027-01-01_rm36d_reference.tsv) expected 4.747 from N + O₂ and virtually none from O + N₂. Only one of the 11 came from N + O₂. Six came from N + OH and four had histories with both N and O free. The reference lacked these latter sources. A pair of free atoms in the record does not identify a third body or prove radiative capture. Adding N + OH alone to the calculation gave 20.352 NO at that time, overshooting the observed 11. How often the reactants actually meet also matters.
+
+**Carbon dioxide.** At the first inward approach for each of the [14 distinct CO₂ groups](../runs/2027-01-01_rm36d_lineage.tsv), hydrogen lay within 1.30 Å of the arriving oxygen. Nine oxygens were part of isolated OH and five belonged to larger groups. Only 13 of 4,533 continuous spells reached 200 fs. Of [eight groups at the final count](../runs/2027-01-01_rm36d_occupants.tsv), four had lasted just 2.10–7.67 fs since their latest entry. The four longer-lived groups all traced to isolated CO + OH. These histories do not establish a defect in the barrier for a free oxygen atom.
+
+**Isolated reactions at 2,000 K.** In the [trajectory checks](../runs/2027-01-01_rm36d_qct.tsv), products had to move apart beyond the range of the force. The three rate estimates fell within a factor of three of their literature values. The starting addresses overlapped earlier work.
+
+| Reaction | Products / launches | Rate divided by literature rate |
+| --- | ---: | ---: |
+| CO + OH | 6 / 12,288 | 0.876 |
+| N + O₂ | 47 / 6,144 | 1.823 |
+| N + OH | 119 / 3,072 | 1.162 |
+
+Of 203 isolated CO + OH encounters that ever counted as CO₂, [197 ultimately returned and six produced separated products](../runs/2027-01-01_rm36d.md#isolated-rate-check). One other launch had never entered the CO₂ count and remained unresolved at 100 ps. This illustrates why the choice of count matters. Both laws still **fail RM-36c** with 9 of 12 checks passed. **RM-36d verdict — no single-channel attribution bug isolated in the four-draw replay.** The histories reveal omissions in the forecast. Four draws cannot exclude a bias in the reaction law. Law 25 remains experimental.
+
+#### Why did the mixture still fail?
+
+**[LA · RM-36e locally registered FAIL](../runs/2027-01-01_rm36e.md).** The forces and the original RM-36c score stayed fixed. The revised forecast uses 17 reaction terms, including additional sources and a sink for NO. At each count, a CO₂ group qualified only if the same three atoms had remained together in isolation for **more than 200 fs**. A break, a new partner or another attachment reset the clock. OH, water and NO retained their instantaneous counts.
+
+Each entry below sums four boxes at 2.606, 5.212 and 7.819 ps, respectively. Each law 25 panel had to pass all 12 species-by-time checks. Only the four held-out draws were fresh. The [law 24 comparison](../runs/2027-01-01_rm36e_gates.tsv) had no vote.
+
+| Panel | Settled CO₂ | OH | H₂O | NO | Checks passed |
+| --- | --- | --- | --- | --- | ---: |
+| Allowed integers | 0–4 / 0–5 / 0–6 | 27–105 / 18–71 / 14–53 | 14–55 / 23–90 / 29–115 | 11–43 / 15–57 / 16–63 | |
+| Law 24 replay | **7** / **8** / 4 | 45 / 35 / 22 | 27 / 35 / 40 | **8** / **10** / **10** | 7/12 |
+| Law 25 replay | 1 / 2 / 4 | 43 / 33 / 37 | 27 / 36 / 36 | 11 / **14** / **14** | 10/12 |
+| Law 25 held out | 2 / 2 / 3 | 47 / 40 / 31 | 30 / 32 / 39 | 13 / 15 / **14** | 11/12 |
+
+**What changed for carbon?** At the last held-out observation seven groups counted as CO₂ at that instant. Three had stayed together long enough. All six law 25 persistence checks passed. The [old-rate control](../runs/2027-01-01_rm36e_gates.tsv) shows that imposing residence alone cleared the two earlier carbon misses on replay. A settled group can still break up later. A recent birth also enters the forecast before it qualifies for this count.
+
+**What changed for nitrogen?** The broader forecast raised the first NO prediction from 4.747 to 21.509. The 11 molecules counted on replay exceeded the old upper limit of nine but just met the new minimum of 11. At the end both panels gave **14** against **31.747751** predicted. Half the unrounded expectation was **15.873875**, requiring at least **16** molecules. The replay also fell one short at the middle count. The checks share the same atoms and histories.
+
+A [diagnostic calculation](../runs/2027-01-01_rm36e_exposure.tsv) used the observed time that reactant pairs coexisted in each box. That lowered the final estimates to **16.36 on replay** and **22.04 on fresh draws**. Coexistence in a box gives no distance between the partners. These estimates use outcomes, so they cannot replace the independent forecast or distinguish missing formation from excess loss.
+
+#### Where did the free nitrogen go?
+
+**[MB · RM-36f locally registered FAIL on isolated rates](../runs/2027-01-01_rm36f.md).** A final count tells us how many NO pairs are present at that instant. To distinguish a shortage of new pairs from an excess of breakups, MB tracked individual nitrogen and oxygen atoms through the same eight law 25 boxes. The old holdout was already known. This diagnosis leaves both [RM-36e scores](#why-did-the-mixture-still-fail) unchanged.
+
+The [event record](../runs/2027-01-01_rm36f_events.tsv) contains 139 uninterrupted spells as isolated NO. In 98 cases the same atoms came back together within one episode. Joining those gaps leaves 41 starts and 13 endings, or 28 live pairs. The [panel balances](../runs/2027-01-01_rm36f_balance.tsv) below cover four 18 Å boxes each through 7.819 ps. Route labels describe histories, so two labels can refer to a single eventual product.
+
+| Quantity per panel | RM-36e expectation | Replay | Earlier holdout |
+| --- | ---: | ---: | ---: |
+| N + OH → NO + H starts | 23.997 | 8 | 9 |
+| All NO episode starts | 39.509 | 17 | 24 |
+| All NO episode endings | 7.762 | 3 | 10 |
+| NO at the final count | 31.748 | 14 | 14 |
+| Free N atoms left | 16.73 | 2 | 9 |
+| N atoms in N₂ | 79.52 | 102 | 92 |
+| N atoms in NH | No term | 7 | 12 |
+
+**The largest shortfall came from N + OH.** It supplied 17 episodes against 47.995 expected across both panels. By 2.606 ps the [free nitrogen counts](../runs/2027-01-01_rm36f_nitrogen.tsv) had already fallen from 64 in each panel to 17 and 20 against 37.87 expected. Many nitrogen atoms ended up in N₂ and NH. Using the [observed time together in each box](../runs/2027-01-01_rm36f_routes.tsv) lowers the N + OH expectations to 10.99 and 16.26. The remaining gaps could reflect the encounter geometry, electronic states or reaction probability. These histories alone do not measure the isolated N + OH rate.
+
+**Could fast destruction still matter?** Seven N + NO endings share [six distinct N₂ + O outcomes](../runs/2027-01-01_rm36f_endings.tsv), against 15.523 predicted across both panels. A partner change briefly attached the same oxygen to a second nitrogen. Both labels pointed to the same final N₂ and free O. This route occurred less often than forecast in the gas, even though its rate was high in isolation.
+
+| Isolated law 25 reaction at 2,000 K | Events / launches | Rate / central reference | 95% interval for the ratio | Threefold test |
+| --- | ---: | ---: | ---: | --- |
+| N + NO → N₂ + O | 1,239 / 8,192 | 3.705 | 3.519–3.899 | **FAIL**, high |
+| H + NO → OH + N | 3 / 32,768 | 0.585 | 0.199–1.719 | **PASS**, imprecise |
+| O + NO → O₂ + N | 3 / 81,920 | 3.123 | 1.062–9.184 | **FAIL** on the point estimate, direction inconclusive |
+
+The [isolated test](../runs/2027-01-01_rm36f_qct.tsv) required every point ratio to fall between one third and three. Only the corrected N result lies above three throughout its sampling interval. The N reference was Baulch’s central rate. The H and O targets used detailed balance. The intervals exclude uncertainty in those targets.
+
+**Why are there two N results?** On retries, the original choice of random addresses reused the rejected target’s electronic label for the projectile. The first run gave 1,140/8,192, or **3.409×**, also a failure. A [separate plan](../runs/2027-01-01_rm36f_address_REGISTRATION.md) assigned disjoint addresses before the independent corrected run shown above. The two samples remain separate. Law 25 remains experimental.
 
 #### Can the written law reproduce every kick?
 
@@ -4485,6 +4744,35 @@ The [collection](https://github.com/ChapmIndustries/simulation-theory/tree/ada99
 | [JB · rate supplement](../runs/2027-01-01_rm38b_RATE_PLAN.md) | `bfec96d4017cb69c8a868d3fcd6a7e7d3ad29f5c7f8a1387300aa968abd587c2` | [Fixed exposures](../runs/2027-01-01_rm38b_fixed.tsv) and [rate ratios](../runs/2027-01-01_rm38b_comparison.tsv). |
 | [JC · RM-39b](../runs/2027-01-01_rm39b_REGISTRATION.md) | `7807d072795c1d1cd82091cb3dcc38c260f4f820cd8ced55f0fb01fb60727470` | [Checkpoint energies](../runs/2027-01-01_rm39b_summary.tsv) and [trace digests](../runs/2027-01-01_rm39b_traces.tsv). |
 | [JE · RM-27g](../runs/2027-01-01_rm27g_REGISTRATION.md) | `165ae8973ea720b750bffafe5a23a8e2b4fd4da66e49014514829a486c19b719` | [Breakup and product scores](../runs/2027-01-01_rm27g_gate.tsv), [thermal slope](../runs/2027-01-01_rm27g_thermal_gate.tsv) and [raw prepared starts and outcomes](../runs/2027-01-01_rm27g_raw.tsv). |
+| [KA · attribution](../runs/2027-01-01_rm36d_REGISTRATION.md) | `524e39a80336967fa57e6fad704b94a5879b360e6a693ba57bf49415543c9d5c` | [Four original starts](../runs/2027-01-01_rm36d_replay.tsv). |
+| [KA · geometry](../runs/2027-01-01_rm36d_geometry_REGISTRATION.md) | `83a4e39770d550ee3f629a4d2f85e2845b9e606772d2c9943f8d9d0879a057d0` | [First approaches](../runs/2027-01-01_rm36d_lineage.tsv). |
+| [KA · exposure](../runs/2027-01-01_rm36d_exposure_REGISTRATION.md) | `4e2f25d186323c849aa02a648e3ef128ec1c226637329135ef00fd574371e133` | [Time with reactants available](../runs/2027-01-01_rm36d_exposure.tsv). |
+| [KA · isolated rates](../runs/2027-01-01_rm36d_qct_REGISTRATION.md) | `d8b3d2231c5894c0b86cbafecaa421001b8db53b7c6f2f1228402517e8452969` | [Collisions](../runs/2027-01-01_rm36d_qct.tsv). |
+| [KA · follow-up](../runs/2027-01-01_rm36d_followup_REGISTRATION.md) | `d1fac6fc768217d7fc35c1c2722a31f0fc0ca527360f9601a98d1e885fcf2619` | [61 open cases](../runs/2027-01-01_rm36d_followup.tsv). |
+| [KA · long follow-up](../runs/2027-01-01_rm36d_tail_REGISTRATION.md) | `2a81f462d006002ab53feeae9cccb05c9a7d9a9c194156481a59457d293d478b` | [Eight remaining cases](../runs/2027-01-01_rm36d_tail.tsv). |
+| [KB · reference](../runs/2027-01-01_rm27h_diagnosis_REGISTRATION.md) | `a15e2ce7df26f2cfd9e598dbcc3597e3225a9c47bd566d4b4d45eafd8e472a31` | [Comparison of state counts](../runs/2027-01-01_rm27h_comparison.tsv). |
+| [KB · fresh starts](../runs/2027-01-01_rm27h_REGISTRATION.md) | `d1bb6d362566008876432e19cdde3053b8d9d02ccbcc70dcc7fe6cc2493a0d68` | [2,880 trajectories](../runs/2027-01-01_rm27h_raw.tsv). |
+| [KC · three grids and 48 draws](../runs/2027-01-01_rm40_REGISTRATION.md) | `a2c62a8a0e7f3f24997032422067cadbec0c119beafd960c5cfa21f220e1ead4` | [Launches and outcomes](../runs/2027-01-01_rm40_cases.tsv). |
+| [KE · original text comparison](../handoff/patches/KE_valence_clean_room_2027-01-01b/2027-01-01_valence_clean_room.md) | `4e08fae2dc9360d94cca3aac5cf1ce703490b3131eaa0ead12c129294a9bcb6a` | [Reported freeze and comparison](../handoff/patches/KE_valence_clean_room_2027-01-01b/2027-01-01_valence_clean_room.md). Exploratory extra-H scans excluded. |
+| [LA · trajectories and scoring](../runs/2027-01-01_rm36e_REGISTRATION.md) | `75b3f6555c81d5023e4954abd9e4b089706da3f620052e3def28c2025ae14964` | [Scores and controls](../runs/2027-01-01_rm36e_gates.tsv). |
+| [LA · rates](../runs/2027-01-01_rm36e_rates_REGISTRATION.md) | `f45732d7dfe6334bec8e49b900ab06fa7396a6cba66c38d513829318d7457d1b` | [17 reaction terms](../runs/2027-01-01_rm36e_rates.tsv). |
+| [LA · diagnostic](../runs/2027-01-01_rm36e_exposure_REGISTRATION.md) | `169a3abcbeba6e947ce7be035818dba6332e4b0c7c36e33e6ec10b74a7b28d52` | [Coexistence times](../runs/2027-01-01_rm36e_exposure.tsv). |
+| [LB · methane](../handoff/patches/LB_2027-01-01c/runs_2027-01-01_rm41_REGISTRATION.md.txt) | `4f94279b66dc563b22f83e92c139c70545d168b5333fd45a25a1b6111887aa52` | [All nine rates](../handoff/patches/LB_2027-01-01c/runs_2027-01-01_rm41_rates.tsv.txt). |
+| [LC · capture](../runs/2027-01-01_rm42_REGISTRATION.md) | `cdbc000ef2f0fd4ce4d5ffe64aa3e7c27f3785635a13767e704c5f8c651574dc` | [All ten cases](../runs/2027-01-01_rm42_cases.tsv). |
+| [LE · atomization](../handoff/patches/LE_2027-01-01c/runs_2027-01-01_rm43_REGISTRATION.md.txt) | `4ec95cb276699ba8df3c8edc88e69c41e71b01db177993db19600beb15bd60d3` | [All twelve targets](../handoff/patches/LE_2027-01-01c/runs_2027-01-01_rm43.tsv.txt). |
+| [MA · RM-44](../handoff/patches/MA-ME_2027-01-01d/0001-land-MA-ME-on-PR151-7f1ba65.patch) | `d6a0f8bc524a257de953a94ea61fc3edc17cd987946c7f9c528f43f98d7422e0` | In the PR 151 patch, `2027-01-01_rm44.tsv` records both laws, including controls. |
+| [MB · RM-36f](../runs/2027-01-01_rm36f_REGISTRATION.md) | `ba3c07363e2696b8f31e54a4c7f00c9bec5327ba242f35b9305038da89eb5869` | [NO histories](../runs/2027-01-01_rm36f_events.tsv) and [isolated tests](../runs/2027-01-01_rm36f_qct.tsv). |
+| [MB · corrected addresses](../runs/2027-01-01_rm36f_address_REGISTRATION.md) | `cc9c1de7c399ed501ff1eba1bbe2741d87bdf35cbac7e54de6071bdf9ffb9a66` | [Retry checks](../runs/2027-01-01_rm36f_address.tsv) and [electronic labels](../runs/2027-01-01_rm36f_marks.tsv). |
+| [MC · RM-45](../runs/2027-01-01_rm45_REGISTRATION.md) | `4d339bd486f6d95e9554e8ec8fa4a913a792d539a52a927b8f652508fa9f018b` | [Seven trajectories](../runs/2027-01-01_rm45_cases.tsv) and [contrast](../runs/2027-01-01_rm45_contrast.tsv). |
+| [ME · RM-46](../handoff/patches/MA-ME_2027-01-01d/0001-land-MA-ME-on-PR151-7f1ba65.patch) | `2260debadec1ea40c9b802d65b0655ba0e68ed1516630c4d25aef280b747c33e` | In the same patch, `2027-01-01_rm46_scores.tsv` compares law 27 with RM-41. |
+
+**[Collection at 8016899](https://github.com/ChapmIndustries/simulation-theory/tree/80168999593e0d7bd382f6ab97765fea651fa8fe).** These five local hashes identify plans without independent timestamps. MA froze the law and procedure before evaluating the eight molecules. MB knew the RM-36e histories and froze the address supplement before the corrected beam. MC knew the first 720 ticks and planned the centred controls separately from the primary score. ME knew the RM-41 rates before fixing the explanation test.
+
+**Which files reproduce the valence results?** MA and ME worked from [55ac744](https://github.com/ChapmIndustries/simulation-theory/tree/55ac74463812ed1ca48ac66097da7169f2c778d2) with the earlier LE and LB material respectively. For the collected version, use the [MA/ME patch](../handoff/patches/MA-ME_2027-01-01d/0001-land-MA-ME-on-PR151-7f1ba65.patch) on [PR 151 at 7f1ba65](https://github.com/ChapmIndustries/simulation-theory/tree/7f1ba65c065fd89fd48344f48087f01799631241). The patch header records the adjustment of source hashes to that checkout and Claude’s byte-identical replay of one RM-44 table and four RM-46 tables. This checks reproducibility of those calculations. The fitted panel and reused rates retain their original status.
+
+**[Collection at b6c2c1d](https://github.com/ChapmIndustries/simulation-theory/tree/b6c2c1d1e981c4331a8be31c08900f1e3fe8b06c).** The six new hashes document local freezes without independent timestamps. LA fixed the trajectory rules first, the rates during replay before numerical scoring, and the diagnostic after the forecast but before fresh draws. LC knew the earlier periodic result. LB and LE used [PR 151 at 9e7c857](https://github.com/ChapmIndustries/simulation-theory/tree/9e7c857ac8bab99380da72699d18327afbd90c72) with law 27 unchanged. Their files under [LB](../handoff/patches/LB_2027-01-01c/) and [LE](../handoff/patches/LE_2027-01-01c/) are text copies. The [collection brief](https://github.com/ChapmIndustries/simulation-theory/blob/d13d6e3d1daac4c289f08413bfb56f0e78d68b58/handoff/briefs/BRIEF_MD_ChatGPT_2027-01-01d.md) records Claude’s byte-identical LE replay. The earlier chamber demonstration and the [KE text failure](#can-an-extra-hydrogen-stay-nearby) keep their original status.
+
+**[Collection at 2f767ae](https://github.com/ChapmIndustries/simulation-theory/tree/2f767ae5e748753e37160d61c29568ce02d87796).** These are local records. KA knew the four outcomes, added geometry and exposure plans during replay, then froze isolated checks and successive continuations in stages. KB diagnosed the earlier cohort before fixing the new-seed comparison. KC knew the first two grid results before adding the third and the velocity sample. KE reported the freeze for a separate PR 151 implementation at `769fa89`. [The later clarification](https://github.com/ChapmIndustries/simulation-theory/blob/55ac74463812ed1ca48ac66097da7169f2c778d2/docs/contracts/CONTRACT_ValenceChemistry_v0.1.md) is on that branch.
 
 **[Collection at 54eac60](https://github.com/ChapmIndustries/simulation-theory/tree/54eac608dc459ea2cb0159e0a891976639159e23).** The seven January digests identify local plans without external timestamps. JA froze the isolated protocol, then the fitted fractions, then the box test. The [atom histories](../runs/2027-01-01_rm36c_history.tsv) were diagnostic. JB examined the older discrepancy before registration and set the fixed-exposure plan during the cell campaign, before that separate measurement. JC knew the failed RM-39 checkpoints and retained their limits. JE kept the [common 8 ps comparison](../runs/2027-01-01_rm27g_elapsed.tsv) separate from the 16 ps decision. JD recorded IA–IE in [v1.0.66](#changes-in-v1066). The [PR 151 chamber](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/runs/2027-01-01_nature_chamber.md) had no registration.
 
@@ -5003,7 +5291,63 @@ For [HOCO](#can-a-good-rate-hide-a-wrong-product-fraction), HG proposed comparin
 | ChemistryEM and RM-39 | 8.7 | [JC](#how-close-was-the-energy-balance) addressed the priority-one drift finding under a new integration option. The original failure stands. |
 | RM-27f | 7.2 | [JE](#how-much-did-opening-the-exit-help) resolved two product splits. Decay still missed at all three energies. |
 
-**One missed edit.** JF reported no priority-zero finding. The targeted tests caught 11 of 12 deliberate changes. Replacing `BAND` with `BAND/2` in [the reviewed capture driver](https://github.com/ChapmIndustries/simulation-theory/blob/0a7734f6d54ee410efebf9ba95252d33e87d07e8/experiments/rm39_capture.py#L341) left 92 passes and 49 skips. That edit reduced the **per-step** limit from **0.1 eV** to **0.05 eV**. The separate [transfer test](https://github.com/ChapmIndustries/simulation-theory/blob/0a7734f6d54ee410efebf9ba95252d33e87d07e8/experiments/rm39_capture.py#L429) still required drift below **0.0875 meV** at two checkpoints. [KC](#what-remains-to-be-tested) will test the per-step limit directly.
+**One missed edit.** JF reported no priority-zero finding. The targeted tests caught 11 of 12 deliberate changes. Replacing `BAND` with `BAND/2` in [the reviewed capture driver](https://github.com/ChapmIndustries/simulation-theory/blob/0a7734f6d54ee410efebf9ba95252d33e87d07e8/experiments/rm39_capture.py#L341) left 92 passes and 49 skips. That edit reduced the **per-step** limit from **0.1 eV** to **0.05 eV**. The separate [transfer test](https://github.com/ChapmIndustries/simulation-theory/blob/0a7734f6d54ee410efebf9ba95252d33e87d07e8/experiments/rm39_capture.py#L429) still required drift below **0.0875 meV** at two checkpoints. [KC’s boundary tests](../runs/2027-01-01_rm40.md#reproduction-and-checks) then detected all four half-limit variants, with two failing tests per edit.
+
+##### What did KF and KG review?
+
+[Grok KF](reviews/REVIEW_KF_Grok_ReviewCollection_2027-01-01b.md) tested JA–JE at `54eac60`. [Gemini KG](reviews/REVIEW_KG_Gemini_2027-01-01b.md) assessed the supplied physics results and raised questions about interpretation. KG did not independently verify the rate constants or atomization energies. Their WHOLE scores are out of ten for the studies named below. The project ratings stay unchanged.
+
+| Study reviewed | KF | KG | What the follow-up establishes |
+| --- | ---: | ---: | --- |
+| RM-36c · mixed gas, law 25 | 7.6 | 6.0 | [KA](#what-counts-as-a-product) identified missing routes and repeated visits. The mixture still failed. |
+| RM-38b · cooler NO cell | 7.2 | 7.5 | [Both 2,500 K comparisons](#why-was-there-so-little-no) still failed. The source of the separate 3,500 K excess does not settle this case. |
+| RM-39b · capture on two grids | 9.1 | 6.5 | [KC](#does-capture-survive-a-third-grid) addressed three-grid scaling and storage. [LC](#when-could-an-echo-return) tested box size and substeps and compared mean power. |
+| RM-27g · HOCO escape, law 26 | 7.4 | 6.2 | KG flagged the quantum deficit as critical. [KB](#why-does-the-choice-of-reference-matter) found that removing tunnelling alone barely moved the total, then tested the full classical comparison. |
+
+**Which software changes escaped detection?** KF’s selected suite passed 141 tests and skipped 57. It detected ten of 13 deliberate edits. The following three left 141 passes on that revision.
+
+| File | Original expression | Undetected replacement |
+| --- | --- | --- |
+| [activated_oxidation.py](../src/simtheory/contracts/reactive_md/activated_oxidation.py) | `r <= 2*b.Q` | `r <= 2*b.Q + 1` |
+| [chemistry_em.py](../src/simtheory/contracts/chemistry_em.py) | `b.Q // SUBSTEPS` | `b.Q // (SUBSTEPS + 1)` |
+| [rm39_capture.py](../experiments/rm39_capture.py) | `BAND = F(1,10)` | `BAND = F(1,11)` |
+
+[LC’s audit](../runs/2027-01-01_rm42.md#kf-mutation-audit) resolved the three cases separately. With the cutoff widened by one integer unit the added term rounds to zero, including both derivatives. The new checks catch the tighter motion limit in both directions at exactly one thirty-second of an ångström per step. The existing RM-40 tests already caught the 1/11 energy band. These software checks had no vote in the capture result.
+
+##### What did LF and LG review?
+
+[Grok LF](reviews/REVIEW_KA-KC_Collection_LF_Grok_2027-01-01.md) tested the software at `2f767ae`. [Gemini LG](reviews/REVIEW_RM36d_RM27h_RM40_LG_Gemini_2027-01-01.md) reviewed the physical interpretation. Their WHOLE scores out of ten apply to the earlier studies only.
+
+| Study | LF | LG | What the evidence supports |
+| --- | ---: | ---: | --- |
+| KA · RM-36d | 8.2 | 6.0 | The atom histories expose missing terms in the forecast. They cannot rule out a bias in the forces. |
+| KB · RM-27h | 8.6 | 6.6 | The total rate passed a ZPE-stripped classical RRKM comparison. The quantum and thermal failures stand. |
+| KC · RM-40 | 8.6 | 7.3 | Replay checks the implementation. Classical 2D capture provides no evidence of 3D atomic stability. |
+
+**Which changes went undetected?** LF reported 144 passes and 35 skips on the original selection. Eleven of 16 deliberate changes triggered a test failure. The remaining five identify gaps in what that selection could distinguish. LF reported no P0 or P1 issue affecting the verdicts.
+
+| File on the reviewed revision | Undetected change |
+| --- | --- |
+| [mixed_sources.py](https://github.com/ChapmIndustries/simulation-theory/blob/2f767ae5e748753e37160d61c29568ce02d87796/experiments/mixed_sources.py#L144) | Extend the search window by one step (`LOOK + 1`). |
+| [hoco_reference.py](../experiments/hoco_reference.py) | Lower the rotor bound from 265 to 250, change the grain size from 35 to 34 or tighten the comparison tolerance from 10⁻⁹ to 10⁻¹⁰. LF tried each separately. |
+| [carbon_surface.py](../experiments/carbon_surface.py) | Raise the singular-value threshold from 10⁻⁷ to 10⁻⁶. |
+
+**Which energy was used for HCN?** LG recalled 13.52 eV without verifying the source. [LE’s table](../handoff/patches/LE_2027-01-01c/runs_2027-01-01_rm43.tsv.txt) gives 13.1454 eV plus 0.4231 eV of zero-point energy, or **13.5685 eV**, against **11.0785 eV** from law 27. The score uses LE’s documented convention. The recalled value supplies no independent check.
+
+##### What did MF and MG review?
+
+[Grok MF](reviews/REVIEW_LA-LE_Collection_MF_Grok_2027-01-01.md) examined the collection at `b6c2c1d`, including LE as text. [Gemini MG](reviews/REVIEW_RM36e-43_MG_Gemini_2027-01-01.md) worked from pasted material without access to the repository or external source pages. All of MG’s external numbers were recalled and unverified, including the HCN energies, rates and barriers. The WHOLE scores out of ten concern the earlier studies.
+
+| Study | MF | MG | Question raised and later evidence |
+| --- | ---: | ---: | --- |
+| LA · RM-36e | 7 | 8.0 | Missing production or excessive loss? [MB](#where-did-the-free-nitrogen-go) found too few N + OH starts. Sensitivity of the CO₂ residence threshold to collision frequency remains open. |
+| LB · RM-41 | — | 7.7 | MG flagged unconstrained transfer barriers as P0 and doubted a vibrational or tunnelling correction alone would suffice. [ME](#can-the-barriers-explain-the-rate-errors) tested constrained peaks and explained the OH error. |
+| LC · RM-42 | 8.5 | 8.0 | [MC](#why-did-three-runs-stop) extended the observation past possible returns. Radiation on a plane and radiation in three dimensions obey different scaling. |
+| LE · RM-43 | 6 | 7.2 | MG proposed missing N–N and C–O single-bond minima as P0 and flagged underbinding of acetylene. [MA](#can-we-predict-the-energy-of-eight-new-molecules) traced competing demands on valence. Losing the required structure in five starts cannot exclude every possible minimum. |
+
+**What did the tests miss?** MF reported no P0. All 94 selected tests passed before editing. Eleven of 13 individual edits caused failures. The two survivors were a change from 32 to 16 in the [integration width cap](https://github.com/ChapmIndustries/simulation-theory/blob/b6c2c1d1e981c4331a8be31c08900f1e3fe8b06c/src/simtheory/mixed_reference.py#L250) and from 128 to 127 in the [absorber width](https://github.com/ChapmIndustries/simulation-theory/blob/b6c2c1d1e981c4331a8be31c08900f1e3fe8b06c/experiments/rm39_capture.py#L1073). Each left all 94 tests passing. Check numerical convergence for the former and cases at the layer boundary for the latter. Separately, [MC’s expanded tests](../runs/2027-01-01_rm45.md#lf-mutation-audit) caught each of the five **LF** edits. That result leaves both **MF** findings open.
+
+**What changes in a different mixture?** MF’s P1 finding concerns the [CO efficiency sum](https://github.com/ChapmIndustries/simulation-theory/blob/b6c2c1d1e981c4331a8be31c08900f1e3fe8b06c/src/simtheory/mixed_reference.py#L113) and [four air partner counts](https://github.com/ChapmIndustries/simulation-theory/blob/b6c2c1d1e981c4331a8be31c08900f1e3fe8b06c/src/simtheory/mixed_reference.py#L129). Both use the initial census of the 18 Å box. RM-36e specified those fixed counts in advance. Reusing those values for a different composition would carry the original mixture into the new prediction. Preserve the frozen comparison when testing a version that updates the counts. MF also questioned the fixed [eight draws and four–four split](https://github.com/ChapmIndustries/simulation-theory/blob/b6c2c1d1e981c4331a8be31c08900f1e3fe8b06c/experiments/mixed_box.py#L78).
 
 **Project scorecard.** In v1.0.28, science moved from **8.5 to 9.0** and engineering from **8.0 to 8.5** out of ten. The [roadmap](ROADMAP.md) explains the timing and cutoff tests, local rendering and verified chains behind the changes. The ratings carry forward unchanged. SO and SP reported no priority-zero issues in their scopes. XA-1 addresses SO’s request for signed accounting. [SQ](https://github.com/ChapmIndustries/simulation-theory/blob/3f079e7e5806d9d57c9b3c904bb3a618223df0fe/handoff/reviews/REVIEW_PR112_Grok_SQ_2026-12-26.md) supplied the walk-weight bound. SS and ST cover PR 113. SU covers PR 114. SV evaluates XB-3 only. SW scores PR 115 and SX evaluates XB-4. SY scores PR 116 and SZ evaluates XB-5. The ratings apply to those scopes. [TA](../handoff/reviews/REVIEW_TA_PR117_Grok_2026-12-26.md) reviewed PR 117. [TF](../handoff/reviews/REVIEW_TF_PR119_Grok_2026-12-27.md) assessed the earlier snapshot at `9adeaa0`, before EA corrected the instability estimate.
 
@@ -6264,6 +6608,18 @@ Use this index to find the code for a question. It covers the top-level Python p
 | Does capture survive smaller steps? [RM-39b PASS](../runs/2027-01-01_rm39b.md) | [Force integration](../src/simtheory/contracts/chemistry_em.py), [driver](../experiments/rm39_capture.py), [tests](../tests/test_rm39_capture.py) and [independent comparison](../tests/test_chemistry_em_differential.py) |
 | Does the new exit fix HOCO decay? [RM-27g FAIL](../runs/2027-01-01_rm27g.md) | [Law 26](../src/simtheory/contracts/reactive_md/hoco_escape.py), [driver](../experiments/carbon.py), [surface tests](../tests/test_hoco_escape.py) and [observer](../tests/test_carbon_observer.py) |
 | Can methane and ammonia form? [PR 151 demonstration](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/runs/2027-01-01_nature_chamber.md) | [Contract](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/docs/contracts/CONTRACT_ValenceChemistry_v0.1.md), [chamber](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/experiments/nature_chamber.py) and [binding checks](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/runs/2027-01-01_valence_benchmark.md) |
+| Why did the counts miss? [RM-36d diagnosis](../runs/2027-01-01_rm36d.md) | [Source analysis](../experiments/mixed_sources.py), [tests](../tests/test_mixed_sources.py), [lineages](../runs/2027-01-01_rm36d_lineage.tsv) and [snapshot counts](../runs/2027-01-01_rm36d_occupants.tsv) |
+| How fast is classical decay? [RM-27h PASS](../runs/2027-01-01_rm27h.md) | [Reference](../experiments/hoco_reference.py), [tests](../tests/test_hoco_reference.py), [raw starts](../runs/2027-01-01_rm27h_raw.tsv) and [scores](../runs/2027-01-01_rm27h_gate.tsv) |
+| Does capture converge? [RM-40 PASS](../runs/2027-01-01_rm40.md) | [Driver](../experiments/rm39_capture.py), [tests](../tests/test_rm39_capture.py), [grid ratios](../runs/2027-01-01_rm40_ratios.tsv), [checkpoints](../runs/2027-01-01_rm40_events.tsv) and [launches](../runs/2027-01-01_rm40_cases.tsv) |
+| Does the original valence text specify every integer? [KE FAIL](../handoff/patches/KE_valence_clean_room_2027-01-01b/2027-01-01_valence_clean_room.md) | [Independent reference](../handoff/patches/KE_valence_clean_room_2027-01-01b/valence_ref.py.txt), [comparison](../handoff/patches/KE_valence_clean_room_2027-01-01b/test_valence_differential.py.txt) and [contract errata](https://github.com/ChapmIndustries/simulation-theory/blob/55ac74463812ed1ca48ac66097da7169f2c778d2/docs/contracts/CONTRACT_ValenceChemistry_v0.1.md) |
+| Why was late NO low? [RM-36e FAIL](../runs/2027-01-01_rm36e.md) | [Forecast](../src/simtheory/mixed_reference.py), [comparison](../runs/2027-01-01_rm36e_gates.tsv), [pair histories](../runs/2027-01-01_rm36e_exposure.tsv) and [receipts](../runs/2027-01-01_rm36e_receipts.tsv) |
+| Who removes H from methane? [RM-41 FAIL](../handoff/patches/LB_2027-01-01c/runs_2027-01-01_rm41.md.txt) | PR 151 · [driver](../handoff/patches/LB_2027-01-01c/experiments_rm41_methane.py.txt), [rates](../handoff/patches/LB_2027-01-01c/runs_2027-01-01_rm41_rates.tsv.txt), [scores](../handoff/patches/LB_2027-01-01c/runs_2027-01-01_rm41_scores.tsv.txt) and [paths](../handoff/patches/LB_2027-01-01c/runs_2027-01-01_rm41_barriers.tsv.txt) |
+| Does the first turn move? [RM-42 PASS](../runs/2027-01-01_rm42.md) | [Driver](../experiments/rm39_capture.py), [tests](../tests/test_rm42.py), [cases](../runs/2027-01-01_rm42_cases.tsv), [spreads](../runs/2027-01-01_rm42_spreads.tsv) and [power](../runs/2027-01-01_rm42_power.tsv) |
+| Which molecules keep their bonds? [RM-43 FAIL](../handoff/patches/LE_2027-01-01c/runs_2027-01-01_rm43.md.txt) | PR 151 · [driver](../handoff/patches/LE_2027-01-01c/experiments_rm43.py.txt), [tests](../handoff/patches/LE_2027-01-01c/tests_test_rm43.py.txt) and [all 12 targets](../handoff/patches/LE_2027-01-01c/runs_2027-01-01_rm43.tsv.txt) |
+| Can binding energies transfer? [RM-44 PASS](#can-we-predict-the-energy-of-eight-new-molecules) | [PR 151 patch](../handoff/patches/MA-ME_2027-01-01d/0001-land-MA-ME-on-PR151-7f1ba65.patch) contains `bond_order.py`, `rm44.py`, the plan, all endpoints and tests. |
+| Why were too few NO molecules left? [RM-36f FAIL](../runs/2027-01-01_rm36f.md) | [Driver](../experiments/mixed_no.py), [tests](../tests/test_mixed_no.py), [balances](../runs/2027-01-01_rm36f_balance.tsv), [routes](../runs/2027-01-01_rm36f_routes.tsv) and [rates](../runs/2027-01-01_rm36f_qct.tsv). |
+| Do the ions stay trapped after a wave can return? [RM-45 primary FAIL](../runs/2027-01-01_rm45.md) | [Driver](../experiments/rm39_capture.py), [tests](../tests/test_rm45.py), [cases](../runs/2027-01-01_rm45_cases.tsv), [events](../runs/2027-01-01_rm45_events.tsv) and [contrast](../runs/2027-01-01_rm45_contrast.tsv). |
+| Do the barriers predict the rate errors? [RM-46 FAIL](#can-the-barriers-explain-the-rate-errors) | [PR 151 patch](../handoff/patches/MA-ME_2027-01-01d/0001-land-MA-ME-on-PR151-7f1ba65.patch) contains `rm46_methane_path.py`, the plan, paths, probes, barriers, scores and tests. |
 | Do the added forces agree? [AC](../runs/2026-12-30_ac.md) | [Record](../experiments/ac_record.py), [replay](../experiments/ac_replay.py), [starts](../src/simtheory/ac_paths.py), [force tests](../tests/test_ac_forces.py), [UT tests](../tests/test_ut_survivors.py) |
 | Do matched starts reproduce outcomes? [YC](../runs/2026-12-30_yc.md#outcome-comparison) | [yc_replay.py](../experiments/yc_replay.py), [digests](../runs/2026-12-30_yc_digests.b64), [frames and outcomes](../runs/2026-12-30_yc_detail.tsv) |
 | Did shared rules preserve earlier results? [TD](../runs/2026-12-29_td.md) | [Plan](../runs/2026-12-29_td_REGISTRATION.md), [bath](../src/simtheory/contracts/heat_bath.py), [atom rules](../src/simtheory/contracts/reactive_md/__init__.py), [archive](ARCHIVE.md#chemistry-laws-on-29-december-2026) |
@@ -6340,6 +6696,42 @@ Use this index to find the code for a question. It covers the top-level Python p
 ---
 
 ## Appendix D: change lists
+
+### Changes in v1.0.70
+
+This edition and [Roadmap v1.9.56](ROADMAP.md) update [v1.0.69](#changes-in-v1069) and [v1.9.55](ROADMAP.md#changes-since-v1954). The [branch guide](#which-chemistry-rule-was-used) distinguishes the main snapshot, the January collection and the patch for PR 151. Earlier failed tests retain their verdicts.
+
+| Study | What changed |
+| --- | --- |
+| MA · RM-44 | [**PASS**](#can-we-predict-the-energy-of-eight-new-molecules) on the held-out static energies and connectivity. Law 28 retained 8/8 identities and law 27 retained 1/8. |
+| MB · RM-36f | [**FAIL**](#where-did-the-free-nitrogen-go) on isolated loss rates. Missing N + OH formation accounts for the largest shortfall in the box histories. |
+| MC · RM-45 | [**Primary FAIL**](#why-did-three-runs-stop) on completion. The periodic control, centred runs and late contrast passed separately. |
+| ME · RM-46 | [**FAIL**](#can-the-barriers-explain-the-rate-errors) on the joint explanation of law 27 rate errors. OH passed, O missed and H remained untested. |
+| [MF and MG](#what-did-mf-and-mg-review) | Distinguished the two new test gaps from the five older LF edits caught by MC. Kept recalled benchmarks separate from scored inputs. |
+
+### Changes in v1.0.69
+
+This edition and [Roadmap v1.9.55](ROADMAP.md) update [v1.0.68](#changes-in-v1068) and [v1.9.54](ROADMAP.md#changes-since-v1953) from the [January collection](https://github.com/ChapmIndustries/simulation-theory/tree/b6c2c1d1e981c4331a8be31c08900f1e3fe8b06c). The [plan hashes](#checking-the-chemistry-follow-ups) keep the two PR 151 studies distinct from the main collection.
+
+| Study | Change |
+| --- | --- |
+| [LA · RM-36e](#why-did-the-mixture-still-fail) | Recorded the failure on both law 25 panels alongside the original RM-36c miss. |
+| [LB · RM-41](#who-can-take-hydrogen-from-methane) | Recorded all three failed rate tests, the zero-count bound and the missing activation energies. |
+| [LC · RM-42](#when-could-an-echo-return) | Limited the pass to the 720-tick window and recorded the three KF outcomes separately. |
+| [LE · RM-43](#how-well-do-the-binding-energies-transfer) | Distinguished the passing mean from the individual failure and two lost identities. |
+| [LF and LG](#what-did-lf-and-lg-review) | Recorded five missed edits and qualified the statements about RM-36d, RM-27h and RM-40. |
+
+### Changes in v1.0.68
+
+This edition and [Roadmap v1.9.54](ROADMAP.md#changes-since-v1953) update [v1.0.67](#changes-in-v1067) and [v1.9.53](ROADMAP.md#changes-since-v1952) using the [January collection](https://github.com/ChapmIndustries/simulation-theory/tree/2f767ae5e748753e37160d61c29568ce02d87796). The earlier scores retain their original definitions.
+
+| Study | Change |
+| --- | --- |
+| [KA · RM-36d](#what-counts-as-a-product) | Traced each molecule’s history and separated brief visits from completed reactions. |
+| [KB · RM-27h](#why-does-the-choice-of-reference-matter) | Compared prepared HOCO against a ZPE-stripped classical RRKM reference and retained the quantum and thermal misses. |
+| [KC · RM-40](#does-capture-survive-a-third-grid) | Compared three clocks, reconciled two energy accounts and counted all 48 head-on launches. |
+| [KE · law 27](#can-an-extra-hydrogen-stay-nearby) | Documented the rounding ambiguity and the weak pull on an extra hydrogen. |
+| [KF and KG](#what-did-kf-and-kg-review) | Recorded both sets of ratings and the three missed edits. [LA, LB, LC and LE](#changes-in-v1069) were pending in that edition. |
 
 ### Changes in v1.0.67
 
@@ -7100,6 +7492,18 @@ The main text of sections 1 to 4 is written for a first-time reader. This append
 | **Radiative capture** | [RM-39b PASS](#how-close-was-the-energy-balance) for finite trapping at both spacings with the initial bias. |
 | **HOCO escape** | [RM-27g FAIL](#how-much-did-opening-the-exit-help). Two product splits passed. The third was inconclusive. Decay and the thermal slope failed. |
 | **Hydrogen-rich chamber** | [PR 151 demonstration](#what-did-the-chamber-make). Means of 12.2 CH₄ and 3.4 NH₃ per 256 atoms with the valence rule. |
+| **Atom histories** | [RM-36d diagnosis](#what-counts-as-a-product). Ten of 11 early NO histories absent from the reference and four of eight final CO₂ spells under 8 fs. |
+| **Classical HOCO decay** | [RM-27h PASS](#why-does-the-choice-of-reference-matter) for total decay against the ZPE-stripped classical RRKM reference. Quantum-reference failure retained. |
+| **Capture convergence** | [RM-40 PASS](#does-capture-survive-a-third-grid). Three meshes, two energy accounts and 32/48 captures in the conditional sample. |
+| **Law 27 clean-room check** | [KE FAIL](#can-an-extra-hydrogen-stay-nearby) from the original text. Rounding explains the differences. The extra-H minima are exploratory. |
+| **Persistent CO₂ and late NO** | [RM-36e FAIL](#why-did-the-mixture-still-fail). Final NO was 14 in each panel, below the minimum of 16. |
+| **Methane abstraction** | [RM-41 FAIL](#who-can-take-hydrogen-from-methane). OH high, H and O low. |
+| **Classical 2D capture** | [RM-42 PASS](#when-could-an-echo-return). First trapped turn at tick 293. [RM-45](#why-did-three-runs-stop) covers the longer windows. |
+| **Energies outside the fit** | [RM-43 FAIL](#how-well-do-the-binding-energies-transfer). Acetylene missed the individual limit. Two identities were lost. |
+| **Static atomization on new molecules** | [RM-44 PASS](#can-we-predict-the-energy-of-eight-new-molecules). Law 28 retained 8/8 with 4.59% mean absolute percentage error. |
+| **NO production and loss** | [RM-36f FAIL](#where-did-the-free-nitrogen-go). Isolated N + NO high, too few N + OH episodes in the gas. |
+| **Late capture** | [RM-45 primary FAIL](#why-did-three-runs-stop). Original absorbers stopped. The periodic and centred runs passed. |
+| **Methane barrier explanation** | [RM-46 FAIL](#can-the-barriers-explain-the-rate-errors) on law 27. OH passed, O missed and H remained untested. |
 | **Law 15 exact replay** | [BE FAIL and CB PASS](#can-the-written-law-reproduce-every-kick). The amended reference matched every tested frame after clarification. [EC](#which-reference-is-live) kept it as the sole live reference. |
 | **Force additions** | [AC](#did-the-two-force-calculations-agree) reproduced 96 selected paths with zero differences. The comparison shares the base force law. |
 | **Independent launch replay** | [XD FAIL](#can-we-reconstruct-the-start) from the written distributions. [YC](#what-if-both-programs-start-together) matched status and product mask for all supplied starts. |

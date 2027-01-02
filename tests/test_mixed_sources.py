@@ -96,6 +96,19 @@ def test_hoco_proxy_and_donor_mismatch() -> None:
     assert e.route == "CO+HO2" and not e.evidence.direct
 
 
+def test_default_window_clips_one_precursor_tick() -> None:
+    # OH is present on [0,L) only. Moving NO entry one tick later
+    # removes tick 0 from the default search, leaving L-1 eligible ticks.
+    def history(entry: int) -> mp.Trace:
+        return trace((N, O, H), (0, ((1, 2),)), (L, ()), (entry, ((0, 1),)))
+
+    on = s.search(history(mp.LOOK), 2, (0, 1), 0)
+    late = history(mp.LOOK + 1)
+    assert on.route == "N+OH" and on.stop == L
+    assert s.search(late, 2, (0, 1), 0).route == "other"
+    assert s.search(late, 2, (0, 1), 0, window=mp.LOOK + 1).route == "N+OH"
+
+
 def test_horizon_censor_and_window() -> None:
     sp = (N, O, H)
     a = ((1, 2),)

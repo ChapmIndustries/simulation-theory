@@ -1,10 +1,10 @@
 """Native driver for the mixed-chemistry chamber (laws 23–25, 27 and RM-47 inventories).
 
-Shared by experiments/mixed_box.py (RM-36 family) and
-experiments/nature_chamber.py: the exact bath contact, the accelerated kernel
-experiments/_rm36.so (build line in runs/2026-12-31_rm36.md) and the block
-energy audit. Moved out of experiments/mixed_box.py unchanged except for the
-law-27 selector.
+Used by experiments/nature_chamber.py, RM-41 and RM-47: the exact bath
+contact, the accelerated kernel experiments/_rm36.so (build line in
+runs/2026-12-31_rm36.md) with the law-27 and RM-47 selectors, and the block
+energy audit. Arithmetic helpers are shared with simtheory.mixed_box_core,
+which drives the RM-36 family.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from math import lcm
 from pathlib import Path
 from typing import Any
 
-from simtheory.contracts import heat_bath, reactive_bend as b, reactive_subcycle as sub
+from simtheory.contracts import heat_bath, reactive_bend as b
 from simtheory.contracts.reactive_md import (
     MIXED_CHEMISTRY,
     abstraction,
@@ -34,6 +34,9 @@ from simtheory.contracts.reactive_md import (
     zeldovich_surfaces,
 )
 
+# Shared with the RM-36 driver; re-exported for nature_chamber and RM-41/47.
+from simtheory.mixed_box_core import add, audit as audit, check, energy, vectors
+
 ROOT = Path(__file__).resolve().parents[2]
 SIDE, PERIOD, TEMP = 18, 2048, 2000
 Q, MASS, DEN = b.Q, carbon.MASS, carbon.DEN
@@ -44,21 +47,6 @@ V = tuple[int, int, int]
 L, I, P = ct.c_int64, ct.c_int, ct.c_void_p
 LP = ct.POINTER(L)
 FALLBACK = ct.CFUNCTYPE(I, LP, LP, P)
-
-
-def check(ok: bool, message: str) -> None:
-    if not ok:
-        raise ArithmeticError(message)
-
-
-def energy(f: mixed.Frame, ev: b.Evaluation) -> int:
-    return 1024 * BASE * ev.potential + sum(
-        FAC[e] * (b.dot(r, r) + 2 * b.dot(r, k)) for e, r, k in zip(f.species, f.p, ev.kick, strict=True)
-    )
-
-
-def add(a: V, c: V, sign: int = 1) -> V:
-    return sub.vector(*(a[k] + sign * c[k] for k in range(3)))
 
 
 def contact(
@@ -80,10 +68,6 @@ def contact(
     check(energy(f, ev) - energy(child, ev) == heat, "bath energy")
     check(add(child.momentum(), recoil) == f.momentum(), "bath recoil")
     return child, heat, recoil, ke
-
-
-def vectors(arr: Any, n: int) -> sub.Vecs:
-    return tuple((arr[i], arr[i + 1], arr[i + 2]) for i in range(0, 3 * n, 3))
 
 
 @cache
@@ -161,8 +145,14 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
     ticks = stat[6]
     child = replace(f, x=vectors(x, n), p=vectors(p, n), tick=f.tick + ticks)
     check(tuple(sp) == child.species == f.species and child.momentum() == f.momentum(), "atom or momentum mismatch")
-    laws = (MIXED_CHEMISTRY, so.SCREENED_OXIDATION, ao.ACTIVATED_OXIDATION, valence.VALENCE_CHEMISTRY,
-            bond_order.BOND_ORDER_VALENCE, abstraction.ABSTRACTION)
+    laws = (
+        MIXED_CHEMISTRY,
+        so.SCREENED_OXIDATION,
+        ao.ACTIVATED_OXIDATION,
+        valence.VALENCE_CHEMISTRY,
+        bond_order.BOND_ORDER_VALENCE,
+        abstraction.ABSTRACTION,
+    )
     expected = laws[stat[8]].forces(child)
     check(vectors(kick, n) == expected.kick, f"accelerated kick at {child.tick}")
     raw = wire.raw[: 32 * (ticks + 1)]
@@ -171,20 +161,3 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
         f"accelerated energy at {child.tick}",
     )
     return child, expected, raw, list(stat[:6]) + ([stat[9]] if flux and vacuum else []) + ([stat[7]] if vacuum else [])
-
-
-def audit(
-    raw: bytes, start: int, heat: int, defect: int, origin: int, *, partial: bool = False
-) -> tuple[int, int, int]:
-    """All endpoints, with independently accumulated work on each drift."""
-    check(len(raw) >= 32 and len(raw) % 32 == 0 and (partial or len(raw) % 256 == 32), "short block")
-    prev, peak = start, 0
-    for i in range(0, len(raw), 32):
-        gas = int.from_bytes(raw[i : i + 16], "little", signed=True)
-        work = int.from_bytes(raw[i + 16 : i + 32], "little", signed=True)
-        check((i > 0 or work == 0) and gas - prev == work, "cross work")
-        defect -= work
-        check(gas + heat + defect == origin, "ledger joint energy")
-        peak = max(peak, abs(defect))
-        prev = gas
-    return prev, defect, peak

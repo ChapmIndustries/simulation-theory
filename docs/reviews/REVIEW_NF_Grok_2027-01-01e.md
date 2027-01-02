@@ -17,7 +17,7 @@ P1
 1. `bond_order.py:248-250` (+`:112`): law 28 breaks HOCO. It keeps law 23's -2.9 eV correction fitted on the old pair kernel and adds a kernel 5.0 eV deeper. Relaxed trans-HOCO sits 160.9 kcal/mol below CO+OH (law 27: 29.6), 132.7 below H+CO2; peak force 0.02 -> 11.1 eV/A. Any mixed C/H/O box on law 28 would collect HOCO. Keep the old kernel on HOCO-like groups or refit.
 2. `bond_order.py:115, :204`: diatomic-well blend makes spurious entry barriers: C+CO +1.53 eV, N+CO +1.39, H+CO +1.84; HCO 0.40 eV above H+CO.
 3. `rm46_methane_path.py:303, :317`: RM-46 overall FAIL rests on one O event (1 hit, 5 timeouts; crediting one timeout flips it; P(hits<=1 | predicted) = 0.138); ref 14.08 kcal/mol at top of 10-14 range (12 would pass).
-4. `runs/2027-01-01_rm46_REGISTRATION.md`: outcome known before registration (RM-41 barriers identical to 1e-5 kcal/mol): a confirmation, not a prospective test.
+4. RM-46 registration file (on PR 151): outcome known before registration (RM-41 barriers identical to 1e-5 kcal/mol): a confirmation, not a prospective test.
 
 P2: frozen cut costs pass metastable HCO (`rm44.py:170-183`); Morse rescaling shortens C-N/C-C bonds (CH3NH2 1.307 A); pi capacity wasted by product of rationing ratios (C2N2 -13.7%); unit tests don't pin energies; stale rm44.py hash quoted in rm44.md:256; no law-28 contract doc; RM-45 contrast gate weak (3.22e-4 A diff at tick 1328, before the nominal return); no test of report_45 pass logic; within-episode gap unbounded in mixed_no (4.32 ps example); mixed_no energy split/gate/order untested; no law term proposed for fast free-N loss to N2.
 

@@ -76,7 +76,8 @@ def test_native_interface_without_extension(tmp_path: Path, monkeypatch: pytest.
 
     def segment(*args: Any) -> None:
         n, side, ticks, species, marks = args[:5]
-        pos, _, kick, wire, stat, fallback = args[8:]
+        pos, _, kick, wire, stat, fallback, vparams = args[8:]
+        assert vparams is None  # law-27/RM-47 constants only for selectors 3-5
         assert (n, side, ticks, tuple(species)) == (2, frame.box, 1, frame.species)
         assert tuple(marks) == ao.flux_marks(frame.species, frame.seed, frame.temperature)
         assert (stat[6], stat[8]) == (1, 2)
@@ -217,7 +218,7 @@ def test_native_errors_are_propagated(tmp_path: Path, monkeypatch: pytest.Monkey
     frame = mixed.Frame(box.VAC, (0, 1), (b.ZERO, (6 * b.Q, 0, 0)), (b.ZERO, b.ZERO))
 
     def segment(*args: Any) -> bytes:
-        pos, _, kick, _, _, fallback = args[8:]
+        pos, _, kick, _, _, fallback, _ = args[8:]
         assert fallback(pos, kick, ct.create_string_buffer(16)) == 0
         return b"secondary native failure"
 

@@ -67,6 +67,11 @@ struct Box {
     std::vector<Edge> approach,target;
     std::vector<int> carbons;
     L counters[6]{};
+    // Law 27 (valence.py), oxidation selector 4 (5, 6: RM-47 laws 28, 29).
+    bool valence=false;
+    L alpha[10]{},beta[4]{},kappa=0;
+    std::vector<I> factor;
+    std::vector<L> used,fw,fd,tau;
     std::vector<int> stamp,links;
     int phase=0, previous=-1;
     void observe(){
@@ -149,6 +154,7 @@ struct Box {
                 a.next[v==a.b]=first[v]; first[v]=e;
             }
         }
+        if(valence && !ho) return stars_valence();
         I value=0;
         for(auto& a:rows) if(!ho || a.ho){
             Pair& y=a.p;
@@ -178,6 +184,85 @@ struct Box {
             radial(a.a,a.b,y.d,y.r,ho?-slope:slope);
         }
         return ho?-value:value;
+    }
+    static constexpr int nu[10]={0,0,0,1,2,3,1,2,3,1};
+    int centre(int s) const { return s==3?4:s==2?3:0; }
+    template<class Fn> void each(int v,Fn fn){
+        for(int h=first[v];h>=0;h=rows[h].next[rows[h].b==v]) fn(h);
+    }
+    #include "rm47.hpp"
+    // Mirrors valence.pairs term by term, including rounding order.
+    I stars_valence(){
+        int m=int(rows.size());
+        int co=-1;
+        if(ordered){
+            std::fill_n(extra,m,0);
+            for(int e=0;e<m;e++) if(type(e)==7) co=e;
+        }
+        factor.assign(m,0); used.assign(n,0); fw.assign(m,0); fd.assign(m,0); tau.assign(m,0);
+        for(int e=0;e<m;e++){
+            auto& a=rows[e]; int t=kind[sp[a.a]][sp[a.b]];
+            if(!nu[t]) continue;
+            L x=nearest(I(a.p.a)*F,alpha[t]);
+            tau[e]=x;
+            if(x>=F){fw[e]=F;fd[e]=0;}
+            else{L u=F-x,u2=mul(u,u);fw[e]=F-mul(u2,u);fd[e]=3*u2;}
+            for(int v:{a.a,a.b}) if(centre(sp[v])) used[v]+=units(t)*fw[e];
+        }
+        I value=0;
+        for(int e=0;e<m;e++){
+            auto& a=rows[e]; Pair& y=a.p; int t=kind[sp[a.a]][sp[a.b]];
+            if(t==6 || t==3){
+                int k=centre(sp[a.a])?a.a:a.b, h=a.a+a.b-k, V=centre(sp[k]);
+                L ex=used[k]-V*F,psi=0,dpsi=0;
+                if(ex>0){
+                    if(ex<F/2){psi=kappa*nearest(I(ex)*ex,F);dpsi=kappa*2*ex;}
+                    else{psi=kappa*(ex-F/4);dpsi=kappa*F;}
+                }
+                L xo=used[k]-fw[e],g,dg,bt=beta[sp[k]];
+                if(xo>=L(V-1)*F){g=F+bt;dg=0;}
+                else{L q=F-nearest(xo,V-1);g=F+mul(bt,F-mul(q,q));dg=mul(bt,nearest(2*I(q),V-1));}
+                I power=sums[h]+I(y.a)*mul(y.a,psi);
+                y.norm=root(power);
+                L bs=y.norm?nearest(I(y.a)*F,y.norm):0;
+                y.share=mul(g,bs);
+                value+=y.rep-mul(y.a,y.share);
+                if(!y.norm) continue;
+                L sb=mul(y.share,bs),big=mul(sb,bs);
+                factor[e]+=2*I(y.share)-mul(big,F+psi)-nearest(mul(big,mul(dpsi,mul(tau[e],fd[e]))),2);
+                each(h,[&](int f){ if(f!=e) factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),sb); });
+                each(k,[&](int f){
+                    if(f==e) return;
+                    int tf=kind[sp[rows[f].a]][sp[rows[f].b]];
+                    L rho=mul(nearest(I(y.a)*F,alpha[tf]),fd[f]);
+                    factor[f]+=I(units(tf))*(I(mul(dg,mul(rho,bs)))-nearest(mul(big,mul(dpsi,rho)),2));
+                });
+            } else {
+                I power=sums[a.a]+sums[a.b]-sq(y.a);
+                bool omit=co>=0 && t==1;
+                if(omit) power-=sq(rows[co].p.a);
+                y.norm=power==sq(y.a)?y.a:root(power);
+                y.share=y.norm?nearest(I(y.a)*F,y.norm):0;
+                if(e==co){
+                    y.share=promoted(e,y.share);
+                    value+=y.rep-mul(y.a,y.share);
+                    continue;
+                }
+                value+=y.rep-mul(y.a,y.share);
+                if(!y.norm) continue;
+                L s2=mul(y.share,y.share);
+                factor[e]+=2*I(y.share);
+                // Union of both stars: e itself is in both, count once.
+                each(a.a,[&](int f){ if(!omit || f!=co) factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),s2); });
+                each(a.b,[&](int f){ if(f!=e && (!omit || f!=co)) factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),s2); });
+            }
+        }
+        for(int e=0;e<m;e++){
+            auto& a=rows[e]; Pair& y=a.p;
+            L slope=narrow(I(y.dr)-nearest(I(y.da)*narrow(factor[e]),F)+(ordered?extra[e]:0));
+            radial(a.a,a.b,y.d,y.r,slope);
+        }
+        return value;
     }
     I bend(int c,const Arm& u,const Arm& v){
         Pair f[2]{};
@@ -330,7 +415,7 @@ struct Box {
         // The RM-36f projectile is often outside the entire stencil.
         // A lone active NO then has either unit share or zero attraction.
         // Still observe every phase, including loss of the target bond.
-        if(n==3 && sp[1]==2 && sp[2]==1 && sp[0]!=3 && (mark[1]&7)!=6 &&
+        if(!valence && n==3 && sp[1]==2 && sp[2]==1 && sp[0]!=3 && (mark[1]&7)!=6 &&
            norm(diff(0,1))>sq(halo) && norm(diff(0,2))>sq(halo)){
             Pair f{};
             Vec d=diff(1,2);
@@ -396,7 +481,8 @@ struct Box {
             radial(no.i,no.j,no.d.data(),s,v[2]);
         }
         value+=stars(false);
-        observe();
+        if(shared) value+=abstraction();
+        if(!ordered) observe();  // RM-47 uses Python endpoint census only.
         // Walk the full graph before constructing the restricted stars.
         for(auto& r:rows){
             if(sp[r.a]==1 && sp[r.b]==1){
@@ -445,9 +531,19 @@ struct Box {
         if(observe_positions) positions.reserve(3*n*(ticks+1));
         const std::vector<int> inventory(sp,sp+n);
         const bool vacuum=stat[6]!=0;
-        check(stat[8]>=0 && stat[8]<=3,"oxidation selector");
+        // Selectors: 0 law 23, 1 law 24, 2 law 25, 3 law 30 (competition),
+        // 4 law 27 valence, 5 law 28 and 6 law 29 (RM-47 inventories only).
+        check(stat[8]>=0 && stat[8]<=6,"oxidation selector");
+        ordered=stat[8]>=5;
+        shared=stat[8]==6;
+        valence=stat[8]>=4;
+        if(ordered){
+            check((n==6 || n==7) && sp[0]==3 && (sp[5]==1 || (sp[5]==0 && n==6)), "RM47 inventory");
+            for(int i=1;i<n;i++) if(i!=5) check(sp[i]==0,"RM47 hydrogens");
+        }
+        check(!valence || alpha[3],"law 27 constants");
         screened=stat[8]==1;
-        activated=stat[8]>=2;
+        activated=stat[8]==2 || stat[8]==3;
         competition=stat[8]==3;
         for(int i=0;i<n;i++) if(sp[i]==2){
             int code=competition ? mark[i]&~8 : mark[i];
@@ -560,10 +656,21 @@ extern "C" int rm36_audit(const unsigned char* data,int count,const unsigned cha
 }
 
 extern "C" const char* mixed_segment(int n, L side,int ticks,const int* sp,const int* labels,
-    const L* tab,const L* coeff,const L* heights,L* pos,L* mom,L* kick,unsigned char* wire,L* stat,EvalHO py){
+    const L* tab,const L* coeff,const L* heights,L* pos,L* mom,L* kick,unsigned char* wire,L* stat,EvalHO py,
+    const L* vparams){
     try{
         check(n>0 && n<=256 && side>=7*Q && side<28*Q && side%2==0 && ticks>=0 && ticks<=2048,"RM36 arguments");
         Box box(n,side,sp,labels,tab,coeff,heights,py);
+        // vparams (law 27, selector 4): alpha[10], beta_N, beta_C, kappa. May be null otherwise.
+        if(vparams){
+            std::copy_n(vparams,10,box.alpha);
+            box.beta[2]=vparams[10]; box.beta[3]=vparams[11]; box.kappa=vparams[12];
+        }
+        if(stat[8]==5 || stat[8]==6){
+            check(vparams,"RM47 parameters");
+            box.ah=vparams[13]; box.ao=vparams[14]; box.water=vparams[15];
+            box.depthCO=vparams[16]; box.sigma=vparams[17]; box.piCO=vparams[18];
+        }
         box.run(ticks,pos,mom,kick,wire,stat); return nullptr;
     }catch(const std::exception& e){err=e.what();return err.c_str();}
 }

@@ -83,7 +83,7 @@ def library(path: Path) -> tuple[Any, Any, Any, Any]:
         raise RuntimeError("little-endian audit wire required")
     # Load only when explicitly checking or running the native driver.
     lib = ct.CDLL(str(path))
-    lib.mixed_segment.argtypes = [I, L, I, ct.POINTER(I), ct.POINTER(I), LP, LP, LP, LP, LP, LP, P, LP, FALLBACK]
+    lib.mixed_segment.argtypes = [I, L, I, ct.POINTER(I), ct.POINTER(I), LP, LP, LP, LP, LP, LP, P, LP, FALLBACK, LP]
     lib.mixed_segment.restype = ct.c_char_p
     lib.rm36_graphs.argtypes = [ct.POINTER(I)]
     lib.rm36_graphs.restype = ct.POINTER(I)
@@ -135,7 +135,7 @@ def advance(
             errors.append(exc)
             return 0
 
-    msg = lib.mixed_segment(n, f.box, ticks, sp, marks, tab, params, h, x, p, kick, wire, stat, fallback)
+    msg = lib.mixed_segment(n, f.box, ticks, sp, marks, tab, params, h, x, p, kick, wire, stat, fallback, None)
     if errors:
         raise errors[0]
     if msg:

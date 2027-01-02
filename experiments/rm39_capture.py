@@ -1,4 +1,4 @@
-"""RM-39, RM-39b, RM-40, RM-42 and RM-45. Two-body ChemistryEM with a passive square detector.
+"""RM-39, RM-39b, RM-40, RM-42, RM-45 and RM-45b. Two-body ChemistryEM with a passive square detector.
 
 Run PYTHONPATH=src python3 -S experiments/rm39_capture.py from the repository.
 The full experiment uses a temporary C++17 integer mesh accelerator. The scalar
@@ -104,20 +104,20 @@ def charge(s: F) -> int:
     return int(c)
 
 
-def binding(frame: md.State) -> int:
+def binding(frame: md.State, *, planar: bool = False) -> int:
     """Reconstruct both sign grids sparsely. All other vertices are zero."""
     h = (frame.box // A) // 2
     mid = h * A + A // 2
     check(
         frame.species == (0, 0)
-        and frame.momentum() == md.ZERO
+        and (frame.momentum()[0] == 0 if planar else frame.momentum() == md.ZERO)
         and frame.x[0][0] + frame.x[1][0] == 2 * mid
         and frame.x[0][0] < mid,
         "pair symmetry",
     )
     rows: list[tuple[int, int]] = []
     for (x, y, z), (_, py, pz) in zip(frame.x, frame.p, strict=True):
-        check(y == mid and x // A == h and z == py == pz == 0, "left horizontal cell")
+        check(y == mid and x // A == h and z == pz == 0 and (planar or py == 0), "left horizontal cell")
         u = x // 256 % ce.D
         rows.append(((ce.D - u) * ce.D, u * ce.D))
         check(2 * sum(rows[-1]) == R and min(rows[-1]) >= 0, "sign total")
@@ -624,8 +624,12 @@ def flight(mesh: Mesh, frame: md.State, wave: bool, probe: Probe | None = None) 
 def advance_b(mesh: Mesh, old: md.State, new: md.State,
               probe: Probe | None = None) -> tuple[Receipt, int, int, int]:
     """One accepted field step, including two independent surface sums."""
-    c = pair_binding(old, mesh.factor)
-    dc = pair_binding(new, mesh.factor) - c
+    if isinstance(probe, PlanarProbe):
+        c = binding(old, planar=True)
+        dc = binding(new, planar=True) - c
+    else:
+        c = pair_binding(old, mesh.factor)
+        dc = pair_binding(new, mesh.factor) - c
     if mesh.lib is None:
         return scalar_b(mesh, old, new, c, dc, probe)
     buf = ct.create_string_buffer(4096)
@@ -664,6 +668,9 @@ def scalar_b(mesh: Mesh, old: md.State, new: md.State, c: int, dc: int,
     check(not any(map(any, a.gauss_residuals())) and not any(map(any, b.gauss_residuals())), "Gauss")
     (sx, sy), delivered, rounding = ce._exchange(a, b, jx, jy, (), (0, 0))
     px, py = ce._momentum(b, new, (0, 0), ce.P_SCALE)
+    # Match the native receipt: field alone, with matter added at audit.
+    px -= ce.SCALE*new.momentum()[0]
+    py -= ce.SCALE*new.momentum()[1]
     origin = mesh.origin
     assert origin is not None
     lo, hi = n//2-d, n//2+d
@@ -718,6 +725,7 @@ def capture(mesh: Mesh, excess: F, wave: bool, *, fixed: int | None = None,
         check(wave and mesh.factor == 1, "RM-42 requires coarse live grid")
         probe.start(mesh)
     mesh.reference, mesh.support = F(), (0, 0)
+    planar = probe if isinstance(probe, PlanarProbe) else None
     anchor = F(frame.p[0][0]**2, DEN*scale**2)
     field = raw = mesh.f0
     support = (0, 0)
@@ -728,7 +736,7 @@ def capture(mesh: Mesh, excess: F, wave: bool, *, fixed: int | None = None,
         r, s, p = separation(frame), sgrid(frame), frame.p[0][0]
         f = frame.forces()
         v, u = F(f.potential, md.U), mesh.quiet(s)
-        kin = F(p*p, DEN*scale**2)
+        kin = ce._products(frame, frame.p, frame.p)/scale**2 if planar else F(p*p, DEN*scale**2)
         pair, rad = kin+v+u, field-mesh.background-u
         drift = field-mesh.f0+kin-anchor+v
         ratio = s/START - 1
@@ -744,13 +752,18 @@ def capture(mesh: Mesh, excess: F, wave: bool, *, fixed: int | None = None,
                             faraday, delivered, elec, chem, support, full, inside, out_round))
         if t == horizon or (t and r >= START and (stop_return or not wave or excess == HOT or not mesh.bias)):
             break
-        try:
-            nxt, we, wm = flight(mesh, frame, wave, probe)
-        except TransverseKick as exc:
-            exc.prefix = data
-            raise
-        pair_binding(nxt, mesh.factor)
-        check(F(nxt.p[0][0]**2-p*p, DEN*scale**2) == we+wm, "kinetic work")
+        motion = None
+        if planar:
+            nxt, we, wm, motion = planar_flight(mesh, frame, planar)
+            check(ce._products(nxt, nxt.p, nxt.p)/scale**2-kin == we+wm, "planar kinetic work")
+        else:
+            try:
+                nxt, we, wm = flight(mesh, frame, wave, probe)
+            except TransverseKick as exc:
+                exc.prefix = data
+                raise
+            pair_binding(nxt, mesh.factor)
+            check(F(nxt.p[0][0]**2-p*p, DEN*scale**2) == we+wm, "kinetic work")
         if wave:
             if probe is None:
                 rec, total, change, leak = advance_b(mesh, frame, nxt)
@@ -758,7 +771,13 @@ def capture(mesh: Mesh, excess: F, wave: bool, *, fixed: int | None = None,
                 rec, total, change, leak = advance_b(mesh, frame, nxt, probe)
                 probe.observe(mesh, t+1, rec.flux, sgrid(nxt)-s)
             support = (support[0]+ce.IMPULSE*rec.lx, support[1]+ce.IMPULSE*rec.ly)
-            check((ce.IMPULSE*rec.px+support[0], ce.IMPULSE*rec.py+support[1]) == (0, 0), "momentum")
+            if planar and motion is not None:
+                support = support[0], support[1]-ce.SCALE*sum(motion.applied)
+                check(all(scale*(ce.IMPULSE*f+s)+ce.SCALE*q == 0 for f, s, q in zip(
+                    (rec.px, rec.py), support, nxt.momentum()[:2], strict=True)), "planar momentum")
+                planar.motion.append(motion)
+            else:
+                check((ce.IMPULSE*rec.px+support[0], ce.IMPULSE*rec.py+support[1]) == (0, 0), "momentum")
             check(UNIT*rec.field-field == UNIT*(rec.rounding-rec.delivered), "Yee work")
             check(UNIT*rec.outside-outside == UNIT*(rec.flux+rec.error), "detector")
             field, raw, dh = UNIT*rec.field, UNIT*rec.raw, UNIT*rec.perturbation
@@ -1560,6 +1579,259 @@ def run_45(lib: ct.CDLL, dest: Path) -> tuple[bool, bool, bool]:
     return report_45(panel, dest)
 
 
+# RM-45b. Keep the original absorber. Only the matter specialization changes.
+PLAN_45B = PLAN.with_name("2027-01-01_rm45b_REGISTRATION.md")
+REG_45B = "dffe6c2232f0a8bfb1c7e823615cd1c3f5ed93999843c8eac5ec28d91fce5b6d"
+END_45B = 4000
+
+
+def verify_45b() -> None:
+    verify_45()
+    check(sha256(PLAN_45B.read_bytes()).hexdigest() == REG_45B, "RM-45b registration")
+    check((BOXES, WIDTH, RADIUS, END_45B) == ((768, 1152, 1536), 128, 24, 4000), "RM-45b geometry")
+
+
+class Motion(NamedTuple):
+    tick: int
+    old: ce.Pair
+    predicted: ce.Pair
+    applied: ce.Pair
+    py: ce.Pair
+    peak_half: int
+    predicted_ey: ce.Pair
+
+
+class PlanarProbe(Probe):
+    """Record two synchronous p_y components. The field sees only actual motion."""
+
+    def __init__(self, width: int):
+        super().__init__(ce.SUBSTEPS, width)
+        self.motion: list[Motion] = []
+        self.rejection = ""  # first legacy rejection, never a rejected planar step
+
+    def transcript(self) -> bytes:
+        lines = ["tick\told0\told1\tpred0\tpred1\tk0\tk1\tpy0\tpy1\tpeak_half\tEy0_pred\tEy1_pred"]
+        lines.extend(tsv(z.tick, *z.old, *z.predicted, *z.applied, *z.py, z.peak_half,
+                         *z.predicted_ey) for z in self.motion)
+        return ("\n".join(lines)+"\n").encode("ascii")
+
+
+def ion_gather(box: Mesh, frame: md.State, dc: int | None = None) -> tuple[ce.Vectors, ce.Pair]:
+    """Exact specialization of ce._electric. Both gathers use the OLD positions."""
+    n, a = box.n, box.a
+    m, k = n*n, (n+1)*(n//2)
+    check(box.factor == 1 and frame.box == n*A, "planar mesh")
+    binding(frame, planar=True)
+
+    def b(i: int) -> int:
+        if dc is None:
+            return 0
+        curl = a[i]-a[i+n]+a[m+i+1]-a[m+i]
+        return a[2*m+i]-md.nearest(curl, 4)
+
+    # Vacuum stencil here: the layer may not overlap the detector or source.
+    center = b(k)
+    ex2 = a[k]+a[k+n]+b(k+n)-b(k-n)+2*(dc or 0)
+    left, right = a[m+k]+b(k-1)-center, a[m+k+1]+center-b(k+1)
+    x = md.nearest(ce.IMPULSE*ex2, 2*R)
+
+    def y(i: int) -> int:
+        f = frame.x[i][0]//256 % ce.D
+        return md.nearest(ce.IMPULSE*((ce.D-f)*left+f*right), R*ce.D)
+
+    return ((x, y(0), 0), (-x, -y(1), 0)), (left, right)
+
+
+def planar_flight(box: Mesh, frame: md.State, probe: PlanarProbe) -> tuple[md.State, F, F, Motion]:
+    """Execute both planar passes. Certify the sparse stencil before each use."""
+    peak = 0
+
+    def advance(kicks: ce.Vectors) -> tuple[md.State, F, F]:
+        nonlocal peak
+        # While y stays fixed the pair has no chemical y force. The 32
+        # half-step numerators form an arithmetic progression, so endpoints
+        # suffice by induction. A tie at half a coordinate unit rounds to 0.
+        for p, impulse in zip(frame.p, kicks, strict=True):
+            peak = max(peak, abs(p[1]+impulse[1]), abs(p[1]+(ce.P_SCALE-1)*impulse[1]))
+        check(2*peak <= ce.P_SCALE*ce.SUBSTEPS*md.MASS[0], "planar stencil needs y transport")
+        moved, we, wm = ce._subcycle(frame, kicks)
+        binding(moved, planar=True)
+        check(all(q[1]-p[1] == ce.P_SCALE*v[1] for p, q, v in zip(
+            frame.p, moved.p, kicks, strict=True)), "transverse impulse")
+        return moved, we, wm
+
+    old, _ = ion_gather(box, frame)
+    trial, _, _ = advance(old)
+    dc = binding(trial, planar=True)-binding(frame, planar=True)
+    pred, ey = ion_gather(box, frame, dc)
+    kicks = tuple((md.nearest(a+c, 2), md.nearest(b+d, 2), 0)
+                  for (a, b, _), (c, d, _) in zip(old, pred, strict=True))
+    nxt, we, wm = advance(kicks)
+    # Replay the original restriction until its first exception. Every prior
+    # transition must be identical, so sharing the committed field is exact.
+    if not probe.rejection:
+        try:
+            legacy = flight(box, frame, True, probe)
+        except TransverseKick as exc:
+            probe.rejection = f"{nxt.tick} {exc}"
+        else:
+            check(legacy == (nxt, we, wm), "legacy prefix diverged")
+
+    def ys(v: ce.Vectors) -> ce.Pair:
+        return v[0][1], v[1][1]
+
+    return nxt, we, wm, Motion(nxt.tick, ys(old), ys(pred), ys(kicks), ys(nxt.p), peak, ey)
+
+
+def return_case(box: Mesh) -> Trial:
+    verify_45b()
+    check(box.n in BOXES and box.factor == 1 and box.radius == RADIUS and box.bias == BIAS, "RM-45b box")
+    probe = PlanarProbe(WIDTH)
+    data = capture(box, LOW, True, probe=probe, limit=END_45B)
+    return Trial(box.n, box.k, box.curl, data, probe)
+
+
+def line_step(e: list[int], b: list[int], w: int) -> tuple[list[int], list[int]]:
+    """Normal incidence. E=Ex(j), B=Bz(j). No x gradient or matter."""
+    n = len(e)
+    check(n == len(b) and 0 <= 2*w < n and (not w or b[-1] == 0), "pulse geometry")
+    curl = [x-y for x, y in zip(e, e[1:]+e[:1], strict=True)]
+    new = [z-md.nearest(c, 4) for z, c in zip(b, curl, strict=True)]
+    if w:
+        new[-1] = 0
+        for d in range(w):
+            num = (w-d)**2
+            for i in (d, n-2-d):
+                new[i] = md.nearest((4*w*w-num)*b[i]-w*w*curl[i], 4*w*w+num)
+    return [x+new[i]-new[i-1] for i, x in enumerate(e)], new
+
+
+def line_echo(n: int) -> tuple[F, F, int]:
+    """Isolate the reflected field of a pulse by subtracting a vacuum run."""
+    verify_45b()
+    check(n in BOXES, "line size")
+    pad = END_45B+2
+    h = n//2
+    b = [(max(0, 256-(i-h)**2)**2) << 28 for i in range(n)]
+    e = [0]*n
+    v, u = [0]*(n+2*pad), [0]*pad+b+[0]*pad
+    initial = 4*sum(x*x for x in b)
+    peak = tick = 0
+    for t in range(1, END_45B+1):
+        e, b = line_step(e, b, WIDTH)
+        v, u = line_step(v, u, 0)
+        twice = 0
+        for i in range(h-RADIUS, h+RADIUS+1):
+            x, y, z = e[i]-v[i+pad], e[i+1]-v[i+1+pad], b[i]-u[i+pad]
+            twice += (x-z)**2+(y+z)**2+6*z*z
+        if twice > peak:
+            peak, tick = twice, t
+    return UNIT*initial, UNIT*peak/2, tick
+
+
+def inward_45b(data: Sequence[Reading], start: int) -> tuple[F, int, int]:
+    """Largest signed fluence drawdown with ordered endpoints, earliest ties."""
+    check(0 <= start < len(data), "missing return window")
+    peak = data[start]
+    result = F(), start, start
+    for z in data[start:]:
+        if z.fluence > peak.fluence:
+            peak = z
+        if peak.fluence-z.fluence > result[0]:
+            result = peak.fluence-z.fluence, peak.tick, z.tick
+    return result
+
+
+def compare_45b(lib: ct.CDLL | None) -> None:
+    verify_45b()
+    a, p = Mesh(24, 2), PlanarProbe(4)
+    x = capture(a, LOW, True, probe=p, limit=52)
+    check(len(x) == 53 and p.motion[-1].py == (-709824, 970432), "small planar return")
+    if lib is not None:
+        b, q = Mesh(24, 2, lib), PlanarProbe(4)
+        y = capture(b, LOW, True, probe=q, limit=52)
+        check(x == y and a.a[:1728] == b.a[:1728] and p.sink == q.sink and p.motion == q.motion
+              and p.current == q.current and p.aligned == q.aligned, "planar differential")
+    print("planar 24 52", sha256(trace(x)).hexdigest(), "native", lib is not None, flush=True)
+
+
+def report_45b(panel: Sequence[Trial], pulses: Mapping[int, tuple[F, F, int]], dest: Path) -> tuple[bool, bool, bool]:
+    verify_45b()
+    check(sorted(t.n for t in panel) == sorted(pulses) == list(BOXES), "RM-45b panel")
+    with PLAN.with_name("2027-01-01_rm42_cases.tsv").open(encoding="ascii") as f:
+        pins = {v["case"]: v for v in csv.DictReader(f, delimiter="\t")}
+    with PLAN.with_name("2027-01-01_rm45_cases.tsv").open(encoding="ascii") as f:
+        previous = {v["case"]: v for v in csv.DictReader(f, delimiter="\t")}
+    lines = [("n last HH inner outer T capture720 Phi_T_meV first_cross late_outer end_depth_meV "
+              "end_D_meV peak_open_meV peak_closed_meV closed_tick legacy_rejection Ey_pred old_y pred_y "
+              "applied_y first_kick peak_abs_kick peak_abs_py peak_abs_half end_py inward_meV from to "
+              "pulse_meV echo_meV echo_tick echo_fraction dynamics inward_pass pulse_pass "
+              "prefix_sha256 old_prefix_sha256 trace_sha256 diagnostics_sha256 motion_sha256").replace(" ", "\t")]
+    results = [True]*3
+    fmt = decimal_45
+    for case in sorted(panel, key=lambda z: z.n):
+        n, p, data = case.n, case.probe, case.data
+        if not isinstance(p, PlanarProbe):
+            raise ValueError("planar probe required")
+        check(p.steps == 32 and p.width == WIDTH and not p.centered and
+              len(data) == len(p.sink) == len(p.current) == len(p.motion)+1 == END_45B+1 and
+              all(z.tick == i for i, z in enumerate(data)) and
+              all(rec.tick == i for i, rec in enumerate(p.motion, 1)), "RM-45b coverage")
+        check(all(b >= a for a, b in zip(p.sink, p.sink[1:])), "negative loss")
+        for prev, z, m in zip(data[:-1], data[1:], p.motion, strict=True):
+            prior = p.motion[m.tick-2].py if m.tick > 1 else (0, 0)
+            check(all(md.nearest(a+b, 2) == k and q+ce.P_SCALE*k == v for a, b, k, q, v in
+                      zip(m.old, m.predicted, m.applied, prior, m.py, strict=True)), "impulse replay")
+            check(z.kinetic == F(2*z.p**2+sum(t*t for t in m.py), 2*DEN*ce.P_SCALE**2)
+                  and z.kinetic-prev.kinetic == z.elec-prev.elec+z.chem-prev.chem, "kinetic replay")
+        ref = previous[f"{n}_offset"]
+        last = int(ref["last"])
+        check(p.rejection == f"{last+1} "+ref["rejection"], "legacy rejection")
+        at = p.motion[last]
+        prefix = data[:LIMIT+1]
+        pin = pins[f"{n}_32_{WIDTH}"]
+        short = sha256(trace(prefix)).hexdigest()
+        old = sha256(trace(data[:last+1])).hexdigest()
+        check(short == pin["sha256"] and old == ref["trace_sha256"], "legacy trace")
+        for stop, key in ((LIMIT, pin["diagnostic_sha256"]), (last, ref["diagnostics_sha256"])):
+            check(sha256(replace(case, data=data[:stop+1]).diagnostics()).hexdigest() == key, "legacy diagnostics")
+        inner, outer = turns(data)
+        t = outer[0] if outer else 0
+        rb, top = barrier(case.k)
+        cross = next((z.tick for z in data[inner[0]:] if z.r >= rb), -1) if inner else -1
+        late = [u for u in outer if 2*n <= u <= 2*n+LIMIT]
+        closed, ctick = max((abs(z.drift+p.sink[z.tick]), z.tick) for z in data)
+        opened = max(abs(z.drift) for z in data)
+        cap = status_40(case.k, 1, prefix)
+        peak_half = max(m.peak_half for m in p.motion)
+        dynamics = (t == 293 and cap == "capture" and case.curl < F(1, 10**7) and data[t].fluence > LOW
+                    and cross == -1 and bool(late) and p.sink[-1] > 0 and closed < LOW/4
+                    and 2*peak_half <= ce.P_SCALE*ce.SUBSTEPS*md.MASS[0])
+        back, u, v = inward_45b(data, 2*n-516)
+        base, echo, tick = pulses[n]
+        check(0 <= echo and 0 < base and 0 <= tick <= END_45B, "pulse values")
+        passes = dynamics, back < LOW, 20*echo < base
+        results = [a and b for a, b in zip(results, passes, strict=True)]
+        first_kick = next((m.tick for m in p.motion if any(m.applied)), -1)
+        peak_kick = max(abs(i) for m in p.motion for i in m.applied)
+        peak_py = max(abs(i) for m in p.motion for i in m.py)
+        hashes: list[str] = []
+        for suffix, content in (("", trace(data)), ("_diagnostics", case.diagnostics()), ("_motion", p.transcript())):
+            (dest/f"rm45b_{n}{suffix}.tsv").write_bytes(content)
+            hashes.append(sha256(content).hexdigest())
+        groups = (inner, outer, late, at.predicted_ey, at.old, at.predicted, at.applied, p.motion[-1].py)
+        a1, a2, a3, *pairs = (",".join(map(str, group)) or "-" for group in groups)
+        lines.append(tsv(n, data[-1].tick, next((z.tick for z in data if z.bonded), -1), a1, a2, t,
+                         cap, fmt(1000*data[t].fluence), cross, a3, fmt(1000*(top-data[-1].pair)),
+                         fmt(1000*p.sink[-1]), fmt(1000*opened), fmt(1000*closed), ctick, p.rejection,
+                         *pairs[:4], first_kick, peak_kick, peak_py, peak_half, pairs[-1], fmt(1000*back), u, v,
+                         fmt(1000*base), fmt(1000*echo), tick, fmt(echo/base), *map(int, passes), short, old, *hashes))
+        print(lines[-1], flush=True)
+    (dest/"2027-01-01_rm45b_cases.tsv").write_bytes(("\n".join(lines)+"\n").encode("ascii"))
+    print("RM-45b dynamics, inward, pulse", *results, "RM-45 reflected-energy ceiling: unspecified")
+    return results[0], results[1], results[2]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trace-dir", type=Path, help="write exact per-tick TSVs to an existing directory")
@@ -1568,8 +1840,22 @@ def main() -> None:
     parser.add_argument("--rm40", action="store_true", help="three meshes and seeded velocity ensemble")
     parser.add_argument("--rm42", action="store_true", help="absorbing boxes and planar power")
     parser.add_argument("--rm45", action="store_true", help="SUBCYCLE32 late returns")
+    parser.add_argument("--rm45b", action="store_true", help="original cuts with planar impulses")
     parser.add_argument("--parallel", action="store_true", help="use OpenMP for RM-40, RM-42 or RM-45")
     args = parser.parse_args()
+    if args.rm45b:
+        verify_45b()
+        if args.scalar:
+            compare_45b(None)
+            return
+        if args.trace_dir is None or not args.trace_dir.is_dir():
+            parser.error("RM-45b needs an existing --trace-dir")
+        with tempfile.TemporaryDirectory() as tmp:
+            lib = build(Path(tmp), parallel=args.parallel)
+            compare_45b(lib)
+            panel = [return_case(Mesh(n, RADIUS, lib)) for n in BOXES]
+            decisions = report_45b(panel, {n: line_echo(n) for n in BOXES}, args.trace_dir)
+        raise SystemExit(0 if all(decisions) else 1)
     if args.rm45:
         verify_45()
         if args.scalar:

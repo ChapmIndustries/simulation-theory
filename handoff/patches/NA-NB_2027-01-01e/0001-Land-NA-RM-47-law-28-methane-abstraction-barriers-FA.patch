@@ -1,0 +1,1842 @@
+From 0942d46e7bf24508d02282a0e8ff734407012a0e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 01:11:49 +0000
+Subject: [PATCH 1/2] Land NA: RM-47 law-28 methane abstraction barriers (FAIL)
+ and experimental law 29 ABSTRACTION
+
+ChatGPT handoff NA (2027-01-01e). Law 28 misses all three constrained CH4
+barriers by >3 kcal/mol; law 29 (0x434D001C, own module abstraction.py)
+fits them within 0.006 kcal/mol, passes RM-44 and both ethane checks.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LjHLESppXJR4PqVMKQMysk
+---
+ experiments/mixed_box.cpp                     |  41 +-
+ experiments/rm47.hpp                          | 107 ++++
+ runs/2027-01-01_rm47.md                       | 145 +++++
+ runs/2027-01-01_rm47_REGISTRATION.md          |  85 +++
+ runs/2027-01-01_rm47_barriers.tsv             |   7 +
+ runs/2027-01-01_rm47_holdouts.tsv             |   3 +
+ runs/2027-01-01_rm47_pairs.tsv                |  51 ++
+ runs/2027-01-01_rm47_panel.tsv                |  51 ++
+ runs/2027-01-01_rm47_probes.tsv               |  87 +++
+ runs/2027-01-01_rm47_rates.tsv                |  19 +
+ runs/2027-01-01_rm47_scores.tsv               |   7 +
+ runs/2027-01-01_rm47_terms.tsv                |   4 +
+ runs/2027-01-01_rm47_waves.tsv                |  17 +
+ .../contracts/reactive_md/__init__.py         |   1 +
+ .../contracts/reactive_md/abstraction.py      | 128 ++++
+ src/simtheory/mixed_native.py                 |  14 +-
+ tests/rm47_replay.py                          | 597 ++++++++++++++++++
+ tests/test_rm47.py                            | 220 +++++++
+ 18 files changed, 1573 insertions(+), 11 deletions(-)
+ create mode 100644 experiments/rm47.hpp
+ create mode 100644 runs/2027-01-01_rm47.md
+ create mode 100644 runs/2027-01-01_rm47_REGISTRATION.md
+ create mode 100644 runs/2027-01-01_rm47_barriers.tsv
+ create mode 100644 runs/2027-01-01_rm47_holdouts.tsv
+ create mode 100644 runs/2027-01-01_rm47_pairs.tsv
+ create mode 100644 runs/2027-01-01_rm47_panel.tsv
+ create mode 100644 runs/2027-01-01_rm47_probes.tsv
+ create mode 100644 runs/2027-01-01_rm47_rates.tsv
+ create mode 100644 runs/2027-01-01_rm47_scores.tsv
+ create mode 100644 runs/2027-01-01_rm47_terms.tsv
+ create mode 100644 runs/2027-01-01_rm47_waves.tsv
+ create mode 100644 src/simtheory/contracts/reactive_md/abstraction.py
+ create mode 100644 tests/rm47_replay.py
+ create mode 100644 tests/test_rm47.py
+
+diff --git a/experiments/mixed_box.cpp b/experiments/mixed_box.cpp
+index e4ed79f..97651ff 100644
+--- a/experiments/mixed_box.cpp
++++ b/experiments/mixed_box.cpp
+@@ -178,9 +178,15 @@ struct Box {
+     template<class Fn> void each(int v,Fn fn){
+         for(int h=first[v];h>=0;h=rows[h].next[rows[h].b==v]) fn(h);
+     }
++    #include "rm47.hpp"
+     // Mirrors valence.pairs term by term, including rounding order.
+     I stars_valence(){
+         int m=int(rows.size());
++        int co=-1;
++        if(ordered){
++            std::fill_n(extra,m,0);
++            for(int e=0;e<m;e++) if(type(e)==7) co=e;
++        }
+         factor.assign(m,0); used.assign(n,0); fw.assign(m,0); fd.assign(m,0); tau.assign(m,0);
+         for(int e=0;e<m;e++){
+             auto& a=rows[e]; int t=kind[sp[a.a]][sp[a.b]];
+@@ -189,7 +195,7 @@ struct Box {
+             tau[e]=x;
+             if(x>=F){fw[e]=F;fd[e]=0;}
+             else{L u=F-x,u2=mul(u,u);fw[e]=F-mul(u2,u);fd[e]=3*u2;}
+-            for(int v:{a.a,a.b}) if(centre(sp[v])) used[v]+=nu[t]*fw[e];
++            for(int v:{a.a,a.b}) if(centre(sp[v])) used[v]+=units(t)*fw[e];
+         }
+         I value=0;
+         for(int e=0;e<m;e++){
+@@ -217,24 +223,31 @@ struct Box {
+                     if(f==e) return;
+                     int tf=kind[sp[rows[f].a]][sp[rows[f].b]];
+                     L rho=mul(nearest(I(y.a)*F,alpha[tf]),fd[f]);
+-                    factor[f]+=I(nu[tf])*(I(mul(dg,mul(rho,bs)))-nearest(mul(big,mul(dpsi,rho)),2));
++                    factor[f]+=I(units(tf))*(I(mul(dg,mul(rho,bs)))-nearest(mul(big,mul(dpsi,rho)),2));
+                 });
+             } else {
+                 I power=sums[a.a]+sums[a.b]-sq(y.a);
++                bool omit=co>=0 && t==1;
++                if(omit) power-=sq(rows[co].p.a);
+                 y.norm=power==sq(y.a)?y.a:root(power);
+                 y.share=y.norm?nearest(I(y.a)*F,y.norm):0;
++                if(e==co){
++                    y.share=promoted(e,y.share);
++                    value+=y.rep-mul(y.a,y.share);
++                    continue;
++                }
+                 value+=y.rep-mul(y.a,y.share);
+                 if(!y.norm) continue;
+                 L s2=mul(y.share,y.share);
+                 factor[e]+=2*I(y.share);
+                 // Union of both stars: e itself is in both, count once.
+-                each(a.a,[&](int f){ factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),s2); });
+-                each(a.b,[&](int f){ if(f!=e) factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),s2); });
++                each(a.a,[&](int f){ if(!omit || f!=co) factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),s2); });
++                each(a.b,[&](int f){ if(f!=e && (!omit || f!=co)) factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),s2); });
+             }
+         }
+         for(int e=0;e<m;e++){
+             auto& a=rows[e]; Pair& y=a.p;
+-            L slope=narrow(I(y.dr)-nearest(I(y.da)*narrow(factor[e]),F));
++            L slope=narrow(I(y.dr)-nearest(I(y.da)*narrow(factor[e]),F)+(ordered?extra[e]:0));
+             radial(a.a,a.b,y.d,y.r,slope);
+         }
+         return value;
+@@ -415,7 +428,8 @@ struct Box {
+             } else rows.push_back({a,b,f,{},ho});
+         }
+         value+=stars(false);
+-        observe();
++        if(shared) value+=abstraction();
++        if(!ordered) observe();  // RM-47 uses Python endpoint census only.
+         // Walk the full graph before constructing the restricted stars.
+         for(auto& r:rows){
+             if(sp[r.a]==1 && sp[r.b]==1){
+@@ -464,8 +478,14 @@ struct Box {
+         if(observe_positions) positions.reserve(3*n*(ticks+1));
+         const std::vector<int> inventory(sp,sp+n);
+         const bool vacuum=stat[6]!=0;
+-        check(stat[8]>=0 && stat[8]<=3,"oxidation selector");
+-        valence=stat[8]==3;
++        check(stat[8]>=0 && stat[8]<=5,"oxidation selector");
++        ordered=stat[8]>=4;
++        shared=stat[8]==5;
++        valence=stat[8]>=3;
++        if(ordered){
++            check((n==6 || n==7) && sp[0]==3 && (sp[5]==1 || (sp[5]==0 && n==6)), "RM47 inventory");
++            for(int i=1;i<n;i++) if(i!=5) check(sp[i]==0,"RM47 hydrogens");
++        }
+         check(!valence || alpha[3],"law 27 constants");
+         screened=stat[8]==1;
+         activated=stat[8]==2;
+@@ -559,6 +579,11 @@ extern "C" const char* mixed_segment(int n, L side,int ticks,const int* sp,const
+             std::copy_n(vparams,10,box.alpha);
+             box.beta[2]=vparams[10]; box.beta[3]=vparams[11]; box.kappa=vparams[12];
+         }
++        if(stat[8]==4 || stat[8]==5){
++            check(vparams,"RM47 parameters");
++            box.ah=vparams[13]; box.ao=vparams[14]; box.water=vparams[15];
++            box.depthCO=vparams[16]; box.sigma=vparams[17]; box.piCO=vparams[18];
++        }
+         box.run(ticks,pos,mom,kick,wire,stat); return nullptr;
+     }catch(const std::exception& e){err=e.what();return err.c_str();}
+ }
+diff --git a/experiments/rm47.hpp b/experiments/rm47.hpp
+new file mode 100644
+index 0000000..3f812a8
+--- /dev/null
++++ b/experiments/rm47.hpp
+@@ -0,0 +1,107 @@
++// Included inside Box in mixed_box.cpp. Only CH4 + H, O, OH inventories.
++// At most one promoted edge (C-O). No pi rationing is then needed:
++// its demand never exceeds either offer. All derivatives use Q40.
++bool ordered=false, shared=false;
++L ah=0,ao=0,water=0,depthCO=0,sigma=0,piCO=0;
++int units(int t) const { return ordered && t==7 ? 1 : nu[t]; }
++int type(int i) const { return kind[sp[rows[i].a]][sp[rows[i].b]]; }
++
++struct Weight {
++    L x=0;
++    L g[21]{};
++    Weight scale(L c) const {
++        Weight w{mul(c,x)};
++        for(int i=0;i<21;i++) if(g[i]) w.g[i]=mul(c,g[i]);
++        return w;
++    }
++    Weight operator+(const Weight& v) const {
++        Weight w{x+v.x};
++        for(int i=0;i<21;i++) w.g[i]=g[i]+v.g[i];
++        return w;
++    }
++    Weight operator-(const Weight& v) const {return *this+v.scale(-F);}
++    Weight operator*(const Weight& v) const {
++        Weight w=scale(v.x)+v.scale(x);
++        w.x=mul(x,v.x);
++        return w;
++    }
++};
++static Weight smooth(const Weight& a){
++    if(a.x<=0) return {};
++    if(a.x>=F) return {F};
++    auto w=a.scale(6*mul(a.x,F-a.x));
++    w.x=mul(mul(a.x,a.x),3*F-2*a.x);
++    return w;
++}
++Weight contact(int e) const {
++    int t=type(e);
++    L width=off[t]-inner[t], dd=off[t]*Q-100*rows[e].p.r;
++    if(dd<=0) return {};
++    if(dd>=width*Q) return {F};
++    Weight a{nearest(I(dd)*F,width*Q)};
++    a.g[e]=nearest(-100*F,width);
++    return smooth(a);
++}
++L extra[21]{};
++// Derivatives through local slots. The HO norm ignores CO, not vice versa.
++L promoted(int e,L baseShare){
++    auto& a=rows[e];
++    Weight freeC{4*F},freeO{2*F},lig;
++    each(0,[&](int f){if(f!=e){auto u=contact(f); freeC=freeC-u; lig=lig+u;}});
++    each(5,[&](int f){if(f!=e){auto u=contact(f); freeO=freeO-u; lig=lig+u;}});
++    Weight one{F}, mix=smooth(lig);
++    Weight support=smooth(freeC)*smooth(freeO);
++    Weight want=smooth(freeC-one)*smooth(freeO-one);
++    Weight depth=Weight{sigma}+want.scale(piCO);
++    L t=root(I(depth.x)*F*F/depthCO);
++    Weight amp=depth.scale(rm27::n(I(F)*F*F,2*I(depthCO)*t));
++    amp.x=t;
++    Weight target=support*amp;
++    L gain=F-mix.x;
++    if(a.p.norm){
++        factor[e]+=mul(gain,2*baseShare)+mul(mix.x,target.x);
++        auto subtract=[&](int f){
++            L ratio=nearest(I(rows[f].p.a)*F,a.p.norm);
++            factor[f]-=mul(gain,mul(ratio,mul(baseShare,baseShare)));
++        };
++        each(0,subtract);
++        each(5,[&](int f){if(f!=e) subtract(f);});
++    }
++    for(int f=0;f<int(rows.size());f++){
++        extra[f]-=mul(a.p.a,mul(target.x-baseShare,mix.g[f]));
++        extra[f]-=mul(a.p.a,mul(mix.x,target.g[f]));
++    }
++    return baseShare+mul(mix.x,target.x-baseShare);
++}
++
++I abstraction(){
++    Weight one{F},total;
++    int cx[7]={-1,-1,-1,-1,-1,-1,-1};
++    each(0,[&](int e){cx[rows[e].b]=e;});
++    bool any=false;
++    each(0,[&](int e){
++        int h=rows[e].b;
++        if(sp[h]!=0) return;
++        each(h,[&](int f){
++            if(f==e) return;
++            int x=rows[f].a+rows[f].b-h;
++            if(cx[x]>=0 && 100*rows[cx[x]].p.r<=inner[type(cx[x])]*Q) return;
++            Weight vacant=cx[x]<0?one:one-contact(cx[x]);
++            Weight y=contact(f);
++            Weight peak=(y*y)*(y*(one-y));
++            Weight term=peak.scale(nearest(256*(sp[x]?ao:ah),27));
++            if(sp[x]){
++                Weight other;
++                each(x,[&](int k){if(k!=f && type(k)==1) other=other+contact(k);});
++                term=term+smooth(other)*(y.scale(water)-term);
++            }
++            total=total+(contact(e)*vacant)*term;
++            any=true;
++        });
++    });
++    if(any) for(int e=0;e<int(rows.size());e++) if(total.g[e]){
++        auto& a=rows[e];
++        radial(a.a,a.b,a.p.d,a.p.r,total.g[e]);
++    }
++    return total.x;
++}
+diff --git a/runs/2027-01-01_rm47.md b/runs/2027-01-01_rm47.md
+new file mode 100644
+index 0000000..5168218
+--- /dev/null
++++ b/runs/2027-01-01_rm47.md
+@@ -0,0 +1,145 @@
++# RM-47 | Can methane barrier fits predict abstraction rates?
++
++2027-01-01 · NA · [Registration](2027-01-01_rm47_REGISTRATION.md)
++
++SHA-256 `e10e32208f3b86ac5cbe04c5f1692821a67a53d3f30defe70f5c0092dcd0c756`. Local freeze before any new calculation. No external timestamp. The RM-41 data, RM-46 peaks and RM-44 panel were already public within the project.
++
++**FAIL. Neither law passes both kinetic gates for any of the three channels.** Law 29 brings the H and O point rates inside the factor-three band at 1500 K but increases the already excessive OH rate. Its only passing Arrhenius slope is OH. Keep this candidate experimental. The static panel and both ethane checks pass, with a 0.0047 kcal/mol margin on ethane + H.
++
++## Primary decisions
++
++| Law | X | 1500 K hits / n | k / Baulch | Rate | Ea / ref (kJ/mol) | Ea error | Slope | Joint |
++|---|---|---:|---:|---|---:|---:|---|---|
++| 28 | OH | 54 / 1280 | 6.79773 | FAIL | 47.090 / 35.912 | +31.13% | FAIL | FAIL |
++| 28 | H | 0 / 3072 | 0.00000 | FAIL | undefined / 68.429 | — | FAIL | FAIL |
++| 28 | O | 1 / 1280 | 0.09047 | FAIL | undefined / 55.832 | — | FAIL | FAIL |
++| 29 | OH | 102 / 1280 | 12.84015 | FAIL | 33.206 / 35.912 | -7.54% | PASS | FAIL |
++| 29 | H | 8 / 3072 | 1.72210 | PASS | undefined / 68.429 | — | FAIL | FAIL |
++| 29 | O | 7 / 1280 | 0.63331 | PASS | 35.580 / 55.832 | -36.27% | FAIL | FAIL |
++
++The rate gate uses the point estimate at 1500 K divided by Baulch, inclusive [1/3, 3]. For each of the simulation and the reference, fit ln k against 1/T with an intercept at 1000, 1500 and 2000 K. Multiply the slope by −0.00831446261815324 for apparent Ea in kJ/mol. The relative error limit is 30%, inclusive. A zero makes that slope undefined and fails its gate. No pseudocount or substituted barrier enters the decision.
++
++### All thermal rates
++
++Rates in cm³ molecule⁻¹ s⁻¹. Unresolved counts include span stops.
++
++| X | K | n per law | Baulch | k28 | k29 | Hits 28 / 29 | Unresolved 28 / 29 |
++|---|---:|---:|---:|---:|---:|---:|---:|
++| OH | 1000 | 512 | 2.0405e-12 | 7.9609e-12 | 2.7863e-11 | 4 / 14 | 131 / 118 |
++| OH | 1500 | 1280 | 7.7453e-12 | 5.2651e-11 | 9.9451e-11 | 54 / 102 | 316 / 207 |
++| OH | 2000 | 512 | 1.816e-11 | 1.351e-10 | 2.0828e-10 | 48 / 74 | 87 / 39 |
++| H | 1000 | 1024 | 2.589e-13 | 0 | 0 | 0 / 0 | 0 / 3 |
++| H | 1500 | 3072 | 3.5633e-12 | 0 | 6.1363e-12 | 0 / 8 | 0 / 2 |
++| H | 2000 | 1024 | 1.6347e-11 | 0 | 4.5171e-11 | 0 / 17 | 0 / 1 |
++| O | 1000 | 512 | 8.4296e-13 | 0 | 2.5861e-12 | 0 / 2 | 0 / 0 |
++| O | 1500 | 1280 | 7.0018e-12 | 6.3347e-13 | 4.4343e-12 | 1 / 7 | 1 / 4 |
++| O | 2000 | 512 | 2.4954e-11 | 3.6574e-12 | 2.743e-11 | 2 / 15 | 4 / 15 |
++
++**OH is the decisive miss.** At 1500 K, raising the collinear peak from 0.109 to 6.303 kcal/mol increased observed products from 54 to 102. Even the lower Wilson limit for law 29 is 10.65 times the reference. Crediting timeouts as products only increases the excess. The [paired outcomes](2027-01-01_rm47_pairs.tsv) show that 11 draws yielded product in both laws. Of 91 newly productive draws, 51 were timeouts and 40 returned to reactants in law 28. Of 43 lost products, 12 became timeouts and 31 returned. Thus 39 of the 48 net additional products are accounted for by exchanges with the timeout category. Faster escape from a shallower well is plausible, but these outcomes alone cannot identify the mechanism. They also show why this finite-time estimator cannot be interpreted as an eventual branching fraction.
++
++**Atomic slopes are poorly determined.** The H channel under law 29 had no products at 1000 K. The reference predicts 0.138 events there, so a zero has probability 0.871 under that benchmark. Its exact one-sided 95% upper rate is 5.62×10⁻¹². The registered slope fails, with little information about the actual activation energy. O has only two cold hits. A diagnostic change from two to one would move Ea from 35.58 to 47.93 kJ/mol and pass that gate. The registered decision uses two. The H and O 1500 K point passes depend on eight and seven hits respectively. Their Wilson ranges extend outside the factor-three band. No pass was assigned using interval overlap.
++
++Law 28 has no H events in 5,120 trials. Its O rate at 1500 K remains below one third of Baulch even if credited with its only timeout. OH already exceeds three times the reference with zero timeout credit.
++
++[Rates and uncertainty](2027-01-01_rm47_rates.tsv) give two-sided 95% Wilson intervals, the separate exact one-sided upper bound for a zero count, sensitivity if every unresolved encounter reacted, expected hits and probability of a zero at the reference rate. Intervals describe finite sampling at fixed model and launch prescription. The two laws share draws, so the two samples are dependent. `paired_hits` counts seeds yielding product in both. [Scores](2027-01-01_rm47_scores.tsv) report the unrounded-decision results.
++
++## What changed at the barrier
++
++[Path maxima](2027-01-01_rm47_barriers.tsv) are in kcal/mol above separated reactants. C–H∗ and H∗–X distances below are in Å for law 29. H∗ denotes the transferred atom.
++
++| X | Electronic | Law 28 | Error 28 | Law 29 | Error 29 | C–H∗ | H∗–X |
++|---|---:|---:|---:|---:|---:|---:|---:|
++| OH | 6.3000 | 0.10943 | −6.19057 | 6.30328 | +0.00328 | 1.062 | 1.594 |
++| H | 14.8200 | 42.17067 | +27.35067 | 14.82530 | +0.00530 | 1.080 | 1.315 |
++| O(³P) | 14.0813 | 20.80244 | +6.72116 | 14.08103 | −0.00025 | 1.069 | 1.530 |
++
++All three channels triggered the conditional law. Law 28 reproduces **every saved law-27 methane path row** (12,801 images). The C–O order change does not act at these peaks. All C–X distances exceed the outer contact radii there. At the bottleneck the only new competing arm for C–H∗ is H∗–X.
++
++### Diagnosis in kcal/mol
++
++| X | Methane distortion | Isolated H∗ + X association | Lost C–H∗ attraction | Lost H∗–X attraction | Sum |
++|---|---:|---:|---:|---:|---:|
++| OH | +0.000006 | −0.04030 | +0.10738 | +0.04234 | 0.10943 |
++| H | +0.15873 | −8.16038 | +9.77242 | +40.39990 | 42.17067 |
++| O | +0.05267 | −19.03835 | +5.77139 | +34.01673 | 20.80244 |
++
++The two competition costs sum **exactly in integer units** to the full nonadditive residual. For C–H∗ the normalized attraction share falls from g to g a/√(a²+x²), with a and x the two radial attractions. For H∗–X the squared norm grows from x²+d² to x²+d²+a², where d is the original OH arm, zero for atoms. The H/O substitution is identical in the whole system and the isolated H∗X calculation and cancels in this difference. The atomic entrance barriers are dominated by the second loss. An OH radical meets a weak new arm much farther out, with competition already present on O. Its entry penalty is tiny.
++
++At all three maxima the four fullness weights sum to exactly four. The saturation bonus has reached its plateau (g = 1.118408799), the excess ramp and its derivative vanish, and the heavy-edge promotion contributes zero. The bonus scales the C–H∗ loss but changing fullness or the overfill penalty at those points cannot explain the missing heights. See [component audit](2027-01-01_rm47_terms.tsv).
++
++### Local law and fit
++
++`ABSTRACTION` is law 29, ruleset `0x434D001C`, domain `st-chem-v28`. It adds one scalar energy to law 28 and inherits its census, preparation, IDs and integrator. Each C–H∗–X triple reads only compact contacts and the incident O–H arms. Let u and y be the inherited cubic C–H∗ and H∗–X contacts. Let v be one minus the C–X contact. Let P(y) = (256/27)y³(1−y), normalized to one at y = 3/4. For X = H add u v A_H P(y). For X = O add u v [(1−z) A_O P(y) + z B y], where z is the clamped cubic smoothstep of the sum of other O–H contacts. The atomic term vanishes in the inner H–X well. The prebonded O term also lifts the deep OH complex. The C–X vacancy suppresses corrections when the incoming atom already belongs to the same carbon.
++
++The only new fitted constants in meV are A_H = −1191, A_O = −343 and B = +932. For each channel use every law-28 entry image, add the unit shape times a trial amplitude, and bisect the maximum-height error between −5000 and +5000 meV. Choose the closer of adjacent integer amplitudes. On that entry the donor contact and vacancy are unity and the interpolation is at an endpoint. Repeat the entire path search with the actual new law. This fits only the three CH4 heights. No rates, ethane data or panel scores adjusted the fit. Candidate SHA-256 `513ed39a59d775b7268caf701fb980c03be7f67d0f9637aef607f577a289ca84` was recorded before validation.
++
++The contract uses the inherited Q32 positions, Q40 contacts and derivatives, Q59 energies and Q28 impulses. It differentiates the vacancy, coordination and both radial switches. Rounding is ties-to-even, with paired impulses of opposite sign. External geometry search, genesis sampling and fit statistics use floating point. They never enter ledger state as floats.
++
++### Why close fitted heights are insufficient
++
++The RM-46 collinear search combines relaxed entry, 0.02 and 0.01 Å minimax grids and a joined trace with steps ≤0.001 Å, checking both separated fragment graphs and additivity. These are constrained peaks. No global saddle or free-energy claim follows. The OH basin still reaches −29.03 kcal/mol with products at −5.19. The product offsets for H and O are +9.20 and +10.74. The inherited H/O and carbon wells mix D0 and De conventions.
++
++[Geometry probes](2027-01-01_rm47_probes.tsv) expose the remaining error. At the RM-46 literature core geometries, retaining the model spectators, law 29 gives −18.40, +4.41 and +5.69 kcal/mol for OH, H and O. In each channel even a 45° bend of the peak changes energy by less than 0.000001 kcal/mol. In this region the radial correction has essentially no angular selectivity. A correct scalar peak can coexist with incorrect approach geometry, residence time and escape probability. A better discriminating test would measure angular acceptance and product commitment after crossing the entry surface, before any further fitting.
++
++## Transfer checks
++
++[RM-44 on law 29](2027-01-01_rm47_panel.tsv) **PASS**. All 40 primary and 10 control starts match the law-28 rows after removing the law column. All eight identities survive. MAPE 4.588832372% and worst 13.731774881% (cyanogen underbound) satisfy ≤10% and ≤25%. N2 and CO are excluded. This checks retention after relaxation from supplied structures. It does not demonstrate spontaneous formation.
++
++[Out-of-fit barriers](2027-01-01_rm47_holdouts.tsv) **PASS by the registered rule**. Both literature targets were seen before fitting and excluded from the optimization. The holdouts share the ethane donor. They offer limited evidence for transfer to other elements.
++
++| C2H6 partner | Reference | Law 29 | Signed error | Margin below 3 |
++|---|---:|---:|---:|---:|
++| OH | 3.69 | 6.304554 | +2.614554 | 0.385446 |
++| H | 11.83 | 14.825286 | +2.995286 | 0.004714 |
++
++The model misses almost the entire lowering relative to methane. The H decision is fragile even to the choice of electronic method. Start with staggered tetrahedral ethane, alternating isolated minimization of common CH and CC (1.062753 and 1.340449 Å). Freeze these spectators, carry the transferred H along +x, and scan the RM-46 grids. Densify the full fine minimax route and joins to separated fragments, checking exact energies and connectivity. Independent nested entrance refinement gave 6.303281 and 14.825282, leaving both decisions unchanged. The peak margin is much smaller than the spread of ab initio methods reported for ethane.
++
++## Reproduction
++
++Use PR 151 at `7f1ba65c065fd89fd48344f48087f01799631241` with the MA–ME mail patch from `8016899`. The HTTPS clone failed certificate verification, so I used the verified HTTPS GitHub ZIP fallback, initialized a local branch from its contents and applied the raw patch with git am. The resulting local history is a snapshot. Neither legacy law was edited. Before RM-47 I compared the RM-44 TSV and four RM-46 TSVs byte for byte against the patched checkout. All five matched. The handoff gives the hashes and raw command streams.
++
++The test harness `tests/rm47_replay.py` orchestrates `rm41_methane`, `rm44` and `rm46_methane_path`. The path adapter swaps only the evaluator module and clears all surface-dependent caches. RM-46's old rate prediction is discarded. The launch adapter verifies exact agreement of isolated forces, bonds and potential with RM-41 for every draw, then uses the selected frame, dynamics and root. Native selectors 4 and 5 in mixed_box target only the RM-47 inventories with C first and incoming heavy atom, if any, at index 5. With at most one promoted edge no competing pi demand can require rationing. The optional accelerator uses the Python census at each inspection and supplies no intra-segment graph trace for these selectors. Other inventories use the Python law. Rebuild before running.
++
++    export PYTHONPATH=src:. MYPYPATH=src:tests PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
++    sha256sum runs/2027-01-01_rm47_REGISTRATION.md src/simtheory/contracts/reactive_md/abstraction.py
++    python3 -m experiments.rm44 ../baseline44.tsv
++    cmp ../baseline44.tsv runs/2027-01-01_rm44.tsv
++    python3 -m experiments.rm46_methane_path --workers 3 --out ../baseline46
++    for f in ../baseline46/*rm46_*.tsv
++    do
++        cmp "$f" "runs/$(basename "$f")"
++    done
++    python3 tests/rm47_replay.py paths
++    python3 tests/rm47_replay.py panel
++    python3 tests/rm47_replay.py holdouts
++    g++ -std=c++20 -O3 -march=native -fPIC -shared -fno-sanitize-recover=all -fsanitize=signed-integer-overflow,shift,integer-divide-by-zero $(python3-config --includes) experiments/mixed_box.cpp experiments/mixed_transfer.cpp -lgmpxx -lgmp -o experiments/_rm36.so
++    python3 tests/rm47_replay.py parity
++    python3 tests/rm47_replay.py run --workers 9 --raw ../fresh --subwaves 16
++    python3 tests/rm47_replay.py analyze --raw ../fresh
++    python3 -m pytest -q tests/test_rm47.py tests/test_rm41_methane.py tests/test_rm44.py tests/test_rm46_methane_path.py tests/test_bond_order_valence.py tests/test_mixed_chemistry.py tests/test_valence_chemistry.py
++    ruff check src/simtheory/contracts/reactive_md/abstraction.py src/simtheory/mixed_native.py tests/test_rm47.py tests/rm47_replay.py
++    mypy --explicit-package-bases src/simtheory/contracts/reactive_md/abstraction.py src/simtheory/mixed_native.py tests/test_rm47.py tests/rm47_replay.py
++
++### Sampling and audit
++
++For each law use the same RM-41 addresses with i beginning at 50000. A paired quarter wave has 1,216 rows, with 32/80/32 launches each for OH and O, 64/192/64 for H per law. Randomized inner Boltzmann reactants, Maxwell velocities without fragment COM motion, incident flux Gamma(2,kBT), uniform area disks (4.5 Å for OH, 3.6 Å otherwise), 5.8 Å COM launch distance, 27 Å periodic cube. No bath, ZPE, spin or tunnelling factor. The N preparation label is fixed to 2000 K and there is no nitrogen.
++
++Use the RM-41 inspection interval of 1024 ticks. Demand exact disjoint product graphs on two consecutive inspections, unchanged group membership, increasing separation, final distance ≥4.5 Å and no cross-neighbour. Apply the same exit test for reactants. Count span ≥12 Å and deadline (2 × 5.8/v + 500 fs) stops as unresolved with zero credit. Rate = π B² √(8 kBT/(π μ AMU)) × 10⁻⁹ × hits/n in cm³ molecule⁻¹ s⁻¹ with RM-41 units. The outer 0.5 Å is the tail.
++
++The timing rule stopped the run after 16 paired subwaves (four complete waves per law). Production used 10,426.17 CPU s. Adding 1.3 × 711.97 s for the slowest subwave would exceed 11,200 s. Total metered work including calibration, baselines, checks and reporting was about 3.1 CPU-hours, below four. No hit counts entered stopping. To reproduce the matched prefix use the 16-subwave command above. The CPU guard can truncate it on slower machines.
++
++The 19,456 trajectories used 572,139,520 fine ticks. No drift exceeded 0.01 eV (maximum 0.00032626 eV), no outer-tail hit occurred and no momentum, combined gas-plus-defect ledger or endpoint mismatch was observed. Unresolved counts were 539 timeouts for law 28 and 386 timeouts plus three span stops for law 29. The largest uncorrected drift is small but nonzero. Each segment checks the native endpoint against Python and the energy/work identity at every tick.
++
++Python 3.12.16, g++ 14.2 and GMP were used. I checked 64 Python steps at launch and at a later time for each law/channel, 90 targeted geometries and another 1,080 randomized contact configurations against the kernel. A separate 45-digit decimal calculation reproduced all rates and decisions. Full replay of 48 trajectories matched the saved lines including terminal roots. Ruff and mypy passed for the new Python modules and changed driver. The 13 native-free RM-47 tests covered all 93 statements of the new contract. Regression tests covered the three earlier experiments, mixed chemistry, valence and bond order. This was a targeted suite.
++
++The 3,156,765-byte raw concatenation, q00.tsv through q15.tsv, is excluded under the 2 MB rule. Its SHA-256 is `5ee1df260ebd947cd126f8b6af39b026df736a48db4b30a6f729385f4b2c24a1`.
++
++[Batch digests](2027-01-01_rm47_waves.tsv) cover LF-terminated, headerless rows in subwave order. Each row is law, channel index, T index, i, seed, impact (Å), incident energy (eV), fate, ticks, peak drift numerator (divide by carbon.DEN), terminal root. The methane trace hash covers RM-46 path rows for that channel with LF and no header. Ethane hashes cover r_Q, s_Q, energy_U tab-separated with LF. Table digits support replay and should not be treated as physical precision.
++
++## Opened sources
++
++* [Baulch et al., JPCRD 34 (2005)](https://srd.nist.gov/jpcrdreprint/1.1748524.pdf), DOI 10.1063/1.1748524, preferred values for OH, H and O. With T in K, k = A Tⁿ exp(−C/T). The (A, n, C) triples are (2.27×10⁻¹⁸, 2.18, 1350), (1.02×10⁻¹⁸, 2.50, 4825), (7.3×10⁻¹⁹, 2.50, 3310). Their 250–2400, 350–2500 and 400–2500 K ranges all cover the test.
++* [Gruber & Czakó, PCCP 22 (2020)](https://www2.sci.u-szeged.hu/czako/papers/PCCP_22_14560_2020.pdf#page=6), DOI 10.1039/D0CP02560G, Tables 1 and 2, HA TS classical column for CH4 and C2H6 + OH. Exclude zero-point shifts.
++* [de Carvalho et al., J. Mol. Model. (2026)](https://link.springer.com/article/10.1007/s00894-026-06930-1), DOI 10.1007/s00894-026-06930-1, conclusions, CH4 + H CCSD(T)/aug-cc-pV5Z on aug-cc-pVQZ geometries.
++* [Czakó & Bowman, PNAS 109 (2012)](https://www2.sci.u-szeged.hu/czako/papers/PNAS_109_7997_2012.pdf#page=2), DOI 10.1073/pnas.1202307109, Fig. 3 and text, O(³P) + CH4 focal-point 4925 cm⁻¹. The dynamics elsewhere in that paper concern CHD3.
++* [Espinosa-Garcia et al., Molecules 27 (2022)](https://pmc.ncbi.nlm.nih.gov/articles/PMC9228020/), DOI 10.3390/molecules27123773, Table 2, H + C2H6 saddle, CCSD(T)-F12/aug-cc-pVTZ on CCSD(T)/cc-pVTZ geometries. The 11.83 value uses a separated-reactant zero.
+diff --git a/runs/2027-01-01_rm47_REGISTRATION.md b/runs/2027-01-01_rm47_REGISTRATION.md
+new file mode 100644
+index 0000000..8a4ce2f
+--- /dev/null
++++ b/runs/2027-01-01_rm47_REGISTRATION.md
+@@ -0,0 +1,85 @@
++# RM-47 | NA | Prospective methane abstraction and transfer test
++
++2027-01-01. Base 7f1ba65 plus MA–ME mail patch from 8016899. Local SHA-256
++freeze before any new surface scan, fit, panel or launch. No external timestamp.
++RM-41, RM-44 and RM-46 are known, the latter two replayed on this checkout.
++This is a test of new kinetics, not a blind forecast of the controls.
++
++## Predictions and decisions
++
++Evaluate unchanged BOND_ORDER_VALENCE (28, 0x434D001B) first. If any
++absolute constrained CH4 peak error exceeds 3 kcal/mol, also evaluate
++ABSTRACTION (29, 0x434D001C). Report separate decisions. Require every
++channel, OH, H, O(3P), to satisfy BOTH inclusive point gates below.
++
++* k(1500 K)/Baulch in [1/3,3].
++* Absolute relative error in apparent Ea <= 0.30. Fit ln k vs 1/T by
++  unweighted OLS with intercept over 1000, 1500 and 2000 K for BOTH sets.
++  Ea = -0.00831446261815324 times slope in kJ/mol. A missing, zero or
++  negative rate fails any test using it, including the slope. No pseudocount,
++  censoring, alternate spin factor, intercept adjustment or interval rescue.
++
++Baulch et al., JPCRD 34 (2005), 10.1063/1.1748524, Table 4.1 and preferred
++values. k = A T^n exp(-C/T) in cm^3 molecule^-1 s^-1, T in K.
++OH (2.27e-18, 2.18, 1350), H (1.02e-18, 2.50, 4825), O (7.3e-19, 2.50, 3310).
++Use the RM-41 product channels H2O, H2, OH plus CH3 respectively.
++
++For law 29 also require the RM-44 frozen eight-species panel (same descent,
++five starts, graph, residual and cuts, winner, exact scores, controls excluded):
++8/8, MAPE <= 10%, worst <= 25%. Require BOTH out-of-fit C2H6 + X -> C2H5
+++ HX constrained barriers within 3 kcal/mol absolute error, inclusive.
++Use OH 3.69 (10.1039/D0CP02560G, Table 2) and H 11.83
++(10.3390/molecules27123773, Table 2 CC-F12/TZ). Reference values seen
++in advance, excluded from calibration. Unverified endpoints fail. Overall
++success requires every applicable gate on the candidate law. Report control
++kinetics even if the replacement passes. Missing tests cannot support success.
++
++## Surfaces
++
++Use RM-46 constrained methane search on each law, including r minimization,
++two four-neighbour minimax meshes, joined and densified path, detached
++endpoints, Q32 coordinates, Q59 potential, no thermal or zero-point
++correction. Use its classical electronic references (kcal/mol):
++OH 6.30 (10.1039/D0CP02560G), H 14.82 (10.1007/s00894-026-06930-1),
++O 14.081282 (4925 cm^-1, 10.1073/pnas.1202307109). Diagnose the exact
++fragment split and fixed-geometry changes from H competition, centre
++fullness/bonus and excess penalty. Peak proxies are not free saddles.
++
++If triggered, fit at most three signed energy amplitudes only to those
++three CH4 heights. Use compact C-H-X terms using inherited contact radii.
++Exclude X bound to the same C. Use other O-H coordination for continuous
++interpolation between O and OH. Include all gradients. Allow numerical
++calibration on methane paths only. Freeze the candidate before law-29
++QCT, RM-44 or ethane. No refitting after any validation. Use the same
++collinear coordinate convention for staggered ethane, tetrahedral spectator
++directions, optimize isolated lengths, hold spectators fixed while scanning
++r,s at 0.02 and 0.01 Å with the same minimax method from reactants to
++products. Densify the fine route to <=0.001 Å, check endpoints and score
++the highest point including joins above separated constrained reactants.
++Only local neighbour reads and integer or exact rational ledger values.
++
++## Scattering and budget
++
++Use RM-41 launch, flux, disjoint reactants, inner Boltzmann sampling,
++boxes, time step, impact disks, inspection every 1024 fine ticks, exact
++two-inspection exit and span/deadline rules. Same initial draws for both laws,
++using fresh within-cell i beginning at 50000 in the RM-41 address formula.
++Isolated inner CH4 must have the same potential and forces as in RM-41.
++Verify accelerated steps against Python outside the sample, check every
++segment endpoint, total momentum and the full work wire. Stop on parity
++failure, repair implementation and replay affected data before scoring.
++No selection by outcome. Report counts, Wilson 95% rate intervals, exact
++one-sided zero-count upper limits, impact tail, unresolved sensitivity,
++drift >0.01 eV and raw digests. Unresolved stays in the denominator with
++zero credit. No thermal bath or ZPE.
++
++Four CPU-hours total (14400 s) including baseline replays. Aim for 5
++RM-41 waves per law (OH and O each 128/320/128, H 256/768/256 per
++wave in ascending T). Process in matched waves or balanced subwaves
++of 1/4 wave. Use only the largest common complete prefix. Budget may
++truncate sample size, never inspect hits to decide when to stop.
++Stop before the next paired subwave if cumulative production plus 1.3
++times the cost of the slowest paired subwave would exceed 11200 CPU s,
++or sooner to protect the overall cap. Reserve remaining CPU for baseline,
++calibration, validation, tests and reporting. Raw trajectories outside
++the repository, publish SHA-256 and summaries.
+diff --git a/runs/2027-01-01_rm47_barriers.tsv b/runs/2027-01-01_rm47_barriers.tsv
+new file mode 100644
+index 0000000..ac2cf22
+--- /dev/null
++++ b/runs/2027-01-01_rm47_barriers.tsv
+@@ -0,0 +1,7 @@
++law	X	n	peak_i	zero_U	r_Q	s_Q	w_Q	CH_A	HX_A	spectator_A	coarse	fine	peak	exit_max	min	product	ref	error	added_at_peak	trace_sha256
++28	OH	4195	1388	-13050493465767410926	4563949408	7129737544	4564485645	1.062627278	1.660021381	1.062752131	0.112224540	0.112224540	0.109425987	-4.554211005	-50.520784275	-5.194427586	6.3	-6.190574013	0.0	5849371d3e4e802634894f04065ddc34bdafca1d4b8e8f5d0723388b204a5412
++28	H	4437	1820	-10507725087357009920	4651429298	5583752025	4564485645	1.082995277	1.300068578	1.062752131	42.173799492	42.173799492	42.170673385	36.189546670	-0.000000000	9.195354260	14.82	27.350673385	0.0	5f6407e375764b24c7e54d60868db269fbeefc42d57e68221c60cb68d8aeb993
++28	O	4169	1586	-10507725087357009920	4614149631	6423052097	4564485645	1.074315429	1.495483354	1.062752131	20.801413773	20.791016224	20.802441355	14.444481479	-0.000000000	10.740410965	14.081282	6.721159355	0.0	62188113599860f43ddbf2fb558f7cd6e7f5f726115eeedd3ef93bb832a91c3d
++29	OH	4195	1468	-13050493465767410926	4560271011	6847821960	4564485645	1.061770835	1.594382795	1.062752131	6.285734615	6.292598671	6.303281218	5.547575242	-29.028353697	-5.194427586	6.3	0.003281218	7.914597081244997	76825639c7c81bea9eab168ab7154cd22be708be670bd2d402a417a9e51cfa7e
++29	H	4437	1802	-10507725087357009920	4638010327	5649384439	4564485645	1.079870930	1.315349815	1.062752131	14.816328756	14.816328756	14.825299143	13.178453857	-0.000000000	9.195354260	14.82	0.005299143	-26.941535489054537	42a08be471bd18b342261283612cb1bc2110ed5ab4175df6a0eb108f210d8844
++29	O	4169	1544	-10507725087357009920	4592758263	6572589423	4564485645	1.069334863	1.530300226	1.062752131	14.065904208	14.081133243	14.081033005	10.740473120	-0.000000000	10.740410965	14.081282	-0.000248995	-5.776742340335188	b2b1516efffdb559799dbc4e91cb1dec82a380853cf23b630d7e1ee788d23c85
+diff --git a/runs/2027-01-01_rm47_holdouts.tsv b/runs/2027-01-01_rm47_holdouts.tsv
+new file mode 100644
+index 0000000..775ff3c
+--- /dev/null
++++ b/runs/2027-01-01_rm47_holdouts.tsv
+@@ -0,0 +1,3 @@
++X	w_Q	CC_Q	zero_U	n	peak_i	CH_Q	HX_Q	coarse	fine	peak	min	product	ref	error	result	path_sha256
++OH	4564488567	5757183631	-20575576928724417774	4160	1437	4552665334	6848520580	6.2857350403003895	6.292598861135546	6.304553580913111	-29.028383078187176	-7.528213274840229	3.69	2.614553580913111	PASS	d33f775a9c11d21fc54d7d44df591aeeed0334a4092f9294c9954431b6d1a3aa
++H	4564488567	5757183631	-18032808550314016768	4413	1766	4638564680	5649834252	14.816312450341606	14.816312450341606	14.825285643753265	0.0	6.861568571466046	11.83	2.995285643753265	PASS	c7569ed1a18797e2e0280e6290953cc15ca2e04f1e5aaec4c16b04d15fdba15c
+diff --git a/runs/2027-01-01_rm47_pairs.tsv b/runs/2027-01-01_rm47_pairs.tsv
+new file mode 100644
+index 0000000..074dbd4
+--- /dev/null
++++ b/runs/2027-01-01_rm47_pairs.tsv
+@@ -0,0 +1,51 @@
++X	K	fate28	fate29	n
++H	1000	back	back	1021
++H	1000	back	timeout	3
++H	1500	back	back	3062
++H	1500	back	hit	8
++H	1500	back	timeout	2
++H	2000	back	back	1006
++H	2000	back	hit	17
++H	2000	back	timeout	1
++O	1000	back	back	510
++O	1000	back	hit	2
++O	1500	back	back	1269
++O	1500	back	hit	5
++O	1500	back	span	2
++O	1500	back	timeout	2
++O	1500	hit	hit	1
++O	1500	timeout	hit	1
++O	2000	back	back	482
++O	2000	back	hit	11
++O	2000	back	span	1
++O	2000	back	timeout	12
++O	2000	hit	hit	1
++O	2000	hit	timeout	1
++O	2000	timeout	hit	3
++O	2000	timeout	timeout	1
++OH	1000	back	back	313
++OH	1000	back	hit	8
++OH	1000	back	timeout	56
++OH	1000	hit	hit	2
++OH	1000	hit	timeout	2
++OH	1000	timeout	back	67
++OH	1000	timeout	hit	4
++OH	1000	timeout	timeout	60
++OH	1500	back	back	791
++OH	1500	back	hit	40
++OH	1500	back	timeout	79
++OH	1500	hit	back	31
++OH	1500	hit	hit	11
++OH	1500	hit	timeout	12
++OH	1500	timeout	back	149
++OH	1500	timeout	hit	51
++OH	1500	timeout	timeout	116
++OH	2000	back	back	335
++OH	2000	back	hit	23
++OH	2000	back	timeout	19
++OH	2000	hit	back	22
++OH	2000	hit	hit	20
++OH	2000	hit	timeout	6
++OH	2000	timeout	back	42
++OH	2000	timeout	hit	31
++OH	2000	timeout	timeout	14
+diff --git a/runs/2027-01-01_rm47_panel.tsv b/runs/2027-01-01_rm47_panel.tsv
+new file mode 100644
+index 0000000..87325aa
+--- /dev/null
++++ b/runs/2027-01-01_rm47_panel.tsv
+@@ -0,0 +1,51 @@
++law	sample	molecule	species	start	status	selected	steps	stop	max_fd_eV_A	bonds	cuts_eV	min_cut_eV	stationary_proxy_eV	hf0_kJmol	D0_eV	ZPE_cm-1	ZPE_eV	ref_De_eV	law_De_eV	error_eV	error_pct	potential_Q59	endpoint_Q32	atct_url	nist_url
++29	panel	C2N2	NCCN	nominal	retained	0	26	force	0.000151061	0-1,1-2,2-3	5.404969789,3.131008388,5.404969789	3.131008388	18.745000014	308.19	21.306699731	3404.0	0.422042211	21.728741942				-10805756810222370816	42983470023,42949672960,42949672960;48149020552,42949672960,42949672960;53641704363,42949672960,42949672960;58807254892,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=278	https://cccbdb.nist.gov/exp2x.asp?casno=460195&charge=0
++29	panel	C2N2	NCCN	small	retained	0	26	force	0.000188835	0-1,1-2,2-3	5.404946719,3.130992286,5.404946719	3.130992286	18.745000014	308.19	21.306699731	3404.0	0.422042211	21.728741942				-10805756809942925312	42490101799,42947901404,43001212568;47655537753,42915410088,43001212568;53148032215,42873713429,43001212568;58312093109,42997242404,43001212568	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=278	https://cccbdb.nist.gov/exp2x.asp?casno=460195&charge=0
++29	panel	C2N2	NCCN	large	retained	0	27	force	0.000186823	0-1,1-2,2-3	5.404966489,3.131016417,5.404966489	3.131016417	18.745000014	308.19	21.306699731	3404.0	0.422042211	21.728741942				-10805756810123804672	43461394023,42994020142,42919608189;48626872533,42965597430,42919608189;54119484353,42938357511,42919608189;59284959368,42909306689,42919608189	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=278	https://cccbdb.nist.gov/exp2x.asp?casno=460195&charge=0
++29	panel	C2N2	NCCN	compressed	retained	1	33	force	0.000127234	0-1,1-2,2-3	5.404954996,3.130996242,5.404954996	3.130996242	18.745000015	308.19	21.306699731	3404.0	0.422042211	21.728741942	18.745000015	-2.983741928	-13.731774881	-10805756810318315520	42030006592,42949672960,42949672960;47195547777,42949672960,42949672960;52688211659,42949672960,42949672960;57853752844,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=278	https://cccbdb.nist.gov/exp2x.asp?casno=460195&charge=0
++29	panel	C2N2	NCCN	extended	retained	0	31	force	0.000139460	0-1,1-2,2-3	5.404955222,3.130995456,5.404955222	3.130995456	18.745000015	308.19	21.306699731	3404.0	0.422042211	21.728741942				-10805756810299441152	44254800104,42949672960,42949672960;49420340684,42949672960,42949672960;54913004870,42949672960,42949672960;60078545450,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=278	https://cccbdb.nist.gov/exp2x.asp?casno=460195&charge=0
++29	panel	CH2NH	CNHHH	nominal	retained	0	20	force	0.000156671	0-1,0-2,0-3,1-4	7.889805830,4.768267318,4.768267357,4.124369668	4.124369668	19.735020009	96.40	17.968420296	8440.9	1.046538221	19.014958517				-11376464480991969280	43047022505,42950164587,42949672960;48210472415,43027181981,42949672960;40681318141,46884115963,42949672960;40681749405,39015953582,42949672960;50545938232,46663404803,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=105	https://cccbdb.nist.gov/exp2x.asp?casno=2053294
++29	panel	CH2NH	CNHHH	small	retained	0	587	force	0.000196375	0-1,0-2,0-3,1-4	7.889809524,4.768269572,4.768267759,4.124369781	4.124369781	19.735020101	96.40	17.968420296	8440.9	1.046538221	19.014958517				-11376464534384410624	42963996389,42940672675,43001212568;48127088078,42842873081,43001212568;40597355858,46874039325,43001212568;40658295471,38971291234,43001212568;50211597537,46628562669,43001212568	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=105	https://cccbdb.nist.gov/exp2x.asp?casno=2053294
++29	panel	CH2NH	CNHHH	large	retained	0	26	force	0.000193954	0-1,0-2,0-3,1-4	7.889804124,4.768267123,4.768267399,4.124369700	4.124369700	19.735020009	96.40	17.968420296	8440.9	1.046538221	19.014958517				-11376464481018707968	43130149229,42946755678,42919608189;48284559883,43261550694,42919608189;40713103293,46849372347,42919608189;40692381621,39057046885,42919608189;50872869660,46722362166,42919608189	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=105	https://cccbdb.nist.gov/exp2x.asp?casno=2053294
++29	panel	CH2NH	CNHHH	compressed	retained	1	20	force	0.000047319	0-1,0-2,0-3,1-4	7.889815459,4.768270328,4.768270104,4.124369975	4.124369975	19.735020290	96.40	17.968420296	8440.9	1.046538221	19.014958517	19.735020290	0.720061774	3.786817483	-11376464643188850688	42761325283,42948176273,42949672960;47925333968,42939431553,42949672960;40609818765,47003211508,42949672960;40608572404,38893804320,42949672960;49952344253,46756197271,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=105	https://cccbdb.nist.gov/exp2x.asp?casno=2053294
++29	panel	CH2NH	CNHHH	extended	retained	0	31	force	0.000075072	0-1,0-2,0-3,1-4	7.889812895,4.768270044,4.768270047,4.124369686	4.124369686	19.735020010	96.40	17.968420296	8440.9	1.046538221	19.014958517				-11376464481566588928	43420118331,42952286210,42949672960;48579688153,43166598600,42949672960;40801437272,46722547444,42949672960;40803811814,39180376792,42949672960;51306919839,46519011873,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=105	https://cccbdb.nist.gov/exp2x.asp?casno=2053294
++29	panel	CH3NH2	CNHHHHH	nominal	retained	0	517	force	0.000197381	0-1,0-2,0-3,0-4,1-5,1-6	4.632152911,4.781932945,4.781932999,4.781932999,4.502508400,4.502508400	4.502508400	26.226575444	-6.44	23.512351049	13061.0	1.619357616	25.131708665				-15118591410647334912	43298825322,42955567342,42949672960;48898688194,43347653738,42949672960;41536408943,47166136948,42949672960;41541970398,40847933278,46597460998;41541970398,40847933278,39301884922;50635854813,44759877691,46598100326;50635854813,44759877691,39301245594	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=58	https://cccbdb.nist.gov/exp2x.asp?casno=74895
++29	panel	CH3NH2	CNHHHHH	small	retained	0	338	force	0.000195444	0-1,0-2,0-3,0-4,1-5,1-6	4.632153818,4.781933127,4.781932797,4.781932819,4.502507304,4.502507221	4.502507221	26.226575575	-6.44	23.512351049	13061.0	1.619357616	25.131708665				-15118591486188847104	43190230374,42944861327,42991122864;48802162177,43077824819,43012945866;41416844309,47150816738,42995942826;41489218996,40848533515,46671730406;41432031473,40832825798,39346544912;50343035283,44741763038,46643398942;50283639232,44717269562,39346802168	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=58	https://cccbdb.nist.gov/exp2x.asp?casno=74895
++29	panel	CH3NH2	CNHHHHH	large	retained	0	538	force	0.000171825	0-1,0-2,0-3,0-4,1-5,1-6	4.632148628,4.781931320,4.781931557,4.781931531,4.502506893,4.502506946	4.502506893	26.226575290	-6.44	23.512351049	13061.0	1.619357616	25.131708665				-15118591321796247552	43406869253,42981461062,42928680501;48986294080,43599476767,42913614719;41640421571,47190331807,42941769262;41622856615,40849707723,46549187698;41678731597,40895824651,39254608934;50872765941,44772718065,46572573535;50936735510,44736480283,39276822660	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=58	https://cccbdb.nist.gov/exp2x.asp?casno=74895
++29	panel	CH3NH2	CNHHHHH	compressed	retained	1	231	force	0.000182174	0-1,0-2,0-3,0-4,1-5,1-6	4.632158470,4.781936252,4.781936234,4.781936234,4.502507940,4.502507940	4.502507940	26.226575693	-6.44	23.512351049	13061.0	1.619357616	25.131708665	26.226575693	1.094867028	4.356516471	-15118591554128183296	42949961923,42951387527,42949672960;48559780023,43156292009,42949672960;41429188709,47255099038,42949672960;41429670681,40797674738,46675919947;41429670681,40797674738,39223425973;50009202096,44863425969,46597687016;50009202096,44863425969,39301658904	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=58	https://cccbdb.nist.gov/exp2x.asp?casno=74895
++29	panel	CH3NH2	CNHHHHH	extended	retained	0	531	force	0.000198208	0-1,0-2,0-3,0-4,1-5,1-6	4.632145183,4.781930363,4.781930654,4.781930654,4.502506219,4.502506219	4.502506219	26.226575089	-6.44	23.512351049	13061.0	1.619357616	25.131708665				-15118591206400983040	43657621469,42983135092,42949672960;49232883036,43637880699,42949672960;41874913718,47185176440,42949672960;41908209379,40868131004,46596804395;41908209379,40868131004,39302541525;51269132423,44571262855,46597386741;51269132423,44571262855,39301959179	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=58	https://cccbdb.nist.gov/exp2x.asp?casno=74895
++29	panel	CH3CHO	CCOHHHH	nominal	retained	0	445	force	0.000197597	0-1,0-3,0-4,0-5,1-2,1-6	4.579705367,4.958499088,4.958499070,4.958499070,7.027165038,4.445944991	4.445944991	28.766856247	-154.89	27.866183811	11738.5	1.455388513	29.321572324				-16582963593380626432	43252554491,42947694042,42949672960;49004203992,42860369040,42949672960;51910760669,47322347366,42949672960;41494405835,47160040906,42949672960;41492652813,40842258246,46597252346;41492652813,40842258246,39302093574;51611300762,39080764774,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=51	https://cccbdb.nist.gov/exp2x.asp?casno=75070
++29	panel	CH3CHO	CCOHHHH	small	retained	0	21	force	0.000189997	0-1,0-3,0-4,0-5,1-2,1-6	4.579718297,4.958498445,4.958498479,4.958498490,7.027168738,4.445945756	4.445945756	28.766856623	-154.89	27.866183811	11738.5	1.455388513	29.321572324				-16582963810350399488	43036165651,42957276743,43005614147;48786091973,42792853880,43001146482;51535417721,47353366648,43001213077;41472767776,47245649590,43000737909;41407816044,40825271141,46698501132;41481300817,40792636371,39300062358;51276422824,38935347907,43001212868	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=51	https://cccbdb.nist.gov/exp2x.asp?casno=75070
++29	panel	CH3CHO	CCOHHHH	large	retained	0	585	force	0.000178747	0-1,0-3,0-4,0-5,1-2,1-6	4.579705946,4.958498953,4.958498919,4.958498929,7.027165028,4.445945024	4.445945024	28.766856300	-154.89	27.866183811	11738.5	1.455388513	29.321572324				-16582963624139030528	43368021810,42978288732,42911406308;49119309961,42870038306,42918137856;52216534060,47201840932,42919561421;41583876724,47179685038,42915067368;41645618508,40868658192,46574423813;41598144944,40854864129,39279118156;51912264581,39225622871,42919542377	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=51	https://cccbdb.nist.gov/exp2x.asp?casno=75070
++29	panel	CH3CHO	CCOHHHH	compressed	retained	1	14	force	0.000193499	0-1,0-3,0-4,0-5,1-2,1-6	4.579709226,4.958493659,4.958493595,4.958493595,7.027164172,4.445945067	4.445945067	28.766856624	-154.89	27.866183811	11738.5	1.455388513	29.321572324	28.766856624	-0.554715700	-1.891834770	-16582963810808102912	42759430544,42952979081,42949672960;48503007515,42636244668,42949672960;51114975078,47276824001,42949672960;41408843395,47313092303,42949672960;41409922045,40769770613,46724204565;41409922045,40769770613,39175141355;51021333805,38796916246,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=51	https://cccbdb.nist.gov/exp2x.asp?casno=75070
++29	panel	CH3CHO	CCOHHHH	extended	retained	0	672	force	0.000198513	0-1,0-3,0-4,0-5,1-2,1-6	4.579701132,4.958514852,4.958514892,4.958514892,7.027162398,4.445944645	4.445944645	28.766856081	-154.89	27.866183811	11738.5	1.455388513	29.321572324				-16582963497865838592	43651607769,42968910906,42949672960;49401874093,43123135029,42949672960;52764426944,47252366936,42949672960;41878944758,47175179662,42949672960;41897952249,40857820850,46597004835;41897952249,40857820850,39302341085;52273902624,39540678536,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=51	https://cccbdb.nist.gov/exp2x.asp?casno=75070
++29	panel	HNCO	NCOH	nominal	retained	0	17	force	0.000161655	0-1,0-3,1-2	3.301425179,4.187891242,6.710000001	3.301425179	17.544365759	-115.92	18.249250547	4572.2	0.566880552	18.816131099				-10113638284250841088	42857799665,42938537731,42949672960;48022613161,42949616726,42949672960;53351327260,42949673808,42949672960;40580702660,46611585779,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=139	https://cccbdb.nist.gov/exp2x.asp?casno=75138&charge=0
++29	panel	HNCO	NCOH	small	retained	0	652	force	0.000198811	0-1,0-3,1-2	3.301403342,4.187903364,6.709999960	3.301403342	17.544365525	-115.92	18.249250547	4572.2	0.566880552	18.816131099				-10113638149356257280	42590215688,42820010305,43001212568;47755010110,42842014386,43001212568;53083560952,42882721509,43001212568;40534111439,46621200004,43001212568	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=139	https://cccbdb.nist.gov/exp2x.asp?casno=75138&charge=0
++29	panel	HNCO	NCOH	large	retained	0	19	force	0.000086784	0-1,0-3,1-2	3.301412207,4.187896484,6.710000001	3.301412207	17.544365759	-115.92	18.249250547	4572.2	0.566880552	18.816131099				-10113638284222005248	43145005473,43172690783,42919608189;48305735968,42966984664,42919608189;53634361114,42937421723,42919608189;40512460211,46599950137,42919608189	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=139	https://cccbdb.nist.gov/exp2x.asp?casno=75138&charge=0
++29	panel	HNCO	NCOH	compressed	retained	0	660	force	0.000194475	0-1,0-3,1-2	3.301412246,4.187898636,6.709999960	3.301412246	17.544365522	-115.92	18.249250547	4572.2	0.566880552	18.816131099				-10113638147543793664	42321610662,42913092945,42949672960;47485693234,42824840818,42949672960;52812835141,42954136163,42949672960;40347185763,46757344096,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=139	https://cccbdb.nist.gov/exp2x.asp?casno=75138&charge=0
++29	panel	HNCO	NCOH	extended	retained	1	25	force	0.000142552	0-1,0-3,1-2	3.301423511,4.187891808,6.710000001	3.301423511	17.544365759	-115.92	18.249250547	4572.2	0.566880552	18.816131099	17.544365759	-1.271765340	-6.758909857	-10113638284252413952	43622580081,43156510974,42949672960;48783432440,42953961487,42949672960;54112143985,42949747650,42949672960;40754443512,46389193928,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=139	https://cccbdb.nist.gov/exp2x.asp?casno=75138&charge=0
++29	panel	propyne	CCCHHHH	nominal	retained	0	1024	force	0.000189111	0-1,0-3,0-4,0-5,1-2,2-6	4.261604104,5.052254498,5.052254498,5.052254498,9.990840656,4.138234730	4.138234730	31.229202508	192.68	29.078699718	11818.5	1.465307249	30.544006967				-18002409571525591040	43286713212,42949666129,42949672960;49044068491,42949697093,42949672960;54029720447,42949674197,42949672960;41527535277,47161583537,42949672960;41527532896,40843708417,46597299858;41527532896,40843708417,39302046062;58699931719,42949672976,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=52	https://cccbdb.nist.gov/exp2x.asp?casno=74997
++29	panel	propyne	CCCHHHH	small	retained	0	48	force	0.000140086	0-1,0-3,0-4,0-5,1-2,2-6	4.261612286,5.052242840,5.052242841,5.052242850,9.990847984,4.138234729	4.138234729	31.229202868	192.68	29.078699718	11818.5	1.465307249	30.544006967				-18002409779113754624	42896678927,42958126137,43004875569;48653840774,42916497530,43001078995;53639349862,42881645466,43001215081;41458415162,47290080148,43000756836;41392499327,40802842049,46736716900;41467135954,40770326445,39262632054;58309496134,42899343929,43001212543	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=52	https://cccbdb.nist.gov/exp2x.asp?casno=74997
++29	panel	propyne	CCCHHHH	large	retained	0	1053	force	0.000191160	0-1,0-3,0-4,0-5,1-2,2-6	4.261603146,5.052257438,5.052257417,5.052257430,9.990840104,4.138234730	4.138234730	31.229202423	192.68	29.078699718	11818.5	1.465307249	30.544006967				-18002409522693931008	43536733911,42980212725,42911977091;49294066583,42963391312,42917429694;54279688776,42946055452,42919339642;41751296671,47181072210,42915172356;41812580226,40870608014,46574199733;41767076309,40856827784,39279544903;58949901858,42948327430,42919593961	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=52	https://cccbdb.nist.gov/exp2x.asp?casno=74997
++29	panel	propyne	CCCHHHH	compressed	retained	1	44	force	0.000145406	0-1,0-3,0-4,0-5,1-2,2-6	4.261612259,5.052243000,5.052243000,5.052243000,9.990848152,4.138234729	4.138234729	31.229202868	192.68	29.078699718	11818.5	1.465307249	30.544006967	31.229202868	0.685195901	2.243307179	-18002409779147309056	42516341261,42950075743,42949672960;48273655721,42949659432,42949672960;53259287243,42949673220,42949672960;41390053575,47373414260,42949672960;41389922710,40737607550,46779896632;41389922710,40737607550,39119449288;57929466328,42949672959,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=52	https://cccbdb.nist.gov/exp2x.asp?casno=74997
++29	panel	propyne	CCCHHHH	extended	retained	0	1196	force	0.000189252	0-1,0-3,0-4,0-5,1-2,2-6	4.261604701,5.052263173,5.052263173,5.052263173,9.990840226,4.138234730	4.138234730	31.229202554	192.68	29.078699718	11818.5	1.465307249	30.544006967				-18002409598017339392	43952144835,42949658022,42949672960;49709501325,42949707742,42949672960;54695146897,42949685226,42949672960;42193363212,47161736522,42949672960;42193349583,40843624463,46597436658;42193349583,40843624463,39301909262;59365360013,42949674289,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=52	https://cccbdb.nist.gov/exp2x.asp?casno=74997
++29	panel	CH3CN	CCNHHH	nominal	retained	0	691	force	0.000191130	0-1,0-3,0-4,0-5,1-2	5.966413836,5.052261539,5.052261539,5.052261539,9.480000000	5.052261539	27.090967829	81.15	25.499658299	9623.0	1.193099942	26.692758240				-15616879695213101056	43238646347,42949668703,42949672960;48995998438,42949691563,42949672960;53869905164,42949673398,42949672960;41479910470,47161764423,42949672960;41479912275,40843619852,46597455160;41479912275,40843619852,39301890760	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=78	https://cccbdb.nist.gov/exp2x.asp?casno=75058
++29	panel	CH3CN	CCNHHH	small	retained	1	41	force	0.000154972	0-1,0-3,0-4,0-5,1-2	5.966419667,5.052235704,5.052235706,5.052235708,9.480000000	5.052235704	27.090968137	81.15	25.499658299	9623.0	1.193099942	26.692758240	27.090968137	0.398209897	1.491827459	-15616879873141768192	42991391262,42957621631,43005320323;48748560456,42915933300,43001168993;53622365096,42884323254,43001212744;41467967341,47260373297,43000816365;41402465437,40817594991,46710737118;41476336005,40784881868,39288019865	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=78	https://cccbdb.nist.gov/exp2x.asp?casno=75058
++29	panel	CH3CN	CCNHHH	large	retained	0	1069	force	0.000198334	0-1,0-3,0-4,0-5,1-2	5.966409118,5.052252591,5.052252576,5.052252585,9.480000000	5.052252576	27.090967836	81.15	25.499658299	9623.0	1.193099942	26.692758240				-15616879699639140352	43363476979,42981096455,42911414549;49120798606,42964836592,42918089978;53994654287,42941564630,42919523911;41577712230,47181802461,42915084218;41642199481,40870656823,46574493256;41594743376,40856865049,39279043216	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=78	https://cccbdb.nist.gov/exp2x.asp?casno=75058
++29	panel	CH3CN	CCNHHH	compressed	retained	0	35	force	0.000098683	0-1,0-3,0-4,0-5,1-2	5.966426283,5.052245345,5.052245345,5.052245345,9.480000000	5.052245345	27.090968137	81.15	25.499658299	9623.0	1.193099942	26.692758240				-15616879873087766528	42620282971,42950068831,42949672960;48377606939,42949665338,42949672960;53251507999,42949673044,42949672960;41397440616,47347697763,42949672960;41397315212,40750466391,46757636017;41397315212,40750466391,39141709903	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=78	https://cccbdb.nist.gov/exp2x.asp?casno=75058
++29	panel	CH3CN	CCNHHH	extended	retained	0	1106	force	0.000192069	0-1,0-3,0-4,0-5,1-2	5.966409419,5.052252700,5.052252700,5.052252700,9.480000000	5.052252700	27.090967843	81.15	25.499658299	9623.0	1.193099942	26.692758240				-15616879703355293696	43705875179,42949658755,42949672960;49463223438,42949711316,42949672960;54337134670,42949679116,42949672960;41947278615,47161811650,42949672960;41947263850,40843588468,46597500811;41947263850,40843588468,39301845109	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=78	https://cccbdb.nist.gov/exp2x.asp?casno=75058
++29	panel	allene	CCCHHHH	nominal	retained	0	21	force	0.000171706	0-1,0-3,0-4,1-2,2-5,2-6	7.345714069,4.832180639,4.832180639,7.345714069,4.832180639,4.832180639	4.832180639	31.221665457	197.43	29.029469437	11660.0	1.445655754	30.475125191				-17998064757772386304	43286632060,42949672960,42949672960;48576080118,42949672960,42949672960;53865528176,42949672960,42949672960;40752865272,46777488940,42949672960;40752865272,39121856980,42949672960;56399294964,42949672960,46777488940;56399294964,42949672960,39121856980	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=60	https://cccbdb.nist.gov/exp2x.asp?casno=463490
++29	panel	allene	CCCHHHH	small	retained	0	39	force	0.000137165	0-1,0-3,0-4,1-2,2-5,2-6	7.345718716,4.832179807,4.832179803,7.345719139,4.832187743,4.832187779	4.832179803	31.221665456	197.43	29.029469437	11660.0	1.445655754	30.475125191				-17998064757162639360	42921574321,42951712688,43001216634;48210874002,42915346257,43000895983;53500187452,42881851501,43012423679;40685191136,46960527039,43001212545;40618435923,38980874553,43001212545;55851821847,42929851476,46954440835;55795485791,42898698181,39037085756	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=60	https://cccbdb.nist.gov/exp2x.asp?casno=463490
++29	panel	allene	CCCHHHH	large	retained	0	29	force	0.000182793	0-1,0-3,0-4,1-2,2-5,2-6	7.345722094,4.832182587,4.832182666,7.345722549,4.832189100,4.832189035	4.832182587	31.221665453	197.43	29.029469437	11660.0	1.445655754	30.475125191				-17998064755315572736	43640640584,42984777092,42919501557;48930022686,42966100639,42917833083;54219407142,42949345139,42907422375;40827390967,46612106574,42919605760;40888503260,39310863955,42919605799;56923093753,42974604033,46617048158;56975183365,42948697542,39236240601	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=60	https://cccbdb.nist.gov/exp2x.asp?casno=463490
++29	panel	allene	CCCHHHH	compressed	retained	1	17	force	0.000037454	0-1,0-3,0-4,1-2,2-5,2-6	7.345715465,4.832181813,4.832181813,7.345715465,4.832181813,4.832181813	4.832181813	31.221665458	197.43	29.029469437	11660.0	1.445655754	30.475125191	31.221665458	0.746540267	2.449670878	-17998064757937012736	42611476302,42949672960,42949672960;47900911259,42949672960,42949672960;53190346216,42949672960,42949672960;40579444075,47065854459,42949672960;40579444075,38833491461,42949672960;55222378443,42949672960,47065854459;55222378443,42949672960,38833491461	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=60	https://cccbdb.nist.gov/exp2x.asp?casno=463490
++29	panel	allene	CCCHHHH	extended	retained	0	313	force	0.000155441	0-1,0-3,0-4,1-2,2-5,2-6	7.345705707,4.832175798,4.832175798,7.345705707,4.832175798,4.832175798	4.832175798	31.221665158	197.43	29.029469437	11660.0	1.445655754	30.475125191				-17998064585425289216	44186843116,42949672960,42949672960;49476305263,42949672960,42949672960;54765767410,42949672960,42949672960;41400293882,46597625475,42949672960;41400293882,39301720445,42949672960;57552316644,42949672960,46597625475;57552316644,42949672960,39301720445	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=60	https://cccbdb.nist.gov/exp2x.asp?casno=463490
++29	control	N2	NN	nominal	retained	0	5	force	0.000046507	0-1	9.905180012	9.905180012	9.905180012	0	9.754498215	1175.778	0.145777893	9.900276108				-5709947521228865536	42950350125,42949672960,42949672960;47664869886,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=4	https://cccbdb.nist.gov/exp2x.asp?casno=7727379
++29	control	N2	NN	small	retained	0	11	force	0.000049911	0-1	9.905180012	9.905180012	9.905180012	0	9.754498215	1175.778	0.145777893	9.900276108				-5709947521228865536	42785302606,42946073514,43001212568;47499720319,42914617701,43001212568	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=4	https://cccbdb.nist.gov/exp2x.asp?casno=7727379
++29	control	N2	NN	large	retained	1	8	force	0.000035889	0-1	9.905180012	9.905180012	9.905180012	0	9.754498215	1175.778	0.145777893	9.900276108	9.905180012	0.004903904	0.049532997	-5709947521230962688	43119784890,42995858295,42919608189;47834222141,42967912134,42919608189	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=4	https://cccbdb.nist.gov/exp2x.asp?casno=7727379
++29	control	N2	NN	compressed	retained	0	8	force	0.000096455	0-1	9.905180012	9.905180012	9.905180012	0	9.754498215	1175.778	0.145777893	9.900276108				-5709947521214709760	42667395536,42949672960,42949672960;47381919584,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=4	https://cccbdb.nist.gov/exp2x.asp?casno=7727379
++29	control	N2	NN	extended	retained	0	8	force	0.000093453	0-1	9.905180012	9.905180012	9.905180012	0	9.754498215	1175.778	0.145777893	9.900276108				-5709947521215758336	43327617954,42949672960,42949672960;48042141912,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=4	https://cccbdb.nist.gov/exp2x.asp?casno=7727379
++29	control	CO	CO	nominal	retained	1	3	force	0.000012517	0-1	11.245021426	11.245021426	11.245021426	-113.799	11.110984192	1081.747	0.134119535	11.245103727	11.245021426	-0.000082301	-0.000731885	-6482313510723780608	42948979148,42949672960,42949672960;47795089882,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=40	https://cccbdb.nist.gov/exp2x.asp?casno=630080
++29	control	CO	CO	small	retained	0	9	force	0.000099979	0-1	11.245021426	11.245021426	11.245021426	-113.799	11.110984192	1081.747	0.134119535	11.245103727				-6482313510699139072	42780064700,42946089343,43001212568;47626076303,42914601872,43001212568	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=40	https://cccbdb.nist.gov/exp2x.asp?casno=630080
++29	control	CO	CO	large	retained	0	6	force	0.000065237	0-1	11.245021426	11.245021426	11.245021426	-113.799	11.110984192	1081.747	0.134119535	11.245103727				-6482313510714343424	43122279902,42995871671,42919608189;47968307089,42967898758,42919608189	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=40	https://cccbdb.nist.gov/exp2x.asp?casno=630080
++29	control	CO	CO	compressed	retained	0	11	force	0.000079438	0-1	11.245021426	11.245021426	11.245021426	-113.799	11.110984192	1081.747	0.134119535	11.245103727				-6482313510709624832	42658297425,42949672960,42949672960;47504404832,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=40	https://cccbdb.nist.gov/exp2x.asp?casno=630080
++29	control	CO	CO	extended	retained	0	11	force	0.000064738	0-1	11.245021426	11.245021426	11.245021426	-113.799	11.110984192	1081.747	0.134119535	11.245103727				-6482313510714343424	43336558394,42949672960,42949672960;48182666333,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=40	https://cccbdb.nist.gov/exp2x.asp?casno=630080
+diff --git a/runs/2027-01-01_rm47_probes.tsv b/runs/2027-01-01_rm47_probes.tsv
+new file mode 100644
+index 0000000..b6dbb65
+--- /dev/null
++++ b/runs/2027-01-01_rm47_probes.tsv
+@@ -0,0 +1,87 @@
++law	X	probe	CH_A	HX_A	w_A	angle_deg	arm_A	height	change
++28	OH	peak	1.06262728	1.66002138	1.06275213	180.0000	0.96966000	0.109425987	0.000000000
++28	OH	bend5	1.06262728	1.66002138	1.06275213	175.0000	0.96966000	0.109425988	0.000000001
++28	OH	bend15	1.06262728	1.66002138	1.06275213	165.0000	0.96966000	0.109425988	0.000000001
++28	OH	bend30	1.06262728	1.66002138	1.06275213	150.0000	0.96966000	0.109425988	0.000000001
++28	OH	bend45	1.06262728	1.66002138	1.06275213	135.0000	0.96966000	0.109425987	0.000000001
++28	OH	bend60	1.06262728	1.66002138	1.06275213	120.0000	0.96966000	0.109425988	0.000000001
++28	OH	bend75	1.06262728	1.66002138	1.06275213	105.0000	0.96966000	0.109425988	0.000000001
++28	OH	ref_angle	1.06262728	1.66002138	1.06275213	172.5000	0.96966000	0.109425987	0.000000000
++28	OH	ref_core	1.20600000	1.32200000	1.06275213	172.5000	0.96966000	-39.774092964	-39.883518951
++28	OH	relax_CH	1.06262728	1.66002138	1.06275213	180.0000	0.96966000	0.109425987	0.000000000
++28	OH	relax_CH_OH	1.06262728	1.66002138	1.06275213	180.0000	0.96945153	0.109402579	-0.000023408
++28	OH	CH-1mA	1.06162728	1.66002138	1.06275213	180.0000	0.96966000	0.109829951	0.000403964
++28	OH	HX-1mA	1.06262728	1.65902138	1.06275213	180.0000	0.96966000	0.109224880	-0.000201106
++28	OH	CH+1mA	1.06362728	1.66002138	1.06275213	180.0000	0.96966000	0.109829118	0.000403131
++28	OH	HX+1mA	1.06262728	1.66102138	1.06275213	180.0000	0.96966000	0.109232134	-0.000193852
++28	H	peak	1.08299528	1.30006858	1.06275213	180.0000	NA	42.170673385	0.000000000
++28	H	bend5	1.08299528	1.30006858	1.06275213	175.0000	NA	42.170673397	0.000000011
++28	H	bend15	1.08299528	1.30006858	1.06275213	165.0000	NA	42.170673405	0.000000020
++28	H	bend30	1.08299528	1.30006858	1.06275213	150.0000	NA	42.170673419	0.000000034
++28	H	bend45	1.08299528	1.30006858	1.06275213	135.0000	NA	42.170673411	0.000000026
++28	H	bend60	1.08299528	1.30006858	1.06275213	120.0000	NA	42.170673394	0.000000009
++28	H	bend75	1.08299528	1.30006858	1.06275213	105.0000	NA	42.170708094	0.000034709
++28	H	ref_angle	1.08299528	1.30006858	1.06275213	180.0000	NA	42.170673385	0.000000000
++28	H	ref_core	1.39300000	0.89700000	1.06275213	180.0000	NA	4.410232550	-37.760440835
++28	H	relax_CH	1.08299528	1.30006858	1.06275213	180.0000	NA	42.170673385	0.000000000
++28	H	CH-1mA	1.08199528	1.30006858	1.06275213	180.0000	NA	42.171017951	0.000344566
++28	H	HX-1mA	1.08299528	1.29906858	1.06275213	180.0000	NA	42.168946680	-0.001726705
++28	H	CH+1mA	1.08399528	1.30006858	1.06275213	180.0000	NA	42.171016390	0.000343005
++28	H	HX+1mA	1.08299528	1.30106858	1.06275213	180.0000	NA	42.168948051	-0.001725334
++28	O	peak	1.07431543	1.49548335	1.06275213	180.0000	NA	20.802441355	0.000000000
++28	O	bend5	1.07431543	1.49548335	1.06275213	175.0000	NA	20.802441378	0.000000022
++28	O	bend15	1.07431543	1.49548335	1.06275213	165.0000	NA	20.802441403	0.000000048
++28	O	bend30	1.07431543	1.49548335	1.06275213	150.0000	NA	20.802441408	0.000000053
++28	O	bend45	1.07431543	1.49548335	1.06275213	135.0000	NA	20.802441380	0.000000025
++28	O	bend60	1.07431543	1.49548335	1.06275213	120.0000	NA	20.802441379	0.000000023
++28	O	bend75	1.07431543	1.49548335	1.06275213	105.0000	NA	20.802441403	0.000000048
++28	O	ref_angle	1.07431543	1.49548335	1.06275213	179.3000	NA	20.802441388	0.000000033
++28	O	ref_core	1.28800000	1.21300000	1.06275213	179.3000	NA	5.692604301	-15.109837054
++28	O	relax_CH	1.07431543	1.49548335	1.06275213	180.0000	NA	20.802441355	0.000000000
++28	O	CH-1mA	1.07331543	1.49548335	1.06275213	180.0000	NA	20.802810462	0.000369106
++28	O	HX-1mA	1.07431543	1.49448335	1.06275213	180.0000	NA	20.801659499	-0.000781856
++28	O	CH+1mA	1.07531543	1.49548335	1.06275213	180.0000	NA	20.802808300	0.000366944
++28	O	HX+1mA	1.07431543	1.49648335	1.06275213	180.0000	NA	20.801659370	-0.000781985
++29	OH	peak	1.06177083	1.59438279	1.06275213	180.0000	0.96966000	6.303281218	0.000000000
++29	OH	bend5	1.06177083	1.59438279	1.06275213	175.0000	0.96966000	6.303281239	0.000000021
++29	OH	bend15	1.06177083	1.59438279	1.06275213	165.0000	0.96966000	6.303281220	0.000000002
++29	OH	bend30	1.06177083	1.59438279	1.06275213	150.0000	0.96966000	6.303281219	0.000000001
++29	OH	bend45	1.06177083	1.59438279	1.06275213	135.0000	0.96966000	6.303281231	0.000000013
++29	OH	bend60	1.06177083	1.59438279	1.06275213	120.0000	0.96966000	6.303281219	0.000000001
++29	OH	bend75	1.06177083	1.59438279	1.06275213	105.0000	0.96966000	6.303281220	0.000000002
++29	OH	ref_angle	1.06177083	1.59438279	1.06275213	172.5000	0.96966000	6.303281220	0.000000002
++29	OH	ref_core	1.20600000	1.32200000	1.06275213	172.5000	0.96966000	-18.402828797	-24.706110015
++29	OH	relax_CH	1.06177083	1.59438279	1.06275213	180.0000	0.96966000	6.303281218	0.000000000
++29	OH	relax_CH_OH	1.06177083	1.59438279	1.06275213	180.0000	0.96800520	6.301785432	-0.001495786
++29	OH	CH-1mA	1.06077083	1.59438279	1.06275213	180.0000	0.96966000	6.303689721	0.000408503
++29	OH	HX-1mA	1.06177083	1.59338279	1.06275213	180.0000	0.96966000	6.302670265	-0.000610953
++29	OH	CH+1mA	1.06277083	1.59438279	1.06275213	180.0000	0.96966000	6.303687655	0.000406437
++29	OH	HX+1mA	1.06177083	1.59538279	1.06275213	180.0000	0.96966000	6.302672888	-0.000608329
++29	H	peak	1.07987093	1.31534982	1.06275213	180.0000	NA	14.825299143	0.000000000
++29	H	bend5	1.07987093	1.31534982	1.06275213	175.0000	NA	14.825299158	0.000000016
++29	H	bend15	1.07987093	1.31534982	1.06275213	165.0000	NA	14.825299172	0.000000030
++29	H	bend30	1.07987093	1.31534982	1.06275213	150.0000	NA	14.825299174	0.000000032
++29	H	bend45	1.07987093	1.31534982	1.06275213	135.0000	NA	14.825299162	0.000000020
++29	H	bend60	1.07987093	1.31534982	1.06275213	120.0000	NA	14.825299155	0.000000012
++29	H	bend75	1.07987093	1.31534982	1.06275213	105.0000	NA	14.825299172	0.000000030
++29	H	ref_angle	1.07987093	1.31534982	1.06275213	180.0000	NA	14.825299143	0.000000000
++29	H	ref_core	1.39300000	0.89700000	1.06275213	180.0000	NA	4.410232550	-10.415066592
++29	H	relax_CH	1.07987093	1.31534982	1.06275213	180.0000	NA	14.825299143	0.000000000
++29	H	CH-1mA	1.07887093	1.31534982	1.06275213	180.0000	NA	14.825651952	0.000352810
++29	H	HX-1mA	1.07987093	1.31434982	1.06275213	180.0000	NA	14.824887751	-0.000411392
++29	H	CH+1mA	1.08087093	1.31534982	1.06275213	180.0000	NA	14.825650950	0.000351807
++29	H	HX+1mA	1.07987093	1.31634982	1.06275213	180.0000	NA	14.824885123	-0.000414020
++29	O	peak	1.06933486	1.53030023	1.06275213	180.0000	NA	14.081033005	0.000000000
++29	O	bend5	1.06933486	1.53030023	1.06275213	175.0000	NA	14.081033009	0.000000004
++29	O	bend15	1.06933486	1.53030023	1.06275213	165.0000	NA	14.081033035	0.000000030
++29	O	bend30	1.06933486	1.53030023	1.06275213	150.0000	NA	14.081033041	0.000000036
++29	O	bend45	1.06933486	1.53030023	1.06275213	135.0000	NA	14.081033008	0.000000003
++29	O	bend60	1.06933486	1.53030023	1.06275213	120.0000	NA	14.081033018	0.000000013
++29	O	bend75	1.06933486	1.53030023	1.06275213	105.0000	NA	14.081033035	0.000000030
++29	O	ref_angle	1.06933486	1.53030023	1.06275213	179.3000	NA	14.081033031	0.000000026
++29	O	ref_core	1.28800000	1.21300000	1.06275213	179.3000	NA	5.692604301	-8.388428704
++29	O	relax_CH	1.06933486	1.53030023	1.06275213	180.0000	NA	14.081033005	0.000000000
++29	O	CH-1mA	1.06833486	1.53030023	1.06275213	180.0000	NA	14.081416772	0.000383767
++29	O	HX-1mA	1.06933486	1.52930023	1.06275213	180.0000	NA	14.080471426	-0.000561580
++29	O	CH+1mA	1.07033486	1.53030023	1.06275213	180.0000	NA	14.081414623	0.000381617
++29	O	HX+1mA	1.06933486	1.53130023	1.06275213	180.0000	NA	14.080469000	-0.000564005
+diff --git a/runs/2027-01-01_rm47_rates.tsv b/runs/2027-01-01_rm47_rates.tsv
+new file mode 100644
+index 0000000..915c905
+--- /dev/null
++++ b/runs/2027-01-01_rm47_rates.tsv
+@@ -0,0 +1,19 @@
++law	X	K	n	hits	back	span	timeout	paired_hits	tail_n	tail_hits	ticks	drift_gt_0.01	peak_eV	scale	k_ref	k	ratio	wilson_lo	wilson_hi	zero_upper95	all_unresolved_k	expected_hits_ref	prob_zero_ref
++28	OH	1000	512	4	377	0	131	2	112	0	31673344	0	9.907708444e-05	1.01899965e-09	2.040461039e-12	7.960934765e-12	3.901537257	3.100002701e-12	2.029176271e-11	NA	2.686815483e-10	1.02523691	0.3583429618
++28	OH	1500	1280	54	910	0	316	11	247	0	71335936	0	0.0003262567181	1.248014595e-09	7.745327183e-12	5.265061573e-11	6.797726486	4.053127955e-11	6.818913292e-11	NA	3.607542189e-10	7.943832414	0.0003461684457
++28	OH	2000	512	48	377	0	87	20	108	0	23043072	0	0.0002304254469	1.441083125e-09	1.816027716e-11	1.35101543e-10	7.439398735	1.029516741e-10	1.759709271e-10	NA	3.799730896e-10	6.452134333	0.001513798122
++28	H	1000	1024	0	1024	0	0	0	257	0	17556480	0	4.570957959e-05	1.923939044e-09	2.588983583e-13	0	0	0	7.190537556e-12	5.620296611e-12	0	0.1377964233	0.8712679665
++28	H	1500	3072	0	3072	0	0	0	812	0	42380288	0	6.027995715e-05	2.356334477e-09	3.563261832e-12	0	0	0	2.942857095e-12	2.296714359e-12	0	4.645495134	0.009571061587
++28	H	2000	1024	0	1024	0	0	0	257	0	12667904	0	0.0001193573569	2.720860689e-09	1.634706251e-11	0	0	0	1.016895573e-11	7.948299692e-12	0	6.152241486	0.002089569264
++28	O	1000	512	0	512	0	0	0	125	0	23972864	0	1.826813703e-05	6.620517172e-10	8.429622476e-13	0	0	0	4.930283065e-12	3.862380324e-12	0	0.6519077884	0.5208343864
++28	O	1500	1280	1	1278	0	1	1	324	0	48572416	0	6.030698155e-05	8.108444453e-10	7.001770168e-12	6.334722229e-13	0.09047315288	1.118341982e-13	3.577495512e-12	NA	1.266944446e-12	11.05300267	1.509719795e-05
++28	O	2000	512	2	506	0	4	1	116	0	16578560	0	0.0001997838482	9.362825175e-10	2.495401787e-11	3.657353584e-12	0.1465637158	1.003591007e-12	1.322911689e-11	NA	1.097206075e-11	13.64594223	9.84544515e-07
++29	OH	1000	512	14	380	0	118	2	112	0	31391744	0	0.0001716923761	1.01899965e-09	2.040461039e-12	2.786327168e-11	13.6553804	1.666749729e-11	4.62325175e-11	NA	2.627108472e-10	1.02523691	0.3583429618
++29	OH	1500	1280	102	971	0	207	11	247	0	68135936	0	0.0002185918629	1.248014595e-09	7.745327183e-12	9.945116305e-11	12.84015003	8.246685509e-11	1.195745826e-10	NA	3.012785234e-10	7.943832414	0.0003461684457
++29	OH	2000	512	74	399	0	39	20	108	0	21232640	0	0.0002522167378	1.441083125e-09	1.816027716e-11	2.082815454e-10	11.46907305	1.682020147e-10	2.559906519e-10	NA	3.180515491e-10	6.452134333	0.001513798122
++29	H	1000	1024	0	1021	0	3	0	257	0	17728512	0	0.0001102151674	1.923939044e-09	2.588983583e-13	0	0	0	7.190537556e-12	5.620296611e-12	5.636540168e-12	0.1377964233	0.8712679665
++29	H	1500	3072	8	3062	0	2	0	812	0	42705920	0	0.0001283987561	2.356334477e-09	3.563261832e-12	6.136287701e-12	1.722098456	3.110754311e-12	1.208935081e-11	NA	7.670359626e-12	4.645495134	0.009571061587
++29	H	2000	1024	17	1006	0	1	0	257	0	12940288	0	0.0001688108583	2.720860689e-09	1.634706251e-11	4.517053879e-11	2.763220533	2.82716326e-11	7.19007596e-11	NA	4.782762931e-11	6.152241486	0.002089569264
++29	O	1000	512	2	510	0	0	0	125	0	24020992	0	4.076249622e-05	6.620517172e-10	8.429622476e-13	2.58613952e-12	3.067918555	7.096460064e-13	9.354398264e-12	NA	2.58613952e-12	0.6519077884	0.5208343864
++29	O	1500	1280	7	1269	2	2	1	324	0	48798720	0	0.0001422692709	8.108444453e-10	7.001770168e-12	4.43430556e-12	0.6333120702	2.14999873e-12	9.118252253e-12	NA	6.968194452e-12	11.05300267	1.509719795e-05
++29	O	2000	512	15	482	1	14	1	116	0	17403904	0	0.0002923737509	9.362825175e-10	2.495401787e-11	2.743015188e-11	1.099227869	1.669697895e-11	4.472725464e-11	NA	5.486030376e-11	13.64594223	9.84544515e-07
+diff --git a/runs/2027-01-01_rm47_scores.tsv b/runs/2027-01-01_rm47_scores.tsv
+new file mode 100644
+index 0000000..05109cd
+--- /dev/null
++++ b/runs/2027-01-01_rm47_scores.tsv
+@@ -0,0 +1,7 @@
++law	X	ratio1500	rate	Ea_kJmol	ref_kJmol	signed_relative_error	slope	joint
++28	OH	6.797726486	FAIL	47.08973989	35.91191252	0.311256811	FAIL	FAIL
++28	H	0	FAIL	NA	68.42850689	NA	FAIL	FAIL
++28	O	0.09047315288	FAIL	NA	55.83209602	NA	FAIL	FAIL
++29	OH	12.84015003	FAIL	33.20564534	35.91191252	-0.07535848096	PASS	FAIL
++29	H	1.722098456	PASS	NA	68.42850689	NA	FAIL	FAIL
++29	O	0.6333120702	PASS	35.58035747	55.83209602	-0.3627257437	FAIL	FAIL
+diff --git a/runs/2027-01-01_rm47_terms.tsv b/runs/2027-01-01_rm47_terms.tsv
+new file mode 100644
+index 0000000..e074f5d
+--- /dev/null
++++ b/runs/2027-01-01_rm47_terms.tsv
+@@ -0,0 +1,4 @@
++X	used	psi	gain	distortion	association	CH_loss	HX_loss	nonadditive	fitted_meV
++OH	4.0	0.0	1.1184087989995533	6.293816564494874e-06	-0.04029844249964491	0.1073820331220557	0.04233610233907388	0.14971813546112958	932
++H	4.0	0.0	1.1184087989995533	0.15872928436666503	-8.16038256514878	9.77242254086974	40.399904125054775	50.172326665924516	-1191
++O	4.0	0.0	1.1184087989995533	0.05267497728261707	-19.0383521151264	5.771385519709796	34.01673297355878	39.78811849326858	-343
+diff --git a/runs/2027-01-01_rm47_waves.tsv b/runs/2027-01-01_rm47_waves.tsv
+new file mode 100644
+index 0000000..6654494
+--- /dev/null
++++ b/runs/2027-01-01_rm47_waves.tsv
+@@ -0,0 +1,17 @@
++subwave	rows	ticks	raw_sha256
++0	1216	36410368	99d38d403e8514c84d26d3926520bd6f016278bd443ab84ff7f5e4cba9715143
++1	1216	36299776	6c463fa11fc5c7fa7ec6d734e557bc2ea9d667571eb9090983ee4db1d856f32f
++2	1216	35389440	1b365ddc281222bfc4195e305819901112dc8f44572cbcee2c05eea4e5ccb34e
++3	1216	34557952	8d8f0446c9feef167b5d47f86ace15f7620cc8fd5ce34e03a626c58f2fd71501
++4	1216	33823744	8982093bc7853c8ab952dd79032dd5305e4d9fc82008687ef4dee810d12c2d57
++5	1216	35837952	c3c2de23d3ef483de309faa3b303ec4ff191162efac7582406f2ee35b32a6ecb
++6	1216	36943872	b8f0175f3b992f9834a83298575bbd706fc48e72a056de0b7f23def2ab2ed04c
++7	1216	36249600	bc41fed23f93a6d371da3e2d375358f97cbc783cf76f4829e40513a9f190490c
++8	1216	35588096	3ffbabd1e4c6c8867486116ee36596b95e979db64b6526f4ec7223fdd8fdd685
++9	1216	35584000	f9ccd2c9235f2863fd1ba0b928d2465255576aeda4b3feeb473d71f830e4df2c
++10	1216	37080064	7c56e2a03120618936bd2b51bae64ba82a087d2517e2e87bd5895aa0a162e5ab
++11	1216	36246528	f2ec1b1f58b73d6df0fb091a0412b0ccfc37e318d58a4d299af3a29108afce3f
++12	1216	35964928	bedd44fc99b5c2f927b527448303d9e959c8ce1b65ce2ae3dedbb3e60e6b5e6e
++13	1216	34374656	2fe637c326790696cc702dbae45d1ba18c48c486dbc2d39d9a051c749bd22a10
++14	1216	35144704	cdc0a5b26fcfd144c08322c68943a66329b1f3fb6f6edb2964ac09eabbb2b848
++15	1216	36643840	4fbdc433ae4096a514e0cb4e50b81bb8fcfa26eeef3e94fc8aee4fa38540212d
+diff --git a/src/simtheory/contracts/reactive_md/__init__.py b/src/simtheory/contracts/reactive_md/__init__.py
+index 71c8fdb..6d8e90a 100644
+--- a/src/simtheory/contracts/reactive_md/__init__.py
++++ b/src/simtheory/contracts/reactive_md/__init__.py
+@@ -50,6 +50,7 @@ from simtheory.contracts.reactive_md.mixed import MIXED_CHEMISTRY as MIXED_CHEMI
+ from simtheory.contracts.reactive_md.screened_oxidation import SCREENED_OXIDATION as SCREENED_OXIDATION
+ from simtheory.contracts.reactive_md.valence import VALENCE_CHEMISTRY as VALENCE_CHEMISTRY
+ from simtheory.contracts.reactive_md.bond_order import BOND_ORDER_VALENCE as BOND_ORDER_VALENCE
++from simtheory.contracts.reactive_md.abstraction import ABSTRACTION as ABSTRACTION
+ from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH as ZELDOVICH
+ from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH_ENTRY as ZELDOVICH_ENTRY
+ from simtheory.contracts.reactive_md.spin import SINGLET_CAPTURE as SINGLET_CAPTURE
+diff --git a/src/simtheory/contracts/reactive_md/abstraction.py b/src/simtheory/contracts/reactive_md/abstraction.py
+new file mode 100644
+index 0000000..62e6e74
+--- /dev/null
++++ b/src/simtheory/contracts/reactive_md/abstraction.py
+@@ -0,0 +1,128 @@
++"""Law 29. Compact shared-H energy on the unmodified law-28 surface.
++
++No species recognition. For every C-H-X star use the inherited radial
++contacts u, y and the vacancy v of C-X. An atomic end contributes
++u v A (256/27) y³(1-y), normalized to peak at y=3/4. For oxygen switch
++to u v B y as other O-H contacts fill. Differentiate all contacts.
++See runs/2027-01-01_rm47.md for calibration and limitations.
++"""
++
++from __future__ import annotations
++
++from dataclasses import dataclass, replace
++from fractions import Fraction
++from hashlib import blake2b
++from math import isqrt
++from typing import ClassVar
++
++from simtheory.contracts import reactive_bend as b
++from simtheory.contracts import reactive_subcycle as sub
++from simtheory.contracts.reactive_md import bond_order as bo, carbon, mixed
++from simtheory.contracts.reactive_md.carbon import C, F, KINDS
++from simtheory.contracts.reactive_md.coordination import Graph, Species
++
++LAW, RULESET, DOMAIN = 29, 0x434D001C, b"st-chem-v28"
++# A(H), A(O), B(O with another H), meV. Only fitted quantities.
++MEV = (-1191, -343, 932)
++H, O = b.H, b.O
++
++
++def _shared(sp: Species, edges: Graph) -> bo._Weight:
++    a_h, a_o, a_oh = (b.nearest(m * F, 1000) for m in MEV)
++    contacts: dict[b.Edge, bo._Weight] = {}
++    stars: list[list[int]] = [[] for _ in sp]
++    for e, d in edges.items():
++        i, j = e
++        weight = bo._contact(e, KINDS[sp[i]][sp[j]], isqrt(b.dot(d, d)))
++        if weight.x or any(weight.grad.values()):
++            contacts[e] = weight
++            stars[i].append(j)
++            stars[j].append(i)
++
++    def arm(i: int, j: int) -> bo._Weight:
++        return contacts.get((min(i, j), max(i, j)), bo._ZERO)
++
++    total = bo._ZERO
++    for h, group in enumerate(stars):
++        if sp[h] != H:
++            continue
++        for c in group:
++            if sp[c] != C:
++                continue
++            for x in group:
++                if sp[x] not in (H, O):
++                    continue
++                vacant = bo._ONE - arm(c, x)
++                if not vacant.x and not vacant.grad:
++                    continue
++                y = arm(h, x)
++                peak = (y * y) * (y * (bo._ONE - y))
++                term = peak.scale(b.nearest(256 * (a_h if sp[x] == H else a_o), 27))
++                if sp[x] == O:
++                    others = bo._ZERO
++                    for k in stars[x]:
++                        if k != h and sp[k] == H:
++                            others = others + arm(x, k)
++                    term = term + bo._switch(others) * (y.scale(a_oh) - term)
++                total = total + (arm(c, h) * vacant) * term
++    return total
++
++
++def evaluate(
++    sp: Species, edges: Graph, *, seed: int = 0, temperature: int = 2000, ids: tuple[int, ...] | None = None
++) -> b.Evaluation:
++    base = bo.evaluate(sp, edges, seed=seed, temperature=temperature, ids=ids)
++    delta = _shared(sp, edges)
++    impulses = [list(k) for k in base.kick]
++    for e, slope in delta.grad.items():
++        d = edges[e]
++        mixed._pulse(impulses, e, d, isqrt(b.dot(d, d)), slope)
++    return b.Evaluation(base.potential + (delta.x << 19), tuple(sub.vector(*k) for k in impulses), base.bonds)
++
++
++@dataclass(frozen=True, slots=True, kw_only=True)
++class Frame(mixed.Frame):
++    identity: ClassVar[tuple[bytes, int, int]] = (DOMAIN, RULESET, LAW)
++
++    def root(self) -> str:
++        h = blake2b(b"abstraction" + bytes.fromhex(mixed.Frame.root(self)), digest_size=32, person=DOMAIN)
++        return h.hexdigest()
++
++    def forces(self) -> b.Evaluation:
++        return evaluate(self.species, mixed.neighbours(self.box, self.x), seed=self.seed, temperature=self.temperature)
++
++
++@dataclass(frozen=True, slots=True)
++class Boundary(carbon.Boundary):
++    frame_type: ClassVar[type[carbon.Frame]] = Frame
++
++
++@dataclass(frozen=True, slots=True)
++class Receipt(carbon.CarbonReceipt):
++    domain: ClassVar[bytes] = DOMAIN
++    ruleset: ClassVar[int] = RULESET
++    boundary_type: ClassVar[type[carbon.Boundary]] = Boundary
++
++
++@dataclass(frozen=True, slots=True)
++class AbstractionLaw(mixed.MixedLaw):
++    ID = LAW
++    RULESET = RULESET
++    DOMAIN = DOMAIN
++    State: ClassVar[type[carbon.Boundary]] = Boundary
++    Receipt: ClassVar[type[carbon.CarbonReceipt]] = Receipt
++    FrameType: ClassVar[type[carbon.Frame]] = Frame
++    evaluate = staticmethod(evaluate)
++
++    @staticmethod
++    def potential(species: Species, edges: Graph, *, seed: int = 0, temperature: int = 2000) -> int:
++        return evaluate(species, edges, seed=seed, temperature=temperature).potential
++
++    def start(self, original: carbon.Frame, band: int | Fraction) -> carbon.Boundary:
++        if type(original) is not Frame or original.tick:
++            raise ValueError("coarse abstraction genesis")
++        p = b.plus(sub.scale(original.p, 2 * self.N), sub.scale(original.forces().kick, self.N - 1))
++        return self.genesis(replace(original, p=p), band)
++
++
++ABSTRACTION = AbstractionLaw()
+diff --git a/src/simtheory/mixed_native.py b/src/simtheory/mixed_native.py
+index f41041d..87134a4 100644
+--- a/src/simtheory/mixed_native.py
++++ b/src/simtheory/mixed_native.py
+@@ -1,4 +1,4 @@
+-"""Native driver for the mixed-chemistry chamber (laws 23, 24, 25 and 27).
++"""Native driver for the mixed-chemistry chamber (laws 23–25, 27 and RM-47 inventories).
+ 
+ Shared by experiments/mixed_box.py (RM-36 family) and
+ experiments/nature_chamber.py: the exact bath contact, the accelerated kernel
+@@ -20,6 +20,8 @@ from typing import Any
+ from simtheory.contracts import heat_bath, reactive_bend as b, reactive_subcycle as sub
+ from simtheory.contracts.reactive_md import (
+     MIXED_CHEMISTRY,
++    abstraction,
++    bond_order,
+     activated_oxidation as ao,
+     carbon,
+     coordination,
+@@ -111,7 +113,7 @@ def valence_params() -> Any:
+ 
+ 
+ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.Frame, b.Evaluation, bytes, list[int]]:
+-    """Native ticks. The frame type selects the law: 23, 24 (screened), 25 (flux) or 27 (valence)."""
++    """Native ticks. For laws 28 and 29 only RM-47 inventories and endpoint census are supported."""
+     lib, tab, params, h = library()
+     n = len(f.x)
+     check(0 < n <= 256 and 0 <= ticks <= PERIOD, "native extent")
+@@ -125,6 +127,8 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
+     wire = ct.create_string_buffer((ticks + 1) * 32)
+     stat = (L * 10)()
+     stat[8] = 2 if flux else 3 if type(f) is valence.Frame else int(type(f) is so.ScreenedFrame)
++    if type(f) in (bond_order.Frame, abstraction.Frame):
++        stat[8] = 4 if type(f) is bond_order.Frame else 5
+     stat[6] = int(vacuum)
+     errors: list[Exception] = []
+ 
+@@ -145,6 +149,9 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
+             return 0
+ 
+     vp = valence_params() if stat[8] == 3 else None
++    if stat[8] in (4, 5):
++        fitted = [b.nearest(z * carbon.F, 1000) for z in (*abstraction.MEV, bond_order.SIGMA, bond_order.PI)]
++        vp = (L * 19)(*valence_params(), *fitted[:3], bond_order._depth(carbon.CO), *fitted[3:])
+     msg = lib.mixed_segment(n, f.box, ticks, sp, marks, tab, params, h, x, p, kick, wire, stat, fallback, vp)
+     if errors:
+         raise errors[0]
+@@ -154,7 +161,8 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
+     ticks = stat[6]
+     child = replace(f, x=vectors(x, n), p=vectors(p, n), tick=f.tick + ticks)
+     check(tuple(sp) == child.species == f.species and child.momentum() == f.momentum(), "atom or momentum mismatch")
+-    laws = (MIXED_CHEMISTRY, so.SCREENED_OXIDATION, ao.ACTIVATED_OXIDATION, valence.VALENCE_CHEMISTRY)
++    laws = (MIXED_CHEMISTRY, so.SCREENED_OXIDATION, ao.ACTIVATED_OXIDATION, valence.VALENCE_CHEMISTRY,
++            bond_order.BOND_ORDER_VALENCE, abstraction.ABSTRACTION)
+     expected = laws[stat[8]].forces(child)
+     check(vectors(kick, n) == expected.kick, f"accelerated kick at {child.tick}")
+     raw = wire.raw[: 32 * (ticks + 1)]
+diff --git a/tests/rm47_replay.py b/tests/rm47_replay.py
+new file mode 100644
+index 0000000..2660601
+--- /dev/null
++++ b/tests/rm47_replay.py
+@@ -0,0 +1,597 @@
++"""Cross-check RM-41, RM-44 and RM-46 on the RM-47 law pair.
++
++Run with PYTHONPATH=src:. python tests/rm47_replay.py --help.
++Only parity and production require the optional mixed kernel. Each adapter
++is scoped to one single-threaded worker, with no changes to frozen runners.
++"""
++
++from __future__ import annotations
++
++import argparse
++import math
++from collections import Counter
++from collections.abc import Iterator
++from concurrent.futures import ProcessPoolExecutor
++from contextlib import contextmanager
++from fractions import Fraction
++from hashlib import sha256
++from pathlib import Path
++from types import ModuleType
++from unittest.mock import patch
++
++from experiments import rm41_methane as lb, rm44 as ma, rm46_methane_path as me
++from simtheory.contracts import reactive_bend as b, reactive_subcycle as sub
++from simtheory.contracts.reactive_md import abstraction as ab, bond_order as bo, carbon, mixed, valence
++
++PREFIX = "2027-01-01_rm47"
++RUNS = Path(__file__).resolve().parents[1] / "runs"
++REG = "e10e32208f3b86ac5cbe04c5f1692821a67a53d3f30defe70f5c0092dcd0c756"
++MODEL = "513ed39a59d775b7268caf701fb980c03be7f67d0f9637aef607f577a289ca84"
++MODELS = {28: bo, 29: ab}
++Q, U, F = b.Q, b.U, carbon.F
++Key = tuple[int, int, int, int]
++
++
++def check() -> None:
++    lb.check()
++    ma.verify()
++    me.check()
++    for path, digest in ((RUNS / f"{PREFIX}_REGISTRATION.md", REG), (Path(ab.__file__), MODEL)):
++        if sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() != digest:
++            raise ValueError(f"pin mismatch {path}")
++
++
++def save(dest: Path, label: str, header: str, rows: list[str]) -> None:
++    dest.mkdir(exist_ok=True, parents=True)
++    path = dest / f"{PREFIX}_{label}.tsv"
++    path.write_bytes(("\n".join([header, *rows]) + "\n").encode())
++    print(path.name, len(rows), sha256(path.read_bytes()).hexdigest(), flush=True)
++
++
++def panel(dest: Path) -> None:
++    errors: list[Fraction] = []
++    table: list[str] = []
++    for name, m in {**ma.PANEL, **ma.CONTROLS}.items():
++        ends = ma.solve(m, ab.evaluate)
++        win = ma.winner(ends)
++        table.extend("\t".join(ma.row(29, name, m, e, e is win)) for e in ends)
++        print(name, sum(e.status == "retained" for e in ends), ma.fmt(win.binding) if win else "-")
++        if win and name in ma.PANEL:
++            ref = m.energies()[1]
++            errors.append(100 * (win.binding - ref) / ref)
++    mean, worst, passed = ma.score(errors, len(ma.PANEL))
++    print(len(errors), ma.fmt(mean), ma.fmt(worst), lb.result(passed))
++    save(dest, "panel", "\t".join(ma.HEADER), table)
++
++
++def launch(law: int, j: int, l: int, i: int) -> tuple[mixed.Frame, float, float, float]:
++    f, impact, inc, speed = original_launch(j, l, i)
++    child = MODELS[law].Frame(f.box, f.species, f.x, f.p, seed=f.seed, temperature=f.temperature)
++    if child.forces() != f.forces():
++        raise ArithmeticError("isolated reactant mismatch")
++    return child, impact, inc, speed
++
++
++original_launch = lb.launch
++
++
++def parity() -> None:
++    from simtheory import mixed_native as mb
++
++    for law in MODELS:
++        for j, c in enumerate(me.CHANNELS):
++            f, _, _, speed = launch(law, j, 1, 95047)
++            later = f
++            stop = round(3.5 / (speed * lb.qct.DT))
++            while later.tick < stop:
++                later = mb.advance(later, min(lb.STEP, stop - later.tick))[0]
++            for start in (f, later):
++                end, ev, raw, _ = mb.advance(start, 64)
++                py = start
++                for k in range(65):
++                    if k:
++                        py = py.step()
++                    if int.from_bytes(raw[k * 32 : k * 32 + 16], "little", signed=True) != py.energy() * carbon.DEN:
++                        raise ArithmeticError("trajectory energy")
++                if py != end or ev != py.forces():
++                    raise ArithmeticError("trajectory endpoint")
++            # Exercise shared contacts and the single-CO branch, including
++            # its taper, even on channels where very few trajectories react.
++            for r, s in ((1060, 1594), (1079, 1315), (1069, 1530), (1621, 1422), (1230, 1120)):
++                for angle in (0, 73, 104):
++                    pos = me.points(c, me.Image(me.tick(r), me.tick(s), me.tick(1063)), angle, me.tick(1467))
++                    trial = MODELS[law].Frame(f.box, f.species, pos, (b.ZERO,) * len(pos))
++                    mb.advance(trial, 0)
++            print(law, c.name, "parity", stop, end.root(), flush=True)
++
++
++def keys(w: int) -> list[Key]:
++    return [
++        (law, j, l, 50000 + w * (lb.SIZE[j][l] // 4) + k)
++        for k in range(192)
++        for j in range(3)
++        for l in range(3)
++        if k < lb.SIZE[j][l] // 4
++        for law in MODELS
++    ]
++
++
++def trial(key: Key) -> str:
++    law, j, l, i = key
++    with patch.object(lb, "launch", lambda *args: launch(law, *args)):
++        row = lb.trajectory(j, l, i)
++    return f"{law}\t" + row.line()
++
++
++def production(raw: Path, workers: int, count: int) -> None:
++    if not 1 <= count <= 20:
++        raise ValueError("quarter waves")
++    raw.mkdir()
++    start = lb.cpu()
++    from simtheory import mixed_native as mb
++
++    for t in lb.TEMPS:
++        lb.envelope(t)
++    mb.library()
++    worst = 0.0
++    for w in range(count):
++        if lb.cpu() - start + 1.3 * worst > 11200:
++            break
++        before = lb.cpu()
++        # Closing the pool exposes all child CPU to getrusage.
++        with ProcessPoolExecutor(workers) as pool:
++            rows: list[str] = []
++            for row in pool.map(trial, keys(w), chunksize=2):
++                rows.append(row)
++                if len(rows) % 304 == 0:
++                    print("subwave", w, "rows", len(rows), flush=True)
++            data = "".join(rows).encode()
++        (raw / f"q{w:02}.tsv").write_bytes(data)
++        cost = lb.cpu() - before
++        worst = max(worst, cost)
++        print(w, sha256(data).hexdigest(), f"{cost:.3f}", f"{lb.cpu() - start:.3f}", flush=True)
++
++
++ETH = (carbon.C, b.H, b.H, b.H, carbon.C, b.H, b.H, b.H)
++ETH_BONDS = {(0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7)}
++
++
++def ethane(c: me.Channel, r: int, s: int, w: int, cc: int) -> sub.Vecs:
++    """Replace the +y tetrahedral spectator by a staggered methyl group."""
++    methane = me.points(c, me.Image(r, s, w))
++    origin, h, _, u, v = methane[:5]
++    other = me.points(c, me.Image(r, s, cc))[2]
++    mirrored = tuple(
++        sub.vector(*(a + z - d for a, z, d in zip(origin, other, p, strict=True)))
++        for p in ((origin[0] + w, origin[1], origin[2]), u, v)
++    )
++    return (origin, h, u, v, other, *mirrored, *methane[5:])
++
++
++def eth_eval(sp: tuple[int, ...], xyz: sub.Vecs) -> b.Evaluation:
++    return ab.evaluate(sp, mixed.neighbours(me.BOX, xyz))
++
++
++def geometry() -> tuple[int, int]:
++    def e(w: int, cc: int) -> int:
++        return eth_eval(ETH, ethane(me.CHANNELS[1], w, 3 * Q, w, cc)[:8]).potential
++
++    w, cc = me.tick(1063), me.tick(1520)
++    for _ in range(6):
++        old = w, cc
++
++        def along_ch(t: int, fixed: int = cc) -> int:
++            return e(t, fixed)
++
++        w = me.minimum(along_ch, me.tick(980), me.tick(1200))
++
++        def along_cc(t: int, fixed: int = w) -> int:
++            return e(fixed, t)
++
++        cc = me.minimum(along_cc, me.tick(1200), me.tick(1650))
++        if old == (w, cc):
++            break
++    return w, cc
++
++
++def eth_endpoint(c: me.Channel, xyz: sub.Vecs, product: bool) -> int:
++    sp = ETH + c.reagent
++    graph = mixed.neighbours(me.BOX, xyz)
++    left = set(range(8)) - ({1} if product else set())
++    want = ETH_BONDS | ({(8, 9)} if c.name == "OH" else set())
++    if product:
++        want = (want - {(0, 1)}) | {(1, 8)}
++    full = ab.evaluate(sp, graph)
++    split = 0
++    for group in (sorted(left), sorted(set(range(len(sp))) - left)):
++        split += eth_eval(tuple(sp[i] for i in group), tuple(xyz[i] for i in group)).potential
++    if set(full.bonds) != want or split != full.potential or any((i in left) != (j in left) for i, j in graph):
++        raise ArithmeticError("ethyl fragment check")
++    return full.potential
++
++
++def holdout(c: me.Channel) -> str:
++    ref = {"OH": 3.69, "H": 11.83}[c.name]
++    w, cc = geometry()
++
++    def energy(p: me.Image) -> int:
++        return eth_eval(ETH + c.reagent, ethane(c, p.r, p.s, w, cc)).potential
++
++    start, end = me.Image(w, 3 * Q, w), me.Image(3 * Q, c.product_s, w)
++    zero = eth_endpoint(c, ethane(c, start.r, start.s, w, cc), False)
++    prod = eth_endpoint(c, ethane(c, end.r, end.s, w, cc), True)
++    bottom = 70 if c.name == "H" else 90
++
++    def point(i: int, j: int) -> me.Image:
++        return me.Image(me.tick(10 * i), me.tick(10 * j), w)
++
++    grid = {(i, j): energy(point(i, j)) for i in range(104, 201) for j in range(bottom, 191)}
++    rough, _ = me.solve(grid, (106, 190), (200, 74 if bottom == 70 else 98), 2)
++    fine, nodes = me.solve(grid, (106, 190), (200, 74 if bottom == 70 else 97))
++    path = [start]
++    for anchor in [*(point(*node) for node in nodes), end]:
++        path.extend(me.join(path[-1], anchor, Q // 1000))
++    energies = [energy(pt) for pt in path]
++    i = max(range(len(path)), key=energies.__getitem__)
++    peak = path[i]
++    if energies[0] != zero or energies[-1] != prod:
++        raise ArithmeticError("endpoints")
++    digest = sha256("".join(f"{pt.r}\t{pt.s}\t{e}\n" for pt, e in zip(path, energies, strict=True)).encode())
++    scores = [(v - zero) / U * me.KCAL for v in (rough, fine, max(energies), min(energies), prod)]
++    error = scores[2] - ref
++    return "\t".join(
++        map(
++            str,
++            (
++                c.name,
++                w,
++                cc,
++                zero,
++                len(path),
++                i,
++                peak.r,
++                peak.s,
++                *scores,
++                ref,
++                error,
++                lb.result(abs(error) <= 3),
++                digest.hexdigest(),
++            ),
++        )
++    )
++
++
++def ethyl(dest: Path) -> None:
++    with ProcessPoolExecutor(2) as pool:
++        rows = list(pool.map(holdout, me.CHANNELS[:2]))
++    print(*rows, sep="\n")
++    save(
++        dest,
++        "holdouts",
++        "X w_Q CC_Q zero_U n peak_i CH_Q HX_Q coarse fine peak min product ref error result path_sha256".replace(
++            " ", "\t"
++        ),
++        rows,
++    )
++
++
++@contextmanager
++def surface(model: ModuleType) -> Iterator[None]:
++    """Run the unchanged path search with its local evaluator rebound."""
++
++    def reset() -> None:
++        me.methane.cache_clear()
++        me.relax.cache_clear()
++        me.entry.cache_clear()
++
++    reset()
++    try:
++        with patch.object(me, "valence", model):
++            yield
++    finally:
++        reset()
++
++
++def diagnose(c: me.Channel, pt: me.Image, zero: int) -> list[float]:
++    """Partition the nonadditive energy at a law-28 entrance configuration.
++
++    Cross-fragment contact is only via H*. The H/O substitution adds
++    exactly the same amount to the isolated H*X and the whole graph.
++    Check the resulting two-star explanation in integer units.
++    """
++    xyz = me.points(c, pt)
++    sp = me.CH4 + c.reagent
++    graph = mixed.neighbours(me.BOX, xyz)
++    rows = {e: carbon.radial(carbon.KINDS[sp[e[0]]][sp[e[1]]], math.isqrt(b.dot(d, d)))[1] for e, d in graph.items()}
++    a = rows[0, 1]
++    x = rows[1, 5]
++    full = [valence.fullness(b.nearest(rows[0, k] * F, valence.alpha(carbon.CH)))[0] for k in range(1, 5)]
++    used = sum(full)
++    psi = valence.ramp(used - 4 * F)[0]
++    gain = valence.bonus(carbon.C, used - full[0])[0]
++    n = math.isqrt(a * a + x * x)
++    mul = carbon._mul
++    loss_ch = mul(a, gain) - mul(a, mul(gain, b.nearest(a * F, n)))
++    spectator = rows.get((5, 6), 0)
++    n1 = math.isqrt(x * x + spectator * spectator)
++    n2 = math.isqrt(x * x + spectator * spectator + a * a)
++    loss_hx = mul(x, b.nearest(x * F, n1)) - mul(x, b.nearest(x * F, n2))
++    stretch, assoc, rest = me.components(c, pt, zero)
++    if rest != (loss_ch + loss_hx) << 19 or used != 4 * F or psi or gain != F + valence.BETA[carbon.C]:
++        raise ArithmeticError("incomplete star explanation")
++    return [
++        used / F,
++        psi / F,
++        gain / F,
++        stretch / U * me.KCAL,
++        assoc / U * me.KCAL,
++        loss_ch / F * me.KCAL,
++        loss_hx / F * me.KCAL,
++        rest / U * me.KCAL,
++    ]
++
++
++def calibrate(c: me.Channel, trace: list[str]) -> int:
++    """Nearest meV by peak error on frozen law-28 entry, then rescan."""
++    data: list[tuple[float, float]] = []
++    for line in trace:
++        fields = line.split("\t")
++        if fields[2] != "entry":
++            continue
++        y = bo._contact((1, 5), int(c.name != "H"), int(fields[4])).x / F
++        shape = y if c.name == "OH" else 256 / 27 * y**3 * (1 - y)
++        data.append((float(fields[-1]), me.KCAL * shape / 1000))
++
++    def diff(m: int) -> float:
++        return max(v + m * w for v, w in data) - c.reference
++
++    lo, hi = -5000, 5000
++    while lo + 1 < hi:
++        mid = (lo + hi) // 2
++        if diff(mid) < 0:
++            lo = mid
++        else:
++            hi = mid
++    return min((lo, hi), key=lambda m: abs(diff(m)))
++
++
++def methane_path(key: tuple[int, me.Channel]) -> tuple[str, str]:
++    law, c = key
++    with surface(MODELS[law]):
++        # Only path data are used. RM-46's old rate prediction is discarded.
++        result = me.run(c, me.read_rates()[c.name])
++        fields = result.summary.split("\t")
++        trace = result.path
++        digest = sha256(("\n".join(trace) + "\n").encode()).hexdigest()
++        top = me.Image(*map(int, trace[int(fields[2])].split("\t")[3:6]))
++        coords = [str(v) for v in top]
++        diag = ""
++        if law == 28:
++            values = diagnose(c, top, int(fields[3]))
++            fitted = calibrate(c, trace)
++            if fitted != ab.MEV[{"H": 0, "O": 1, "OH": 2}[c.name]]:
++                raise ArithmeticError("fit")
++            diag = "\t".join([c.name, *map(str, values), str(fitted)])
++        delta = ab._shared(me.CH4 + c.reagent, mixed.neighbours(me.BOX, me.points(c, top))).x
++        extra = delta / F * me.KCAL if law == 29 else 0.0
++        return "\t".join(
++            [
++                str(law),
++                *fields[:4],
++                *coords,
++                *fields[4:7],
++                *fields[11:17],
++                str(c.reference),
++                f"{float(fields[13]) - c.reference:.9f}",
++                str(extra),
++                digest,
++            ]
++        ), diag
++
++
++def paths(dest: Path, workers: int) -> None:
++    records: list[str] = []
++    split: list[str] = []
++    with ProcessPoolExecutor(workers) as pool:
++        for law in MODELS:
++            for row, diag in pool.map(methane_path, [(law, c) for c in me.CHANNELS]):
++                records.append(row)
++                if diag:
++                    split.append(diag)
++                print(row, flush=True)
++    save(
++        dest,
++        "barriers",
++        (
++            "law X n peak_i zero_U r_Q s_Q w_Q CH_A HX_A spectator_A coarse fine peak exit_max "
++            "min product ref error added_at_peak trace_sha256"
++        ).replace(" ", "\t"),
++        records,
++    )
++    save(
++        dest,
++        "terms",
++        ("X used psi gain distortion association CH_loss HX_loss nonadditive fitted_meV").replace(" ", "\t"),
++        split,
++    )
++
++
++def probes(dest: Path) -> None:
++    """Evaluate RM-46 diagnostics from saved integer peak coordinates."""
++    data = (dest / f"{PREFIX}_barriers.tsv").read_text().splitlines()[1:]
++    lines: list[str] = []
++    for line in data:
++        tag, name, _, _, zero, r, s, w, *_ = line.split("\t")
++        c = next(m for m in me.CHANNELS if m.name == name)
++        with surface(MODELS[int(tag)]):
++            pt = me.Image(int(r), int(s), int(w))
++            lines.extend(tag + "\t" + row for row in me.probe(c, pt, int(zero)))
++    save(dest, "probes", "law X probe CH_A HX_A w_A angle_deg arm_A height change".replace(" ", "\t"), lines)
++
++
++def read_wave(path: Path, wave: int) -> dict[Key, lb.Row]:
++    rows: dict[Key, lb.Row] = {}
++    for line, key in zip(path.read_text().splitlines(), keys(wave), strict=True):
++        tag, jj, ll, ii, seed, impact, inc, fate, ticks, peak, root = line.split("\t")
++        law, j, l, i = key
++        if (int(tag), int(jj), int(ll), int(ii)) != key or lb.address(j, l, i) != int(seed):
++            raise ValueError("trajectory identity")
++        if fate not in {"span", "timeout", "back", "hit"} or not 0 <= float(impact) <= lb.DISK[j]:
++            raise ValueError("trajectory outcome")
++        if int(ticks) <= 0 or int(ticks) % lb.STEP or len(bytes.fromhex(root)) != 32 or int(peak) < 0:
++            raise ValueError("invalid wire summary")
++        row = lb.Row(j, l, i, float(impact), float(inc), fate, int(ticks), int(peak), root)
++        if f"{law}\t" + row.line().rstrip("\n") != line:
++            raise ValueError("noncanonical record")
++        if law == 29:
++            control = rows[28, j, l, i]
++            if (impact, inc) != tuple(f"{v:.12g}" for v in (control.impact, control.inc)):
++                raise ValueError("different draws")
++        rows[key] = row
++    return rows
++
++
++def gate(rate_ratio: float, ea: float | None, ref: float) -> tuple[bool, bool]:
++    return 1 / 3 <= rate_ratio <= 3, ea is not None and abs(ea - ref) <= 0.30 * ref
++
++
++def analyze(raw: Path, dest: Path) -> None:
++    paths = sorted(raw.glob("q*.tsv"))
++    if not 1 <= len(paths) <= 20:
++        raise ValueError("quarter waves")
++    digest = sha256()
++    waves: list[str] = []
++    rates: list[str] = []
++    scores: list[str] = []
++    all_rows: dict[Key, lb.Row] = {}
++    for w, path in enumerate(paths):
++        if path.name != f"q{w:02}.tsv":
++            raise ValueError("subwave order")
++        data = path.read_bytes()
++        digest.update(data)
++        rows = read_wave(path, w)
++        all_rows.update(rows)
++        waves.append(f"{w}\t{len(rows)}\t{sum(x.ticks for x in rows.values())}\t{sha256(data).hexdigest()}")
++    print("raw", len(all_rows), "ticks", sum(x.ticks for x in all_rows.values()), digest.hexdigest())
++    for law in MODELS:
++        for j, name in enumerate(lb.NAMES):
++            ks: list[float] = []
++            refs = [lb.reference(j, t) for t in lb.TEMPS]
++            for l, t in enumerate(lb.TEMPS):
++                cell = [r for (a, d, e, _), r in all_rows.items() if (a, d, e) == (law, j, l)]
++                n = len(cell)
++                hits = sum(r.fate == "hit" for r in cell)
++                span = sum(r.fate == "span" for r in cell)
++                timeout = sum(r.fate == "timeout" for r in cell)
++                both = sum(r.fate == "hit" and all_rows[57 - law, j, l, r.i].fate == "hit" for r in cell)
++                tail = [r for r in cell if r.impact >= lb.DISK[j] - 0.5]
++                lo, hi, upper = lb.interval(n, hits)
++                factor = lb.scale(j, t)
++                k = factor * hits / n
++                ks.append(k)
++                expect = refs[l] / factor
++                peak = max(r.peak for r in cell)
++                stats = (
++                    law,
++                    name,
++                    t,
++                    n,
++                    hits,
++                    n - hits - span - timeout,
++                    span,
++                    timeout,
++                    both,
++                    len(tail),
++                    sum(r.fate == "hit" for r in tail),
++                    sum(r.ticks for r in cell),
++                    sum(100 * r.peak > carbon.DEN for r in cell),
++                )
++                vals = (
++                    peak / carbon.DEN,
++                    factor,
++                    refs[l],
++                    k,
++                    k / refs[l],
++                    factor * lo,
++                    factor * hi,
++                    None if upper is None else factor * upper,
++                    factor * (hits + span + timeout) / n,
++                    n * expect,
++                    math.exp(n * math.log1p(-expect)),
++                )
++                rates.append("\t".join([*map(str, stats), *map(lb.fmt, vals)]))
++            ea, ref = lb.activation(ks), lb.activation(refs)
++            if ref is None:
++                raise ArithmeticError("Baulch")
++            ratio = ks[1] / refs[1]
++            g, h = gate(ratio, ea, ref)
++            scores.append(
++                "\t".join(
++                    [
++                        str(law),
++                        name,
++                        lb.fmt(ratio),
++                        lb.result(g),
++                        lb.fmt(ea),
++                        lb.fmt(ref),
++                        lb.fmt(None if ea is None else ea / ref - 1),
++                        lb.result(h),
++                        lb.result(g and h),
++                    ]
++                )
++            )
++    print(*scores, sep="\n")
++    # Descriptive paired outcomes, outside the preregistered decisions.
++    cells = Counter(
++        (lb.NAMES[j], lb.TEMPS[l], r.fate, all_rows[29, j, l, i].fate)
++        for (a, j, l, i), r in all_rows.items()
++        if a == 28
++    )
++    pairs = ["\t".join(map(str, (*key, n))) for key, n in sorted(cells.items())]
++    save(dest, "pairs", "X\tK\tfate28\tfate29\tn", pairs)
++    save(dest, "waves", "subwave rows ticks raw_sha256".replace(" ", "\t"), waves)
++    save(
++        dest,
++        "rates",
++        (
++            "law X K n hits back span timeout paired_hits tail_n tail_hits ticks drift_gt_0.01 "
++            "peak_eV scale k_ref k ratio wilson_lo wilson_hi zero_upper95 all_unresolved_k expected_hits_ref "
++            "prob_zero_ref"
++        ).replace(" ", "\t"),
++        rates,
++    )
++    save(
++        dest,
++        "scores",
++        ("law X ratio1500 rate Ea_kJmol ref_kJmol signed_relative_error slope joint").replace(" ", "\t"),
++        scores,
++    )
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("mode", choices=("panel", "paths", "holdouts", "parity", "run", "analyze"))
++    parser.add_argument("--out", type=Path, default=RUNS)
++    parser.add_argument("--raw", type=Path, default=Path("../raw"))
++    parser.add_argument("--workers", type=int, default=9)
++    parser.add_argument("--subwaves", type=int, default=20)
++    args = parser.parse_args()
++    check()
++    print("registration", REG, "candidate", MODEL, flush=True)
++    if args.mode == "panel":
++        panel(args.out)
++    elif args.mode == "paths":
++        paths(args.out, min(args.workers, 3))
++        probes(args.out)
++    elif args.mode == "holdouts":
++        ethyl(args.out)
++    elif args.mode == "parity":
++        parity()
++    elif args.mode == "run":
++        production(args.raw, args.workers, args.subwaves)
++    else:
++        analyze(args.raw, args.out)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tests/test_rm47.py b/tests/test_rm47.py
+new file mode 100644
+index 0000000..7c2ac4b
+--- /dev/null
++++ b/tests/test_rm47.py
+@@ -0,0 +1,220 @@
++"""Native-free law 29 fixtures, accounting checks and RM-47 gate tests."""
++
++from __future__ import annotations
++
++import ctypes as ct
++import math
++from dataclasses import replace
++from fractions import Fraction
++from types import SimpleNamespace
++from typing import Any
++from unittest.mock import patch
++
++import pytest
++
++import rm47_replay as rm
++from simtheory import mixed_native as mb
++from simtheory.contracts import reactive_bend as b
++from simtheory.contracts import reactive_subcycle as sub
++from simtheory.contracts.reactive_md import ABSTRACTION as law, abstraction as ab, bond_order as bo, carbon, mixed
++
++H, O, C, Q, U, F = b.H, b.O, carbon.C, b.Q, b.U, carbon.F
++BOX = rm.me.BOX
++CHH = (C, H, H)
++CHO = (C, H, O)
++
++
++def place(*coords: b.Vector) -> sub.Vecs:
++    return tuple(sub.vector(*(BOX // 2 + b.nearest(z * Q, 1000) for z in p)) for p in coords)
++
++
++def delta(sp: tuple[int, ...], pts: sub.Vecs) -> int:
++    g = mixed.neighbours(BOX, pts)
++    new = ab.evaluate(sp, g)
++    old = bo.evaluate(sp, g)
++    assert new.bonds == old.bonds
++    assert law.potential(sp, g) == new.potential
++    return new.potential - old.potential
++
++
++def test_three_half_contacts() -> None:
++    # At y=1/2 the atomic bell is 16/27 of its maximum, water is half.
++    base = [(0, 0, 0), (1060, 0, 0)]
++    for sp, tail, expected in (
++        (CHH, [(2460, 0, 0)], -1.191 * 16 / 27),
++        (CHO, [(2610, 0, 0)], -0.343 * 16 / 27),
++        ((*CHO, H), [(2610, 0, 0), (3579, 0, 0)], 0.932 / 2),
++    ):
++        assert math.isclose(delta(sp, place(*base, *tail)) / U, expected, abs_tol=2e-8)
++    assert delta(CHH, place(*base, (2761, 0, 0))) == 0
++    assert delta(CHO, place(*base, (2861, 0, 0))) == 0
++    assert delta(CHH, place(*base, (0, 1010, 0))) == 0
++
++
++@pytest.mark.parametrize(
++    "sp,coords",
++    [
++        (CHH, ((0, 0, 0), (1624, 60, -50), (2910, 87, 29))),
++        (CHO, ((0, 0, 0), (1055, 0, 0), (1360, 1470, 10))),
++        ((*CHO, H), ((0, 0, 0), (1070, 0, 0), (2440, 562, 180), (3780, 967, -120))),
++        ((*CHO, H), ((0, 0, 0), (1140, 0, 0), (1850, 1240, 110), (2800, 1240, 110))),
++    ],
++)
++def test_gradient_and_order(sp: tuple[int, ...], coords: sub.Vecs) -> None:
++    pts = place(*coords)
++    edges = mixed.neighbours(BOX, pts)
++    ev = ab.evaluate(sp, edges)
++    old = bo.evaluate(sp, edges)
++    assert ev != old
++    assert all(sum(k) == 0 for k in zip(*ev.kick, strict=True))
++    rev = ab.evaluate(sp[::-1], mixed.neighbours(BOX, pts[::-1]))
++    assert rev.kick[::-1] == ev.kick and ev.potential == rev.potential
++    step = Q >> 14
++    for i, p in enumerate(pts):
++        for axis in range(3):
++
++            def energy(d: int, i: int = i, axis: int = axis, p: b.Vector = p) -> int:
++                shifted = list(pts)
++                shifted[i] = sub.vector(*(v + (d if k == axis else 0) for k, v in enumerate(p)))
++                return delta(sp, tuple(shifted))
++
++            fd = (energy(-step) - energy(step)) * Q / (2 * step * U)
++            impulse = (ev.kick[i][axis] - old.kick[i][axis]) / (1 << 28)
++            assert math.isclose(impulse, fd, abs_tol=3e-5, rel_tol=3e-5)
++
++
++def test_noninteracting_fragments_and_ids() -> None:
++    x = place((0, 0, 0), (1060, 0, 0), (2530, 10, 0))
++    far = place((7800, 0, 0), (8800, 0, 0))
++    a = ab.evaluate(CHO, mixed.neighbours(BOX, x))
++    c = bo.evaluate((H, O), mixed.neighbours(BOX, far))
++    both = ab.evaluate((*CHO, H, O), mixed.neighbours(BOX, x + far), ids=(11, 2, 5, 18, 19))
++    assert both.potential == a.potential + c.potential and both.kick == a.kick + c.kick
++    assert ab.evaluate((C, H), {}).potential == 0
++
++
++def test_receipts_and_reversal() -> None:
++    assert (law.ID, law.RULESET, law.DOMAIN) == (29, 0x434D001C, b"st-chem-v28")
++    args = BOX, CHO, place((0, 0, 0), (1060, 0, 0), (2580, 20, 0)), (b.ZERO,) * 3
++    f = ab.Frame(*args, seed=18, temperature=2500)
++    old = bo.Frame(*args, seed=18, temperature=2500)
++    assert f.root() != old.root() and f == f.step().undo()
++    state = law.start(f, Fraction(1, 10))
++    assert isinstance(state.frame, ab.Frame)
++    assert state.frame.seed == 18 and state.frame.temperature == 2500
++    r = law.audit_block(state)
++    assert law.verify(state, r) == r.state and law.undo(r) == state
++    assert r.root() != state.root()
++    assert state.frame.momentum() == r.state.frame.momentum()
++    for wrong in (f.step(), old):
++        with pytest.raises(ValueError):
++            law.start(wrong, 1)
++    with pytest.raises(ValueError):
++        law.verify(state, replace(r, parent="0" * 64))
++
++
++def test_registration_and_gates() -> None:
++    rm.check()
++    assert rm.gate(1 / 3, 70, 100) == (True, True)
++    assert rm.gate(3, 130, 100) == (True, True)
++    assert rm.gate(3.001, 69.999, 100) == (False, False)
++    assert rm.gate(1, rm.lb.activation([0.0, 1.0, 2.0]), 1) == (True, False)
++    keys = [k for w in range(20) for k in rm.keys(w)]
++    assert len(set(keys)) == len(keys) == 24320
++    assert {a[1:] for a in keys if a[0] == 29} == {a[1:] for a in keys if a[0] == 28}
++    assert min(a[-1] for a in keys) == 50000
++    assert max(a[-1] for a in keys) < 95047
++
++
++@pytest.mark.parametrize("tag", [28, 29])
++def test_ffi_dispatch_without_native_code(tag: int) -> None:
++    # A stub provides only a zero-step wire. The actual kernel is compared
++    # to 64 Python steps by the explicit parity command.
++    f, *_ = rm.launch(tag, 0, 1, 95048)
++    ev = f.forces()
++
++    def zero(*args: Any) -> None:
++        kick, wire, stat, _, params = args[-5:]
++        assert stat[8] == tag - 24
++        assert list(params)[13:16] == [b.nearest(m * F, 1000) for m in ab.MEV]
++        for k, v in enumerate(a for p in ev.kick for a in p):
++            kick[k] = v
++        ct.memmove(wire, mb.energy(f, ev).to_bytes(16, "little", signed=True), 16)
++
++    with patch.object(mb, "library", return_value=(SimpleNamespace(mixed_segment=zero), None, None, None)):
++        u, v, raw, _ = mb.advance(f, 0)
++        assert u == f and v == ev and len(raw) == 32
++
++
++def test_path_energies_and_panel_release() -> None:
++    import csv
++
++    with (rm.RUNS / f"{rm.PREFIX}_barriers.tsv").open() as f:
++        rows = list(csv.DictReader(f, delimiter="\t"))
++    assert len(rows) == 6
++    for row in rows:
++        c = next(t for t in rm.me.CHANNELS if t.name == row["X"])
++        pt = rm.me.Image(*(int(row[k]) for k in ("r_Q", "s_Q", "w_Q")))
++        model = rm.MODELS[int(row["law"])]
++        g = mixed.neighbours(BOX, rm.me.points(c, pt))
++        value = model.evaluate(rm.me.CH4 + c.reagent, g).potential
++        assert math.isclose((value - int(row["zero_U"])) / U * rm.me.KCAL, float(row["peak"]), abs_tol=1e-8)
++        if model is bo:
++            with rm.surface(bo):
++                terms = rm.diagnose(c, pt, int(row["zero_U"]))
++                assert math.isclose(sum(terms[3:7]), float(row["peak"]), abs_tol=1e-8)
++    baseline = (rm.RUNS / "2027-01-01_rm44.tsv").read_text().splitlines()[1:51]
++    new = (rm.RUNS / f"{rm.PREFIX}_panel.tsv").read_text().splitlines()[1:]
++    assert len(new) == 50
++    assert all(x[2:] == y[2:] and y.startswith("29\t") for x, y in zip(baseline, new, strict=True))
++
++
++def test_ethane_recheck() -> None:
++    import csv
++
++    with (rm.RUNS / f"{rm.PREFIX}_holdouts.tsv").open() as f:
++        rows = list(csv.DictReader(f, delimiter="\t"))
++    assert {r["X"] for r in rows} == {"OH", "H"}
++    for row in rows:
++        c = next(t for t in rm.me.CHANNELS if t.name == row["X"])
++        w, cc = int(row["w_Q"]), int(row["CC_Q"])
++        zero = rm.eth_endpoint(c, rm.ethane(c, w, 3 * Q, w, cc), False)
++        prod = rm.eth_endpoint(c, rm.ethane(c, 3 * Q, c.product_s, w, cc), True)
++        assert math.isclose((prod - zero) / U * rm.me.KCAL, float(row["product"]), abs_tol=1e-8)
++        xy = rm.ethane(c, int(row["CH_Q"]), int(row["HX_Q"]), w, cc)
++        peak = (rm.eth_eval(rm.ETH + c.reagent, xy).potential - zero) / U * rm.me.KCAL
++        assert math.isclose(peak, float(row["peak"]), abs_tol=1e-8)
++        assert (abs(peak - float(row["ref"])) <= 3) == (row["result"] == "PASS")
++
++
++def test_scores_from_paired_counts() -> None:
++    import csv
++
++    def read(which: str) -> list[dict[str, str]]:
++        with (rm.RUNS / f"{rm.PREFIX}_{which}.tsv").open() as f:
++            return list(csv.DictReader(f, delimiter="\t"))
++
++    pairs, rates, scores = read("pairs"), read("rates"), read("scores")
++    assert len(scores) == 6 and len(rates) == 18
++    assert sum(int(r["n"]) for r in pairs) * 2 == sum(int(w["rows"]) for w in read("waves"))
++    for score in scores:
++        j = rm.lb.NAMES.index(score["X"])
++        ks: list[float] = []
++        for t in rm.lb.TEMPS:
++            cell = [r for r in pairs if r["X"] == score["X"] and int(r["K"]) == t]
++            num = sum(int(r["n"]) for r in cell)
++            hits = sum(int(r["n"]) for r in cell if r["fate" + score["law"]] == "hit")
++            rate = next(r for r in rates if r["law"] == score["law"] and r["X"] == score["X"] and int(r["K"]) == t)
++            assert num == int(rate["n"]) and hits == int(rate["hits"])
++            ks.append(hits * rm.lb.scale(j, t) / num)
++            assert math.isclose(ks[-1], float(rate["k"]), rel_tol=1e-9)
++        target = rm.lb.activation([rm.lb.reference(j, t) for t in rm.lb.TEMPS])
++        assert target is not None
++        ea = rm.lb.activation(ks)
++        ok, slope = rm.gate(ks[1] / rm.lb.reference(j, 1500), ea, target)
++        assert score["rate"] == rm.lb.result(ok) and score["slope"] == rm.lb.result(slope)
++        assert score["joint"] == rm.lb.result(ok and slope)
++        if ea is None:
++            assert score["Ea_kJmol"] == "NA"
++        else:
++            assert math.isclose(ea, float(score["Ea_kJmol"]), rel_tol=1e-9)
+-- 
+2.43.0
+

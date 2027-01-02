@@ -1,0 +1,2387 @@
+From b31a81603c02ef8ae33e656035e0b53cd8c770e7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 01:11:50 +0000
+Subject: [PATCH 2/2] Land NB: CONTRACT_BondOrderValence_v0.1, clean-room
+ impl/bond_order_ref.py, mutant tests
+
+ChatGPT handoff NB (2027-01-01e). Clean-room law-28 implementation agrees
+exactly on all 100 RM-43/RM-44 frames; RM-44 PASS and RM-46 FAIL replay
+byte for byte.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LjHLESppXJR4PqVMKQMysk
+---
+ .../CONTRACT_BondOrderValence_v0.1.md         |  642 ++++++++++
+ experiments/nb_mutants.py                     |   77 ++
+ impl/bond_order_ref.py                        | 1092 +++++++++++++++++
+ runs/2027-01-01_nb.md                         |  202 +++
+ runs/2027-01-01_nb_REGISTRATION.md            |   36 +
+ tests/test_bond_order_differential.py         |  198 +++
+ tests/test_bond_order_valence.py              |   65 +
+ 7 files changed, 2312 insertions(+)
+ create mode 100644 docs/contracts/CONTRACT_BondOrderValence_v0.1.md
+ create mode 100644 experiments/nb_mutants.py
+ create mode 100644 impl/bond_order_ref.py
+ create mode 100644 runs/2027-01-01_nb.md
+ create mode 100644 runs/2027-01-01_nb_REGISTRATION.md
+ create mode 100644 tests/test_bond_order_differential.py
+
+diff --git a/docs/contracts/CONTRACT_BondOrderValence_v0.1.md b/docs/contracts/CONTRACT_BondOrderValence_v0.1.md
+new file mode 100644
+index 0000000..7657064
+--- /dev/null
++++ b/docs/contracts/CONTRACT_BondOrderValence_v0.1.md
+@@ -0,0 +1,642 @@
++# BOND_ORDER_VALENCE v0.1 · law 28
++
++Ruleset `0x434D001B` · domain `st-chem-v27` · experimental H/O/N/C surface.
++
++Law 28 gives C–C, C–N, C–O and N–N a local bond order. Each end
++reserves room for its other sigma contacts before it offers pi slots.
++A second pass shares those slots among competing edges. The force includes
++the effect of each offer on neighbouring bonds. The attraction strength
++and the observable bond count use different quantities.
++
++This document specifies a single force evaluation, then the ledger that
++uses it. All indexing starts at zero. A reproduction of the evaluator
++needs no fitted files or other code. The inherited terms below fix the
++meaning of law 23 on the PR 151 base. Their calibration stays unchanged.
++
++## Interface, units and arithmetic
++
++- `neighbours(box, x)` returns the local dictionary G from sorted index
++  pairs to integer displacement triples. `pairs(sp, A)` takes the already
++  active graph A. `evaluate(sp, G, *, seed=0, temperature=2000, ids=None)`
++  prepares the sites and composes the full law. Both results have fields
++  `potential` (integer), `kick` (tuple of signed integer triples in site
++  order) and `bonds` (lexicographically sorted tuple of pairs).
++- Q = 2^32 ticks per Å, F = 2^40, U = 2^59 ticks per eV, S = 2^96.
++  Q40 quantities represent their real values times F, including energies
++  in eV, slopes in eV/Å and dimensionless numbers. A kick component J
++  represents force in units of 2^-28 eV/Å. Q59 potential is signed.
++  Use unbounded integer intermediates. Powers in formulas are mathematical.
++- For m positive, N(x,m) takes q,r = divmod(x,m) with 0 ≤ r < m and
++  returns q+1 if 2r > m or if 2r = m and q is odd, else q. This includes
++  negative x. M(x,y) = N(x*y,F), D(x,y) = N(x*F,y). All // operations
++  round down, including on a negative product. Root means floor integer
++  square root. Never fuse or reassociate rounded operations. Raw sums
++  and products have no implied rescaling. Clamp cosine to [−F,F].
++- The ordered species tuple uses H=0, O=1, N=2, C=3. Here N with arguments
++  denotes rounding. Site ids default to 0 through n−1. A component cut
++  out of a larger graph keeps its original distinct nonnegative integer ids
++  in this tuple. Require 0 ≤ seed < 2^64 − max(ids, default=0), one id per
++  site, and temperature in {2000,2500,3000} K. Reject invalid tags, types,
++  duplicate ids or lengths. Integer inputs exclude booleans.
++
++## Graph and composition
++
++Use an even cubic side 7Q ≤ box < 28Q, coordinates modulo box. For i < j
++compute each axis of d as (x_i − x_j + box//2) mod box − box//2. Include
++the edge iff d·d ≤ (N(252Q,100)+1)^2. Read the home cell and its 26
++periodic neighbours once per distinct cell. With box//(7Q) cells per
++axis they span this local box. For a finer edge search use box//10823317587
++cells per axis, key floor(x*count/box), the same deduplication and cutoff.
++Use only supplied edges thereafter. Missing edges contribute nothing.
++Compute all rows before endpoint sums. Pass endpoint summaries along
++incident edges to evaluate competitors, then send slope increments back
++on those same edges. There is no global capacity pool or bond-history
++filter. A four-site term can use relative coordinates assembled along a
++local path. Do not extend this single-neighbourhood frame rule by silently
++truncating its stars.
++
++Each nitrogen gets a persistent sheet. Form bytes [2,1,1] followed by
++temperature (2 bytes), seed + its permanent id (8) and attempt (8), all
++unsigned little-endian. For attempts 0 through 2^64−1 use BLAKE2b with
++digest size 16 and personalization ASCII `st-rm34-sheet`. Read the digest
++as unsigned little-endian w. Retry if w ≥ 2^128 − (2^128 mod 6), failing
++on exhaustion. Residue w mod 6 of 0 selects sheet 2, 1 or 2 selects 4,
++and 3 through 5 select 6. Other species have mark −1.
++
++A is G less every N–O edge at a sheet-6 N. H0 is the subset of G with
++both endpoints in {H,O}. Add energies and kicks componentwise as follows.
++
++    pairs(sp,A)
++    + HOCO saddle and basin corrections on A
++    + TRANSFER(sp,H0) − ordinary_pairs(sp,H0)
++    + removed-edge repulsions and open N–O–O barriers on G
++
++For empty H0 the third line vanishes. Keep only the bonds of pairs(sp,A).
++This is also law 23 minus ordinary_pairs(sp,A) plus pairs(sp,A).
++All three pair uses, including the isolated HOCO subtraction described
++below, have the same radial data. A Q40 energy subtotal becomes Q59 by
++multiplying by 2^19. Never apply this conversion twice to TRANSFER or
++scale a projected kick by the energy conversion.
++
++## Pair data and table compiler
++
++| kind | elements | De (eV) | re (Å) | frequency (cm^-1) | lo | hi | nu |
++|---:|:---|---:|---:|---:|---:|---:|---:|
++| 0 | HH | 4.7446 | 0.74144 | 4401.21 | 110 | 170 | 0 |
++| 1 | HO | 4.621 | 0.96966 | 3737.76 | 130 | 180 | 0 |
++| 2 | OO | 5.213 | 1.20752 | 1580.19 | 160 | 200 | 0 |
++| 3 | NH | 3.598039 | 1.03621 | 3282.27 | 135 | 185 | 1 |
++| 4 | NO | 6.624661 | 1.15077 | 1904.204 | 150 | 200 | 2 |
++| 5 | NN | 9.905180 | 1.097685 | 2358.57 | 145 | 200 | 1 |
++| 6 | CH | 3.643156400 | 1.1199 | 2858.5 | 140 | 190 | 1 |
++| 7 | CO | 11.245021420 | 1.128323 | 2169.81358 | 150 | 200 | 1 |
++| 8 | CN | 7.851834 | 1.17182 | 2068.59 | 150 | 200 | 1 |
++| 9 | CC | 6.359316 | 1.24253 | 1854.71 | 160 | 200 | 1 |
++
++Kinds are unordered. lo and hi are in 0.01 Å and nu is the integer
++occupancy multiplier for the hydrogen rule. Only the immutable table
++compiler uses Decimal. Use precision 70, round half even, Emin −999999,
++Emax 999999, clamp 0, exact decimal inputs, and correctly rounded exp
++and sqrt. Use species masses (1.00794,15.9994,14.003074,12) in u,
++1.66053906660e−27 kg/u, 1.602176634e−19 J/eV, and
++2.99792458 = light speed in cm/s times 10^-10 m/Å numerically.
++
++    mu = mass_i * mass_j / (mass_i + mass_j)
++    a = 2 * 3.14159265358979323846264338327950288 * 2.99792458 * frequency
++        * sqrt(mu * 1.66053906660e-27 / (2 * De * 1.602176634e-19))
++    for k = 0 .. 2*hi inclusive:
++        g = exp(-a * (k/200 - re))
++        t = max(0, (k - 2*lo)/(2*(hi-lo)))
++        w = 1 - t^3 * (10 - 15*t + 6*t*t)
++        dw = -30*t*t*(1-t)^2 / (2*(hi-lo))
++        R = De*g*g
++        A = 2*De*g
++        knot = (w*R, (dw-a*w/100)*R, w*A, (dw-a*w/200)*A)
++
++Each knot entry is multiplied by F then rounded to the nearest integer
++with ties to even. The derivative entries are per knot. At integer
++r = root(d·d) take k,t = divmod(200*r,Q). Return four zeroes for k ≥ 2*hi.
++For each of the two value/derivative pairs (x,u) at k and (y,v) at k+1 use
++
++    c = 2*(x-y) + u + v
++    h = 3*(y-x) - 2*u - v
++    value = max(0, x + ((u + ((h + (c*t // Q))*t // Q))*t // Q))
++    slope = 200 * (u + ((2*h + (3*c*t // Q))*t // Q))
++
++Return (R,A,R',A') in that order. Drop a row only if all four integers
++are zero. Stars I[k] contain the remaining incident edges. This filtering
++is local to pair computations. The longer original graph still drives
++HOCO and the inherited terms.
++
++For each kind let depth0 = roundEven(De*F) from exact decimals.
++Alpha is the interpolated A at r = N((re*10^9)*Q,10^9), where re*10^9
++is an exact integer. In kind order, Alpha (Q40 eV) is
++
++    10433485737874 10161686465174 11463508232149 7912171434309 14567783600812
++    21781721172818 8011385646445 24728063615160 17266365561665 13984283774970
++
++## Sigma reservation and pi sharing
++
++Use a weight (x,g) with Q40 value x and a Q40 derivative g[f] for each
++retained edge length in Å. An absent derivative is zero. A constant
++has zero derivatives. Add and subtract componentwise. Scaling by fixed
++c applies M(c,.) separately to the value and every derivative. Product
++P(X,Y) has x=M(X.x,Y.x) and g[f]=M(Y.x,X.g[f])+M(X.x,Y.g[f]).
++All gradient products below round in exactly that order.
++
++Switch L(T) returns constant 0 for T.x ≤ 0 or constant F for T.x ≥ F.
++In between, for t=T.x the value is M(M(t,t),3F−2t) and each derivative
++is M(6*M(t,F−t),T.g[f]). For every retained edge e define contact s[e]
++by applying L to a weight of value N((hi*Q−100*r)*F,(hi−lo)*Q) with
++sole derivative N(−100*F,hi−lo) on e.
++
++Capacities V are C=4, N=3, O=2. Promote exactly CC, CN, CO and NN.
++For each promoted e=(i,j), work as if e itself were present at unit
++contact, including in the taper.
++
++    for k in (i,j):
++        free = V[k]*F − sum(s[f] for f in I[k] excluding e)
++        slot[e,k,m] = L(free − m*F) for m=0,1,2
++    mix[e] = L(sum of those other contacts over both ends,
++               omitting f only when e and f are both CO)
++    want[e] = P(slot[e,i,1],slot[e,j,1]) + P(slot[e,i,2],slot[e,j,2])
++
++The CO exemption applies only to mix. A CO neighbour always spends
++capacity. After finishing every want, compute a ration at each end k.
++
++    supply = slot[e,k,1]+slot[e,k,2]
++    demand = want[e] + sum(P(s[f],want[f]) for promoted f in I[k] except e)
++    if supply.x >= demand.x: ration[k] = constant F  (includes zero/zero)
++    else:
++        z = D(supply.x,demand.x)
++        ration[k].x = z
++        ration[k].g[f] = D(supply.g[f] − M(z,demand.g[f]),demand.x) for each f
++
++    support = P(slot[e,i,0],slot[e,j,0])
++    allowed = P(want[e],P(ration[i],ration[j]))
++    depth = constant N(sigma*F,1000) + scale(allowed,N(2770*F,1000))
++    t = root(depth.x*F*F // depth0)
++    dt = N(F*F*F,2*depth0*t)
++    amp = weight(t, {f: M(dt,depth.g[f])})
++    target = P(support,amp)
++
++Here sigma is 1710 meV for NN and 3940 meV otherwise. Each allowed
++pi slot contributes 2770 meV. Store mix, target and support per edge.
++For unpromoted edges all three weights are constant zero.
++
++## Pair energy, overfill, slopes and census
++
++Initialize factor and extra to zero per retained edge. Accumulate across
++all edges before projecting any slope. For nu > 0 use the table above,
++including nu=1 for every promoted kind. For each such edge compute
++
++    tau = D(A,Alpha)
++    if tau >= F: w,w' = F,0
++    else: u=F−tau, u2=M(u,u), w=F−M(u2,u), w'=3*u2
++
++Use C and N only as hydrogen centres. First sum used[k] = Σ nu[f]*w[f]
++over I[k]. Every incident edge there has nonzero nu. There is no greedy
++choice or clipping of the total. For CH and NH take k as centre and h as
++hydrogen. The overfill sees the current edge. The bonus excludes it.
++
++    E = used[k] − V[k]*F
++    if E <= 0: psi,dpsi = 0,0
++    elif E < F//2: psi,dpsi = 4*N(E*E,F),8*E
++    else: psi,dpsi = 4*(E−F//4),4*F
++    m = V[k]−1
++    x = used[k]−w[e]
++    beta = N(118408799*F,10^9) on C or N(94220757*F,10^9) on N
++    if x >= m*F: g,dg = F+beta,0
++    else:
++        q = F−N(x,m)
++        g,dg = F+M(beta,F−M(q,q)), M(beta,N(2*q,m))
++    n = root(sum(A[f]^2 for f in I[h]) + A[e]*M(A[e],psi))
++    b = D(A[e],n) if n else 0
++    share = M(g,b)
++    linked = 2*A[e] > n
++    if n:
++        sb = M(share,b)
++        big = M(sb,b)
++        factor[e] += 2*share − M(big,F+psi) − N(M(big,M(dpsi,M(tau[e],w'[e]))),2)
++        for f in I[h] except e:
++            factor[f] -= M(D(A[f],n),sb)
++        for f in I[k] except e:
++            rho = M(D(A[e],Alpha[kind[f]]),w'[f])
++            factor[f] += nu[f]*(M(dg,M(rho,b)) − N(M(big,M(dpsi,rho)),2))
++
++For every other e let J be the union I[i] ∪ I[j], with e present once.
++For HO alone remove all CO edges from J. Read l=mix[e], T=target[e],
++B=support[e]. The following uses scalar .x and edge derivatives .g.
++
++    n = root(sum(A[f]^2 for f in J))
++    b = D(A[e],n) if n else 0
++    share = b + M(l.x,T.x−b)
++    if n:
++        factor[e] += M(F−l.x,2*b) + M(l.x,T.x)
++        for f in J including e:
++            factor[f] -= M(F−l.x,M(D(A[f],n),M(b,b)))
++    for each f:
++        extra[f] -= M(A[e],M(T.x−b,l.g[f]))
++        extra[f] -= M(A[e],M(l.x,T.g[f]))
++    occ = b + M(l.x,B.x−b)
++    linked = (2*occ > F and A[e] > 0) if l.x != 0 else (2*A[e] > n)
++
++Each edge adds R−M(A,share) in Q40. Admit a bond exactly when linked
++and 10000*(d·d) < (lo*Q)^2. The squared comparison uses the original
++components. After all contributions, slope = R'−M(A',factor)+extra.
++For r>0 each axis adds N(−slope*d_axis,4096*r) to i and its exact
++opposite to j. At r=0 skip projection only. Add the bend below, then
++convert the total energy to Q59. This completes pairs.
++
++For ordinary_pairs use the second branch for **all** edges, l=T=B=0,
++the complete two-star union even on HO, and the same bend. This is the
++inherited law-18 pair arithmetic, also used in the isolated basin below.
++
++### O–C–O bend
++
++For each carbon take all CO arms with A>0 and r>0, oriented d=x_C−x_O
++by sign reversal of the given vector where needed. A0=N(44192422881*F,10^9)
++and K=N(12928893272*F,10^9) are Q40 eV. For each arm set t=min(F,D(A,A0)),
++w=M(t,2F−t), w'=M(2*(F−t),D(A',A0)). Each unordered pair i,j adds
++M(W,c) Q40 eV for W=M(K,M(w_i,w_j)), c=clamp(N(F*(d_i·d_j),r_i*r_j)).
++For each order of the pair and each axis use
++
++    h_i = D(d_i_axis,r_i), h_j = D(d_j_axis,r_j)
++    L = M(M(K,M(w'_i,w_j)),c)
++    G = M(L,h_i) + N(Q*M(W,h_j−M(c,h_i)),r_i)
++
++Add N(−G,4096) to C and its negative to oxygen i.
++
++## Nitrogen preparation terms
++
++At each removed edge use the NO radial R and R' alone, with the same
++projection as above. Each remaining NO edge and each OO edge sharing
++its O give one barrier using their respective floor radii r,s. Use Q40
++eV heights 334754177469 (sheet 2) and 665648775152 (sheet 4). These are
++the frozen law-22 heights. Outside 3Q//2 < r < 2Q and s < 2Q (both
++conditions required), the barrier is zero. Otherwise
++
++    u=(4*r−7*Q)*256
++    a=F−M(u,u), a2=M(a,a)
++    v=M(height,M(a2,a)), dr=M(height,−24*M(u,a2))
++    if s <= 3*Q//2: return (v,dr,0)
++    t=(2*s−3*Q)*256
++    x=min(t,F−t), x2=M(x,x)
++    tail=M(M(x2,x),10*F−15*x+6*x2)
++    w=F−tail if t <= F//2 else tail
++    dw=−60*M(x2,M(F−x,F−x))
++    return (M(v,w),M(dr,w),M(v,dw))
++
++Add the Q40 energy once and project the last two outputs separately on
++the NO and OO edges per path, before summing. Convert energies to Q59.
++
++## HOCO corrections on the active graph
++
++For each C, each attached O with a CO edge, each H linked by a supplied
++HO edge to that O and each **other** terminal O with a CO edge at that C,
++enumerate the ordered sites (C, terminal, attached, H). Here existence
++of the graph edges suffices, independent of census or table support.
++Use vectors u=terminal−C, v=attached−C, w=H−attached from the edges,
++reversing sign as needed. Add both saddle corrections and one basin
++correction per ordering. Accumulate Q40 energies and project each term
++individually. All coefficient arrays below are decimal integers in
++10^-8 of their stated physical units. Convert each entry a separately
++to N(a*F,10^8) before use.
++
++### Geometry and common projection
++
++For vectors u,v,w form r_i=root(d_i·d_i) and x=(256*r_0,256*r_1,
++256*r_2,c01,c12,c02), where c_ij=clamp(N((d_i·d_j)*F,r_i*r_j)).
++Compute only after the short-length guards below. The first three
++coordinates have units Å, the last three are dimensionless. For projecting
++a radial array R and angular derivatives B[3..5], use the indicated
++oriented vectors d_i = position_head − position_tail. For each axis,
++
++    h_i = D(d_i_axis,r_i)
++    g = M(R[i],h_i)
++    for l,(a,b) in [(3,(0,1)),(4,(1,2)),(5,(0,2))] with i in (a,b):
++        dc = h_(a+b−i) − M(x[l],h_i)
++        g += D(M(B[l],dc),x[i])
++
++Add N(−g,4096) at head and its opposite at tail. Additional vectors
++i=3..5 in the basin have no angular contributions.
++
++Define rise(X,l,h) with endpoints in 0.01 Å. Put a=N(l*F,100),
++b=N(h*F,100). Return (0,0) at X≤a, (F,0) at X≥b. Inside return
++(M(M(t,t),3F−2t),N(6*t*(F−t),b−a)) for t=D(X−a,b−a).
++Fall means (F−value,−derivative) using this same rise.
++
++### Two saddles
++
++Skip both saddles if any r ≤ Q//4, r_0 ≥ 2Q or 10*r_2 ≥ 18Q.
++Coefficients for q=1 and 2 respectively are six reference coordinates,
++an energy in eV, six first derivatives, curvatures on 3,4,q, and width
++in Å. Derivatives are eV per coordinate unit or squared unit as appropriate.
++
++    112942951 212971580 96742378 -55016935 5170371 -86238199
++    -2534610 -13086757 0 10978040 5832130 4876661 9619872
++    23009327 16087725 -223959423 38914740
++
++    116518619 120788115 133120463 -92021102 42386662 -3552561
++    36891952 -112794179 -57536571 71078893 -519462884 -42986026 -38958094
++    4039702087 33672663 -810407671 36378085
++
++For each converted row a use delta=x−a[0:6], width=a[16]. Skip the row
++if abs(delta[q]) ≥ width. Slices exclude the upper endpoint.
++
++    G = a[7:13] copied
++    E = a[6] + sum(M(G[i],delta[i]) for i=0..5)
++    for i,k in ((3,a[13]),(4,a[14]),(q,a[15])):
++        E += N(M(k,M(delta[i],delta[i])),2)
++        G[i] += M(k,delta[i])
++    z = D(delta[q],width)
++    y = F−M(z,z)
++
++In order apply windows at indices 0,1,2,q. For the first three, if
++x[i] < F//2 use rise(x[i],25,50), else use (F,0) at i=q or fall
++at the respective endpoints (150,200), (150,174), (130,180) otherwise.
++The final window at q is (M(M(y,y),y),D(−6*M(z,M(y,y)),width)).
++For each window (t,dt) scale every G component by M(G[j],t),
++then add M(E,dt) to G[i], then set E=M(E,t). Add E once. Project
++G[0:3] and G[3:6] onto (u,v,w) for this row.
++
++### Four-site basin
++
++Build unwrapped local positions (0,u,v,v+w). Use all six vectors in the
++order (1,0),(2,0),(3,2),(3,0),(2,1),(3,1), head first. Compute their
++floor lengths r_i and X_i=256*r_i. For indices 0..5 take rise(X_i,l,h)
++with endpoint pairs (80,95),(85,100),(55,70),(128,161),(158,198),(133,165).
++For i<3 only, if this rounded value equals F replace the entire window by
++fall(X_i,l,h) with pairs (142,165),(165,204),(110,132). A zero final value
++at any index suppresses the entire basin. Otherwise use the same x as for
++the saddles and form OLD on these four ordered sites. OLD consists of
++ordinary_pairs on the six unwrapped edges (use reversed signs for i<j)
++including the bend, **plus both saddles for every eligible ordering on
++these six edges**, including the swapped oxygens. No basin recursion,
++H/O replacement, or bond-order modification enters OLD. Keep its Q40
++energy and already rounded kicks.
++
++Basin coefficients, flattened in the following order, are two sets of
++five rest coordinates and five curvatures, five polynomial coefficients
++in eV, two sets of five shifted rest coordinates, and one eV offset.
++Coordinate units and curvature units are the same as for the saddles.
++
++    117630346 133927676 96068227 -60313029 30614576
++    8323027563 3809264977 5094114694 1370803613 461122454
++    118149153 132640570 97020803 -64658574 31068248
++    7870252435 3029567736 4653855421 1604522593 574674757
++    -87985768 4450946 -38141681 -613222 1650788
++    112942951 212971580 96742378 -55016935 5170371
++    116518619 120788115 133120463 -92021102 42386662
++    -1586602142
++
++For the converted array a take the following steps sequentially.
++
++    c,d,g = x[3:6]
++    m,n = F−M(c,c),F−M(d,d)
++    p = M(m,n)
++    if p < N(F,25): den,slope = N(F,10)+N(5*p,2),5*F//2
++    else: den=root(p*F), slope=D(F//2,den)
++    z=clamp(D(g−M(c,d),den))
++    E,dz = a[24],0
++    for k = 23,22,21,20:
++        dz = E+M(z,dz)
++        E = a[k]+M(z,E)
++    E += a[35]
++    alpha,da = rise(x[1],138,204)
++    beta,db = rise(x[2],99,132)
++    mix = N(F+z,2)
++    G = six zeroes
++    for i = 0..4:
++        rest = a[i]+M(mix,a[i+10]−a[i])
++        K = a[i+5]+M(mix,a[i+15]−a[i+5])
++        rs = a[i+25]−rest if i in (0,3,4) else 0
++        rest += M(alpha,rs)
++        rh = a[i+30]−rest if i != 2 else 0
++        y = x[i]−rest−M(beta,rh)
++        half = N(M(y,y),2)
++        cost = M(K,half)
++        weight = F
++        if y>0 and i in (1,2):
++            depth = (4+i)*F//4
++            scale = D(depth,depth+cost)
++            cost = M(cost,scale)
++            weight = M(scale,scale)
++        E += cost
++        gy = M(M(K,y),weight)
++        G[i] += gy
++        G[2] -= M(gy,M(db,rh))
++        gr = gy if i==2 else M(gy,F−beta)
++        G[1] -= M(gr,M(da,rs))
++        if i in (0,3,4): gr=M(gr,F−alpha)
++        dz += N(M(M(half,weight),a[i+15]−a[i+5])−M(gr,a[i+10]−a[i]),2)
++    G[5] = D(dz,den)
++    dp = M(M(G[5],z),slope)
++    G[3] += M(dp,M(2*c,n))−M(G[5],d)
++    G[4] += M(dp,M(2*d,m))−M(G[5],c)
++    E -= OLD_energy_Q40
++    R = [G[0],G[1],G[2],0,0,0]
++    W = F
++    for i = 0..5, using its final window t,dt:
++        R = [M(v,t) for v in R]
++        R[i] += M(E,dt)
++        E = M(E,t)
++        W = M(W,t)
++
++Add E, then for each noncarbon site and axis subtract M(OLD_kick,W)
++at the site and add the same integer at carbon. Finally project on the
++six oriented vectors with R and angular B[l]=M(G[l],W) for l=3,4,5.
++
++## Inherited TRANSFER on the H/O subgraph
++
++This section defines the **replacement** H/O contribution (law 9), evaluated
++on H–H, H–O and O–O edges only. Use the original indices, giving all other
++sites zero kick. Its energy is already in U units per eV. Its bond list
++does not enter the census. Variables in this section are local.
++
++### Wells and edge list
++
++Use S = 2^96. Table columns are equilibrium radius b in 10^-5 Å, depth D
++in meV, inverse length a in 0.01 Å^-1 and taper limits l,h in 0.01 Å.
++
++    kind             b     D    a    l    h
++    0  HH        74144  4478  200  105  140
++    1  HO        96966  4411  230  125  168
++    2  OO       120752  5117  255  160  200
++    3  OO + H   133100  2789  255  160  200
++    4  OO + 2H  145180  2114  255  160  200
++
++The edge kind is the sum of the species codes (0, 1 or 2). Keep an input
++edge with Q32 displacement d iff 10000 dot(d,d) <= (h Q + 100)^2 for that
++kind. This includes a one-coordinate-unit halo. Build both endpoint stars
++from this fixed list, including zero-weight edges. An outward arm from site
++i on edge (i,j), i < j, is −d, and from j it is d. Compute the Q96 radius
++r = isqrt(dot(d,d) × 2^128) directly. For any table row at r the well
++returns (E,w) in S units per eV and S units per unit occupancy.
++
++    if 100r <= l S: T = S
++    if 100r >= h S: return (0,0)
++    if l S < 100r < h S:
++        t = (100r − l S) // (h − l)
++        T = S − (t^3 (10 S^2 − 15 t S + 6 t^2)) // S^4
++    z = r − N(b S,100000)
++    g = S − N(a z,102400)
++    repeat exactly ten times: g = g^2 // S
++    L = N(T (g − S)^2,S^2)
++    E = N(D (L − T),1000)
++    w = T if z <= 0 else T − L
++
++Use the edge kind's well unless a conditional O–O row is requested.
++
++### Angles
++
++Use Q32 vectors, f = (Q // 4)^2 and a dot product denoted by a centered dot.
++Both angle functions return S units per eV. The cosine targets below are
++dimensionless billionths. Take one square root of the product in each case.
++
++    bend(u,v):
++        m = isqrt(max(u·u,f) max(v·v,f))
++        e = N((u·v) S,m) − N(−250380004 S,10^9)
++        return N(2 e^2,S)
++    twist(u,v,p):
++        Dp = p·p, A = u·p, B = v·p
++        m = isqrt(max((u·u) Dp − A^2,f^2) max((v·v) Dp − B^2,f^2))
++        e = N(((u·v) Dp − A B) S,m) − N(−401947777 S,10^9)
++        return N(e^2,10 S)
++
++### Pair energy
++
++Add N(E U,S) once per edge, except for an O–O edge (i,j) of nonzero w
++where at least one endpoint has degree greater than one. For this exception
++use the following entire pair contribution instead.
++
++At each O endpoint take all incident H arms of nonzero occupancy. Make
++choices of no H (ID −1, zero vector) and of each individual H (atom ID and
++outward O-to-H vector). With m such arms, a choice has weight
++N(product,S^(m−1)), multiplying its selected arm's w and every other
++arm's (S−w) as **one exact product**. For the empty choice every factor
++is (S−w). With m = 0 give the sole empty choice weight S. Do not renormalize.
++
++    p = outward vector i to j
++    core = E + N(5117 w,1000)
++    total = core S^2
++    for every pair of choices (h,x,u) at i and (k,y,v) at j
++        # entries are H ID, weight, vector
++        if h == k:
++            if h == −1: total += x y (E − core)
++            continue
++        both = (h >= 0 and k >= 0)
++        (V,W) = well(row 4 if both else row 3, same O–O radius r)
++        angle = 0
++        if h >= 0: angle += bend(u,p)
++        if k >= 0: angle += bend(v,−p)
++        if both: angle += twist(u,v,p)
++        total += x y (V − core + N(W angle,S))
++    add N(total U,S^3)
++
++### Star energy and transfer term
++
++For each unordered pair of distinct edges at a center, let u,v be their
++outward arms and P the exact product of their two occupancies. Add the
++following contributions independently in U units. All penalty and transfer
++coefficients here are in meV.
++
++* At H add N(c P U,1000 S^2), with c = 4800 for unlike neighbors and
++  5000 for like neighbors. For unlike neighbors **also** add the transfer
++  term below. Use x = HH occupancy, y = HO occupancy and z = S − y.
++
++      N(U x y (−139 S^2 + 1996 S z − 406 z^2),1000 S^4)
++
++* At O with two O neighbors add N(5800 P U,1000 S^2). With two H neighbors
++  add N((1000 bend(u,v) − 691 S) P U,1000 S^3). With unlike neighbors the
++  pair contributes zero here.
++* In addition, for every unordered triple of H arms at O, add
++  N(6500 w1 w2 w3 U,1000 S^3), using their three occupancies.
++
++### Graph differences
++
++Sum the rounded pair, star and transfer contributions to get V in U units.
++For each retained edge (i,j) and Cartesian component k, perturb **only**
++d[k] on that edge by −1 and +1 Q32 integer unit, holding every other
++displacement and the retained list fixed. Recompute all affected wells,
++vectors, weights and terms. Add V(−1) − V(+1) to kick[i][k] and its
++negative to kick[j][k]. There is no additional division or shift. Restore
++the unperturbed input between probes. Equivalently, recompute just that
++edge's pair, both endpoint stars including transfer terms, and, for an
++HO edge, every O–O pair at its O atom. Even an edge of zero central
++occupancy gets both probes.
++
++## Staggered frames and commitments
++
++Use exact tuples of integer triples for positions and momenta, one per
++site in order. Empty is legal. Positions lie in [0,box), staggered p fits
++signed 64 bits, tick fits unsigned 64 bits. Validate after every step.
++Mass m in 1/1024 u is (1032,16383,14339,12288) in species order. The
++velocity scale of p is 16Q*m per Å per coarse step. A coarse step is
++eight fine ticks, duration sqrt((1.66053906660e−17/1.602176634e−19)/2^14)
++fs for reporting. Site indices are permanent in a frame.
++
++At x take J from evaluate. Set p_new=p+2J and drift each coordinate by
++N(p_new,128*m). Reject a drift triple of squared norm > Q^2. Wrap x
++plus drift mod box and advance tick by one. Undo by subtracting the drift
++using current p, wrapping, then subtracting twice the kick at the restored
++x and decrementing tick. Keep species, box, seed and temperature unchanged.
++
++    E = potential/U + Σ p_i·(p_i+2J_i)/(1024*U*m_i)   in eV
++    DEN = 1024*U*lcm(1032,16383,14339,12288)
++    A = DEN*E   exact integer
++
++Genesis requires the exact law-28 frame type at tick zero and a band in
++[0,1/10] eV given as int or Fraction, stored as a reduced Fraction.
++Coarse start first transforms p to 16p+7J. Fine genesis accepts p as is.
++Reference is A of the fine genesis frame. A boundary has tick divisible
++by 8, height tick//8, integer reference and exact band. Audit every
++boundary and the eight following fine steps in order, retaining all nine
++A values. At tick zero require A=reference. Require |A−reference| ≤
++DEN*band and exact componentwise equality of total p to the parent at
++each sample. Reject a failure. Return the final boundary with unchanged
++reference and band, the parent boundary root and the nine integers.
++Verify the exact types, receipt encoding and parent, then require exact
++replay equality. Undo eight fine steps from the receipt child and verify
++the reconstructed parent against the receipt.
++
++Define H as BLAKE2b digest size 32, personalized by the law-28 domain
++above. Strings below are ASCII without NUL, hashes inside hashes are raw
++bytes, external representation is lowercase hexadecimal. Concatenate in
++the displayed order. Fixed fields are little endian, unsigned unless
++marked. I(v) is one sign byte (1 for negative, 0 otherwise), u64 byte
++length of the magnitude then minimal little-endian magnitude (empty for 0).
++
++    geometry = H(u64(ruleset), u64(28), u64(box), u64(tick), u64(n),
++                 bytes(sp), all x then all p in site/axis order as signed i64)
++    prepared = H("mixed", geometry, u64(seed), u16(temperature))
++    frame = H("bond-order", prepared)
++    state = H("state", frame, I(reference), I(band.numerator), I(band.denominator))
++    receipt = H("receipt", parent_state, child_state,
++                one byte 8 per site, I(A_0), ..., I(A_8))
++
++## Worked checks
++
++Use box=20Q, coordinates box//2 + N(v*Q,1000) per listed millångström
++component, ordinary site ids, seed 7 and 2000 K unless specified.
++
++1. CCCH at (0,0,0), (1310,20,0), (3100,70,0), (−1520,10,10)
++   has potential −6529751411221069824 and only link (0,1). Kicks are
++   (−743903374,42377603,16182236), (1096776249,52368119,0),
++   (−2812572793,−78563486,0), (2459699918,−16182236,−16182236).
++2. COOH at (0,0,0), (1176,0,0), (−805,1070,0), (−1520,465,90)
++   has pair potential −10411897889824440320 and full potential
++   −12156390475738364338. Full kicks are (−189752591,1546802873,−61615728),
++   (274536789,−12536590,−20803046), (925999168,−2512638985,82196385),
++   (−1010783366,978372702,222389). Links are (0,1),(0,2),(2,3).
++3. CCHH on the x axis at 0,1200,−1060,2260 with zero y,z offsets,
++   seed 29, 2500 K, zero coarse momenta and tick 0 gives these roots in
++   order for the original frame, coarse-start boundary at band 1/10 eV
++   and first receipt.
++
++       9869b90058b7901b07eb40023811410b640cc2be51fa6267a912a99845cba26f
++       70f352f965d52f27cf5db5a13ae2055c529f95bc353dbec4104c3cd57df865d5
++       fbdd5cedad4e585669fbc267f93f7571395733f331f5a8c38e601a8d9e617de4
++
++The census is a diagnostic. This specification makes no assertion that
++the model gives correct reaction rates or arbitrarily accurate dynamics.
+diff --git a/experiments/nb_mutants.py b/experiments/nb_mutants.py
+new file mode 100644
+index 0000000..2e2687e
+--- /dev/null
++++ b/experiments/nb_mutants.py
+@@ -0,0 +1,77 @@
++"""NB. Run one isolated single edit or a pristine control. See runs/2027-01-01_nb.md."""
++
++from __future__ import annotations
++
++import argparse
++import hashlib
++import os
++import shutil
++import subprocess
++import sys
++from pathlib import Path
++from tempfile import TemporaryDirectory
++
++ROOT = Path(__file__).resolve().parents[1]
++MODEL = Path("src/simtheory/contracts/reactive_md/bond_order.py")
++TEST = Path("tests/test_bond_order_valence.py")
++PIN = "586407aa015ff15e685bc48e45d3f3e600b18427439e8fa3620fa08622e35f2c"
++EDITS = {
++    "M01": ("3940, 2770, 1710", "3941, 2770, 1710"),
++    "M02": ("3940, 2770, 1710", "3940, 2771, 1710"),
++    "M03": ("3940, 2770, 1710", "3940, 2770, 1711"),
++    "M04": ("b.O: 2", "b.O: 3"),
++    "M05": ("(CC, CN, CO, NN)", "(CC, CO, NN)"),
++    "M06": ("if kind != CO or kinds[f] != CO:", "if True:"),
++    "M07": ("free = free - s[f]", "free = free - _ONE"),
++    "M08": ("u[1] * w[1] + u[2] * w[2]", "u[1] * w[1]"),
++    "M09": ("s[f] * demand[f]", "demand[f]"),
++    "M10": ("_ration(p + q, total)", "_ONE"),
++    "M11": ("supply - demand.scale(ratio)", "supply"),
++    "M12": ("6 * _mul(t.x, F - t.x)", "5 * _mul(t.x, F - t.x)"),
++    "M13": ("b.nearest(-100 * F, hi - lo)", "b.nearest(100 * F, hi - lo)"),
++    "M14": ("t = isqrt(depth.x * F * F // _depth(kind))",
++            "t = 1 + isqrt(depth.x * F * F // _depth(kind))"),
++    "M15": ("depth.scale(dt).grad", "{}"),
++    "M16": ("support * _Weight(t, depth.scale(dt).grad)", "_Weight(t, depth.scale(dt).grad)"),
++    "M17": ("1 if k in PROMOTED else v.NU[k]", "v.NU[k]"),
++    "M18": ("v.ramp(used[k] - v.CENTRES", "v.ramp(used[k] - full[e][0] - v.CENTRES"),
++    "M19": ("if kinds[f] != CO}", "if True}"),
++    "M20": ("support.x - base", "target.x - base"),
++    "M21": ("10000 * b.dot(edges[e], edges[e]) <", "10000 * b.dot(edges[e], edges[e]) <="),
++    "M22": ("sheets[i if sp[i] == air.N else j] == 6", "sheets[i if sp[i] == air.N else j] == 4"),
++    "M23": ("extra[f] -= _mul(a, _mul(target.x - base, slope))", "extra[f] += _mul(a, _mul(target.x - base, slope))"),
++    "M24": ('b"bond-order" + bytes.fromhex', 'b"valence" + bytes.fromhex'),
++}
++
++
++def run(name: str) -> int:
++    source = (ROOT / MODEL).read_text(encoding="utf-8")
++    if hashlib.sha256(source.encode()).hexdigest() != PIN:
++        raise ValueError("unexpected law-28 source")
++    if name != "control":
++        before, after = EDITS[name]
++        if source.count(before) != 1:
++            raise ValueError(f"ambiguous mutation {name}")
++        source = source.replace(before, after)
++    compile(source, str(MODEL), "exec")
++    with TemporaryDirectory(prefix="nb-") as temp:
++        base = Path(temp)
++        for directory in ("src/simtheory", "src/simtheory/contracts", "src/simtheory/contracts/reactive_md"):
++            (base / directory).mkdir(parents=True, exist_ok=True)
++            for path in (ROOT / directory).glob("*.py"):
++                shutil.copyfile(path, base / directory / path.name)
++        (base / MODEL).write_text(source, encoding="utf-8")
++        (base / TEST.parent).mkdir()
++        shutil.copyfile(ROOT / TEST, base / TEST)
++        shutil.copyfile(ROOT / "pyproject.toml", base / "pyproject.toml")
++        env = dict(os.environ, PYTHONPATH=str(base / "src"), PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTHONHASHSEED="0")
++        args = [sys.executable, "-B", "-m", "pytest", "-q", "--tb=short", str(TEST)]
++        print(name, "model", hashlib.sha256(source.encode()).hexdigest(),
++              "tests", hashlib.sha256((base / TEST).read_bytes()).hexdigest(), flush=True)
++        return subprocess.run(args, cwd=base, env=env, check=False).returncode
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("case", choices=["control", *EDITS])
++    raise SystemExit(run(parser.parse_args().case))
+diff --git a/impl/bond_order_ref.py b/impl/bond_order_ref.py
+new file mode 100644
+index 0000000..a3cee95
+--- /dev/null
++++ b/impl/bond_order_ref.py
+@@ -0,0 +1,1092 @@
++"""Single-frame BOND_ORDER_VALENCE v0.1, using integer arithmetic after setup.
++
++Displacements always have their first index as head, i.e. x[i] - x[j].
++All graph operations work on the supplied edges, even for incomplete stars.
++"""
++
++from __future__ import annotations
++
++from collections.abc import Iterable, Sequence
++from dataclasses import dataclass
++from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
++from hashlib import blake2b
++from itertools import combinations, product
++from math import isqrt, prod
++
++Vector = tuple[int, int, int]
++Edge = tuple[int, int]
++Graph = dict[Edge, Vector]
++Species = tuple[int, ...]
++Stars = list[list[Edge]]
++Kicks = list[list[int]]
++Window = tuple[int, int]
++
++Q = 1 << 32
++F = 1 << 40
++U = 1 << 59
++S = 1 << 96
++HYDROGEN, OXYGEN, NITROGEN, CARBON = range(4)
++HH, HO, OO, NH, NO, NN, CH, CO, CN, CC = range(10)
++_PROMOTED = (CC, CN, CO, NN)
++_CAPACITY = (0, 2, 3, 4)
++_ORIGIN = (0, 0, 0)
++
++
++@dataclass(frozen=True, slots=True)
++class Result:
++    potential: int
++    kick: tuple[Vector, ...]
++    bonds: tuple[Edge, ...]
++
++
++def _round(x: int, m: int) -> int:
++    """Nearest integer to x/m, with even ties for either sign of x."""
++    q, r = divmod(x, m)
++    if 2 * r > m or (2 * r == m and q % 2):
++        return q + 1
++    return q
++
++
++def _mul(x: int, y: int) -> int:
++    return _round(x * y, F)
++
++
++def _div(x: int, y: int) -> int:
++    return _round(x * F, y)
++
++
++def _clamp(x: int) -> int:
++    return max(-F, min(F, x))
++
++
++def _dot(a: Vector, b: Vector) -> int:
++    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
++
++
++def _length(d: Vector) -> int:
++    return isqrt(_dot(d, d))
++
++
++def _negative(d: Vector) -> Vector:
++    return -d[0], -d[1], -d[2]
++
++
++def _difference(x: Vector, y: Vector) -> Vector:
++    return x[0] - y[0], x[1] - y[1], x[2] - y[2]
++
++
++def _sum_vectors(x: Vector, y: Vector) -> Vector:
++    return x[0] + y[0], x[1] + y[1], x[2] + y[2]
++
++
++def _cos(a: Vector, b: Vector, ra: int, rb: int) -> int:
++    return _clamp(_div(_dot(a, b), ra * rb))
++
++
++def _vector(graph: Graph, i: int, j: int) -> Vector:
++    return graph[i, j] if i < j else _negative(graph[j, i])
++
++
++def _other(edge: Edge, site: int) -> int:
++    return edge[1] if edge[0] == site else edge[0]
++
++
++def _first(sp: Species, edge: Edge, tag: int) -> Edge:
++    return edge if sp[edge[0]] == tag else (edge[1], edge[0])
++
++
++def _incident(n: int, edges: Iterable[Edge]) -> Stars:
++    stars: Stars = [[] for _ in range(n)]
++    for edge in edges:
++        for site in edge:
++            stars[site].append(edge)
++    return stars
++
++
++def _integer_tuple(values: tuple[int, ...], n: int) -> bool:
++    return type(values) is tuple and len(values) == n and all(type(v) is int for v in values)
++
++
++def _check_species(sp: Species) -> None:
++    if type(sp) is not tuple or any(type(a) is not int or not 0 <= a <= 3 for a in sp):
++        raise ValueError("expected a tuple of species codes 0 through 3")
++
++
++def _check_graph(sp: Species, graph: Graph) -> None:
++    if type(graph) is not dict:
++        raise ValueError("expected a dictionary of displacements")
++    for edge, d in graph.items():
++        if not _integer_tuple(edge, 2) or not 0 <= edge[0] < edge[1] < len(sp):
++            raise ValueError("edge must have two ordered site indices")
++        if not _integer_tuple(d, 3):
++            raise ValueError("expected an integer displacement triple")
++
++
++def neighbours(box: int, x: tuple[Vector, ...]) -> Graph:
++    """Use periodic cells at least as wide as the outer radius plus its halo."""
++    if type(box) is not int or not 7 * Q <= box < 28 * Q or box % 2:
++        raise ValueError("invalid cubic side")
++    if type(x) is not tuple or any(not _integer_tuple(v, 3) for v in x):
++        raise ValueError("expected a tuple of integer position triples")
++
++    cutoff = _round(252 * Q, 100) + 1
++    count = box // 10823317587
++    cells: dict[Vector, list[int]] = {}
++    for site, (a, b, c) in enumerate(x):
++        key = (a % box * count // box, b % box * count // box, c % box * count // box)
++        cells.setdefault(key, []).append(site)
++
++    half = box // 2
++    graph: Graph = {}
++    for home, in_cell in cells.items():
++        a, b, c = home
++        nearby = {((a + i) % count, (b + j) % count, (c + k) % count) for i, j, k in product((-1, 0, 1), repeat=3)}
++        for key in nearby:
++            if key < home or key not in cells:
++                continue
++            candidates = combinations(in_cell, 2) if key == home else product(in_cell, cells[key])
++            for left, right in candidates:
++                i, j = (left, right) if left < right else (right, left)
++                dx, dy, dz = _difference(x[i], x[j])
++                d = (
++                    (dx + half) % box - half,
++                    (dy + half) % box - half,
++                    (dz + half) % box - half,
++                )
++                if _dot(d, d) <= cutoff * cutoff:
++                    graph[i, j] = d
++    return graph
++
++
++def _sheet(temperature: int, address: int) -> int:
++    header = bytes((2, 1, 1)) + temperature.to_bytes(2, "little") + address.to_bytes(8, "little")
++    limit = (1 << 128) - (1 << 128) % 6
++    for attempt in range(1 << 64):
++        digest = blake2b(header + attempt.to_bytes(8, "little"), digest_size=16, person=b"st-rm34-sheet").digest()
++        w = int.from_bytes(digest, "little")
++        if w < limit:
++            return (2, 4, 4, 6, 6, 6)[w % 6]
++    raise RuntimeError("exhausted nitrogen sheet attempts")
++
++
++def marks(sp: Species, seed: int, temperature: int, ids: tuple[int, ...] | None = None) -> tuple[int, ...]:
++    """Draw the persistent nitrogen sheet at each permanent site address."""
++    _check_species(sp)
++    if ids is None:
++        ids = tuple(range(len(sp)))
++    if not _integer_tuple(ids, len(sp)) or len(set(ids)) != len(sp) or any(i < 0 for i in ids):
++        raise ValueError("expected one distinct nonnegative permanent id per site")
++    if type(seed) is not int or not 0 <= seed < (1 << 64) - max(ids, default=0):
++        raise ValueError("seed and each site address must fit in an unsigned 64-bit integer")
++    if type(temperature) is not int or temperature not in (2000, 2500, 3000):
++        raise ValueError("invalid preparation temperature")
++    return tuple(
++        _sheet(temperature, seed + site) if atom == NITROGEN else -1 for atom, site in zip(sp, ids, strict=True)
++    )
++
++
++# Radial data. The lower triangle is stored by increasing larger tag.
++_INPUT = (
++    ("4.7446", "0.74144", "4401.21", 110, 170, 0),
++    ("4.621", "0.96966", "3737.76", 130, 180, 0),
++    ("5.213", "1.20752", "1580.19", 160, 200, 0),
++    ("3.598039", "1.03621", "3282.27", 135, 185, 1),
++    ("6.624661", "1.15077", "1904.204", 150, 200, 2),
++    ("9.905180", "1.097685", "2358.57", 145, 200, 1),
++    ("3.643156400", "1.1199", "2858.5", 140, 190, 1),
++    ("11.245021420", "1.128323", "2169.81358", 150, 200, 1),
++    ("7.851834", "1.17182", "2068.59", 150, 200, 1),
++    ("6.359316", "1.24253", "1854.71", 160, 200, 1),
++)
++Quartet = tuple[int, int, int, int]
++
++
++def _kind(sp: Species, edge: Edge) -> int:
++    a, b = sp[edge[0]], sp[edge[1]]
++    hi = max(a, b)
++    return hi * (hi + 1) // 2 + min(a, b)
++
++
++def _hermite(x: int, u: int, y: int, v: int, t: int) -> tuple[int, int]:
++    c = 2 * (x - y) + u + v
++    h = 3 * (y - x) - 2 * u - v
++    value = x + (u + (h + c * t // Q) * t // Q) * t // Q
++    slope = 200 * (u + (2 * h + 3 * c * t // Q) * t // Q)
++    return max(0, value), slope
++
++
++def _interpolate(knots: tuple[Quartet, ...], radius: int) -> Quartet:
++    k, t = divmod(200 * radius, Q)
++    if k + 1 >= len(knots):
++        return 0, 0, 0, 0
++    x, u, a, b = knots[k]
++    y, v, c, d = knots[k + 1]
++    rep, dr = _hermite(x, u, y, v, t)
++    att, da = _hermite(a, b, c, d, t)
++    return rep, att, dr, da
++
++
++@dataclass(frozen=True, slots=True)
++class _Table:
++    lo: int
++    hi: int
++    nu: int
++    depth: int
++    alpha: int
++    knots: tuple[Quartet, ...]
++
++
++def _compile_tables() -> tuple[_Table, ...]:
++    def fixed(x: Decimal) -> int:
++        return int((x * F).to_integral_value())
++
++    ctx = Context(prec=70, rounding=ROUND_HALF_EVEN, Emin=-999999, Emax=999999, clamp=0)
++    tables: list[_Table] = []
++    with localcontext(ctx):
++        mass = tuple(Decimal(v) for v in ("1.00794", "15.9994", "14.003074", "12"))
++        pi = Decimal("3.14159265358979323846264338327950288")
++        for i in range(4):
++            for j in range(i + 1):
++                ds, rs, fs, lo, hi, nu = _INPUT[len(tables)]
++                depth, rest, freq = Decimal(ds), Decimal(rs), Decimal(fs)
++                mu = mass[i] * mass[j] / (mass[i] + mass[j])
++                a = (
++                    2
++                    * pi
++                    * Decimal("2.99792458")
++                    * freq
++                    * (mu * Decimal("1.66053906660e-27") / (2 * depth * Decimal("1.602176634e-19"))).sqrt()
++                )
++                samples: list[Quartet] = []
++                for k in range(2 * hi + 1):
++                    g = (-a * (Decimal(k) / 200 - rest)).exp()
++                    t = max(Decimal(0), Decimal(k - 2 * lo) / (2 * (hi - lo)))
++                    w = 1 - t**3 * (10 - 15 * t + 6 * t * t)
++                    dw = -30 * t * t * (1 - t) ** 2 / (2 * (hi - lo))
++                    rep = depth * g * g
++                    att = 2 * depth * g
++                    samples.append(
++                        (
++                            fixed(w * rep),
++                            fixed((dw - a * w / 100) * rep),
++                            fixed(w * att),
++                            fixed((dw - a * w / 200) * att),
++                        )
++                    )
++                knots = tuple(samples)
++                re = _round(int(rest * 10**9) * Q, 10**9)
++                alpha = _interpolate(knots, re)[1]
++                tables.append(_Table(lo, hi, nu, fixed(depth), alpha, knots))
++    return tuple(tables)
++
++
++_TABLES = _compile_tables()
++
++
++@dataclass(frozen=True, slots=True)
++class _Row:
++    kind: int
++    radius: int
++    rep: int
++    att: int
++    dr: int
++    da: int
++    tau: int
++    w: int
++    dw: int
++
++
++Rows = dict[Edge, _Row]
++
++
++def _radial_rows(sp: Species, graph: Graph) -> Rows:
++    rows: Rows = {}
++    for edge, d in graph.items():
++        kind = _kind(sp, edge)
++        table = _TABLES[kind]
++        r = _length(d)
++        rep, att, dr, da = _interpolate(table.knots, r)
++        if rep == att == dr == da == 0:
++            continue
++        tau = w = dw = 0
++        if table.nu:
++            tau = _div(att, table.alpha)
++            if tau >= F:
++                w = F
++            else:
++                u = F - tau
++                square = _mul(u, u)
++                w, dw = F - _mul(square, u), 3 * square
++        rows[edge] = _Row(kind, r, rep, att, dr, da, tau, w, dw)
++    return rows
++
++
++@dataclass(frozen=True, slots=True)
++class _Weight:
++    """A scalar and the sparse derivatives with respect to edge lengths."""
++
++    x: int
++    g: dict[Edge, int]
++
++    def scale(self, c: int) -> _Weight:
++        return _Weight(_mul(c, self.x), {e: _mul(c, v) for e, v in self.g.items()})
++
++    def __add__(self, other: _Weight) -> _Weight:
++        return _sum_weights((self, other))
++
++    def __sub__(self, other: _Weight) -> _Weight:
++        return self + _Weight(-other.x, {e: -v for e, v in other.g.items()})
++
++    def __mul__(self, other: _Weight) -> _Weight:
++        g = {e: _mul(other.x, v) for e, v in self.g.items()}
++        for e, v in other.g.items():
++            g[e] = g.get(e, 0) + _mul(self.x, v)
++        return _Weight(_mul(self.x, other.x), g)
++
++
++def _constant(x: int) -> _Weight:
++    return _Weight(x, {})
++
++
++_ZERO = _constant(0)
++_ONE = _constant(F)
++
++
++def _sum_weights(weights: Iterable[_Weight]) -> _Weight:
++    x = 0
++    g: dict[Edge, int] = {}
++    for w in weights:
++        x += w.x
++        for e, v in w.g.items():
++            g[e] = g.get(e, 0) + v
++    return _Weight(x, g)
++
++
++def _switch(weight: _Weight) -> _Weight:
++    t = weight.x
++    if t <= 0:
++        return _ZERO
++    if t >= F:
++        return _ONE
++    slope = 6 * _mul(t, F - t)
++    return _Weight(_mul(_mul(t, t), 3 * F - 2 * t), weight.scale(slope).g)
++
++
++def _contact(edge: Edge, row: _Row) -> _Weight:
++    table = _TABLES[row.kind]
++    span = table.hi - table.lo
++    value = _div(table.hi * Q - 100 * row.radius, span * Q)
++    return _switch(_Weight(value, {edge: _round(-100 * F, span)}))
++
++
++def _ration(supply: _Weight, demand: _Weight) -> _Weight:
++    if supply.x >= demand.x:
++        return _ONE
++    z = _div(supply.x, demand.x)
++    numerator = supply - demand.scale(z)
++    return _Weight(z, {e: _div(v, demand.x) for e, v in numerator.g.items()})
++
++
++@dataclass(frozen=True, slots=True)
++class _Order:
++    mix: _Weight
++    target: _Weight
++    support: _Weight
++
++
++_PLAIN = _Order(_ZERO, _ZERO, _ZERO)
++
++
++def _bond_orders(sp: Species, rows: Rows, stars: Stars) -> dict[Edge, _Order]:
++    contacts = {e: _contact(e, row) for e, row in rows.items()}
++    slots: dict[tuple[Edge, int], tuple[_Weight, ...]] = {}
++    mix: dict[Edge, _Weight] = {}
++    wants: dict[Edge, _Weight] = {}
++    # Reserve sigma capacity on the assumption the subject edge is present.
++    for e, row in rows.items():
++        if row.kind not in _PROMOTED:
++            continue
++        for k in e:
++            others = _sum_weights(contacts[f] for f in stars[k] if f != e)
++            free = _constant(_CAPACITY[sp[k]] * F) - others
++            slots[e, k] = tuple(_switch(free - _constant(m * F)) for m in range(3))
++        mix[e] = _switch(
++            _sum_weights(
++                contacts[f] for k in e for f in stars[k] if f != e and not (row.kind == CO and rows[f].kind == CO)
++            )
++        )
++        left, right = slots[e, e[0]], slots[e, e[1]]
++        wants[e] = left[1] * right[1] + left[2] * right[2]
++
++    # A competitor's offer carries the derivatives from its far endpoint.
++    offers = {e: contacts[e] * want for e, want in wants.items()}
++    orders: dict[Edge, _Order] = {}
++    for e, want in wants.items():
++        ration: dict[int, _Weight] = {}
++        for k in e:
++            arm = slots[e, k]
++            demand = want + _sum_weights(offers[f] for f in stars[k] if f != e and f in offers)
++            ration[k] = _ration(arm[1] + arm[2], demand)
++        i, j = e
++        support = slots[e, i][0] * slots[e, j][0]
++        allowed = want * (ration[i] * ration[j])
++        kind = rows[e].kind
++        sigma = 1710 if kind == NN else 3940
++        depth = _constant(_round(sigma * F, 1000)) + allowed.scale(_round(2770 * F, 1000))
++        depth0 = _TABLES[kind].depth
++        t = isqrt(depth.x * F * F // depth0)
++        dt = _round(F**3, 2 * depth0 * t)
++        amplitude = _Weight(t, depth.scale(dt).g)
++        orders[e] = _Order(mix[e], support * amplitude, support)
++    return orders
++
++
++def _hydrogen_share(
++    sp: Species, e: Edge, rows: Rows, stars: Stars, used: list[int], factor: dict[Edge, int]
++) -> tuple[int, bool]:
++    h, k = _first(sp, e, HYDROGEN)
++    capacity = _CAPACITY[sp[k]]
++    edge = rows[e]
++    excess = used[k] - capacity * F
++    if excess <= 0:
++        psi, dpsi = 0, 0
++    elif excess < F // 2:
++        psi, dpsi = 4 * _mul(excess, excess), 8 * excess
++    else:
++        psi, dpsi = 4 * (excess - F // 4), 4 * F
++
++    m = capacity - 1
++    x = used[k] - edge.w
++    beta = _round((118408799 if sp[k] == CARBON else 94220757) * F, 10**9)
++    if x >= m * F:
++        bonus, dbonus = F + beta, 0
++    else:
++        q = F - _round(x, m)
++        bonus = F + _mul(beta, F - _mul(q, q))
++        dbonus = _mul(beta, _round(2 * q, m))
++
++    n = isqrt(sum(rows[f].att ** 2 for f in stars[h]) + edge.att * _mul(edge.att, psi))
++    b = _div(edge.att, n) if n else 0
++    share = _mul(bonus, b)
++    if n:
++        sb = _mul(share, b)
++        big = _mul(sb, b)
++        penalty = _mul(big, _mul(dpsi, _mul(edge.tau, edge.dw)))
++        factor[e] += 2 * share - _mul(big, F + psi) - _round(penalty, 2)
++        for f in stars[h]:
++            if f != e:
++                factor[f] -= _mul(_div(rows[f].att, n), sb)
++        for f in stars[k]:
++            if f != e:
++                table = _TABLES[rows[f].kind]
++                rho = _mul(_div(edge.att, table.alpha), rows[f].dw)
++                factor[f] += table.nu * (_mul(dbonus, _mul(rho, b)) - _round(_mul(big, _mul(dpsi, rho)), 2))
++    return share, 2 * edge.att > n
++
++
++def _union_share(
++    e: Edge,
++    rows: Rows,
++    stars: Stars,
++    order: _Order,
++    factor: dict[Edge, int],
++    extra: dict[Edge, int],
++    ordinary: bool,
++) -> tuple[int, bool]:
++    union = set(stars[e[0]]).union(stars[e[1]])
++    if not ordinary and rows[e].kind == HO:
++        union = {f for f in union if rows[f].kind != CO}
++    att = rows[e].att
++    n = isqrt(sum(rows[f].att ** 2 for f in union))
++    b = _div(att, n) if n else 0
++    mix, target = order.mix, order.target
++    share = b + _mul(mix.x, target.x - b)
++    if n:
++        factor[e] += _mul(F - mix.x, 2 * b) + _mul(mix.x, target.x)
++        for f in union:
++            factor[f] -= _mul(F - mix.x, _mul(_div(rows[f].att, n), _mul(b, b)))
++    for f, v in mix.g.items():
++        extra[f] -= _mul(att, _mul(target.x - b, v))
++    for f, v in target.g.items():
++        extra[f] -= _mul(att, _mul(mix.x, v))
++    occupancy = b + _mul(mix.x, order.support.x - b)
++    linked = (2 * occupancy > F and att > 0) if mix.x else (2 * att > n)
++    return share, linked
++
++
++def _exchange(kick: Kicks, head: int, tail: int, axis: int, value: int) -> None:
++    kick[head][axis] += value
++    kick[tail][axis] -= value
++
++
++def _project(kick: Kicks, edge: Edge, d: Vector, radius: int, slope: int) -> None:
++    if radius:
++        for axis, v in enumerate(d):
++            _exchange(kick, edge[0], edge[1], axis, _round(-slope * v, 4096 * radius))
++
++
++@dataclass(frozen=True, slots=True)
++class _Arm:
++    oxygen: int
++    d: Vector
++    r: int
++    w: int
++    dw: int
++
++
++def _carbon_bends(sp: Species, graph: Graph, rows: Rows, kick: Kicks) -> int:
++    reference = _round(44192422881 * F, 10**9)
++    stiffness = _round(12928893272 * F, 10**9)
++    arms: dict[int, list[_Arm]] = {}
++    for e, row in rows.items():
++        if row.kind == CO and row.att > 0 and row.radius > 0:
++            carbon, oxygen = _first(sp, e, CARBON)
++            t = min(F, _div(row.att, reference))
++            w = _mul(t, 2 * F - t)
++            dw = _mul(2 * (F - t), _div(row.da, reference))
++            arm = _Arm(oxygen, _vector(graph, carbon, oxygen), row.radius, w, dw)
++            arms.setdefault(carbon, []).append(arm)
++    energy = 0
++    for carbon, group in arms.items():
++        for left, right in combinations(group, 2):
++            c = _cos(left.d, right.d, left.r, right.r)
++            strength = _mul(stiffness, _mul(left.w, right.w))
++            energy += _mul(strength, c)
++            for a, b in ((left, right), (right, left)):
++                radial = _mul(_mul(stiffness, _mul(a.dw, b.w)), c)
++                for axis in range(3):
++                    ha, hb = _div(a.d[axis], a.r), _div(b.d[axis], b.r)
++                    angular = _round(Q * _mul(strength, hb - _mul(c, ha)), a.r)
++                    g = _mul(radial, ha) + angular
++                    _exchange(kick, carbon, a.oxygen, axis, _round(-g, 4096))
++    return energy
++
++
++@dataclass(slots=True)
++class _Subtotal:
++    """Keep the energy in Q40 and kicks in their final integer units."""
++
++    energy: int
++    kick: Kicks
++    bonds: list[Edge]
++
++    def finish(self, transfer_q59: int = 0) -> Result:
++        vectors = tuple((a, b, c) for a, b, c in self.kick)
++        return Result(self.energy * (U // F) + transfer_q59, vectors, tuple(sorted(self.bonds)))
++
++
++def _pair_sum(sp: Species, graph: Graph, *, ordinary: bool) -> _Subtotal:
++    rows = _radial_rows(sp, graph)
++    stars = _incident(len(sp), rows)
++    orders = {} if ordinary else _bond_orders(sp, rows, stars)
++    used = [0] * len(sp)
++    if not ordinary:
++        for k, atom in enumerate(sp):
++            if atom in (CARBON, NITROGEN):
++                used[k] = sum(_TABLES[rows[e].kind].nu * rows[e].w for e in stars[k])
++    factor = dict.fromkeys(rows, 0)
++    extra = dict.fromkeys(rows, 0)
++    total = _Subtotal(0, [[0, 0, 0] for _ in sp], [])
++    for e, row in rows.items():
++        if not ordinary and row.kind in (CH, NH):
++            share, linked = _hydrogen_share(sp, e, rows, stars, used, factor)
++        else:
++            share, linked = _union_share(e, rows, stars, orders.get(e, _PLAIN), factor, extra, ordinary)
++        total.energy += row.rep - _mul(row.att, share)
++        if linked and 10000 * _dot(graph[e], graph[e]) < (_TABLES[row.kind].lo * Q) ** 2:
++            total.bonds.append(e)
++    for e, row in rows.items():
++        slope = row.dr - _mul(row.da, factor[e]) + extra[e]
++        _project(total.kick, e, graph[e], row.radius, slope)
++    total.energy += _carbon_bends(sp, graph, rows, total.kick)
++    return total
++
++
++def pairs(sp: Species, A: Graph) -> Result:
++    """Evaluate law-28 pairs and the carbon bend on an already active graph."""
++    _check_species(sp)
++    _check_graph(sp, A)
++    return _pair_sum(sp, A, ordinary=False).finish()
++
++
++def _barrier(r: int, s: int, sheet: int) -> tuple[int, int, int]:
++    if not (3 * Q // 2 < r < 2 * Q and s < 2 * Q):
++        return 0, 0, 0
++    height = 334754177469 if sheet == 2 else 665648775152
++    u = (4 * r - 7 * Q) * 256
++    a = F - _mul(u, u)
++    a2 = _mul(a, a)
++    v = _mul(height, _mul(a2, a))
++    dr = _mul(height, -24 * _mul(u, a2))
++    if s <= 3 * Q // 2:
++        return v, dr, 0
++    t = (2 * s - 3 * Q) * 256
++    x = min(t, F - t)
++    x2 = _mul(x, x)
++    tail = _mul(_mul(x2, x), 10 * F - 15 * x + 6 * x2)
++    w = F - tail if t <= F // 2 else tail
++    dw = -60 * _mul(x2, _mul(F - x, F - x))
++    return _mul(v, w), _mul(dr, w), _mul(v, dw)
++
++
++def _nitrogen_terms(sp: Species, graph: Graph, sheets: tuple[int, ...], kick: Kicks) -> int:
++    oo = _incident(len(sp), (e for e in graph if _kind(sp, e) == OO))
++    energy = 0
++    for edge, d in graph.items():
++        if _kind(sp, edge) != NO:
++            continue
++        nitrogen, oxygen = _first(sp, edge, NITROGEN)
++        r = _length(d)
++        if sheets[nitrogen] == 6:
++            rep, _, dr, _ = _interpolate(_TABLES[NO].knots, r)
++            energy += rep
++            _project(kick, edge, d, r, dr)
++        else:
++            for other in oo[oxygen]:
++                s = _length(graph[other])
++                v, dr, ds = _barrier(r, s, sheets[nitrogen])
++                energy += v
++                _project(kick, edge, d, r, dr)
++                _project(kick, other, graph[other], s, ds)
++    return energy
++
++
++# HOCO. The local numbering is C, terminal O, attached O, H.
++_PATH = ((1, 0), (2, 0), (3, 2), (3, 0), (2, 1), (3, 1))
++_ANGLES = ((0, 1), (1, 2), (0, 2))
++_BASIN_RISE = ((80, 95), (85, 100), (55, 70), (128, 161), (158, 198), (133, 165))
++_BASIN_FALL = ((142, 165), (165, 204), (110, 132))
++_SADDLE_FALL = ((150, 200), (150, 174), (130, 180))
++
++
++def _coefficients(*values: int) -> tuple[int, ...]:
++    return tuple(_round(a * F, 10**8) for a in values)
++
++
++# fmt: off
++_SADDLES = (
++    _coefficients(
++        112942951, 212971580, 96742378, -55016935, 5170371, -86238199,
++        -2534610, -13086757, 0, 10978040, 5832130, 4876661, 9619872,
++        23009327, 16087725, -223959423, 38914740,
++    ),
++    _coefficients(
++        116518619, 120788115, 133120463, -92021102, 42386662, -3552561,
++        36891952, -112794179, -57536571, 71078893, -519462884, -42986026, -38958094,
++        4039702087, 33672663, -810407671, 36378085,
++    ),
++)
++_BASIN = _coefficients(
++    117630346, 133927676, 96068227, -60313029, 30614576,
++    8323027563, 3809264977, 5094114694, 1370803613, 461122454,
++    118149153, 132640570, 97020803, -64658574, 31068248,
++    7870252435, 3029567736, 4653855421, 1604522593, 574674757,
++    -87985768, 4450946, -38141681, -613222, 1650788,
++    112942951, 212971580, 96742378, -55016935, 5170371,
++    116518619, 120788115, 133120463, -92021102, 42386662,
++    -1586602142,
++)
++# fmt: on
++
++
++def _rise(x: int, lo: int, hi: int) -> Window:
++    a, b = _round(lo * F, 100), _round(hi * F, 100)
++    if x <= a:
++        return 0, 0
++    if x >= b:
++        return F, 0
++    t = _div(x - a, b - a)
++    return _mul(_mul(t, t), 3 * F - 2 * t), _round(6 * t * (F - t), b - a)
++
++
++def _fall(x: int, lo: int, hi: int) -> Window:
++    y, dy = _rise(x, lo, hi)
++    return F - y, -dy
++
++
++def _coordinates(vectors: Sequence[Vector], radii: Sequence[int]) -> list[int]:
++    x = [256 * r for r in radii[:3]]
++    x.extend(_cos(vectors[i], vectors[j], radii[i], radii[j]) for i, j in _ANGLES)
++    return x
++
++
++def _hoco_project(
++    kick: Kicks,
++    sites: Quartet,
++    vectors: Sequence[Vector],
++    radii: Sequence[int],
++    x: list[int],
++    radial: list[int],
++    angular: list[int],
++) -> None:
++    for axis in range(3):
++        unit = [_div(v[axis], radii[i]) for i, v in enumerate(vectors)]
++        for i, direction in enumerate(unit):
++            g = _mul(radial[i], direction)
++            for index, (a, b) in enumerate(_ANGLES, 3):
++                if i in (a, b):
++                    dc = unit[a + b - i] - _mul(x[index], direction)
++                    g += _div(_mul(angular[index], dc), x[i])
++            head, tail = _PATH[i]
++            _exchange(kick, sites[head], sites[tail], axis, _round(-g, 4096))
++
++
++def _apply_window(energy: int, gradient: list[int], i: int, window: Window) -> int:
++    t, dt = window
++    for j, v in enumerate(gradient):
++        gradient[j] = _mul(v, t)
++    gradient[i] += _mul(energy, dt)
++    return _mul(energy, t)
++
++
++def _saddles(sites: Quartet, vectors: tuple[Vector, ...], kick: Kicks) -> int:
++    radii = tuple(_length(v) for v in vectors)
++    if min(radii) <= Q // 4 or radii[0] >= 2 * Q or 10 * radii[2] >= 18 * Q:
++        return 0
++    x = _coordinates(vectors, radii)
++    total = 0
++    for q, a in enumerate(_SADDLES, 1):
++        delta = [x[i] - a[i] for i in range(6)]
++        width = a[16]
++        if abs(delta[q]) >= width:
++            continue
++        gradient = list(a[7:13])
++        energy = a[6] + sum(_mul(gradient[i], delta[i]) for i in range(6))
++        for i, k in ((3, a[13]), (4, a[14]), (q, a[15])):
++            energy += _round(_mul(k, _mul(delta[i], delta[i])), 2)
++            gradient[i] += _mul(k, delta[i])
++        z = _div(delta[q], width)
++        y = F - _mul(z, z)
++        for i in range(3):
++            if x[i] < F // 2:
++                window = _rise(x[i], 25, 50)
++            elif i == q:
++                window = (F, 0)
++            else:
++                window = _fall(x[i], *_SADDLE_FALL[i])
++            energy = _apply_window(energy, gradient, i, window)
++        y2 = _mul(y, y)
++        taper = (_mul(y2, y), _div(-6 * _mul(z, y2), width))
++        total += _apply_window(energy, gradient, q, taper)
++        _hoco_project(kick, sites, vectors, radii, x, gradient, gradient)
++    return total
++
++
++def _basin_surface(x: list[int]) -> tuple[int, list[int]]:
++    """Unwindowed basin energy and six derivatives before isolated subtraction."""
++    a = _BASIN
++    c, d, g = x[3:6]
++    m, n = F - _mul(c, c), F - _mul(d, d)
++    p = _mul(m, n)
++    if p < _round(F, 25):
++        den, slope = _round(F, 10) + _round(5 * p, 2), 5 * F // 2
++    else:
++        den = isqrt(p * F)
++        slope = _div(F // 2, den)
++    z = _clamp(_div(g - _mul(c, d), den))
++    energy, dz = a[24], 0
++    for k in range(23, 19, -1):
++        dz = energy + _mul(z, dz)
++        energy = a[k] + _mul(z, energy)
++    energy += a[35]
++    alpha, da = _rise(x[1], 138, 204)
++    beta, db = _rise(x[2], 99, 132)
++    mix = _round(F + z, 2)
++    gradient = [0] * 6
++    for i in range(5):
++        rest = a[i] + _mul(mix, a[i + 10] - a[i])
++        stiffness = a[i + 5] + _mul(mix, a[i + 15] - a[i + 5])
++        rs = a[i + 25] - rest if i in (0, 3, 4) else 0
++        rest += _mul(alpha, rs)
++        rh = a[i + 30] - rest if i != 2 else 0
++        y = x[i] - rest - _mul(beta, rh)
++        half = _round(_mul(y, y), 2)
++        cost = _mul(stiffness, half)
++        weight = F
++        if y > 0 and i in (1, 2):
++            depth = (4 + i) * F // 4
++            scale = _div(depth, depth + cost)
++            cost = _mul(cost, scale)
++            weight = _mul(scale, scale)
++        energy += cost
++        gy = _mul(_mul(stiffness, y), weight)
++        gradient[i] += gy
++        gradient[2] -= _mul(gy, _mul(db, rh))
++        gr = gy if i == 2 else _mul(gy, F - beta)
++        gradient[1] -= _mul(gr, _mul(da, rs))
++        if i in (0, 3, 4):
++            gr = _mul(gr, F - alpha)
++        dz += _round(_mul(_mul(half, weight), a[i + 15] - a[i + 5]) - _mul(gr, a[i + 10] - a[i]), 2)
++    gradient[5] = _div(dz, den)
++    dp = _mul(_mul(gradient[5], z), slope)
++    gradient[3] += _mul(dp, _mul(2 * c, n)) - _mul(gradient[5], d)
++    gradient[4] += _mul(dp, _mul(2 * d, m)) - _mul(gradient[5], c)
++    return energy, gradient
++
++
++def _isolated(positions: tuple[Vector, ...]) -> _Subtotal:
++    # The complete local graph includes edges absent in the ambient graph.
++    sp = (CARBON, OXYGEN, OXYGEN, HYDROGEN)
++    graph = {(i, j): _difference(positions[i], positions[j]) for i, j in combinations(range(4), 2)}
++    old = _pair_sum(sp, graph, ordinary=True)
++    for sites in ((0, 1, 2, 3), (0, 2, 1, 3)):
++        vectors = tuple(_vector(graph, sites[i], sites[j]) for i, j in _PATH[:3])
++        old.energy += _saddles(sites, vectors, old.kick)
++    return old
++
++
++def _basin(sites: Quartet, path: tuple[Vector, ...], kick: Kicks) -> int:
++    u, v, w = path
++    positions = (_ORIGIN, u, v, _sum_vectors(v, w))
++    vectors = tuple(_difference(positions[i], positions[j]) for i, j in _PATH)
++    radii = tuple(_length(d) for d in vectors)
++    windows: list[Window] = []
++    for i, r in enumerate(radii):
++        position = 256 * r
++        window = _rise(position, *_BASIN_RISE[i])
++        if i < 3 and window[0] == F:
++            window = _fall(position, *_BASIN_FALL[i])
++        if not window[0]:
++            return 0
++        windows.append(window)
++    x = _coordinates(vectors, radii)
++    old = _isolated(positions)
++    energy, gradient = _basin_surface(x)
++    energy -= old.energy
++    radial = gradient[:3] + [0, 0, 0]
++    weight = F
++    for i, window in enumerate(windows):
++        energy = _apply_window(energy, radial, i, window)
++        weight = _mul(weight, window[0])
++    for local in range(1, 4):
++        for axis in range(3):
++            value = _mul(old.kick[local][axis], weight)
++            _exchange(kick, sites[0], sites[local], axis, value)
++    angular = [0, 0, 0] + [_mul(v_i, weight) for v_i in gradient[3:]]
++    _hoco_project(kick, sites, vectors, radii, x, radial, angular)
++    return energy
++
++
++def _hoco(sp: Species, graph: Graph, kick: Kicks) -> int:
++    oxygens: dict[int, list[int]] = {}
++    hydrogens: dict[int, list[int]] = {}
++    for edge in graph:
++        kind = _kind(sp, edge)
++        if kind == CO:
++            carbon, oxygen = _first(sp, edge, CARBON)
++            oxygens.setdefault(carbon, []).append(oxygen)
++        elif kind == HO:
++            oxygen, hydrogen = _first(sp, edge, OXYGEN)
++            hydrogens.setdefault(oxygen, []).append(hydrogen)
++    energy = 0
++    for carbon, group in oxygens.items():
++        for attached in group:
++            for hydrogen in hydrogens.get(attached, []):
++                for terminal in group:
++                    if terminal == attached:
++                        continue
++                    sites = (carbon, terminal, attached, hydrogen)
++                    vectors = tuple(_vector(graph, sites[i], sites[j]) for i, j in _PATH[:3])
++                    energy += _saddles(sites, vectors, kick)
++                    energy += _basin(sites, vectors, kick)
++    return energy
++
++
++# H/O TRANSFER uses a separate Q96 well and rounds each energy term to Q59.
++_WELLS = (
++    (74144, 4478, 200, 105, 140),
++    (96966, 4411, 230, 125, 168),
++    (120752, 5117, 255, 160, 200),
++    (133100, 2789, 255, 160, 200),
++    (145180, 2114, 255, 160, 200),
++)
++_FLOOR2 = (Q // 4) ** 2
++
++
++def _well(kind: int, r: int) -> tuple[int, int]:
++    rest, depth, a, lo, hi = _WELLS[kind]
++    if 100 * r >= hi * S:
++        return 0, 0
++    if 100 * r <= lo * S:
++        taper = S
++    else:
++        t = (100 * r - lo * S) // (hi - lo)
++        taper = S - t**3 * (10 * S**2 - 15 * t * S + 6 * t**2) // S**4
++    z = r - _round(rest * S, 100000)
++    g = S - _round(a * z, 102400)
++    for _ in range(10):
++        g = g * g // S
++    loss = _round(taper * (g - S) ** 2, S**2)
++    return _round(depth * (loss - taper), 1000), taper if z <= 0 else taper - loss
++
++
++def _bend(u: Vector, v: Vector) -> int:
++    den = isqrt(max(_dot(u, u), _FLOOR2) * max(_dot(v, v), _FLOOR2))
++    e = _round(_dot(u, v) * S, den) - _round(-250380004 * S, 10**9)
++    return _round(2 * e**2, S)
++
++
++def _twist(u: Vector, v: Vector, p: Vector) -> int:
++    pp, up, vp = _dot(p, p), _dot(u, p), _dot(v, p)
++    a = max(_dot(u, u) * pp - up**2, _FLOOR2**2)
++    b = max(_dot(v, v) * pp - vp**2, _FLOOR2**2)
++    den = isqrt(a * b)
++    e = _round((_dot(u, v) * pp - up * vp) * S, den) - _round(-401947777 * S, 10**9)
++    return _round(e**2, 10 * S)
++
++
++@dataclass(frozen=True, slots=True)
++class _TransferRow:
++    kind: int
++    d: Vector
++    r: int
++    energy: int
++    w: int
++
++    def outward(self, edge: Edge, site: int) -> Vector:
++        return _negative(self.d) if site == edge[0] else self.d
++
++
++TransferRows = dict[Edge, _TransferRow]
++Choice = tuple[int, int, Vector]
++
++
++def _transfer_row(kind: int, d: Vector) -> _TransferRow:
++    r = isqrt(_dot(d, d) << 128)
++    energy, w = _well(kind, r)
++    return _TransferRow(kind, d, r, energy, w)
++
++
++def _choices(site: int, edges: list[Edge], rows: TransferRows) -> list[Choice]:
++    arms = [e for e in edges if rows[e].kind == HO and rows[e].w]
++    if not arms:
++        return [(-1, S, _ORIGIN)]
++    divisor = S ** (len(arms) - 1)
++    empty = prod(S - rows[e].w for e in arms)
++    choices = [(-1, _round(empty, divisor), _ORIGIN)]
++    for edge in arms:
++        w = rows[edge].w * prod(S - rows[e].w for e in arms if e != edge)
++        choices.append((_other(edge, site), _round(w, divisor), rows[edge].outward(edge, site)))
++    return choices
++
++
++def _transfer_pair(e: Edge, stars: Stars, rows: TransferRows) -> int:
++    i, j = e
++    row = rows[e]
++    if row.kind != OO or not row.w or (len(stars[i]) == 1 and len(stars[j]) == 1):
++        return _round(row.energy * U, S)
++    p = row.outward(e, i)
++    core = row.energy + _round(5117 * row.w, 1000)
++    total = core * S**2
++    left, right = _choices(i, stars[i], rows), _choices(j, stars[j], rows)
++    single, double = _well(3, row.r), _well(4, row.r)
++    for (h, x, u), (k, y, v) in product(left, right):
++        if h == k:
++            if h == -1:
++                total += x * y * (row.energy - core)
++            continue
++        both = h >= 0 and k >= 0
++        value, occupancy = double if both else single
++        angle = 0
++        if h >= 0:
++            angle += _bend(u, p)
++        if k >= 0:
++            angle += _bend(v, _negative(p))
++        if both:
++            angle += _twist(u, v, p)
++        total += x * y * (value - core + _round(occupancy * angle, S))
++    return _round(total * U, S**3)
++
++
++def _transfer_star(sp: Species, site: int, edges: list[Edge], rows: TransferRows) -> int:
++    energy = 0
++    for e, f in combinations(edges, 2):
++        a, b = rows[e], rows[f]
++        unlike = a.kind != b.kind
++        pair = a.w * b.w
++        if sp[site] == HYDROGEN:
++            penalty = 4800 if unlike else 5000
++            energy += _round(penalty * pair * U, 1000 * S**2)
++            if unlike:
++                z = S - (a.w if a.kind == HO else b.w)
++                poly = -139 * S**2 + 1996 * S * z - 406 * z**2
++                energy += _round(U * pair * poly, 1000 * S**4)
++        elif not unlike:
++            if a.kind == OO:
++                energy += _round(5800 * pair * U, 1000 * S**2)
++            else:
++                angle = _bend(a.outward(e, site), b.outward(f, site))
++                energy += _round((1000 * angle - 691 * S) * pair * U, 1000 * S**3)
++    if sp[site] == OXYGEN:
++        weights = (rows[e].w for e in edges if rows[e].kind == HO)
++        for w1, w2, w3 in combinations(weights, 3):
++            energy += _round(6500 * w1 * w2 * w3 * U, 1000 * S**3)
++    return energy
++
++
++def _transfer(sp: Species, graph: Graph, kick: Kicks) -> int:
++    rows: TransferRows = {}
++    for e, d in graph.items():
++        kind = sp[e[0]] + sp[e[1]]
++        hi = _WELLS[kind][4]
++        if 10000 * _dot(d, d) <= (hi * Q + 100) ** 2:
++            rows[e] = _transfer_row(kind, d)
++    stars = _incident(len(sp), rows)
++    energy = sum(_transfer_pair(e, stars, rows) for e in rows)
++    energy += sum(_transfer_star(sp, i, edges, rows) for i, edges in enumerate(stars) if edges)
++
++    # Hold the graph fixed, replacing just the probed edge's data. Terms
++    # independent of that edge cancel exactly between the two integer sums.
++    for edge in rows:
++        original = rows[edge]
++        affected = [edge]
++        if original.kind == HO:
++            oxygen, _ = _first(sp, edge, OXYGEN)
++            affected.extend(f for f in stars[oxygen] if rows[f].kind == OO)
++        for axis in range(3):
++            difference = 0
++            for step in (-1, 1):
++                v = list(original.d)
++                v[axis] += step
++                rows[edge] = _transfer_row(original.kind, (v[0], v[1], v[2]))
++                local = sum(_transfer_pair(e, stars, rows) for e in affected)
++                local += sum(_transfer_star(sp, i, stars[i], rows) for i in edge)
++                difference -= step * local
++                rows[edge] = original
++            _exchange(kick, edge[0], edge[1], axis, difference)
++    return energy
++
++
++def evaluate(
++    sp: Species,
++    G: Graph,
++    *,
++    seed: int = 0,
++    temperature: int = 2000,
++    ids: tuple[int, ...] | None = None,
++) -> Result:
++    """Prepare nitrogen sheets and compose all terms for one supplied graph."""
++    sheets = marks(sp, seed, temperature, ids)
++    _check_graph(sp, G)
++    active: Graph = {}
++    ho: Graph = {}
++    for e, d in G.items():
++        kind = _kind(sp, e)
++        if kind == NO and sheets[_first(sp, e, NITROGEN)[0]] == 6:
++            continue
++        active[e] = d
++        if kind in (HH, HO, OO):
++            ho[e] = d
++
++    total = _pair_sum(sp, active, ordinary=False)
++    total.energy += _hoco(sp, active, total.kick)
++    transfer_q59 = 0
++    if ho:
++        ordinary = _pair_sum(sp, ho, ordinary=True)
++        total.energy -= ordinary.energy
++        for target, subtract in zip(total.kick, ordinary.kick, strict=True):
++            for axis in range(3):
++                target[axis] -= subtract[axis]
++        transfer_q59 = _transfer(sp, ho, total.kick)
++    total.energy += _nitrogen_terms(sp, G, sheets, total.kick)
++    return total.finish(transfer_q59)
+diff --git a/runs/2027-01-01_nb.md b/runs/2027-01-01_nb.md
+new file mode 100644
+index 0000000..7292f02
+--- /dev/null
++++ b/runs/2027-01-01_nb.md
+@@ -0,0 +1,202 @@
++# NB · Can the law-28 specification reproduce integer energies and forces?
++
++1 January 2027 · BOND_ORDER_VALENCE · 0x434D001B
++
++Registration SHA-256 `4b2f51e23ffe06f302b80a3d9605aa10d27ee475095b6f8c020a0056222c05a9`
++Contract SHA-256 `e9ada2afd884cded6cb4bef09a18c4daa6fb3ff7586532929851fe835f542e22`
++Frozen reference SHA-256 `0eadba92e953243d1d2142a6ac9cab176fb49b8ed0dd35cb5aa635c1a599893b`
++Mutation driver SHA-256 `8c3b0f22925fa2f4c44603599a7c727de8814b10018b84b6eb6db47c8338834f`
++
++## Baseline before specification work
++
++The Git client rejected the certificate chain. With TLS verification
++enabled, I downloaded the GitHub archive for PR 151 head
++`7f1ba65c065fd89fd48344f48087f01799631241`. Its reconstructed Git tree
++`db326061fcf7b30f6f4cbc3be152b410df5fb4d6` matched GitHub. I initialized a
++local branch from those bytes. The raw MA/ME patch from `8016899` matched
++blob `8fa3c52fc08daae52ed494321d2e9f65435ab566`. Applying it with
++`git am` gave tree `cc43444cfc8868a40b66aa7c5810d4af24c159f2`.
++
++All five output files compared equal with `cmp` before writing the new
++contract or running NB comparisons. The table lists SHA-256 for each
++replay as well as the corresponding published bytes.
++
++| 2027-01-01 file suffix | SHA-256 |
++|---|---|
++| rm44.tsv | `bda74f45fa9387ca9c3f39a55622b338caa722f2d5c8aa6441ef6203ce3c4e90` |
++| rm46_barriers.tsv | `7207084621ebc6e1d4deb643dd46ce7489dcd574c90e8ab2b7104ad6d8a8d4c2` |
++| rm46_paths.tsv | `e6f2df8cd22bd6c021d1e9193e81d6a3bb682f8939ac58371ac0203d65b728ea` |
++| rm46_probes.tsv | `0127c48274cb7934c6316bf415058eb462fa150b81a49d38c03e304514213075` |
++| rm46_scores.tsv | `75d2e7b01903a0f564fd39311bc722dcf7581aa1d6ad407833627441c4121c52` |
++
++RM-44 reproduced its PASS for law 28 with all 40 held-out starts retained,
++8/8 molecules, 4.588832372% MAPE and cyanogen at −13.731774881%. Law 27
++retained a qualifying start for 1/8. RM-46 reproduced its overall FAIL
++on law 27. Its OH, O and H barriers were 0.109425987, 20.802441355 and
++42.170673385 kcal/mol. The O ratio of 3.478154941 depended on one hit.
++The reference values in those studies were not independently reassessed here.
++
++## Independence and scope
++
++The contract author had the patched source. A separate fresh context
++received only the frozen contract as scientific input, with no history
++or test access. It used static checks only before returning the hash.
++The file copied to `impl/bond_order_ref.py` matched that hash before any
++numerical comparison. It uses only the standard library. It builds its
++own tables, neighbours, marks, weights, force derivatives, bends, HOCO
++saddles and basin, H/O graph differences, and nitrogen corrections.
++The full path receives only sites, positions via its own graph, and the
++preparation parameters. The isolated pair comparison intentionally
++gives both implementations the same active graph.
++
++The reference covers single-frame evaluation. The frame and receipt
++vectors in the contract are production regression checks. The comparison
++does not independently implement block replay or establish chemical
++accuracy. All comparisons used exact signed integers, without floating
++point tolerances or exclusions for large energies. The Decimal compiler
++builds fixed integer tables outside the ledger.
++
++## First frozen comparison
++
++**PASS.** Zero differences on 4,196 registered cases and 163 additional
++probes. No erratum or second reference was needed. Each row counts one
++evaluation per input per implementation at each of two stages. Force
++components are shown per stage. The same cases passed equality of local
++edge maps, permanent marks, potentials, all signed kicks and the ordered
++bond census. Total kick was exactly zero per axis for each implementation
++at each stage.
++
++| Input | Cases | Force components per stage | Pair differences | Full differences |
++|---|---:|---:|---:|---:|
++| RM-43, 12 targets | 50 | 681 | 0 | 0 |
++| RM-44, 8 held out + 2 controls | 50 | 765 | 0 | 0 |
++| Random local graphs | 4096 | 82602 | 0 | 0 |
++| Supplemental probes | 163 | 1086 | 0 | 0 |
++| Total | 4359 | 85134 | 0 | 0 |
++
++For RM-43, law 28 was evaluated on the initial coordinates from the
++law-27 study. For RM-44 both arms of the published experiment used the
++same 50 initial conditions. The differential uses each labelled start
++once, before relaxation, at seed 7, 2000 K and 20 Å.
++
++The seeded generator in `tests/test_bond_order_differential.py` uses
++Random(0x434D001B) and 2–10 sites. It alternates central and seam-centred
++clouds, with five half-widths from 0.75 to 3 Å, four box sides and three
++temperature tags. Of 4,096 inputs, 3,446 contained all four species and
++1,973 had an edge crossing a periodic seam. Preparation removed 3,957
++N–O edges in total. Random crowded states test arithmetic and need not be
++chemically plausible starting points.
++
++Supplemental checks cover the empty graph, one N at the highest seed,
++all ten unordered kinds near their inner, outer and graph cutoffs and at
++coincidence, plus eight directed motifs including a sweep of 24 NOO
++nonces. Repeating these with PYTHONHASHSEED=97 gave the same digest.
++A separate table check compared all 3,860 knots including slopes, all
++ten Alpha values and all ten Q40 De values with exact equality.
++
++For each input group the driver hashes compact ASCII JSON arrays with
++one LF per record. Input order is tag, species, positions, seed, temperature,
++ids, box. Output order is tag, pair result, full result, with potential,
++kicks and bonds at each stage. The two output digests were computed
++separately and matched in every group.
++
++| Group | Inputs SHA-256 | Both output streams SHA-256 |
++|---|---|---|
++| RM-43 | `513d9af89a911e6d3a6b95cdaa261b4e79c758824d33edc0d5ac7b202c48bb52` | `cba5eb5540f8a5ddcf5d3d9d7b1b6234651bac1ee342d064c5e2c601761fdfea` |
++| RM-44 | `dc87a1561d2d518bd9e7e396106886afb50e03487ffa39ce3c868a05825e057b` | `27a0ca0e55616dd47e8ab17acd02e52f96a65eaaddb261d7d4930d331b933775` |
++| Random | `693eabac68bde4aed43f4a44e15e9286f2241cfb9540d95cbbd1c112183200b1` | `f80cdefa7fcf08d3032238af37526e52c4b39c5e851a5b680987c0d4be8d56ee` |
++| Supplemental | `38afcc3c5f9b00fe73bf195fef136143a2d91ebf38827d8817bcd5f62726dae4` | `a4c7f3f5887a4bd5157417446b38baf213ebca9c68a8949445a10727be1ff0f4` |
++
++## Mutation experiment
++
++The single-edit list in `experiments/nb_mutants.py` was hashed before
++scoring. Each invocation stages a fresh Python package in a temporary
++directory, requires a unique source match and runs only
++`tests/test_bond_order_valence.py`. The runner never reuses edited bytecode or changes the production source. Every kill below was an assertion failure.
++The original control reported `18 passed in 4.57s`. The expanded control
++reported `25 passed in 4.73s`.
++
++**Before** — 10/24 killed. Survivors were M01, M02, M03, M04, M05, M07,
++M09, M10, M14, M16, M18, M19, M21 and M24.
++**After** — 24/24 killed. No survivors. The table retains the last line
++of each pytest invocation. The handoff includes the full separate streams.
++
++| ID | Single edit | Original pytest summary | Expanded pytest summary | Witness (test name prefix after test_) |
++|---|---|---|---|---|
++| M01 | Increase heavy sigma by 1 meV | `18 passed in 3.45s` | `4 failed, 21 passed in 4.08s` | `shared_pi_demand` |
++| M02 | Increase pi by 1 meV | `18 passed in 3.82s` | `4 failed, 21 passed in 5.21s` | `shared_pi_demand` |
++| M03 | Increase NN sigma by 1 meV | `18 passed in 2.25s` | `1 failed, 24 passed in 4.44s` | `nn_and_cn` |
++| M04 | Raise O capacity from 2 to 3 | `18 passed in 2.33s` | `2 failed, 23 passed in 5.15s` | `saturated_oxygen` |
++| M05 | Remove CN promotion | `18 passed in 3.26s` | `1 failed, 24 passed in 5.33s` | `nn_and_cn` |
++| M06 | Count CO as a ligand of CO | `1 failed, 17 passed in 2.53s` | `2 failed, 23 passed in 4.71s` | `unchanged_subgraphs` |
++| M07 | Reserve a whole slot throughout taper | `18 passed in 2.54s` | `1 failed, 24 passed in 5.28s` | `nn_and_cn` |
++| M08 | Remove second pi claim | `1 failed, 17 passed in 2.62s` | `3 failed, 22 passed in 6.11s` | `worked_examples` |
++| M09 | Omit contact from rival demand | `18 passed in 2.86s` | `2 failed, 23 passed in 5.53s` | `shared_pi_demand` |
++| M10 | Grant all pi requests | `18 passed in 3.34s` | `2 failed, 23 passed in 5.42s` | `shared_pi_demand` |
++| M11 | Omit denominator derivative | `2 failed, 16 passed in 2.42s` | `4 failed, 21 passed in 4.85s` | `energy_gradient` |
++| M12 | Reduce switch slope | `4 failed, 14 passed in 3.30s` | `7 failed, 18 passed in 5.99s` | `energy_gradient` |
++| M13 | Reverse contact slope | `4 failed, 14 passed in 3.44s` | `7 failed, 18 passed in 9.26s` | `energy_gradient` |
++| M14 | Raise amplitude by one Q40 unit | `18 passed in 3.35s` | `4 failed, 21 passed in 6.20s` | `shared_pi_demand` |
++| M15 | Omit depth derivative | `3 failed, 15 passed in 7.94s` | `5 failed, 20 passed in 6.63s` | `energy_gradient` |
++| M16 | Remove sigma support from target | `18 passed in 2.44s` | `1 failed, 24 passed in 6.50s` | `saturated_oxygen` |
++| M17 | Restore law-27 occupancy multipliers | `2 failed, 16 passed in 3.70s` | `4 failed, 21 passed in 6.45s` | `worked_examples` |
++| M18 | Exclude own H from overfill | `18 passed in 3.41s` | `1 failed, 24 passed in 5.80s` | `overfill` |
++| M19 | Include CO in HO competition | `18 passed in 3.43s` | `2 failed, 23 passed in 5.58s` | `saturated_oxygen` |
++| M20 | Use target in census | `1 failed, 17 passed in 2.63s` | `1 failed, 24 passed in 6.16s` | `worked_examples` |
++| M21 | Include the inner cutoff | `18 passed in 3.48s` | `1 failed, 24 passed in 5.10s` | `census` |
++| M22 | Remove quartet instead of sextet NO | `1 failed, 17 passed in 3.45s` | `1 failed, 24 passed in 5.18s` | `permanent_marks` |
++| M23 | Reverse mix force | `2 failed, 16 passed in 3.46s` | `3 failed, 22 passed in 6.88s` | `energy_gradient` |
++| M24 | Use valence frame prefix | `18 passed in 4.20s` | `1 failed, 24 passed in 4.07s` | `ledger_vectors` |
++
++The original gradient tests check local consistency. A different well depth
++can change both energy and force while preserving their agreement. CCCH
++and NNCH pin the integers at partial contact and competing demand. COOH
++checks both sides of the inherited substitution. The saturated COHH and
++tetrahedral NH4 cases expose sigma support and self-inclusive overfill.
++Three positions one Q32 step apart distinguish the strict 1.50 Å CO
++boundary. An exact frame vector catches a wrong prefix even if replay and
++undo agree internally. These are targeted witnesses for this fixed panel.
++They do not estimate sensitivity to arbitrary future edits.
++
++## Regression checks
++
++Python 3.12.16. Ruff and mypy passed on all four NB Python files.
++The targeted native-free run reported `169 passed, 6 skipped in 88.12s (0:01:28)`. Coverage of `bond_order.py` was 214/214 statements under
++this run. Its skips concerned the optional accelerators for related laws.
++After building the carbon and mixed-chemistry libraries, the five
++carbon/HOCO tests reported `5 passed in 17.51s` and the remaining law-27
++test reported `1 passed in 2.58s`. Thus all 175 selected regressions ran
++successfully across the two environments. The NB differential is counted
++separately. This is targeted coverage, with no repository-wide CI claim.
++
++## Replay
++
++From the patched PR 151 tree, keep a copy of its original
++`tests/test_bond_order_valence.py` for the first mutation pass. Apply
++the NB tests for the second. Original test SHA-256
++`d670ff2b24661fc515330932e97154e228d5e6959621e021af0b19350d309616`,
++expanded SHA-256
++`e8b805fb3448cc45c63930d715503aaed3bf02feff49725cda13a1b61274584e`.
++Each mutant intentionally returns the underlying pytest status.
++
++    export PYTHONPATH=src:.
++    mkdir -p ../replay
++    python3 experiments/rm44.py ../replay/2027-01-01_rm44.tsv
++    python3 -m experiments.rm46_methane_path --workers 3 --out ../replay
++    for f in runs/2027-01-01_rm44.tsv runs/2027-01-01_rm46_*.tsv
++    do
++        cmp "$f" "../replay/${f##*/}" || exit 1
++    done
++    python3 tests/test_bond_order_differential.py
++    python3 experiments/nb_mutants.py control
++    for i in $(seq -w 1 24)
++    do
++        python3 experiments/nb_mutants.py "M$i" || test "$?" = 1 || exit 2
++    done
++    ruff check tests/test_bond_order_*.py experiments/nb_mutants.py impl/bond_order_ref.py
++    MYPYPATH=src mypy --explicit-package-bases tests/test_bond_order_*.py experiments/nb_mutants.py impl/bond_order_ref.py
++
++Inspect the summary and assertion lines before classifying a pytest exit
++of 1. The differential module reads all of the original RM-43 and RM-44 starts,
++including the two control molecules in RM-44. It imports no native library.
++No law ID, physics source, existing registration or published table changed.
+diff --git a/runs/2027-01-01_nb_REGISTRATION.md b/runs/2027-01-01_nb_REGISTRATION.md
+new file mode 100644
+index 0000000..d061c03
+--- /dev/null
++++ b/runs/2027-01-01_nb_REGISTRATION.md
+@@ -0,0 +1,36 @@
++# NB · Law 28 specification and clean-room check · 2027-01-01e
++
++Freeze this text before the two baseline replays and all NB measurements.
++Input is the 7f1ba65 PR 151 tree plus the single MA/ME mail patch from
++8016899, SHA-256 848995c06d3321bf4a1a130eb50232203df859d666b30f54d9a5554cbca2d18f.
++The law under test has SHA-256 586407aa015ff15e685bc48e45d3f3e600b18427439e8fa3620fa08622e35f2c.
++The original test file has SHA-256 d670ff2b24661fc515330932e97154e228d5e6959621e021af0b19350d309616.
++
++1. First reproduce the already published RM-44 and RM-46 results, requiring
++   byte equality of the one and four TSVs respectively. Stop on an unexplained
++   mismatch. The prior two registrations govern their scientific conclusions.
++2. Write the contract, freeze it and give only its text to a fresh context.
++   Freeze the independent implementation after static checks and before
++   comparison. Do not tune it against production. Log any discrepancy as a
++   contract erratum, preserve the original result and use a new blind
++   implementation from corrected text for any repeat.
++3. Evaluate both law-28 implementations on every initial geometry emitted by
++   every RM-43 target and every RM-44 molecule, including controls. Keep
++   repeated geometries with separate labels. Also compare 4096 seeded local
++   H/O/N/C configurations, Python random.Random(0x434D001B), 2 to 10 atoms,
++   varying compactness and including periodic seams. No fitting or selection
++   on output. Compare potential and every signed integer kick component with
++   zero tolerance. Also compare bond lists and other returned observables
++   where specified. Require zero discrepancies on all cases. Report counts
++   and reproducible hashes. A comparison failure or exception cannot be
++   dropped. Any supplemental boundary probes are separately identified.
++4. Run at least 12 distinct single behavioural mutations of the original
++   law in isolation against tests/test_bond_order_valence.py. Freeze the
++   mutation list before scoring. An assertion failure kills, an all-pass
++   survives, and collection or tool errors do not count as kills. Confirm
++   surviving changes with witnesses, extend the tests, repeat the whole
++   panel and require no demonstrated behavioural survivor. Report both
++   scores and the unmutated controls.
++5. Run ruff and mypy on new modules and targeted native-free regression
++   tests. Limit total computation to 10800 CPU seconds. This is a test of
++   reproducibility and specification, with no new physical accuracy claim.
+diff --git a/tests/test_bond_order_differential.py b/tests/test_bond_order_differential.py
+new file mode 100644
+index 0000000..424c54c
+--- /dev/null
++++ b/tests/test_bond_order_differential.py
+@@ -0,0 +1,198 @@
++"""NB differential. Execute this file for the full registered comparison and hashes."""
++
++from __future__ import annotations
++
++import hashlib
++import json
++import random
++from collections import Counter
++from collections.abc import Iterable, Iterator
++from itertools import combinations_with_replacement
++from pathlib import Path
++from typing import NamedTuple
++
++from experiments import rm43, rm44
++from impl import bond_order_ref as ref
++from simtheory.contracts.reactive_md import bond_order as bo, mixed
++
++Q = 1 << 32
++BOX = 20 * Q
++DRAWS = 4096
++SEED = 0x434D001B
++REF_PIN = "0eadba92e953243d1d2142a6ac9cab176fb49b8ed0dd35cb5aa635c1a599893b"
++ROOT = Path(__file__).resolve().parents[1]
++Vec = tuple[int, int, int]
++Vecs = tuple[Vec, ...]
++Sites = tuple[int, ...]
++Edges = tuple[tuple[int, int], ...]
++Answer = tuple[int, Vecs, Edges]
++
++
++class Case(NamedTuple):
++    tag: str
++    sp: Sites
++    x: Vecs
++    seed: int = 7
++    temp: int = 2000
++    ids: Sites | None = None
++    box: int = BOX
++
++
++def panel43() -> Iterator[Case]:
++    for name, target in rm43.TARGETS.items():
++        for tag, x in target.starts():
++            yield Case(f"43/{name}/{tag}", target.species, x, box=rm43.BOX)
++
++
++def panel44() -> Iterator[Case]:
++    for name, molecule in {**rm44.PANEL, **rm44.CONTROLS}.items():
++        for tag, x in molecule.starts():
++            yield Case(f"44/{name}/{tag}", molecule.species, x, box=rm44.BOX)
++
++
++def draws(count: int) -> Iterator[Case]:
++    rng = random.Random(SEED)
++    for i in range(count):
++        # Three quarters guarantee all four species. Other draws include dimers.
++        required = [0, 1, 2, 3] if i % 4 else []
++        n = rng.randint(max(2, len(required)), 10)
++        species = required + [rng.randrange(4) for _ in range(n - len(required))]
++        rng.shuffle(species)
++        box = (7, 13, 20, 27)[(i // 4) % 4] * Q
++        span = (3 * Q // 4, Q, 3 * Q // 2, 2 * Q, 3 * Q)[i % 5]
++        centre = 0 if i % 2 else box // 2
++        positions: list[Vec] = []
++        for _ in species:
++            a, b, c = ((centre + rng.randint(-span, span)) % box for _ in range(3))
++            positions.append((a, b, c))
++        ids = tuple(rng.sample(range(100000), n)) if i % 3 else None
++        yield Case(
++            f"draw/{i}",
++            tuple(species),
++            tuple(positions),
++            rng.getrandbits(56),
++            (2000, 2500, 3000)[(i // 3) % 3],
++            ids,
++            box,
++        )
++
++
++def probes() -> Iterator[Case]:
++    yield Case("empty", (), ())
++    yield Case("isolated", (2,), ((0, 0, 0),), 2**64 - 1)
++    # Test every type against the radial switches, contact, halo and zero.
++    for i, j in combinations_with_replacement(range(4), 2):
++        lo, hi = bo.PARAM[bo.KINDS[i][j]][3:]
++        for t in (lo, hi, 252):
++            for delta in (-1, 0, 1, 2):
++                r = (t * Q + 50) // 100 + delta
++                yield Case(f"edge/{i}{j}/{t}/{delta}", (i, j), ((0, 0, 0), (BOX - r, 0, 0)))
++        yield Case(f"zero/{i}{j}", (i, j), ((0, 0, 0), (0, 0, 0)))
++    # Directed examples exercise the basin, shared demand, occupancy and sheet barriers.
++    motifs: tuple[tuple[str, Vecs], ...] = (
++        ("COOH", ((0, 0, 0), (1176, 0, 0), (-805, 1070, 0), (-1520, 465, 90))),
++        ("CCCH", ((0, 0, 0), (1310, 20, 0), (3100, 70, 0), (-1520, 10, 10))),
++        ("NNCH", ((0, 0, 0), (1410, 0, 0), (3040, -270, 150), (-1150, 0, -110))),
++        ("COHH", ((0, 0, 0), (1300, 0, 0), (1800, 820, 0), (1800, -820, 0))),
++        ("NHHHH", ((0, 0, 0), (575, 575, 575), (575, -575, -575), (-575, 575, -575), (-575, -575, 575))),
++        ("HOOH", ((-280, 930, 90), (0, 0, 0), (1410, 0, 0), (1840, 220, -790))),
++        ("HHOH", ((-790, 0, 0), (0, 0, 0), (955, 41, 0), (1450, 790, 0))),
++        ("NOO", ((-1750, 0, 0), (0, 0, 0), (1700, 0, 0))),
++    )
++    for name, points in motifs:
++        x: Vecs = tuple((BOX // 2 + round_q(a), BOX // 2 + round_q(b), BOX // 2 + round_q(c)) for a, b, c in points)
++        for nonce in range(24) if name == "NOO" else (7,):
++            yield Case(f"motif/{name}/{nonce}", tuple(map("HONC".index, name)), x, nonce)
++
++
++def round_q(a: int) -> int:
++    # Integer milliangstrom inputs have no half ties after multiplication by Q.
++    return (a * Q + 500) // 1000
++
++
++def encoded(value: object) -> bytes:
++    return (json.dumps(value, separators=(",", ":")) + "\n").encode("ascii")
++
++
++def compare(label: str, cases: Iterable[Case], expected: int) -> None:
++    digests = [hashlib.sha256() for _ in range(3)]
++    mismatches: Counter[str] = Counter()
++    examples: list[str] = []
++    totals: Counter[str] = Counter()
++    bad = 0
++    for case in cases:
++        tag, sp, x, seed, temp, ids, box = case
++        digests[0].update(encoded(case))
++        totals["cases"] += 1
++        totals["components"] += 3 * len(sp)
++        totals["all_four"] += int(len(set(sp)) == 4)
++        graph = mixed.neighbours(box, x)
++        other = ref.neighbours(box, x)
++        sheets = mixed.marks(sp, seed, temp, ids)
++        alt = ref.marks(sp, seed, temp, ids)
++        active = {
++            e: d for e, d in graph.items() if not ({sp[e[0]], sp[e[1]]} == {1, 2} and 6 in (sheets[e[0]], sheets[e[1]]))
++        }
++        totals["removed_NO"] += len(graph) - len(active)
++        totals["seam"] += int(
++            any(any(abs(a - b) > box // 2 for a, b in zip(x[i], x[j], strict=True)) for i, j in graph)
++        )
++        pair = bo.pairs(sp, active)
++        independent = ref.pairs(sp, dict(active))
++        prod = bo.evaluate(sp, graph, seed=seed, temperature=temp, ids=ids)
++        clean = ref.evaluate(sp, other, seed=seed, temperature=temp, ids=ids)
++        values: tuple[tuple[Answer, Answer], ...] = (
++            ((pair.potential, pair.kick, pair.bonds), (prod.potential, prod.kick, prod.bonds)),
++            ((independent.potential, independent.kick, independent.bonds), (clean.potential, clean.kick, clean.bonds)),
++        )
++        for h, answer in zip(digests[1:], values, strict=True):
++            h.update(encoded((tag, *answer)))
++        errors: list[str] = []
++        if graph != other:
++            errors.append("graph")
++        if sheets != alt:
++            errors.append("marks")
++        for stage, a, b in zip(("pairs", "full"), *values, strict=True):
++            for field, left, right in zip(("energy", "kick", "bonds"), a, b, strict=True):
++                if left != right:
++                    errors.append(f"{stage}.{field}")
++            for energy, kick, _ in (a, b):
++                assert type(energy) is int and len(kick) == len(sp)
++                assert all(len(v) == 3 and all(type(k) is int for k in v) for v in kick)
++                assert all(sum(v) == 0 for v in zip(*kick, strict=True)), tag
++        if errors:
++            bad += 1
++            mismatches.update(errors)
++            if len(examples) < 3:
++                examples.append(f"{tag} {errors} {values!r}")
++    print(label, dict(totals), "different cases", bad, "by field", dict(mismatches))
++    for key, h in zip(("inputs", "production", "reference"), digests, strict=True):
++        print(label, key, h.hexdigest())
++    assert totals["cases"] == expected
++    assert not bad, "\n".join(examples)
++    assert digests[1].digest() == digests[2].digest()
++
++
++def check_inputs() -> None:
++    rm43.verify()
++    rm44.verify()
++    for path, pin in (
++        (Path(ref.__file__), REF_PIN),
++        (
++            ROOT / "runs/2027-01-01_nb_REGISTRATION.md",
++            "4b2f51e23ffe06f302b80a3d9605aa10d27ee475095b6f8c020a0056222c05a9",
++        ),
++    ):
++        assert hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == pin
++
++
++def test_bond_order_differential() -> None:
++    check_inputs()
++    compare("RM43", panel43(), 50)
++    compare("RM44", panel44(), 50)
++    compare("random", draws(DRAWS), DRAWS)
++    compare("supplement", probes(), 163)
++
++
++if __name__ == "__main__":
++    test_bond_order_differential()
+diff --git a/tests/test_bond_order_valence.py b/tests/test_bond_order_valence.py
+index 6c2b94e..b8098fb 100644
+--- a/tests/test_bond_order_valence.py
++++ b/tests/test_bond_order_valence.py
+@@ -124,3 +124,68 @@ def test_integrator_and_domain_separation() -> None:
+         LAW.start(f.step(), 1)
+     with pytest.raises(ValueError):
+         LAW.verify(state, replace(receipt, parent="0" * 64))
++
++
++def test_shared_pi_demand_and_remote_force() -> None:
++    # A partially occupied second CC competes with the first for pi capacity.
++    ev = _at("CCCH", _place((Z, (1310, 20, 0), (3100, 70, 0), (-1520, 10, 10))))
++    assert ev.potential == -6529751411221069824
++    assert ev.kick == (
++        (-743903374, 42377603, 16182236), (1096776249, 52368119, 0),
++        (-2812572793, -78563486, 0), (2459699918, -16182236, -16182236),
++    )
++    assert ev.bonds == ((0, 1),)
++
++
++def test_nn_and_cn_at_partial_contact() -> None:
++    # The CN contact is in the taper. Treating it as a whole ligand changes NN.
++    ev = _at("NNCH", _place((Z, (1410, 0, 0), (3040, -270, 150), (-1150, 0, -110))))
++    assert ev.potential == -5466598289056989184
++    assert ev.kick == (
++        (105532872, 0, -95275452), (1154682886, -373739185, 207632881),
++        (-2256277303, 373739185, -207632881), (996061545, 0, 95275452),
++    )
++    assert ev.bonds == ((0, 1), (0, 3))
++
++
++def test_hoco_pair_and_full_surface() -> None:
++    x = _place((Z, (1176, 0, 0), (-805, 1070, 0), (-1520, 465, 90)))
++    assert bo.pairs(_sp("COOH"), mixed.neighbours(BOX, x)).potential == -10411897889824440320
++    ev = _at("COOH", x)
++    assert ev.potential == -12156390475738364338
++    assert ev.kick == (
++        (-189752591, 1546802873, -61615728), (274536789, -12536590, -20803046),
++        (925999168, -2512638985, 82196385), (-1010783366, 978372702, 222389),
++    )
++    assert ev.bonds == ((0, 1), (0, 2), (2, 3))
++
++
++def test_saturated_oxygen_rejects_carbon() -> None:
++    # Both O-H contacts fill O. Neither H competes with C for the OH norm.
++    ev = _at("COHH", _place((Z, (1300, 0, 0), (1800, 820, 0), (1800, -820, 0))))
++    assert ev.bonds == ((1, 2), (1, 3))
++    assert ev.potential == -2486576018881028211
++    assert ev.kick[0] == (-6302197680, 0, 0)
++
++
++def test_overfill_includes_the_current_hydrogen() -> None:
++    ev = _at("NHHHH", _place((Z, (575, 575, 575), (575, -575, -575),
++                              (-575, 575, -575), (-575, -575, 575))))
++    assert ev.potential == 55869506707259392
++    assert ev.bonds == ()
++    assert ev.kick[1] == (1700566460,) * 3
++
++
++def test_census_is_strict_at_inner_radius() -> None:
++    for step in (-1, 0, 1):
++        ev = bo.evaluate(_sp("CO"), {(0, 1): (3 * Q // 2 + step, 0, 0)}, seed=7)
++        assert ev.bonds == (((0, 1),) if step < 0 else ())
++
++
++def test_ledger_vectors() -> None:
++    f = bo.Frame(BOX, _sp("CCHH"), _place(ACETYLENE), (Z,) * 4, seed=29, temperature=2500)
++    assert f.root() == "9869b90058b7901b07eb40023811410b640cc2be51fa6267a912a99845cba26f"
++    state = LAW.start(f, Fraction(1, 10))
++    assert state.root() == "70f352f965d52f27cf5db5a13ae2055c529f95bc353dbec4104c3cd57df865d5"
++    receipt = LAW.audit_block(state)
++    assert receipt.root() == "fbdd5cedad4e585669fbc267f93f7571395733f331f5a8c38e601a8d9e617de4"
+-- 
+2.43.0
+

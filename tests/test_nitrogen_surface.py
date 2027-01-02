@@ -150,3 +150,32 @@ def test_native_paths_and_wire() -> None:
     corrupt[48] ^= 1
     with pytest.raises(ArithmeticError, match="vacuum work"):
         box.vacuum_audit(box.NATIVE, bytes(corrupt), origin, 0)
+
+
+def test_no_taper_tail() -> None:
+    # At the X-N peak, V = 6 w(t). These dyadic polynomials fit Q40 exactly,
+    # even at s = 2 - 1/512 A. Only the final kick needs ties-to-even rounding.
+    seed = address(False, True)
+    for numerator in (64, 192, 240, 255):
+        t = Fraction(numerator, 256)
+        f = frame(seed, s=3 * Q // 2 + numerator * Q // 512)
+        e, old = f.forces(), baseline(f)
+        w = 1 - 10 * t**3 + 15 * t**4 - 6 * t**5
+        ds = -360 * t**2 * (1 - t)**2
+        assert e.potential - old.potential == 6 * b.U * w
+        kick = round(ds * Q / 16)
+        assert b.plus(e.kick, old.kick, -1) == (b.ZERO, (kick, 0, 0), (-kick, 0, 0))
+
+
+def test_public_potential_uses_temperature() -> None:
+    # At this address only the incoming N changes sheet. The triplet
+    # removes the 6 eV barrier while the target retains N+O2 label 4.
+    seed = 164
+    assert nc.marks(SP, seed, 2000)[:2] == (6, 4)
+    assert nc.marks(SP, seed, 3000)[:2] == (14, 4)
+    f = frame(seed)
+    edges = mixed.neighbours(f.box, f.x)
+    cold = law.potential(SP, edges, seed=seed, temperature=2000)
+    hot = law.potential(SP, edges, seed=seed, temperature=3000)
+    assert hot == baseline(f).potential
+    assert cold - hot == 6 * b.U

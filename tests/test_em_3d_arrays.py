@@ -83,3 +83,34 @@ def test_registered_magnetic_diagnostics() -> None:
     f[5][0, 1, 2] = 1 << 60
     with pytest.raises(OverflowError):
         rm49.check_divergence(f, True)
+
+
+def test_lower_guard_negative_curl_wrap() -> None:
+    # No large positive word. The two terms add to -2**63 - 8 before
+    # division. Wrapping there gives the wrong sign even though all final
+    # words fit, so checking only for a final OverflowError is insufficient.
+    s = EMState3D.vacuum(3, 3, 2)
+    s.ex[0][0][0] = s.ey[0][0][1] = -(1 << 62) - 4
+    fields = tuple(np.array(g, dtype=np.int64) for g in s.grids()[:6])
+    expected = s.step()
+    assert expected.bz[0][0][0] == (1 << 61) + 2
+    actual = step_vacuum_arrays(fields, s.ruleset)
+    assert actual[5][0, 0, 0] == (1 << 61) + 2
+    for a, g in zip(actual, expected.grids()[:6], strict=True):
+        assert a.dtype == np.int64 and a.tolist() == g
+
+
+@pytest.mark.parametrize("law", LAWS_3D)
+def test_lower_guard_rejects_true_underflow(law: int) -> None:
+    # E is curl-free. The -1 backward difference of By takes Ez below
+    # INT64_MIN, with no positive input to activate the upper guard.
+    s = EMState3D.vacuum(3, 3, 2, law)
+    for plane in s.ez:
+        for row in plane:
+            row[:] = [-(1 << 63)] * s.width
+    s.by[0][0][0] = -1
+    fields = tuple(np.array(g, dtype=np.int64) for g in s.grids()[:6])
+    with pytest.raises(OverflowError):
+        s.step()
+    with pytest.raises(OverflowError):
+        step_vacuum_arrays(fields, law)

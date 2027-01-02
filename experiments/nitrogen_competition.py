@@ -327,12 +327,14 @@ def precursor(tr: mp.Trace, key: b.Edge, name: str, start: int, tick: int) -> Ro
     return result
 
 
-def profile(tr: mp.Trace, marks: src.Key, law: int, d: int) -> tuple[list[Row], list[Row]]:
+def profile(
+    tr: mp.Trace, marks: src.Key, law: int, d: int, *, through: int = mp.END
+) -> tuple[list[Row], list[Row]]:
     """Measured exposures, retained pair transitions and NO episode balance."""
     begins: dict[b.Edge, int] = {}
     ends: dict[b.Edge, int] = {}
     transitions: list[Row] = []
-    totals = {t: Counter[str]() for t in box.POINTS}
+    totals = {t: Counter[str]() for t in box.POINTS if t <= through}
     inventory: dict[int, Counter[str]] = {}
     labels = ("OH", "H2", "NH", "N2", "NO")
     spells = no.events(tr, d, marks, compare_prior=law == 25)
@@ -364,7 +366,7 @@ def profile(tr: mp.Trace, marks: src.Key, law: int, d: int) -> tuple[list[Row], 
             begins[key] = a
         for key in sorted(current):
             tick = begins[key]
-            if tick and a < tick + math.ceil(5 / mp.DT) <= z:
+            if tick and a < tick + math.ceil(5 / mp.DT) <= min(z, through):
                 info = precursor(tr, key, bond[key], ends.get(key, 0), tick)
                 transitions.append(
                     dict(law=law, draw=d, tick=tick, pair=src.atom_names(tr.sp, key), product=bond[key], **info)
@@ -410,12 +412,22 @@ def profile(tr: mp.Trace, marks: src.Key, law: int, d: int) -> tuple[list[Row], 
                 ref_NNM=tertiary,
             )
         )
+        if law == 33:
+            loss = 16 - counts["N"]
+            change = 2 * (counts["N2"] - 8)
+            check(loss == change + counts["NH"] + counts["NO"] + other, "free N balance")
+            result[-1].update(loss=loss, net_N2_atoms=change)
     return result, transitions
 
 
-def analyze(path: Path, out: Path, law: int, draws: int) -> None:
+def analyze(path: Path, out: Path, law: int, draws: int, *, last_prefix: bool = False) -> None:
+    check(not last_prefix or (law, draws) == (33, 12), "RM-55 only")
     check(src.digest(src.ROOT / (STEM + "budget_REGISTRATION.md")) == BUDGET, "budget pin")
     box.freeze_e()
+    stem = STEM + str(law) + "_"
+    if law == 33:
+        box.freeze_55()
+        stem = "2027-01-02_rm55_"
     if law == 30:
         box.freeze_g()
     ledgers: list[Row] = []
@@ -424,8 +436,26 @@ def analyze(path: Path, out: Path, law: int, draws: int) -> None:
     ticks = list(range(0, mp.END + 1, 4096))
     for d in range(draws):
         audits: list[Row] = []
-        snapshots, receipt = box.read_box(path, law, d, ticks, audits, repaired=True)
         folder = path / f"law{law}_{d}"
+        if last_prefix and d == 11:
+            # Only the two earlier stock reads are supported. A graph change
+            # after the look-ahead window witnesses coverage beyond each read.
+            tr = mp.read(folder / "links.jsonl", src.SP)
+            end = box.POINTS[-2]
+            check(tr.t[0] == 0 and tr.t[-1] > end + mp.LOOK, "short graph prefix")
+            starts = folder / "starts.jsonl"
+            with starts.open("rb") as stream:
+                times = [int(line.partition(b",")[0][1:]) for line in stream]
+            check(times == list(range(0, len(times) * box.PERIOD, box.PERIOD)) and times[-1] > end, "starts")
+            marks = mixed.marks(tr.sp, 363233 + 1000 * d, box.TEMP)
+            measured, transitions = profile(tr, marks, law, d, through=end)
+            check([r["tick"] for r in measured] == list(box.POINTS[:-1]), "prefix reads")
+            ledgers.extend(measured)
+            edges.extend(transitions)
+            print("partial", d, end, len(times), tr.t[-1], src.digest(starts), src.digest(folder / "links.jsonl"))
+            del tr
+            continue
+        snapshots, receipt = box.read_box(path, law, d, ticks, audits, repaired=True)
         tr = mp.read(folder / "links.jsonl", src.SP)
         marks = mixed.marks(tr.sp, 363233 + 1000 * d, box.TEMP)
         for t in ticks:
@@ -440,28 +470,38 @@ def analyze(path: Path, out: Path, law: int, draws: int) -> None:
         print(law, d, measured[-1], flush=True)
         del tr
     for name, table in (("budget", ledgers), ("transitions", edges), ("receipts", receipts)):
-        box.write_table(out / (STEM + str(law) + "_" + name + ".tsv"), table)
+        box.write_table(out / (stem + name + ".tsv"), table)
     net = ref.rm36e_rates(box.box_rates(), box.INITIAL, box.SIDE)
     means, _ = ref.solve(box.INITIAL, box.SIDE, [0, *box.POINTS], net)
     gates: list[Row] = []
     for a, z in [*((i, i + 4) for i in range(0, draws, 4)), (0, 8)]:
         for t in box.POINTS:
             sample = [r for r in ledgers if r["tick"] == t and a <= r["draw"] < z]
-            check([r["draw"] for r in sample] == list(range(a, z)), "panel")
-            gate = ref.pooled_gate(means[t]["NO"], [r["NO"] for r in sample])
+            missing = last_prefix and z == 12 and t == mp.END
+            check([r["draw"] for r in sample] == list(range(a, z - int(missing))), "panel")
+            if missing:
+                # Keep the registered four-box band. No imputed fourth draw.
+                expected = means[t]["NO"] * 4
+                lo, hi = ref.band(expected)
+                gate: dict[str, object] = dict(
+                    draws=3, observed=sum(r["NO"] for r in sample), expected=expected, band="factor2",
+                    lo=lo, hi=hi, status="INCOMPLETE"
+                )
+            else:
+                gate = ref.pooled_gate(means[t]["NO"], [r["NO"] for r in sample])
             sums = {k: sum(r[k] for r in sample) for k in sample[0] if k not in ("law", "draw", "tick")}
             line = dict(
                 law=law,
                 panel=f"{a}-{z - 1}",
                 tick=t,
-                primary=int(law == 30 and z - a == 4 and t == mp.END),
+                primary=int(law in (30, 33) and z - a == 4 and t == mp.END),
                 **gate,
                 **sums,
             )
             gates.append(line)
             if t == mp.END:
                 print(line)
-    box.write_table(out / (STEM + str(law) + "_panels.tsv"), gates)
+    box.write_table(out / (stem + "panels.tsv"), gates)
 
 
 EXPOSURE = "961b1034234a2ba88ec24213d61cb21ce866f066ab78d4935f59ec9baca00c74"
@@ -562,15 +602,21 @@ def explain(path: Path, out: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("beam", "score", "control", "candidate", "validate", "explain"))
+    parser.add_argument(
+        "mode", choices=("beam", "score", "control", "candidate", "validate", "explain", "recombination")
+    )
     parser.add_argument("path", type=Path)
     parser.add_argument("--out", type=Path, default=src.ROOT)
     parser.add_argument("--stream", type=int, choices=range(len(PLAN)), default=0)
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--last-prefix", action="store_true", help="RM-55 draw 11 through the second read only")
     args = parser.parse_args()
+    check(not args.last_prefix or args.mode == "recombination", "RM-55 prefix")
     freeze()
     if args.mode == "beam":
         beam(args.path, args.stream, args.workers)
+    elif args.mode == "recombination":
+        analyze(args.path, args.out, 33, 12, last_prefix=args.last_prefix)
     elif args.mode == "explain":
         explain(args.path, args.out)
     elif args.mode in ("control", "candidate"):

@@ -18,7 +18,7 @@ using rm27::mul;
 using rm27::F;
 using air_detail::narrow;
 using air_detail::root;
-constexpr L mass[] = {1032,16383,14339,12288};
+constexpr L mass[] = {1032,16383,14339,12288,40907};
 constexpr L base = 962215268352;
 constexpr L halo = (252*Q+50)/100+1;
 constexpr int kind[4][4]={{0,1,3,6},{1,2,4,7},{3,4,5,8},{6,7,8,9}};
@@ -63,7 +63,8 @@ struct Box {
     std::vector<int> first;
     std::vector<std::vector<Arm>> oxy,hyd,molecular;
     std::vector<Factor> donors,factors;
-    bool screened=false,activated=false,competition=false;
+    bool screened=false,activated=false,competition=false,recombination=false,inert=false;
+    std::vector<Edge> nn,nh,hh;
     std::vector<Edge> approach,target;
     std::vector<int> carbons;
     L counters[6]{};
@@ -92,7 +93,8 @@ struct Box {
       :n(m),side(len),sp(z),mark(labels),tables(tab),coeff(fit),heights(h),py(fallback),
        x(n),p(n),j(n),prev(n),sums(n),first(n),oxy(n),hyd(n),molecular(n) {
         for(int i=0;i<n;i++){
-            check(sp[i]>=0 && sp[i]<4,"identity");
+            check(sp[i]>=0 && sp[i]<=4,"identity");
+            if(sp[i]==4) inert=true;
             if(sp[i]==3) carbons.push_back(i);
         }
         int kinds[]={7,7,6,2,1,1};
@@ -320,7 +322,76 @@ struct Box {
         }
         return total;
     }
+    // Law 33. Signed Q40 tables use a +2 eV offset for rm27::cubic.
+    std::pair<L,L> sample(bool ar,L r){
+        L k=200*r/Q, t=200*r%Q, v,g;
+        if(k>=(ar?900:340)) return {0,0};
+        const L* ptr=tables+10*rm27::stride+(ar?341*4:0);
+        rm27::cubic(ptr+4*k,t,v,g);
+        return {v-2*F,g};
+    }
+    std::pair<L,L> window(L r,L low,L high){
+        if(100*r<=low*Q) return {F,0};
+        if(100*r>=high*Q) return {0,0};
+        L t=nearest((100*r-low*Q)*256,high-low);
+        L w=F-mul(mul(mul(t,t),t),10*F-15*t+6*mul(t,t));
+        L a=mul(t,F-t);
+        return {w,nearest(-3000*mul(a,a),high-low)};
+    }
+    I correction(){
+        I extra=0;
+        for(size_t i=0;i<nn.size();i++) for(size_t k=i+1;k<nn.size();k++){
+            const auto& a=nn[i]; const auto& b=nn[k];
+            if(a.i!=b.i) continue;
+            L r=root(norm(a.d)),s=root(norm(b.d));
+            if(100*std::abs(r-s)>=65*Q) continue;
+            auto [w,dw]=window(r,145,200);
+            auto [v,dv]=window(s,145,200);
+            L t=nearest((r-s)*25600,65), u=F-mul(t,t), h=nearest(41*F,20);
+            L z=mul(h,mul(mul(u,u),u));
+            L dz=mul(h,nearest(-600*mul(t,mul(u,u)),65));
+            L delta=mul(dz,mul(w,v));
+            extra+=mul(z,mul(w,v));
+            radial(a.i,a.j,a.d.data(),r,mul(z,mul(dw,v))+delta);
+            radial(b.i,b.j,b.d.data(),s,mul(z,mul(w,dv))-delta);
+        }
+        for(const auto& a:nh){
+            L r=root(norm(a.d));
+            auto [w,dw]=window(r,135,185);
+            extra+=mul(nearest(F,5),w);
+            radial(a.j,a.i,a.d.data(),r,mul(nearest(F,5),dw));
+            for(const auto& b:hh) if(a.i==b.i){
+                L s=root(norm(b.d));
+                if(100*s<=105*Q || 100*s>=170*Q) continue;
+                auto [c,dc]=sample(false,s);
+                Vec x,y;
+                L cosine=0;
+                for(int k=0;k<3;k++){
+                    x[k]=nearest(I(a.d[k])*F,r);
+                    y[k]=nearest(I(b.d[k])*F,s);
+                    cosine+=mul(x[k],y[k]);
+                }
+                cosine=std::clamp(cosine,-F,F);
+                L q=nearest(F-cosine,2), angle=mul(q,q);
+                L angular=-mul(mul(w,c),q);
+                auto push=[&](int i,const Vec& axis,const Vec& back,L radius,L slope){
+                    for(int k=0;k<3;k++){
+                        L tangent=back[k]-mul(cosine,axis[k]);
+                        L g=mul(slope,axis[k])+nearest(I(mul(angular,tangent))*Q,radius);
+                        L impulse=nearest(-g,4096);
+                        j[i][k]+=impulse;
+                        j[a.i][k]-=impulse;
+                    }
+                };
+                push(a.j,x,y,r,mul(mul(dw,c),angle));
+                push(b.j,y,x,s,mul(mul(w,dc),angle));
+                extra+=mul(mul(w,c),angle);
+            }
+        }
+        return extra;
+    }
     I forces(bool count){
+        nn.clear(); nh.clear(); hh.clear();
         edges.clear(); rows.clear();
         approach.clear(); target.clear();
         for(auto& a:oxy) a.clear();
@@ -352,6 +423,15 @@ struct Box {
         for(auto [a,b]:pairs){
             Vec d=diff(a,b);
             I dist=norm(d);
+            if(sp[a]==4 || sp[b]==4){
+                if(dist<sq(9*Q/2)){
+                    L r=root(dist);
+                    auto [v,g]=sample(true,r);
+                    value+=v;
+                    radial(a,b,d.data(),r,g);
+                }
+                continue;
+            }
             if(dist>sq(halo)) continue;
             int t=kind[sp[a]][sp[b]];
             if(competition){
@@ -378,6 +458,15 @@ struct Box {
             }
             if(dist>=sq((off[t]*Q+99)/100)) continue;
             check(dist>=sq(Q/8),"short edge");
+            if(recombination){
+                if(t==5){
+                    nn.push_back({a,b,d}); nn.push_back({b,a,reverse(d)});
+                } else if(t==3){
+                    if(sp[a]==2) nh.push_back({b,a,d}); else nh.push_back({a,b,reverse(d)});
+                } else if(t==0){
+                    hh.push_back({a,b,reverse(d)}); hh.push_back({b,a,d});
+                }
+            }
             Pair f{};
             f.dist=dist;
             std::copy_n(d.begin(),3,f.d);
@@ -395,6 +484,7 @@ struct Box {
             radial(xn.i,xn.j,xn.d.data(),r,v[1]);
             radial(no.i,no.j,no.d.data(),s,v[2]);
         }
+        if(recombination) value+=correction();
         value+=stars(false);
         observe();
         // Walk the full graph before constructing the restricted stars.
@@ -445,10 +535,13 @@ struct Box {
         if(observe_positions) positions.reserve(3*n*(ticks+1));
         const std::vector<int> inventory(sp,sp+n);
         const bool vacuum=stat[6]!=0;
-        check(stat[8]>=0 && stat[8]<=3,"oxidation selector");
+        check(stat[8]>=0 && stat[8]<=4,"oxidation selector");
+        recombination=stat[8]==4;
+        if(inert) check(recombination && n==3 && sp[0]==2 && sp[1]==2 && sp[2]==4 && vacuum,"N+N+Ar only");
+        const L unit=inert?14339LL*40907:base;
         screened=stat[8]==1;
         activated=stat[8]>=2;
-        competition=stat[8]==3;
+        competition=stat[8]>=3;
         for(int i=0;i<n;i++) if(sp[i]==2){
             int code=competition ? mark[i]&~8 : mark[i];
             check(code==2 || code==4 || code==6,"label");
@@ -475,7 +568,7 @@ struct Box {
             I v=forces(t>0);
             if(t%8==0) check(std::equal(inventory.begin(),inventory.end(),sp),"per-block atom identity");
             check(rm27::magnitude(v)<(I(1)<<74),"potential range");
-            I energy=v*1024*base,delta=(v-old)*1024*base;
+            I energy=v*1024*unit,delta=(v-old)*1024*unit;
             Vec sum{};
             for(int i=0;i<n;i++){
                 L m=mass[sp[i]];
@@ -487,7 +580,7 @@ struct Box {
                     cross+=I(a)*(a+2*g);
                     if(t) work+=2*I(a)*(prev[i][k]+g);
                 }
-                energy+=cross*(base/m); delta+=work*(base/m);
+                energy+=cross*(unit/m); delta+=work*(unit/m);
             }
             check(sum==Vec{},"momentum");
             // n<=256 and the guards above keep both sums below signed 128 bits.
@@ -497,7 +590,7 @@ struct Box {
             // possible image interaction (largest support 2.52 A).
             bool guard=false;
             if(vacuum) for(const auto& v:x) for(L a:v)
-                guard |= 5*std::min(a,side-a)<=7*Q;
+                guard |= 5*std::min(a,side-a)<=(inert?12:7)*Q;
             if(t==ticks || guard){stat[6]=t;stat[7]=guard;break;}
             old=v;
             for(int i=0;i<n;i++){

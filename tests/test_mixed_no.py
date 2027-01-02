@@ -226,3 +226,33 @@ def test_launch_rejects_zero_radius_and_exhausted_addresses(monkeypatch: pytest.
     monkeypatch.setattr(no.ao, "flux_marks", lambda *args: (2, 6, -1))
     with pytest.raises(ValueError, match="mark address"):
         no.launch(5, 7)
+
+
+def test_impact_area_measure() -> None:
+    # Each address seeds one launch. b²/R² is uniform on [0, 1] for
+    # uniform beam area. Uniform radius instead would give mean 1/3.
+    fractions: list[float] = []
+    for j in range(6):
+        for i in range(64):
+            f, row = no.launch(j, i)
+            _, y, z = f.x[0]
+            mid = f.box // 2
+            impact = math.hypot(y - mid, z - mid) / b.Q
+            assert math.isclose(impact, row["b_A"], rel_tol=0, abs_tol=1 / b.Q)
+            assert 0 <= row["b_A"] <= no.RADIUS
+            fractions.append((impact / no.RADIUS) ** 2)
+    mean = math.fsum(fractions) / len(fractions)
+    assert 0.44 <= mean <= 0.56
+
+
+def test_events_ignore_triplet_flag_but_reject_closed_n() -> None:
+    # N is site 1, not the first site. Bit 3 selects the N+NO channel
+    # and must not change the N+O2 label in the historical event ledger.
+    trace = fixture((1, 2), (0, ()), (600, PAIR))
+    for label in (2, 4):
+        (plain,) = no.events(trace, 4, (-1, label))
+        (flagged,) = no.events(trace, 4, (-1, label | 8))
+        assert plain["N_mark"] == label and flagged == plain
+    for closed in (6, 14):
+        with pytest.raises(ValueError, match="closed N made NO"):
+            no.events(trace, 4, (-1, closed))

@@ -10,7 +10,7 @@ import pytest
 from simtheory.contracts import chemistry_em as ce
 from simtheory.contracts import chemistry_em_3d as law
 from simtheory.contracts import reactive_bend as md
-from simtheory.contracts.lattice_em_3d import EMState3D
+from simtheory.contracts.lattice_em_3d import RULESET_EDGE_CURL_3D, EMState3D
 
 A, D, R = ce.A, ce.D, ce.R
 BAND = F(1, 10)
@@ -107,6 +107,11 @@ def test_receipts(steps: int) -> None:
             nxt.frame, LABELS, nxt.em, BAND, reference=s.reference, support=nxt.support, steps=steps
         )
         s = nxt
+    # Pinned on base 33ca732, including the intentional legacy div B defect.
+    assert s.root() == {
+        1: "96e9094a2c6fe0d74132c1934df057918989dc907ba8177fab92f1994040c953",
+        32: "8dbcad4d999340eadf6356660dfa131f3935652013abe1e0c598dea4927dfbe0",
+    }[steps]
 
 
 def test_paired_chemistry() -> None:
@@ -207,8 +212,84 @@ def test_column(monkeypatch: pytest.MonkeyPatch) -> None:
         law.current(f, g, LABELS)
 
 
-def test_rejects_edge_curl_field() -> None:
+
+def test_edge_ties() -> None:
+    frame = md.State(4 * A, (0,), ((A, A, A),), (md.ZERO,))
+    em = EMState3D.vacuum(4, 4, 4)
+    for z, row in enumerate(((0, 2), (3, 4))):
+        for y, strength in enumerate(row):
+            em.ex[z][y] = [strength] * 4
+    old = law.State(frame, (0,), em, BAND)
+    em.ruleset = RULESET_EDGE_CURL_3D
+    assert law.CHEMISTRY_EM_3D.EDGE_CURL == 0x454D000B
+    live = law.State(frame, (0,), em, BAND, ruleset=law.EDGE_CURL)
+    assert live.root() != old.root()
+    legacy, _ = old.step()
+    nxt, work = live.step()
+    assert legacy.em.by[0][1][0] == 0 and legacy.em.magnetic_divergence()[0][0][0] == 1
+    assert nxt.em == em.step() and nxt.em.by[0][1][0] == -1
+    assert not any(any(row) for plane in nxt.em.magnetic_divergence() for row in plane)
+    assert nxt.energy.total - live.reference == work.rounding
+    assert nxt.ruleset == live.ruleset and nxt.em.ruleset == 0x454D0009
+    assert live.em == em and live.step() == (nxt, work)
+
+
+@pytest.mark.parametrize("steps", [1, 32])
+def test_edge_xyz(steps: int) -> None:
+    f, em = vertical()
+    em.ruleset = RULESET_EDGE_CURL_3D
+    for z, y, x in product(range(4), repeat=3):
+        em.ex[z][y][x] += R // 32 + z + 3*y
+        em.ey[z][y][x] -= R // 64 + x*z
+        em.bx[z][y][x] = 11*y - 8*z
+    s = law.State(f, LABELS, em, BAND, steps=steps, ruleset=law.EDGE_CURL)
+    for _ in range(6):
+        nxt, w = s.step()
+        assert all(a != b for a, b in zip(nxt.frame.x[0], s.frame.x[0], strict=True))
+        assert {k[0] for k in law.current(s.frame, nxt.frame, LABELS)} == {0, 1, 2}
+        assert nxt.momentum == s.momentum and nxt.support != md.ZERO
+        assert nxt.energy.field - s.energy.field == w.rounding - w.delivered
+        assert nxt.energy.kinetic - s.energy.kinetic == w.chemical + w.electric
+        assert nxt.em.token_totals() == (R, R)
+        assert not any(any(row) for cube in (nxt.em.gauss_residuals(), nxt.em.magnetic_divergence())
+                       for plane in cube for row in plane)
+        restored = law.State(nxt.frame, LABELS, nxt.em, BAND, steps=steps, reference=s.reference,
+                             support=nxt.support, ruleset=law.EDGE_CURL)
+        assert restored == nxt and restored.root() == nxt.root()
+        s = restored
+
+
+def test_edge_rejections(monkeypatch: pytest.MonkeyPatch) -> None:
+    f, em = vertical()
+    for bad in (True, -1, 0x454D0009):
+        with pytest.raises(ValueError, match="ruleset"):
+            law.State(f, LABELS, em, BAND, ruleset=bad)
+    with pytest.raises(ValueError, match="incompatible"):
+        law.State(f, LABELS, em, BAND, ruleset=law.EDGE_CURL)
+    em.ruleset = RULESET_EDGE_CURL_3D
+    with pytest.raises(ValueError, match="incompatible"):
+        law.State(f, LABELS, em, BAND)
+    s = law.State(f, LABELS, em, BAND, ruleset=law.EDGE_CURL)
+    before = s.root()
+    em.bx[0][0][0] = 1
+    with pytest.raises(ValueError, match="magnetic divergence"):
+        law.State(f, LABELS, em, BAND, ruleset=law.EDGE_CURL)
+    real = EMState3D.step
+
+    def corrupt(m: EMState3D) -> EMState3D:
+        candidate = real(m)
+        candidate.bz[2][1][0] += 1
+        return candidate
+
+    monkeypatch.setattr(EMState3D, "step", corrupt)
+    with pytest.raises(ValueError, match="magnetic divergence"):
+        s.step()
+    assert before == s.root()
+
+
+def test_v01_ruleset_rejects_edge_curl_field() -> None:
+    """Codex P2 on PR 159: the v0.1 law must not silently run on a v0.2 field."""
     frame, em = vertical()
-    em = replace(em, ruleset=0x454D0009)
-    with pytest.raises(ValueError, match="LatticeEM3D v0.1 field only"):
+    em = replace(em, ruleset=RULESET_EDGE_CURL_3D)
+    with pytest.raises(ValueError, match="incompatible field law"):
         law.CHEMISTRY_EM_3D.State(frame, LABELS, em, BAND)

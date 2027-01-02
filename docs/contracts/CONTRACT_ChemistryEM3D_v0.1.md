@@ -175,3 +175,51 @@ An isolated pair centred between layers does not satisfy this premise.
 The law retains the neutral HH surface, imposed bias in the encounter,
 cloud self-fields and fixed formal charges. A close pass or temporary
 bond cannot establish physical hydrogen recombination.
+
+
+
+## v0.2 | Shared-edge Faraday law and unrestricted flight
+
+QA, 2027-01-02c. Use `CHEMISTRY_EM_3D.EDGE_CURL` (0x454D000B).
+The call is `State(frame, labels, em, band, steps=32, ruleset=EDGE_CURL)`.
+The default outer ruleset remains 0x454D000A. Both outer rules preserve
+the choice of 1 or 32 steps, the xyz gather, per-carrier current and
+three-component momentum above. The v0.1 scalar already allowed z motion.
+The axial restriction was in RM-50's large encounter. No projection,
+symmetry constraint or transverse velocity reset is part of either law.
+
+Bind 0x454D000B to 0x454D0009 and 0x454D000A to 0x454D0008. Reject
+unknown and mismatched headers. Always recover the specified field
+ruleset from the frozen outer state, both at reload and for each
+candidate. Previously passing an edge field to the old constructor
+silently reconstructed the legacy field. Such mixed headers are now
+invalid. All v0.1 histories using its specified field retain the same
+update, receipts and root bytes.
+
+For v0.2 require forward div B exactly zero at every stored boundary,
+including genesis. Apply the following rule in the predictor as well
+as the accepted pass. At each edge form Qe=nearest_even(E/4). At each
+face use B'=B-curl+ Qe with an exact integer curl. The new electric
+field remains E'=E+curl- B'-J. The identity div+ curl+=0 follows by
+commuting forward differences. Similarly div- curl-=0 and exact
+continuity preserve electric Gauss. The edge values are shared by all
+incident faces. This needs only adjacent reads at each stage.
+
+Use the **unrounded** curl of E in both energy and the defect
+r=4(B'-B)+curl+ E. The four work accounts and the support recurrence
+above are unchanged. In particular the closed energy change equals
+the independently specified work residual exactly. A nonzero residual
+is a physical drift of this discretization. No balancing account is
+added. Use the same root layout, with personalization st-chem-em3d-02,
+outer ID 0x454D000B and the inner field's own 0x454D0009 root.
+
+Worked tie example on a 4-cube with zero B and one neutral H at rest.
+At all x set Ex[z][y] for z,y=0,1 to rows (0,2) and (3,4), otherwise
+zero. Electric Gauss holds because Ex has no x dependence. The shared
+quarter values are (0,0) and (1,1). At y=1,z=0, By'=-1. In v0.1
+the difference 4-2 rounds to zero after division, giving By'=0 and a
+magnetic divergence of +1 at the origin. In v0.2 it stays zero at
+every site. The tie case, a charged xyz example on both clocks, and
+rejection of corrupt boundaries are in `tests/test_chemistry_em_3d.py`.
+The [RM-53 run](../../runs/2027-01-02_rm53.md) distinguishes an
+off-axis dynamical turn from a demonstrated loss of binding energy.

@@ -94,6 +94,8 @@ def repair_em(history: list[EMState], bad_tick_index: int, corrected: EMState,
 
     if type(bad_tick_index) is not int or not 0 <= bad_tick_index < len(history):
         raise ValueError("invalid bad tick index")
+    if type(corrected) is not EMState:
+        raise L.InvalidBlock("repair_em requires a 2D EM checkpoint")
     EL.validate_checkpoint(corrected, trusted)
     w, h = corrected.width, corrected.height
     old = history[bad_tick_index]

@@ -13,7 +13,7 @@ namespace {
 using I = std::int64_t;
 using U = std::uint64_t;
 using W = __int128;
-using Sums = std::array<W, 17>;
+using Sums = std::array<W, 21>;
 
 // A conservative subset of the signed i64 codec. All field sums and
 // differences used inside a product fit i64. Widen before multiplication.
@@ -164,12 +164,25 @@ extern "C" int prepare(int n, I* g, I charge, I bias, int sweeps) {
 // energy and exterior B'^2. Momentum includes 4, without the outer C.
 // On refined grids m columns span m+1 source rows.
 // The extended receipt adds full flux, interior Hf change and exterior rounding.
+// The load acts only on tangential perimeter links. The denominator
+// is odd, so ties are impossible. e is relative to the frozen launch.
+static I surface_current(I e, I v) {
+    const I num = 4*(2*e+v);
+    return num >= 0 ? (num+9)/19 : -((-num+9)/19);
+}
+
+template<bool loaded = false>
 static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
-                        char* out, int fine, std::size_t fields, int width = 0, bool centered = false) {
+                        char* out, int fine, std::size_t fields, int width = 0, bool centered = false,
+                        I* wall = nullptr) {
     if (!shape(n) || !g || !out || !small(charge) || !small(delta) || !small(bias)
         || !small(charge + delta) || radius < 1 || radius >= n/2) return 1;
     if (fine != 0 && fine != 1 && fine != 3) return 1;
     const int count = n*n, h = n/2, lo = h-radius, hi = h+radius;
+    if (loaded && (!wall || width != 1 || centered || fine)) return 1;
+    // Separate signed surface charge, scratch next charge, and link currents.
+    I *qn = loaded ? wall+count : nullptr;
+    I *wx = loaded ? wall+2*count : nullptr, *wy = loaded ? wall+3*count : nullptr;
     if (width < 0 || width > 128 || (width && (fine || width >= lo-1))) return 1;
     // RM-45 control only. Shift both cuts by one plaquette, centering
     // the physical square on (h,h). Use the same distance in the sink.
@@ -210,7 +223,7 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
             const int p = j*n+i, r = i+1 == n ? j*n : p+1;
             const I curl = ey[r] - ey[p] - ex[up+i] + ex[p];
             const int d = distance(i, j);
-            if (!width || d >= width) {
+            if (!width || d >= width || (loaded && d >= 0)) {
                 bn[p] = b[p] - quarter(curl);
             } else if (d < 0) {
                 // The two cuts cannot transmit a wave. Their normal E is frozen.
@@ -239,6 +252,16 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
             // The vacuum intermediate fits i64 by the domain bound.
             xn[p] = ex[p] + bn[p] - bn[down+i] - (i >= first && i <= last ? row_j : 0);
             yn[p] = ey[p] - bn[p] + bn[l];
+            if constexpr (loaded) {
+                wx[p] = (j == 0 || j == n-1) && i != n-1
+                    ? surface_current(ex[p]-x0[p], xn[p]-ex[p]) : 0;
+                wy[p] = (i == 0 || i == n-1) && j != n-1
+                    ? surface_current(ey[p]-y0[p], yn[p]-ey[p]) : 0;
+                xn[p] -= wx[p];
+                yn[p] -= wy[p];
+                if (wall[p] <= -4*limit || wall[p] >= 4*limit
+                    || (i && j && i<n-1 && j<n-1 && wall[p])) error = 2;
+            }
             if (!small(xn[p]) || !small(yn[p])) error = 2;
         }
     }
@@ -260,15 +283,22 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
             const int p = j*n+i, l = i ? p-1 : p+n-1, r = i+1 == n ? j*n : p+1;
             const int u = up+i, d = down+i;
             const int s = (i == first) - (i == last+1);
-            const I rho = s*c, next_rho = s*(c+dc);
+            const I ax = loaded ? wx[p] : 0, ay = loaded ? wy[p] : 0;
+            const I adiv = loaded ? ax-wx[l]+ay-wy[d] : 0;
+            const I surface = loaded ? wall[p] : 0;
+            const I rho = s*c+surface, next_rho = s*(c+dc)+surface-adiv;
+            if constexpr (loaded) {
+                qn[p] = surface-adiv;
+                row[20] += qn[p];
+            }
             const bool active = i >= first && i <= last;
             const I jx = active ? -dc : 0;
             const I jleft = i > first && i <= last+1 ? -dc : 0;
             if (ex[p]-ex[l]+ey[p]-ey[d] != rho || xn[p]-xn[l]+yn[p]-yn[d] != next_rho)
                 error = std::max(error, 4);
-            if (next_rho-rho+jx-jleft) error = std::max(error, 5);
-            mean_x += xn[p];
-            mean_y += yn[p];
+            if (next_rho-rho+jx-jleft+adiv) error = std::max(error, 5);
+            mean_x += xn[p]+(loaded ? ax-ex[p] : 0);
+            mean_y += yn[p]+(loaded ? ay-ey[p] : 0);
             const I curl = ey[r]-ey[p]-ex[u]+ex[p];
             const I curl_n = yn[r]-yn[p]-xn[u]+xn[p];
             const I curl_0 = y0[r]-y0[p]-x0[u]+x0[p];
@@ -280,7 +310,10 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
             const W hn = raw_n - W(bn[p])*curl_n;
             const W old_h = sq(ex[p])+sq(ey[p])+4*sq(b[p])-W(b[p])*curl;
             const W rounding = W(defect)*(b[p]+bn[p]);
-            const W work = W(jx)*fx;
+            const W load_work = W(ax)*fx + W(ay)*fy;
+            const W reference = W(2*ax)*x0[p] + W(2*ay)*y0[p];
+            const W heat = load_work-reference;
+            const W work = W(jx)*fx + load_work;
             // Right and top outward fluxes are B' Fy_right, -B' Fx_up.
             const W div = W(bn[p])*(fy_r-fx_u) - W(bn[l])*fy + W(bn[d])*fx;
             if (hn-old_h + div != rounding-work) error = std::max(error, 6);
@@ -291,13 +324,27 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
             const I rho_r = ((i == first-1) - (i == last))*c;
             const I rho_u = s*cu;
             const I jx_u = active ? -du : 0;
-            row[4] += W(ex[p])*(rho+rho_r) - W(defect)*(ey[p]+ey[r]);
-            row[5] += W(ey[p])*(rho+rho_u) - W(4)*bn[p]*(jx+jx_u) + W(defect)*(ex[p]+ex[u]);
+            row[4] += W(ex[p])*(s*c+rho_r) - W(defect)*(ey[p]+ey[r]);
+            row[5] += W(ey[p])*(s*c+rho_u) - W(4)*bn[p]*(jx+jx_u) + W(defect)*(ex[p]+ex[u]);
+            if constexpr (loaded) {
+                if (heat < 0) error = std::max(error, 9);
+                row[16] += heat;
+                row[17] += reference;
+                // The cut defect is already in 4:6. Include it once in
+                // the separately reported boundary share of that support.
+                const W sx = W(ex[p])*(surface+wall[r]) + W(4)*bn[p]*(ay+wy[r]);
+                const W sy = W(ey[p])*(surface+wall[u]) - W(4)*bn[p]*(ax+wx[u]);
+                row[4] += sx;
+                row[5] += sy;
+                const I cut = (i == n-1 || j == n-1) ? defect : 0;
+                row[18] += sx - W(cut)*(ey[p]+ey[r]);
+                row[19] += sy + W(cut)*(ex[p]+ex[u]);
+            }
             row[6] += rounding;
             row[7] += work;
             // RM-42 sink numerator. The ordinary defect above already includes
             // the loss and the true rounding residual, with their actual signs.
-            if (width) {
+            if (!loaded && width) {
                 const int edge = distance(i, j);
                 if (edge >= 0 && edge < width) {
                     W loss;
@@ -323,9 +370,9 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
                 if (j == lo) row[8] += W(bn[d])*(fx-2*x0[p]);
             } else {
                 row[9] += dhn;
-                row[10] += W(defect-curl_0)*(b[p]+bn[p]);
+                row[10] += W(defect-curl_0)*(b[p]+bn[p]) - heat;
                 row[12] += magnetic;
-                row[15] += rounding;
+                row[15] += rounding - load_work;
             }
             row[11] += dhn;
         }
@@ -337,7 +384,10 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
         for (std::size_t k = 0; k < row.size(); ++k)
             if (__builtin_add_overflow(total[k], row[k], &total[k])) return 7;
     }
-    if (mean_x != W(count)*bias + 2*m*(charge+delta) || mean_y) return 8;
+    if (loaded) {
+        if (mean_x != 2*delta || mean_y || total[20]) return 8;
+        std::copy_n(qn, count, wall);
+    } else if (mean_x != W(count)*bias + 2*m*(charge+delta) || mean_y) return 8;
     render(total, out, fields);
 #ifdef _OPENMP
 #pragma omp parallel for if(n>=256) schedule(static)
@@ -364,4 +414,99 @@ extern "C" int advance_absorbing(int n, I* g, I charge, I delta, I bias, int rad
 
 extern "C" int advance_centered(int n, I* g, I charge, I delta, I bias, int radius, char* out, int width) {
     return advance_impl(n, g, charge, delta, bias, radius, out, 0, 17, width, true);
+}
+
+// wall owns four n*n planes. Only the first is persistent. The last
+// five outputs are heat, reference work, support x,y and net wall charge.
+extern "C" int advance_resistive(int n, I* g, I charge, I delta, I bias, int radius, char* out, I* wall) {
+    return advance_impl<true>(n, g, charge, delta, bias, radius, out, 0, 21, 1, false, wall);
+}
+
+// RM-45c straight face. Periodic across i. The 1280-row depth keeps
+// the opposite termination outside the stencil cone of the detector.
+// Only the incident reference is reduced to m=i+j. The reflected field
+// is an ordinary two-dimensional Yee solution. The input is one period.
+extern "C" int oblique(const I* ex, const I* bz, char* out) {
+    constexpr int n = 256, height = 1280, size = n*height;
+    constexpr I bound = I{1} << 47;
+    if (!ex || !bz || !out) return 1;
+    std::unique_ptr<I[]> a(new (std::nothrow) I[8*size]());
+    if (!a) return 3;
+    I *x = a.get(), *y = x+size, *b = y+size, *xn = b+size, *yn = xn+size;
+    I *bn = yn+size, *q = bn+size, *jx = q+size;
+    I e[n], z[n], en[n], zn[n];
+    for (int i = 0; i < n; ++i) {
+        if (ex[i] <= -bound || ex[i] >= bound || bz[i] <= -bound || bz[i] >= bound) return 2;
+        e[i] = ex[i];
+        z[i] = bz[i];
+    }
+    for (int p = 0; p < size; ++p) {
+        const int m = (p+p/n)%n;
+        x[p] = e[m];
+        y[p] = -e[m];
+        b[p] = p >= size-n ? 0 : z[m];
+    }
+    Sums log{};
+    for (int t = 1; t <= 1024; ++t) {
+        for (int i = 0; i < n; ++i)
+            zn[i] = z[i]-quarter(2*(e[i]-e[(i+1)%n]));
+        for (int i = 0; i < n; ++i) {
+            en[i] = e[i]+zn[i]-zn[(i+n-1)%n];
+            if (std::abs(en[i]) >= bound || std::abs(zn[i]) >= bound) return 2;
+        }
+        for (int p = 0; p < size-n; ++p) {
+            const int r = (p+1)%n ? p+1 : p+1-n;
+            bn[p] = b[p]-quarter(x[p]-x[p+n]+y[r]-y[p]);
+            if (std::abs(bn[p]) >= bound) return 2;
+        }
+        for (int p = 0; p < size; ++p) {
+            const int l = p%n ? p-1 : p+n-1;
+            const I v = bn[p]-bn[(p+size-n)%size];
+            if (p < n || p >= size-n) jx[p] = surface_current(x[p], v);
+            xn[p] = x[p]+v-jx[p];
+            yn[p] = y[p]+bn[l]-bn[p];
+            if (std::abs(xn[p]) >= bound || std::abs(yn[p]) >= bound) return 2;
+        }
+        // H, P are checked separately at every step. Reduction bounds:
+        // < 2^19 cells, each < 128*bound^2. Temporal sums of support
+        // telescope against P. Heat is accumulated only on the two edges.
+        W dh = 0, dx = 0, dy = 0, sx = 0, sy = 0, heat = 0, rounding = 0;
+        for (int p = 0; p < size; ++p) {
+            const int l = p%n ? p-1 : p+n-1, r = (p+1)%n ? p+1 : p+1-n;
+            const int u = (p+n)%size, d = (p+size-n)%size;
+            if (xn[p]-xn[l]+yn[p]-yn[d] != q[p]-jx[p]+jx[l]) return 4;
+            const I c = x[p]-x[u]+y[r]-y[p], cn = xn[p]-xn[u]+yn[r]-yn[p];
+            const I defect = 4*(bn[p]-b[p])+c;
+            const W work = W(jx[p])*(x[p]+xn[p]);
+            if (work < 0) return 5;
+            heat += work;
+            rounding += W(defect)*(b[p]+bn[p]);
+            dh += sq(xn[p])-sq(x[p])+sq(yn[p])-sq(y[p])+4*(sq(bn[p])-sq(b[p]))
+                  -W(bn[p])*cn+W(b[p])*c;
+            dx += 4*(W(bn[p])*(yn[p]+yn[r])-W(b[p])*(y[p]+y[r]));
+            dy -= 4*(W(bn[p])*(xn[p]+xn[u])-W(b[p])*(x[p]+x[u]));
+            sx += W(x[p])*(q[p]+q[r])-W(defect)*(y[p]+y[r]);
+            sy += W(y[p])*(q[p]+q[u])-4*W(bn[p])*(jx[p]+jx[u])+W(defect)*(x[p]+x[u]);
+        }
+        if (dx+sx || dy+sy || dh+heat != rounding) return 6;
+        log[2] += heat;
+        log[3] += rounding;
+        log[4] += sx;
+        log[5] += sy;
+        for (int p = 0; p < size; ++p)
+            q[p] += jx[p%n ? p-1 : p+n-1]-jx[p];
+        if (t > 512) for (int i = 0; i < n; ++i) {
+            const int p = 32*n+i, m = (i+32)%n;
+            const I incident = zn[(m+n-1)%n], sum = e[m]+en[m];
+            log[0] += W(incident)*sum;
+            log[1] -= W(bn[p-n]-incident)*(x[p]+xn[p]-sum);
+        }
+        std::copy_n(en, n, e);
+        std::copy_n(zn, n, z);
+        std::swap(x, xn);
+        std::swap(y, yn);
+        std::swap(b, bn);
+    }
+    render(log, out, 6);
+    return 0;
 }

@@ -1,0 +1,2498 @@
+From 9ce1401d9468e5b1188572ca27574e7be3c3b31f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 05:09:10 +0000
+Subject: [PATCH] Land OB: law 31 CO_ENTRY (0x434D001E) fixes law-28 HOCO
+ double count and CO entry barriers, RM-48 PASS
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LjHLERKLTGCptVG11VsKBb
+---
+ runs/2027-01-02_rm48.md                       | 274 ++++++++++++
+ runs/2027-01-02_rm48_REGISTRATION.md          |  59 +++
+ .../2027-01-02_rm48_extension_REGISTRATION.md |  30 ++
+ runs/2027-01-02_rm48_methane.tsv              |   7 +
+ runs/2027-01-02_rm48_panel.tsv                |  51 +++
+ runs/2027-01-02_rm48_scan_C.tsv               | 402 ++++++++++++++++++
+ runs/2027-01-02_rm48_scan_H.tsv               | 402 ++++++++++++++++++
+ runs/2027-01-02_rm48_scan_N.tsv               | 402 ++++++++++++++++++
+ .../contracts/reactive_md/__init__.py         |   1 +
+ .../contracts/reactive_md/co_entry.py         | 251 +++++++++++
+ tests/rm48_replay.py                          | 307 +++++++++++++
+ tests/test_co_entry.py                        | 198 +++++++++
+ 12 files changed, 2384 insertions(+)
+ create mode 100644 runs/2027-01-02_rm48.md
+ create mode 100644 runs/2027-01-02_rm48_REGISTRATION.md
+ create mode 100644 runs/2027-01-02_rm48_extension_REGISTRATION.md
+ create mode 100644 runs/2027-01-02_rm48_methane.tsv
+ create mode 100644 runs/2027-01-02_rm48_panel.tsv
+ create mode 100644 runs/2027-01-02_rm48_scan_C.tsv
+ create mode 100644 runs/2027-01-02_rm48_scan_H.tsv
+ create mode 100644 runs/2027-01-02_rm48_scan_N.tsv
+ create mode 100644 src/simtheory/contracts/reactive_md/co_entry.py
+ create mode 100644 tests/rm48_replay.py
+ create mode 100644 tests/test_co_entry.py
+
+diff --git a/runs/2027-01-02_rm48.md b/runs/2027-01-02_rm48.md
+new file mode 100644
+index 0000000..ad14a47
+--- /dev/null
++++ b/runs/2027-01-02_rm48.md
+@@ -0,0 +1,274 @@
++# RM-48 | Carbon-side entry and the trans-HOCO well
++
++**Primary result — PASS on the registered observables.** A subsequent
++stress test exposed an artificial second minimum in the first frozen
++implementation. The single corrective follow-up recovered the bonded
++trans minimum from all four stretched starts. Use the delivered follow-up
++module for further testing. Its static results reproduce the primary
++numbers. Its methane result is recorded separately below.
++
++| Registered measure | Law 31 | Criterion | Decision |
++|---|---:|---|---|
++| trans-HOCO depth vs CO + OH | 29.592040 kcal/mol | 29.59 ± 5 | Pass |
++| H + CO entry | 0.274071 eV | 0.141094 ± 0.2 | Pass |
++| HCO depth vs H + CO | 0.834926 eV | 0.835282 ± 0.2 | Pass |
++| C + CO entry | 0 eV | ≤ 0.2 | Pass |
++| N + CO entry | 0 eV | ≤ 0.2 | Pass |
++| HCOOH residual at bonded start | 0 Q59 | exactly 0 | Pass |
++| RM-44 retained | 8/8 | all | Pass |
++| RM-44 mean absolute percentage error | 4.589140% | < 10% | Pass |
++| RM-44 worst absolute error, C₂N₂ | 13.731775% | < 25% | Pass |
++| RM-47 absolute peak error | unchanged for OH, H and O | no increase | Pass |
++| Parent mutations detected without source checks | 4/4 | all | Pass |
++
++The H entrance barrier is about 94% higher than the electronic reference.
++Its acceptable absolute error should not be read as rate accuracy. The
++large false C and N barriers have disappeared along the sampled paths.
++
++## Provenance and scope
++
++Base 61d08a3be2a0b1f270868ca81e2fae6d040e9a1d with patches 0001
++and 0002 from handoff/patches/NA-NB_2027-01-01e in
++3870a0bd73f476bd6ca9c1f85c25b81e32265f14. The ZIP fallback supplied
++the base after a TLS failure on clone. The two archive identifiers were
++read from their ZIP comments and the patches applied with git am.
++The original protocol was hashed before even the NF reproduction.
++The first candidate was frozen after those probes and before application
++to any target. The extension was registered after discovery of the second
++well and before implementing the inclusion-exclusion correction.
++The primary methane job was running separately when the follow-up was
++registered. Each interpreter evaluated the model whose hash it printed.
++
++| Object | SHA-256 of LF bytes |
++|---|---|
++| Original registration | 3d147c6f67fb4a08b89a211702e2362ac5262bd999d2981b773311c8c94f07ef |
++| First candidate, historical only | 5a0e8be3be10002dbe64b730c9c3b5f9b16346078483d4e3362aa98032d3fbc7 |
++| Extension registration | 4f87421dd7d2e88f2c8b3a697473f1519213bd85d8a7c5553c33dce1fef83d7b |
++| Delivered co_entry.py | 6b103bd99debd8d5f871f31686fa5f590e4fa0b9925f75f73659c8724fd9e61b |
++
++The handoff log includes the exact diff from the first model to the
++delivered model (command 050). Only one law implementation is shipped.
++The same calibration data and panel were available for both. Repeating
++these scores is a regression check, without a second independent sample.
++
++## What the calculation measures
++
++RM-48 concerns static electronic energies. All depths use separate relaxed
++fragments. The scan starts at 3 Å and follows carbon-side collinear attack,
++minimizing the CO length at each 0.005 Å step with the RM-46 scalar search.
++The inner minimum is sought on 1.00–1.50 Å. The barrier is the largest
++relative energy up to that minimum, bounded below by the asymptote. HCO
++then relaxes in Cartesian coordinates. A frozen cut would retain strain in
++CO and could count an unbound product as stable. The trans test starts at
++the existing PATH geometry. A second start uses the rounded geometry in
++the paper. Forces are checked independently by centered energy differences.
++
++The electronic references below were opened for this work.
++
++- Li, Wang, Jiang, Ma, Dawes, Xie, Bowman and Guo, [J. Chem. Phys. 136,
++  041103 (2012), Fig. 1](https://doi.org/10.1063/1.3680256). Relative to
++  trans-HOCO at zero, separated OH + CO is at 29.59 kcal/mol. The well
++  was already an input to the HOCO path construction. This is a recovery
++  test. The same figure puts H + CO₂ 6.97 kcal/mol above trans. The
++  model gives only 1.412, an independent discrepancy outside the gates.
++- Stoecklin et al., [MNRAS 475, 2545 (2018), §2, Table 1](https://doi.org/10.1093/mnras/stx3348).
++  For the Song et al. potential, the saddle is 1138 cm⁻¹ above H + CO
++  and the well is 6737 cm⁻¹ below it. The table distinguishes the
++  electronic saddle from an experimental activation energy influenced
++  by tunnelling. The comparison uses 0.1410940 and 0.8352815 eV and
++  excludes zero-point corrections. The HCO depth informed the design.
++
++## NF replication before the change
++
++The NF summary has no archived sampling script. On law 28, the relaxed
++trans structure is 160.891865 kcal/mol below CO + OH and 132.711480
++below H + CO₂. Law 27 gives 29.592040 and 1.411655 respectively. At the
++PATH start the change in pair energy alone is −5.000022 eV. The largest
++atomic force norm rises from 0.019033 to 11.128646 eV/Å.
++
++At that start, the full law-28 energy minus its pair energy is −2.909057
++eV. The chain and basin themselves contribute −3.118973 eV. The remainder
++comes from the H/O replacement. Likewise, at the law-28 HCOOH endpoint
++the complete inherited correction is −4.427745 eV, of which −4.618272
++comes from the chain and basin. Evaluating that same geometry under law
++31 leaves +0.190527 eV from H/O, as required. Both the bonded starting
++geometry and law 31's own relaxed acid endpoint have zero Q59 residual
++against law 29 with only the chain and basin removed.
++
++| X + CO | Law 28 relaxed CO barrier | Law 28 rigid CO barrier | Law 31 relaxed CO barrier | Law 31 rigid CO barrier |
++|---|---:|---:|---:|---:|
++| C | 1.534232 | 2.209998 | 0 | 0 |
++| N | 1.415949 | 2.017741 | 0 | 0 |
++| H | 1.842946 | 2.314239 | 0.274072 | 0.340420 |
++
++All four columns are eV. The N maximum occurs at 1.665 Å. Sampling at
++1.680 Å gives 1.393654 eV, consistent with the reported 1.39. The review
++does not establish its step size. The grid maximum differs by +0.026 eV.
++Law 28's HCO lies 0.401525 eV **above** H + CO. Law 31's rigid H entry
++is only about 0.00067 eV inside the 0.2 eV error tolerance. The primary
++gate uses the relaxed curve, which overshoots by 0.13298 eV.
++
++## How CO_ENTRY works
++
++The public law is CO_ENTRY, ID 31, ruleset 0x434D001E, domain st-chem-v30.
++The Python frame, boundary and receipt specialize MixedLaw with this
++identity. The start, drift, exact momentum accounting, energy audit and
++undo use the inherited implementation. Evaluations start with law 29.
++Bonds use its census. No changes to 27–29, native dispatch or calibration
++tables are required. All geometry is read from the existing mixed halo,
++including the 2.52 Å chain support. No connected-component labels, fuel
++counters or global molecule tests enter the energy. The mixed frame still
++restricts the periodic box to less than 28 Å. The same permanent marks
++exclude spectator N–O attraction from the new local terms.
++
++1. At a CO edge let t be the sum of attractive amplitudes on the other
++   non-oxygen arms of C, each divided by its own equilibrium amplitude.
++   Let h be the C–H part. Replace the approach switch with
++   p(t,h) = 1 − (1 − t)² (1 − 0.65 h) below t = 1, then one. The
++   2t − t² part follows the attractive Morse well. The shoulder is a
++   design estimate for H. With only one H ligand, increase the promoted
++   attraction share by 0.068 times sigma support and p(h,h). This brings
++   the effective CO well from 6.71 to about 7.94 eV to recover the missing
++   formyl binding. Other arms suppress that gain with the original smooth
++   contact switch. Substituents at O and a second oxygen at C screen the
++   entire entry change. Only the difference in attractive energy is added.
++2. For each unique induced C,O,O,H group, take B as the cubic switch of
++   the sum of outside contacts on those four atoms. Subtract B times the
++   isolated chain and basin contribution. Add the isolated valence-pair
++   minus bond-order-pair difference with weight 1 − B, accounting for
++   partial arms as described below. A saturated fifth bond therefore
++   suppresses the borrowed HOCO fit. Other H/O and OCO terms remain.
++3. Each weight carries sparse radial derivatives in Q40. Differentiating
++   the energy includes both the change of the internal forces and the
++   product-rule term. Round three internal impulses, put their exact
++   opposite sum on C, and add each radial pulse with opposite signs at
++   its ends. The ledger retains Q32 positions, Q59 potential and integer
++   impulses. Floating-point values in the replay describe geometry inputs,
++   unit conversions and reporting.
++
++### Follow-up on partially occupied arms
++
++The first frozen version multiplied the isolated pair difference by
++s₁ s₂ s₃, the two CO contacts and the switched sum of OH contacts.
++The static trans result passed, yet stretching the attached CO and then
++relaxing from four offsets gave a disconnected census at about 1.68668 Å
++and a depth of 30.52720 kcal/mol. The old and new pair terms were being
++blended twice through bond dissociation. This is why that version should
++not be used for dynamics.
++
++The separately registered follow-up retains the constants. On the pair
++difference it applies the three operators I − (1 − sᵢ) Rᵢ, with contacts
++taken once on the original graph. Rᵢ deletes a specified CO edge, or
++both OH edges for the third operator, before evaluating the difference.
++At full contact the term is unchanged. If an arm is absent, the full
++and deleted evaluations cancel. In between, an energy contribution that
++already disappears upon deleting an arm receives no extra taper from
++that arm. There are at most eight four-site evaluations per kernel per
++quartet. The two O sites enter symmetrically.
++
++| Initial extension (Å) | Final C–O (Å) | Depth (kcal/mol) | Max FD residual (eV/Å) |
++|---:|---:|---:|---:|
++| 0.28 | 1.3392756 | 29.5920402 | 0.0001694 |
++| 0.34 | 1.3392765 | 29.5920402 | 0.0001825 |
++| 0.45 | 1.3392758 | 29.5920402 | 0.0001798 |
++| 0.60 | 1.3392761 | 29.5920402 | 0.0001591 |
++
++All four ended with two CO links and one OH. Neither rigid stretch
++(181 samples each) showed a local dip or point below the initial energy.
++These checks cover the two specified directions only. The fixed-length
++HCO energies at 110°, 120°, 135°, 150° and 180° agree to the reported
++precision. The model misses angular selectivity and the published HCO
++barrier to linearity. Equilibrium geometry, dynamical capture, selectivity
++in crowded mixtures and reaction rates remain unvalidated.
++
++## Behavioral mutation tests
++
++Two tests in test_co_entry.py run without a digest check. Separate Python
++processes substitute one change at a time in the in-memory bond_order
++module. The distributed parent source stays unchanged.
++
++| Change | Failing observable | Clean | Mutant |
++|---|---|---:|---:|
++| M1, sigma 3940 → 3600 | CCC energy Q59 | −4822989842697682944 | −4709400480259768320 |
++| M3, omit s[f] | CCC energy Q59 | −4822989842697682944 | −4576786693560991744 |
++| M5, CO → CC in OH norm | methanol energy Q59 | −12669568115235295922 | −10440832342617428658 |
++| M7, N−1 → N | acetylene starting p₀ₓ | 8988994987 | 10273137128 |
++
++The CCC probe puts the second bond at half contact. The genesis check
++also pins the exact energy numerator. Law 31 has independent energy,
++seam, derivative, spectator, disconnected-group and audit/undo tests.
++
++## RM-44 and RM-47 regressions
++
++All five starts for each target and both controls retained their labelled
++trees. The law-31 panel replays yielded byte-identical 50-row tables.
++HNCO is the only selected panel energy that moved relative to the
++law-29 table. Binding fell by 0.000464 eV, consistent with a partial
++CN contribution to the CO switch. The references and endpoint selection
++come directly from the existing RM-44 implementation.
++
++| Molecule | Selected binding (eV) | Signed error (%) |
++|---|---:|---:|
++| C₂N₂ | 18.745000 | −13.731775 |
++| CH₂NH | 19.735020 | +3.786817 |
++| CH₃NH₂ | 26.226576 | +4.356516 |
++| CH₃CHO | 28.766857 | −1.891835 |
++| HNCO | 17.543902 | −6.761373 |
++| Propyne | 31.229203 | +2.243307 |
++| CH₃CN | 27.090968 | +1.491827 |
++| Allene | 31.221665 | +2.449671 |
++| N₂ control | 9.905180 | +0.049533 |
++| CO control | 11.245021 | −0.000732 |
++
++The primary replay recomputed the full RM-47 path search and gave
++identical traces for 29 and 31. The three maxima below are in kcal/mol.
++
++| CH₄ reagent | Reference | Law 29 | Primary law 31 | Absolute error |
++|---|---:|---:|---:|---:|
++| OH | 6.30 | 6.303281218 | 6.303281218 | 0.003281218 |
++| H | 14.82 | 14.825299143 | 14.825299143 | 0.005299143 |
++| O | 14.081282 | 14.081033005 | 14.081033005 | 0.000248995 |
++
++The follow-up reran all six paths. For every reagent the entire law-31
++trace matched law 29 and the archived RM-47 law-29 trace by SHA-256.
++The six-row summary is byte-identical to the primary run. The scan
++energies and panel endpoints were also independently recomputed using
++Frame.forces at all 1,203 scan points and all 50 panel endpoints.
++
++## Replay
++
++Use the patched base above and the repository CI lock with Python 3.11.
++The first runs used 3.12.16. The extension uses 3.11.18. No native
++extension or external runtime service is needed for this experiment.
++
++    export PYTHONPATH=src:.
++    python tests/rm48_replay.py baseline
++    python tests/rm48_replay.py static
++    python tests/rm48_replay.py extension
++    python tests/rm48_replay.py panel
++    python tests/rm48_replay.py methane
++    python -m pytest -q tests/test_co_entry.py
++    ruff check src tests experiments
++    mypy src tests/test_co_entry.py tests/rm48_replay.py
++
++The runner checks both protocol digests and the candidate, invokes the
++original RM-44 solver and uses the single-worker RM-47 adapter with
++cache resets on both sides of each surface change. It writes the scan,
++panel and methane TSVs under the 2027-01-02_rm48 prefix in runs. The
++scan columns are raw X–C and C–O lengths in Q32 Å and energy above
++separated CO in Q59 eV. The log's "40 mA subgrid" means every eighth
++sample (0.040 Å). The path digests include every interpolated point.
++The primary NF stdout and the in-memory mutation driver are in the
++plain-text handoff log. No rate simulations were part of RM-48.
++
++## Verification
++
++Python 3.11.18 with requirements/ci.lock passed Ruff on src, tests and
++experiments and mypy on src plus both new test-side modules (231 files).
++The broader targeted chemistry and import run passed 180 tests and
++skipped five optional native cases. All five passed separately after
++building the existing carbon and mixed libraries. Two documentation checks
++also passed. The 23 tests in test_co_entry.py covered 161/161 statements
++in co_entry.py without native libraries. This experiment supplies only
++a Python implementation of law 31. The native checks cover earlier laws.
++The broad run was targeted to this task. No IBM services were used.
+diff --git a/runs/2027-01-02_rm48_REGISTRATION.md b/runs/2027-01-02_rm48_REGISTRATION.md
+new file mode 100644
+index 0000000..779e853
+--- /dev/null
++++ b/runs/2027-01-02_rm48_REGISTRATION.md
+@@ -0,0 +1,59 @@
++# RM-48 | Local CO chemistry | OB, 2027-01-02a
++
++Base 61d08a3 and both NA/NB patches from 3870a0b. Freeze this protocol
++before running even the historical probes. The NF review is condensed and
++gives no coordinates, grid or solver. First reconstruct its known results
++under 27/28. Those measurements inform the design. Then freeze one candidate
++by SHA-256 before evaluating it. Use only law 31, 0x434D001E, built on
++ABSTRACTION (29). No parameter selection on the candidate outcomes.
++Use a single CPU, 14,400 CPU s total ceiling. An incomplete gate cannot pass.
++
++## Static protocol
++
++Use mixed.neighbours, 20 Å cube, seed 7, 2000 K, integer positions and
++evaluations. Report electronic potential differences. Use 96.48533212331
++kJ/mol per eV and 4.184 kJ/kcal. Report depths positive below fragments.
++For trans-HOCO start with the trans geometry of hoco_path.PATH_PARAMS,
++also check the rounded Li geometry. Relax by RM-44 Search.descend, require
++max finite-difference residual <= 0.002 eV/Å, a trans arrangement and two
++CO links plus OH. Use the first start for the decision. Subtract separate,
++relaxed CO and OH minima. Report the H + CO2 comparison, pair vs inherited
++correction, forces, and an HCOOH diagnostic outside this energy gate.
++Measure HCOOH contamination by the net chain + motif contribution with a
++fully bonded extra C-H. Require it to vanish at that geometry.
++
++For X = C, N, H approach C of CO collinearly. For each X-C separation
++3.000 to 1.000 Å in steps of 0.005 Å minimize the CO length on [1.00,1.50]
++Å by deterministic scalar search. Take the lowest point in the inner
++X-C interval [1.00,1.50] Å. Measure the highest energy on approach from
++3 Å through that point, including the zero asymptote. For H also relax the
++inner minimum with Search.descend and require the H-C-O tree and the same
++residual ceiling. Compare against relaxed separated CO, never a frozen cut.
++Cross-check a rigid CO scan at 1.128323 Å and finer or bent probes as
++diagnostics. A radial cut tests the reported entrance obstruction. It does
++not establish a global saddle, angular accuracy, a rate or a lifetime.
++
++## Decisions (conjunction)
++
++1. Trans depth within 5 kcal/mol of 29.59, Li et al., JCP 136, 041103
++   (2012), Fig. 1, https://doi.org/10.1063/1.3680256 . The inherited
++   HOCO path was fitted to this datum. This is recovery of calibration.
++2. H entrance and relaxed HCO depth each within 0.2 eV of 1138 and 6737
++   cm^-1 times 0.0001239841984332 eV cm, respectively. Stoecklin et al.,
++   MNRAS 475 (2018), Table 1 PES row, https://doi.org/10.1093/mnras/stx3348 .
++   Use the electronic saddle and dissociation energy, excluding ZPE.
++3. C and N entrance barriers each <= 0.2 eV.
++4. Replay RM-44 for all eight panel molecules with unchanged five starts,
++   label matching, finite differences, cut rule, selection and references.
++   All eight retained, unrounded MAPE < 10% and worst absolute percentage
++   error < 25%. Include both diatomic controls. This is regression on
++   the original held-out panel, whose earlier scores are already known.
++5. Rerun the RM-47 methane path search on both 29 and 31. For each of OH,
++   H and O the absolute error of the interpolated path peak against the
++   original reference must not increase at the published 9 decimal places
++   in kcal/mol. Compare trace hashes. No rate gate.
++6. Native-free behavior checks including derivative, ledger and separation
++   checks. Four independent law-28 mutants must each break a physical
++   assertion without any file digest check. M1 changes sigma 3940 to 3600,
++   M3 drops s[f] on competing demand, M5 excludes CC instead of CO from
++   OH competition, M7 changes start's N-1 to N. Confirm the clean control.
+diff --git a/runs/2027-01-02_rm48_extension_REGISTRATION.md b/runs/2027-01-02_rm48_extension_REGISTRATION.md
+new file mode 100644
+index 0000000..0c78b2c
+--- /dev/null
++++ b/runs/2027-01-02_rm48_extension_REGISTRATION.md
+@@ -0,0 +1,30 @@
++# RM-48 | Extension on partial contacts | 2027-01-02a
++
++The primary protocol and its one frozen candidate remain reported separately.
++The primary candidate was 5a0e8be3be10002dbe64b730c9c3b5f9b16346078483d4e3362aa98032d3fbc7.
++The original registration was 3d147c6f67fb4a08b89a211702e2362ac5262bd999d2981b773311c8c94f07ef.
++A post hoc rigid stretch and relaxation exposed an extra 30.53 kcal/mol
++stationary well near 1.687 Å in the first implementation, with a CO + OH
++census. The chemistry panel and static results are known. This follow-up
++is a corrective check on the same law ID. Do not pool outcomes.
++
++Use a single algebraic change, with no parameter selection. For each of
++the three groups (terminal CO, attached CO, both OH edges together), apply
++I - (1-s) R to the isolated pair difference. Here R removes the group
++before evaluating and s is the original contact, including the existing
++OH union switch. The operators use weights evaluated on the original graph.
++This preserves the old pair surface through partial contact for the part
++that vanishes on deleting the arm. Keep all constants and the external
++screen unchanged. Freeze the implementation by SHA-256 before evaluating.
++
++The follow-up requires every original gate on the revised law and all
++of the following. Starting at PATH trans, translate both attached O and
++H along positive x by 0.28, 0.34, 0.45 and 0.60 Å separately, then use
++the same RM-44 descent. Require residual <= 0.002 eV/Å and either the
++registered trans tree and depth band, or a separated CO + OH census with
++depth <= 5 kcal/mol. Both radial cuts (translate OH or extend OH with
++its direction fixed, 0 to +0.90 Å in 0.005 Å steps) must have no point
++more than 0.01 eV below the initial PATH energy. Report local dips even
++if above it. Include a bent HCO diagnostic without fitting any angle.
++Rerun the controls, regression tests, finite differences and mutation
++checks. A failure stands. This is the only follow-up candidate.
+diff --git a/runs/2027-01-02_rm48_methane.tsv b/runs/2027-01-02_rm48_methane.tsv
+new file mode 100644
+index 0000000..5d7d0ef
+--- /dev/null
++++ b/runs/2027-01-02_rm48_methane.tsv
+@@ -0,0 +1,7 @@
++law	X	n	peak_i	peak_kcal_mol	ref	abs_error	no_worse	matches_trace29	trace_sha256
++29	OH	4195	1468	6.303281218	6.3	0.003281218	1	1	76825639c7c81bea9eab168ab7154cd22be708be670bd2d402a417a9e51cfa7e
++29	H	4437	1802	14.825299143	14.82	0.005299143	1	1	42a08be471bd18b342261283612cb1bc2110ed5ab4175df6a0eb108f210d8844
++29	O	4169	1544	14.081033005	14.081282	0.000248995	1	1	b2b1516efffdb559799dbc4e91cb1dec82a380853cf23b630d7e1ee788d23c85
++31	OH	4195	1468	6.303281218	6.3	0.003281218	1	1	76825639c7c81bea9eab168ab7154cd22be708be670bd2d402a417a9e51cfa7e
++31	H	4437	1802	14.825299143	14.82	0.005299143	1	1	42a08be471bd18b342261283612cb1bc2110ed5ab4175df6a0eb108f210d8844
++31	O	4169	1544	14.081033005	14.081282	0.000248995	1	1	b2b1516efffdb559799dbc4e91cb1dec82a380853cf23b630d7e1ee788d23c85
+diff --git a/runs/2027-01-02_rm48_panel.tsv b/runs/2027-01-02_rm48_panel.tsv
+new file mode 100644
+index 0000000..9cdead7
+--- /dev/null
++++ b/runs/2027-01-02_rm48_panel.tsv
+@@ -0,0 +1,51 @@
++law	sample	molecule	species	start	status	selected	steps	stop	max_fd_eV_A	bonds	cuts_eV	min_cut_eV	stationary_proxy_eV	hf0_kJmol	D0_eV	ZPE_cm-1	ZPE_eV	ref_De_eV	law_De_eV	error_eV	error_pct	potential_Q59	endpoint_Q32	atct_url	nist_url
++31	panel	C2N2	NCCN	nominal	retained	0	26	force	0.000151061	0-1,1-2,2-3	5.404969789,3.131008388,5.404969789	3.131008388	18.745000014	308.19	21.306699731	3404.0	0.422042211	21.728741942				-10805756810222370816	42983470023,42949672960,42949672960;48149020552,42949672960,42949672960;53641704363,42949672960,42949672960;58807254892,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=278	https://cccbdb.nist.gov/exp2x.asp?casno=460195&charge=0
++31	panel	C2N2	NCCN	small	retained	0	26	force	0.000188835	0-1,1-2,2-3	5.404946719,3.130992286,5.404946719	3.130992286	18.745000014	308.19	21.306699731	3404.0	0.422042211	21.728741942				-10805756809942925312	42490101799,42947901404,43001212568;47655537753,42915410088,43001212568;53148032215,42873713429,43001212568;58312093109,42997242404,43001212568	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=278	https://cccbdb.nist.gov/exp2x.asp?casno=460195&charge=0
++31	panel	C2N2	NCCN	large	retained	0	27	force	0.000186823	0-1,1-2,2-3	5.404966489,3.131016417,5.404966489	3.131016417	18.745000014	308.19	21.306699731	3404.0	0.422042211	21.728741942				-10805756810123804672	43461394023,42994020142,42919608189;48626872533,42965597430,42919608189;54119484353,42938357511,42919608189;59284959368,42909306689,42919608189	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=278	https://cccbdb.nist.gov/exp2x.asp?casno=460195&charge=0
++31	panel	C2N2	NCCN	compressed	retained	1	33	force	0.000127234	0-1,1-2,2-3	5.404954996,3.130996242,5.404954996	3.130996242	18.745000015	308.19	21.306699731	3404.0	0.422042211	21.728741942	18.745000015	-2.983741928	-13.731774881	-10805756810318315520	42030006592,42949672960,42949672960;47195547777,42949672960,42949672960;52688211659,42949672960,42949672960;57853752844,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=278	https://cccbdb.nist.gov/exp2x.asp?casno=460195&charge=0
++31	panel	C2N2	NCCN	extended	retained	0	31	force	0.000139460	0-1,1-2,2-3	5.404955222,3.130995456,5.404955222	3.130995456	18.745000015	308.19	21.306699731	3404.0	0.422042211	21.728741942				-10805756810299441152	44254800104,42949672960,42949672960;49420340684,42949672960,42949672960;54913004870,42949672960,42949672960;60078545450,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=278	https://cccbdb.nist.gov/exp2x.asp?casno=460195&charge=0
++31	panel	CH2NH	CNHHH	nominal	retained	0	20	force	0.000156671	0-1,0-2,0-3,1-4	7.889805830,4.768267318,4.768267357,4.124369668	4.124369668	19.735020009	96.40	17.968420296	8440.9	1.046538221	19.014958517				-11376464480991969280	43047022505,42950164587,42949672960;48210472415,43027181981,42949672960;40681318141,46884115963,42949672960;40681749405,39015953582,42949672960;50545938232,46663404803,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=105	https://cccbdb.nist.gov/exp2x.asp?casno=2053294
++31	panel	CH2NH	CNHHH	small	retained	0	587	force	0.000196375	0-1,0-2,0-3,1-4	7.889809524,4.768269572,4.768267759,4.124369781	4.124369781	19.735020101	96.40	17.968420296	8440.9	1.046538221	19.014958517				-11376464534384410624	42963996389,42940672675,43001212568;48127088078,42842873081,43001212568;40597355858,46874039325,43001212568;40658295471,38971291234,43001212568;50211597537,46628562669,43001212568	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=105	https://cccbdb.nist.gov/exp2x.asp?casno=2053294
++31	panel	CH2NH	CNHHH	large	retained	0	26	force	0.000193954	0-1,0-2,0-3,1-4	7.889804124,4.768267123,4.768267399,4.124369700	4.124369700	19.735020009	96.40	17.968420296	8440.9	1.046538221	19.014958517				-11376464481018707968	43130149229,42946755678,42919608189;48284559883,43261550694,42919608189;40713103293,46849372347,42919608189;40692381621,39057046885,42919608189;50872869660,46722362166,42919608189	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=105	https://cccbdb.nist.gov/exp2x.asp?casno=2053294
++31	panel	CH2NH	CNHHH	compressed	retained	1	20	force	0.000047319	0-1,0-2,0-3,1-4	7.889815459,4.768270328,4.768270104,4.124369975	4.124369975	19.735020290	96.40	17.968420296	8440.9	1.046538221	19.014958517	19.735020290	0.720061774	3.786817483	-11376464643188850688	42761325283,42948176273,42949672960;47925333968,42939431553,42949672960;40609818765,47003211508,42949672960;40608572404,38893804320,42949672960;49952344253,46756197271,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=105	https://cccbdb.nist.gov/exp2x.asp?casno=2053294
++31	panel	CH2NH	CNHHH	extended	retained	0	31	force	0.000075072	0-1,0-2,0-3,1-4	7.889812895,4.768270044,4.768270047,4.124369686	4.124369686	19.735020010	96.40	17.968420296	8440.9	1.046538221	19.014958517				-11376464481566588928	43420118331,42952286210,42949672960;48579688153,43166598600,42949672960;40801437272,46722547444,42949672960;40803811814,39180376792,42949672960;51306919839,46519011873,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=105	https://cccbdb.nist.gov/exp2x.asp?casno=2053294
++31	panel	CH3NH2	CNHHHHH	nominal	retained	0	517	force	0.000197381	0-1,0-2,0-3,0-4,1-5,1-6	4.632152911,4.781932945,4.781932999,4.781932999,4.502508400,4.502508400	4.502508400	26.226575444	-6.44	23.512351049	13061.0	1.619357616	25.131708665				-15118591410647334912	43298825322,42955567342,42949672960;48898688194,43347653738,42949672960;41536408943,47166136948,42949672960;41541970398,40847933278,46597460998;41541970398,40847933278,39301884922;50635854813,44759877691,46598100326;50635854813,44759877691,39301245594	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=58	https://cccbdb.nist.gov/exp2x.asp?casno=74895
++31	panel	CH3NH2	CNHHHHH	small	retained	0	338	force	0.000195444	0-1,0-2,0-3,0-4,1-5,1-6	4.632153818,4.781933127,4.781932797,4.781932819,4.502507304,4.502507221	4.502507221	26.226575575	-6.44	23.512351049	13061.0	1.619357616	25.131708665				-15118591486188847104	43190230374,42944861327,42991122864;48802162177,43077824819,43012945866;41416844309,47150816738,42995942826;41489218996,40848533515,46671730406;41432031473,40832825798,39346544912;50343035283,44741763038,46643398942;50283639232,44717269562,39346802168	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=58	https://cccbdb.nist.gov/exp2x.asp?casno=74895
++31	panel	CH3NH2	CNHHHHH	large	retained	0	538	force	0.000171825	0-1,0-2,0-3,0-4,1-5,1-6	4.632148628,4.781931320,4.781931557,4.781931531,4.502506893,4.502506946	4.502506893	26.226575290	-6.44	23.512351049	13061.0	1.619357616	25.131708665				-15118591321796247552	43406869253,42981461062,42928680501;48986294080,43599476767,42913614719;41640421571,47190331807,42941769262;41622856615,40849707723,46549187698;41678731597,40895824651,39254608934;50872765941,44772718065,46572573535;50936735510,44736480283,39276822660	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=58	https://cccbdb.nist.gov/exp2x.asp?casno=74895
++31	panel	CH3NH2	CNHHHHH	compressed	retained	1	231	force	0.000182174	0-1,0-2,0-3,0-4,1-5,1-6	4.632158470,4.781936252,4.781936234,4.781936234,4.502507940,4.502507940	4.502507940	26.226575693	-6.44	23.512351049	13061.0	1.619357616	25.131708665	26.226575693	1.094867028	4.356516471	-15118591554128183296	42949961923,42951387527,42949672960;48559780023,43156292009,42949672960;41429188709,47255099038,42949672960;41429670681,40797674738,46675919947;41429670681,40797674738,39223425973;50009202096,44863425969,46597687016;50009202096,44863425969,39301658904	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=58	https://cccbdb.nist.gov/exp2x.asp?casno=74895
++31	panel	CH3NH2	CNHHHHH	extended	retained	0	531	force	0.000198208	0-1,0-2,0-3,0-4,1-5,1-6	4.632145183,4.781930363,4.781930654,4.781930654,4.502506219,4.502506219	4.502506219	26.226575089	-6.44	23.512351049	13061.0	1.619357616	25.131708665				-15118591206400983040	43657621469,42983135092,42949672960;49232883036,43637880699,42949672960;41874913718,47185176440,42949672960;41908209379,40868131004,46596804395;41908209379,40868131004,39302541525;51269132423,44571262855,46597386741;51269132423,44571262855,39301959179	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=58	https://cccbdb.nist.gov/exp2x.asp?casno=74895
++31	panel	CH3CHO	CCOHHHH	nominal	retained	0	445	force	0.000197597	0-1,0-3,0-4,0-5,1-2,1-6	3.396103273,4.958499088,4.958499070,4.958499070,7.027165038,4.373601851	3.396103273	28.766856247	-154.89	27.866183811	11738.5	1.455388513	29.321572324				-16582963593380626432	43252554491,42947694042,42949672960;49004203992,42860369040,42949672960;51910760669,47322347366,42949672960;41494405835,47160040906,42949672960;41492652813,40842258246,46597252346;41492652813,40842258246,39302093574;51611300762,39080764774,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=51	https://cccbdb.nist.gov/exp2x.asp?casno=75070
++31	panel	CH3CHO	CCOHHHH	small	retained	0	21	force	0.000189997	0-1,0-3,0-4,0-5,1-2,1-6	3.396101131,4.958498445,4.958498479,4.958498490,7.027168738,4.373613250	3.396101131	28.766856623	-154.89	27.866183811	11738.5	1.455388513	29.321572324				-16582963810350399488	43036165651,42957276743,43005614147;48786091973,42792853880,43001146482;51535417721,47353366648,43001213077;41472767776,47245649590,43000737909;41407816044,40825271141,46698501132;41481300817,40792636371,39300062358;51276422824,38935347907,43001212868	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=51	https://cccbdb.nist.gov/exp2x.asp?casno=75070
++31	panel	CH3CHO	CCOHHHH	large	retained	0	585	force	0.000178613	0-1,0-3,0-4,0-5,1-2,1-6	3.396103297,4.958498976,4.958498941,4.958498952,7.027165028,4.373602426	3.396103297	28.766856300	-154.89	27.866183811	11738.5	1.455388513	29.321572324				-16582963624143224832	43368021107,42978288304,42911406319;49119309285,42870038654,42918137796;52216535824,47201839515,42919561415;41583876446,47179684788,42915067383;41645617613,40868657951,46574423840;41598143972,40854863878,39279118195;51912266338,39225625084,42919542369	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=51	https://cccbdb.nist.gov/exp2x.asp?casno=75070
++31	panel	CH3CHO	CCOHHHH	compressed	retained	1	14	force	0.000193499	0-1,0-3,0-4,0-5,1-2,1-6	3.396108844,4.958493659,4.958493595,4.958493595,7.027164172,4.373605799	3.396108844	28.766856624	-154.89	27.866183811	11738.5	1.455388513	29.321572324	28.766856624	-0.554715700	-1.891834770	-16582963810808102912	42759430544,42952979081,42949672960;48503007515,42636244668,42949672960;51114975078,47276824001,42949672960;41408843395,47313092303,42949672960;41409922045,40769770613,46724204565;41409922045,40769770613,39175141355;51021333805,38796916246,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=51	https://cccbdb.nist.gov/exp2x.asp?casno=75070
++31	panel	CH3CHO	CCOHHHH	extended	retained	0	709	force	0.000194848	0-1,0-3,0-4,0-5,1-2,1-6	3.396105845,4.958498763,4.958498806,4.958498806,7.027162570,4.373598707	3.396105845	28.766856157	-154.89	27.866183811	11738.5	1.455388513	29.321572324				-16582963541508620288	43651431598,42969282994,42949672960;49401703410,43122860178,42949672960;52764423929,47251967937,42949672960;41879016546,47175652147,42949672960;41898349254,40858009923,46597169792;41898349254,40858009923,39302176128;52273386693,39540129673,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=51	https://cccbdb.nist.gov/exp2x.asp?casno=75070
++31	panel	HNCO	NCOH	nominal	retained	1	17	force	0.000042781	0-1,0-3,1-2	3.291640217,4.185983424,6.709555019	3.291640217	17.543902222	-115.92	18.249250547	4572.2	0.566880552	18.816131099	17.543902222	-1.272228877	-6.761373366	-10113371073310883840	42857427622,42938425693,42949672960;48025040456,42949646382,42949672960;53349334039,42949673740,42949672960;40580640627,46611668225,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=139	https://cccbdb.nist.gov/exp2x.asp?casno=75138&charge=0
++31	panel	HNCO	NCOH	small	retained	0	576	force	0.000199296	0-1,0-3,1-2	3.291619031,4.185993678,6.709555179	3.291619031	17.543901990	-115.92	18.249250547	4572.2	0.566880552	18.816131099				-10113370939422932992	42589348981,42818861816,43001212568;47756932209,42843068021,43001212568;53081070590,42882718936,43001212568;40535546421,46621297431,43001212568	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=139	https://cccbdb.nist.gov/exp2x.asp?casno=75138&charge=0
++31	panel	HNCO	NCOH	large	retained	0	18	force	0.000127338	0-1,0-3,1-2	3.291645439,4.185980939,6.709554985	3.291645439	17.543902222	-115.92	18.249250547	4572.2	0.566880552	18.816131099				-10113371073288339456	43144091685,43170664191,42919608189;48307792774,42969384788,42919608189;53631993092,42937421200,42919608189;40513685217,46599577126,42919608189	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=139	https://cccbdb.nist.gov/exp2x.asp?casno=75138&charge=0
++31	panel	HNCO	NCOH	compressed	retained	0	581	force	0.000194423	0-1,0-3,1-2	3.291631213,4.185987769,6.709555094	3.291631213	17.543901984	-115.92	18.249250547	4572.2	0.566880552	18.816131099				-10113370936055431168	42320715845,42911956579,42949672960;47487633958,42825964934,42949672960;52810383945,42954101843,42949672960;40348591052,46757390696,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=139	https://cccbdb.nist.gov/exp2x.asp?casno=75138&charge=0
++31	panel	HNCO	NCOH	extended	retained	0	23	force	0.000149995	0-1,0-3,1-2	3.291635583,4.185988587,6.709555149	3.291635583	17.543902222	-115.92	18.249250547	4572.2	0.566880552	18.816131099				-10113371073264746496	43621818634,43154558566,42949672960;48785656674,42956501253,42949672960;54109944465,42949774057,42949672960;40755180241,46388580163,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=139	https://cccbdb.nist.gov/exp2x.asp?casno=75138&charge=0
++31	panel	propyne	CCCHHHH	nominal	retained	0	1024	force	0.000189111	0-1,0-3,0-4,0-5,1-2,2-6	4.261604104,5.052254498,5.052254498,5.052254498,9.990840656,4.138234730	4.138234730	31.229202508	192.68	29.078699718	11818.5	1.465307249	30.544006967				-18002409571525591040	43286713212,42949666129,42949672960;49044068491,42949697093,42949672960;54029720447,42949674197,42949672960;41527535277,47161583537,42949672960;41527532896,40843708417,46597299858;41527532896,40843708417,39302046062;58699931719,42949672976,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=52	https://cccbdb.nist.gov/exp2x.asp?casno=74997
++31	panel	propyne	CCCHHHH	small	retained	0	48	force	0.000140086	0-1,0-3,0-4,0-5,1-2,2-6	4.261612286,5.052242840,5.052242841,5.052242850,9.990847984,4.138234729	4.138234729	31.229202868	192.68	29.078699718	11818.5	1.465307249	30.544006967				-18002409779113754624	42896678927,42958126137,43004875569;48653840774,42916497530,43001078995;53639349862,42881645466,43001215081;41458415162,47290080148,43000756836;41392499327,40802842049,46736716900;41467135954,40770326445,39262632054;58309496134,42899343929,43001212543	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=52	https://cccbdb.nist.gov/exp2x.asp?casno=74997
++31	panel	propyne	CCCHHHH	large	retained	0	1053	force	0.000191160	0-1,0-3,0-4,0-5,1-2,2-6	4.261603146,5.052257438,5.052257417,5.052257430,9.990840104,4.138234730	4.138234730	31.229202423	192.68	29.078699718	11818.5	1.465307249	30.544006967				-18002409522693931008	43536733911,42980212725,42911977091;49294066583,42963391312,42917429694;54279688776,42946055452,42919339642;41751296671,47181072210,42915172356;41812580226,40870608014,46574199733;41767076309,40856827784,39279544903;58949901858,42948327430,42919593961	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=52	https://cccbdb.nist.gov/exp2x.asp?casno=74997
++31	panel	propyne	CCCHHHH	compressed	retained	1	44	force	0.000145406	0-1,0-3,0-4,0-5,1-2,2-6	4.261612259,5.052243000,5.052243000,5.052243000,9.990848152,4.138234729	4.138234729	31.229202868	192.68	29.078699718	11818.5	1.465307249	30.544006967	31.229202868	0.685195901	2.243307179	-18002409779147309056	42516341261,42950075743,42949672960;48273655721,42949659432,42949672960;53259287243,42949673220,42949672960;41390053575,47373414260,42949672960;41389922710,40737607550,46779896632;41389922710,40737607550,39119449288;57929466328,42949672959,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=52	https://cccbdb.nist.gov/exp2x.asp?casno=74997
++31	panel	propyne	CCCHHHH	extended	retained	0	1196	force	0.000189252	0-1,0-3,0-4,0-5,1-2,2-6	4.261604701,5.052263173,5.052263173,5.052263173,9.990840226,4.138234730	4.138234730	31.229202554	192.68	29.078699718	11818.5	1.465307249	30.544006967				-18002409598017339392	43952144835,42949658022,42949672960;49709501325,42949707742,42949672960;54695146897,42949685226,42949672960;42193363212,47161736522,42949672960;42193349583,40843624463,46597436658;42193349583,40843624463,39301909262;59365360013,42949674289,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=52	https://cccbdb.nist.gov/exp2x.asp?casno=74997
++31	panel	CH3CN	CCNHHH	nominal	retained	0	691	force	0.000191130	0-1,0-3,0-4,0-5,1-2	5.966413836,5.052261539,5.052261539,5.052261539,9.480000000	5.052261539	27.090967829	81.15	25.499658299	9623.0	1.193099942	26.692758240				-15616879695213101056	43238646347,42949668703,42949672960;48995998438,42949691563,42949672960;53869905164,42949673398,42949672960;41479910470,47161764423,42949672960;41479912275,40843619852,46597455160;41479912275,40843619852,39301890760	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=78	https://cccbdb.nist.gov/exp2x.asp?casno=75058
++31	panel	CH3CN	CCNHHH	small	retained	1	41	force	0.000154972	0-1,0-3,0-4,0-5,1-2	5.966419667,5.052235704,5.052235706,5.052235708,9.480000000	5.052235704	27.090968137	81.15	25.499658299	9623.0	1.193099942	26.692758240	27.090968137	0.398209897	1.491827459	-15616879873141768192	42991391262,42957621631,43005320323;48748560456,42915933300,43001168993;53622365096,42884323254,43001212744;41467967341,47260373297,43000816365;41402465437,40817594991,46710737118;41476336005,40784881868,39288019865	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=78	https://cccbdb.nist.gov/exp2x.asp?casno=75058
++31	panel	CH3CN	CCNHHH	large	retained	0	1069	force	0.000198334	0-1,0-3,0-4,0-5,1-2	5.966409118,5.052252591,5.052252576,5.052252585,9.480000000	5.052252576	27.090967836	81.15	25.499658299	9623.0	1.193099942	26.692758240				-15616879699639140352	43363476979,42981096455,42911414549;49120798606,42964836592,42918089978;53994654287,42941564630,42919523911;41577712230,47181802461,42915084218;41642199481,40870656823,46574493256;41594743376,40856865049,39279043216	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=78	https://cccbdb.nist.gov/exp2x.asp?casno=75058
++31	panel	CH3CN	CCNHHH	compressed	retained	0	35	force	0.000098683	0-1,0-3,0-4,0-5,1-2	5.966426283,5.052245345,5.052245345,5.052245345,9.480000000	5.052245345	27.090968137	81.15	25.499658299	9623.0	1.193099942	26.692758240				-15616879873087766528	42620282971,42950068831,42949672960;48377606939,42949665338,42949672960;53251507999,42949673044,42949672960;41397440616,47347697763,42949672960;41397315212,40750466391,46757636017;41397315212,40750466391,39141709903	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=78	https://cccbdb.nist.gov/exp2x.asp?casno=75058
++31	panel	CH3CN	CCNHHH	extended	retained	0	1106	force	0.000192069	0-1,0-3,0-4,0-5,1-2	5.966409419,5.052252700,5.052252700,5.052252700,9.480000000	5.052252700	27.090967843	81.15	25.499658299	9623.0	1.193099942	26.692758240				-15616879703355293696	43705875179,42949658755,42949672960;49463223438,42949711316,42949672960;54337134670,42949679116,42949672960;41947278615,47161811650,42949672960;41947263850,40843588468,46597500811;41947263850,40843588468,39301845109	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=78	https://cccbdb.nist.gov/exp2x.asp?casno=75058
++31	panel	allene	CCCHHHH	nominal	retained	0	21	force	0.000171706	0-1,0-3,0-4,1-2,2-5,2-6	7.345714069,4.832180639,4.832180639,7.345714069,4.832180639,4.832180639	4.832180639	31.221665457	197.43	29.029469437	11660.0	1.445655754	30.475125191				-17998064757772386304	43286632060,42949672960,42949672960;48576080118,42949672960,42949672960;53865528176,42949672960,42949672960;40752865272,46777488940,42949672960;40752865272,39121856980,42949672960;56399294964,42949672960,46777488940;56399294964,42949672960,39121856980	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=60	https://cccbdb.nist.gov/exp2x.asp?casno=463490
++31	panel	allene	CCCHHHH	small	retained	0	39	force	0.000137165	0-1,0-3,0-4,1-2,2-5,2-6	7.345718716,4.832179807,4.832179803,7.345719139,4.832187743,4.832187779	4.832179803	31.221665456	197.43	29.029469437	11660.0	1.445655754	30.475125191				-17998064757162639360	42921574321,42951712688,43001216634;48210874002,42915346257,43000895983;53500187452,42881851501,43012423679;40685191136,46960527039,43001212545;40618435923,38980874553,43001212545;55851821847,42929851476,46954440835;55795485791,42898698181,39037085756	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=60	https://cccbdb.nist.gov/exp2x.asp?casno=463490
++31	panel	allene	CCCHHHH	large	retained	0	29	force	0.000182793	0-1,0-3,0-4,1-2,2-5,2-6	7.345722094,4.832182587,4.832182666,7.345722549,4.832189100,4.832189035	4.832182587	31.221665453	197.43	29.029469437	11660.0	1.445655754	30.475125191				-17998064755315572736	43640640584,42984777092,42919501557;48930022686,42966100639,42917833083;54219407142,42949345139,42907422375;40827390967,46612106574,42919605760;40888503260,39310863955,42919605799;56923093753,42974604033,46617048158;56975183365,42948697542,39236240601	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=60	https://cccbdb.nist.gov/exp2x.asp?casno=463490
++31	panel	allene	CCCHHHH	compressed	retained	1	17	force	0.000037454	0-1,0-3,0-4,1-2,2-5,2-6	7.345715465,4.832181813,4.832181813,7.345715465,4.832181813,4.832181813	4.832181813	31.221665458	197.43	29.029469437	11660.0	1.445655754	30.475125191	31.221665458	0.746540267	2.449670878	-17998064757937012736	42611476302,42949672960,42949672960;47900911259,42949672960,42949672960;53190346216,42949672960,42949672960;40579444075,47065854459,42949672960;40579444075,38833491461,42949672960;55222378443,42949672960,47065854459;55222378443,42949672960,38833491461	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=60	https://cccbdb.nist.gov/exp2x.asp?casno=463490
++31	panel	allene	CCCHHHH	extended	retained	0	313	force	0.000155441	0-1,0-3,0-4,1-2,2-5,2-6	7.345705707,4.832175798,4.832175798,7.345705707,4.832175798,4.832175798	4.832175798	31.221665158	197.43	29.029469437	11660.0	1.445655754	30.475125191				-17998064585425289216	44186843116,42949672960,42949672960;49476305263,42949672960,42949672960;54765767410,42949672960,42949672960;41400293882,46597625475,42949672960;41400293882,39301720445,42949672960;57552316644,42949672960,46597625475;57552316644,42949672960,39301720445	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=60	https://cccbdb.nist.gov/exp2x.asp?casno=463490
++31	control	N2	NN	nominal	retained	0	5	force	0.000046507	0-1	9.905180012	9.905180012	9.905180012	0	9.754498215	1175.778	0.145777893	9.900276108				-5709947521228865536	42950350125,42949672960,42949672960;47664869886,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=4	https://cccbdb.nist.gov/exp2x.asp?casno=7727379
++31	control	N2	NN	small	retained	0	11	force	0.000049911	0-1	9.905180012	9.905180012	9.905180012	0	9.754498215	1175.778	0.145777893	9.900276108				-5709947521228865536	42785302606,42946073514,43001212568;47499720319,42914617701,43001212568	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=4	https://cccbdb.nist.gov/exp2x.asp?casno=7727379
++31	control	N2	NN	large	retained	1	8	force	0.000035889	0-1	9.905180012	9.905180012	9.905180012	0	9.754498215	1175.778	0.145777893	9.900276108	9.905180012	0.004903904	0.049532997	-5709947521230962688	43119784890,42995858295,42919608189;47834222141,42967912134,42919608189	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=4	https://cccbdb.nist.gov/exp2x.asp?casno=7727379
++31	control	N2	NN	compressed	retained	0	8	force	0.000096455	0-1	9.905180012	9.905180012	9.905180012	0	9.754498215	1175.778	0.145777893	9.900276108				-5709947521214709760	42667395536,42949672960,42949672960;47381919584,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=4	https://cccbdb.nist.gov/exp2x.asp?casno=7727379
++31	control	N2	NN	extended	retained	0	8	force	0.000093453	0-1	9.905180012	9.905180012	9.905180012	0	9.754498215	1175.778	0.145777893	9.900276108				-5709947521215758336	43327617954,42949672960,42949672960;48042141912,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=4	https://cccbdb.nist.gov/exp2x.asp?casno=7727379
++31	control	CO	CO	nominal	retained	1	3	force	0.000012517	0-1	11.245021426	11.245021426	11.245021426	-113.799	11.110984192	1081.747	0.134119535	11.245103727	11.245021426	-0.000082301	-0.000731885	-6482313510723780608	42948979148,42949672960,42949672960;47795089882,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=40	https://cccbdb.nist.gov/exp2x.asp?casno=630080
++31	control	CO	CO	small	retained	0	9	force	0.000099979	0-1	11.245021426	11.245021426	11.245021426	-113.799	11.110984192	1081.747	0.134119535	11.245103727				-6482313510699139072	42780064700,42946089343,43001212568;47626076303,42914601872,43001212568	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=40	https://cccbdb.nist.gov/exp2x.asp?casno=630080
++31	control	CO	CO	large	retained	0	6	force	0.000065237	0-1	11.245021426	11.245021426	11.245021426	-113.799	11.110984192	1081.747	0.134119535	11.245103727				-6482313510714343424	43122279902,42995871671,42919608189;47968307089,42967898758,42919608189	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=40	https://cccbdb.nist.gov/exp2x.asp?casno=630080
++31	control	CO	CO	compressed	retained	0	11	force	0.000079438	0-1	11.245021426	11.245021426	11.245021426	-113.799	11.110984192	1081.747	0.134119535	11.245103727				-6482313510709624832	42658297425,42949672960,42949672960;47504404832,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=40	https://cccbdb.nist.gov/exp2x.asp?casno=630080
++31	control	CO	CO	extended	retained	0	11	force	0.000064738	0-1	11.245021426	11.245021426	11.245021426	-113.799	11.110984192	1081.747	0.134119535	11.245103727				-6482313510714343424	43336558394,42949672960,42949672960;48182666333,42949672960,42949672960	https://atct.anl.gov/Thermochemical%20Data/version%201.148/species/?species_number=40	https://cccbdb.nist.gov/exp2x.asp?casno=630080
+diff --git a/runs/2027-01-02_rm48_scan_C.tsv b/runs/2027-01-02_rm48_scan_C.tsv
+new file mode 100644
+index 0000000..610d9d7
+--- /dev/null
++++ b/runs/2027-01-02_rm48_scan_C.tsv
+@@ -0,0 +1,402 @@
++XC_Q32	CO_Q32	relative_Q59
++12884901888	4846109949	-524288
++12863427052	4846109949	-524288
++12841952215	4846109949	-524288
++12820477379	4846109949	-524288
++12799002542	4846109949	-524288
++12777527706	4846109949	-524288
++12756052869	4846109949	-524288
++12734578033	4846109949	-524288
++12713103196	4846109949	-524288
++12691628360	4846109949	-524288
++12670153523	4846109949	-524288
++12648678687	4846109949	-524288
++12627203850	4846109949	-524288
++12605729014	4846109949	-524288
++12584254177	4846109949	-524288
++12562779341	4846109949	-524288
++12541304504	4846109949	-524288
++12519829668	4846109949	-524288
++12498354831	4846109949	-524288
++12476879995	4846109949	-524288
++12455405158	4846109949	-524288
++12433930322	4846109949	-524288
++12412455485	4846109949	-524288
++12390980649	4846109949	-524288
++12369505812	4846109949	-524288
++12348030976	4846109949	-524288
++12326556140	4846109949	-524288
++12305081303	4846109949	-524288
++12283606467	4846109949	-524288
++12262131630	4846109949	-524288
++12240656794	4846109949	-524288
++12219181957	4846109949	-524288
++12197707121	4846109949	-524288
++12176232284	4846109949	-524288
++12154757448	4846109949	-524288
++12133282611	4846109949	-524288
++12111807775	4846109949	-524288
++12090332938	4846109949	-524288
++12068858102	4846109949	-524288
++12047383265	4846109949	-524288
++12025908429	4846109949	-524288
++12004433592	4846109949	-524288
++11982958756	4846109949	-524288
++11961483919	4846109949	-524288
++11940009083	4846109949	-524288
++11918534246	4846109949	-524288
++11897059410	4846109949	-524288
++11875584573	4846109949	-524288
++11854109737	4846109949	-524288
++11832634900	4846109949	-524288
++11811160064	4846109949	-524288
++11789685228	4846109949	-524288
++11768210391	4846109949	-524288
++11746735555	4846109949	-524288
++11725260718	4846109949	-524288
++11703785882	4846109949	-524288
++11682311045	4846109949	-524288
++11660836209	4846109949	-524288
++11639361372	4846109949	-524288
++11617886536	4846109949	-524288
++11596411699	4846109949	-524288
++11574936863	4846109949	-524288
++11553462026	4846109949	-524288
++11531987190	4846109949	-524288
++11510512353	4846109949	-524288
++11489037517	4846109949	-524288
++11467562680	4846109949	-524288
++11446087844	4846109949	-524288
++11424613007	4846109949	-524288
++11403138171	4846109949	-524288
++11381663334	4846109949	-524288
++11360188498	4846109949	-524288
++11338713661	4846109949	-524288
++11317238825	4846109949	-524288
++11295763988	4846109949	-524288
++11274289152	4846109949	-524288
++11252814316	4846109949	-524288
++11231339479	4846109949	-524288
++11209864643	4846109949	-524288
++11188389806	4846109949	-524288
++11166914970	4846109949	-524288
++11145440133	4846109949	-524288
++11123965297	4846109949	-524288
++11102490460	4846109949	-524288
++11081015624	4846109949	-524288
++11059540787	4846109949	-524288
++11038065951	4846109949	-524288
++11016591114	4846109949	-524288
++10995116278	4846109949	-524288
++10973641441	4846109949	-524288
++10952166605	4846109949	-524288
++10930691768	4846109949	-524288
++10909216932	4846109949	-524288
++10887742095	4846109949	-524288
++10866267259	4846109949	-524288
++10844792422	4846109949	-524288
++10823317586	4846109949	-524288
++10801842749	4846109949	-524288
++10780367913	4846109949	-524288
++10758893076	4846109949	-524288
++10737418240	4846109949	-524288
++10715943404	4846109949	-524288
++10694468567	4846109949	-524288
++10672993731	4846109949	-524288
++10651518894	4846109949	-524288
++10630044058	4846109949	-524288
++10608569221	4846109949	-524288
++10587094385	4846109949	-524288
++10565619548	4846109949	-524288
++10544144712	4846109949	-524288
++10522669875	4846109949	-524288
++10501195039	4846109949	-524288
++10479720202	4846109949	-524288
++10458245366	4846109949	-524288
++10436770529	4846109949	-524288
++10415295693	4846109949	-524288
++10393820856	4846109949	-524288
++10372346020	4846109949	-524288
++10350871183	4846109949	-524288
++10329396347	4846109949	-524288
++10307921510	4846109949	-524288
++10286446674	4846109949	-524288
++10264971837	4846109949	-524288
++10243497001	4846109949	-524288
++10222022164	4846109949	-524288
++10200547328	4846109949	-524288
++10179072492	4846109949	-524288
++10157597655	4846109949	-524288
++10136122819	4846109949	-524288
++10114647982	4846109949	-524288
++10093173146	4846109949	-524288
++10071698309	4846109949	-524288
++10050223473	4846109949	-524288
++10028748636	4846109949	-524288
++10007273800	4846109949	-524288
++9985798963	4846109949	-524288
++9964324127	4846109949	-524288
++9942849290	4846109949	-524288
++9921374454	4846109949	-524288
++9899899617	4846109949	-524288
++9878424781	4846109949	-524288
++9856949944	4846109949	-524288
++9835475108	4846109949	-524288
++9814000271	4846109949	-524288
++9792525435	4846109949	-524288
++9771050598	4846109949	-524288
++9749575762	4846109949	-524288
++9728100925	4846109949	-524288
++9706626089	4846109949	-524288
++9685151252	4846109949	-524288
++9663676416	4846109949	-524288
++9642201580	4846109949	-524288
++9620726743	4846109949	-524288
++9599251907	4846109949	-524288
++9577777070	4846109949	-524288
++9556302234	4846109949	-524288
++9534827397	4846109949	-524288
++9513352561	4846109949	-524288
++9491877724	4846109949	-524288
++9470402888	4846109949	-524288
++9448928051	4846109949	-524288
++9427453215	4846109949	-524288
++9405978378	4846109949	-524288
++9384503542	4846109949	-524288
++9363028705	4846109949	-524288
++9341553869	4846109949	-524288
++9320079032	4846109949	-524288
++9298604196	4846109949	-524288
++9277129359	4846109949	-524288
++9255654523	4846109949	-524288
++9234179686	4846109949	-524288
++9212704850	4846109949	-524288
++9191230013	4846109949	-524288
++9169755177	4846109949	-524288
++9148280340	4846109949	-524288
++9126805504	4846109949	-524288
++9105330668	4846109949	-524288
++9083855831	4846109949	-524288
++9062380995	4846109949	-524288
++9040906158	4846109949	-524288
++9019431322	4846109949	-524288
++8997956485	4846109949	-524288
++8976481649	4846109949	-524288
++8955006812	4846109949	-524288
++8933531976	4846109949	-524288
++8912057139	4846109949	-524288
++8890582303	4846109949	-524288
++8869107466	4846109949	-524288
++8847632630	4846109949	-524288
++8826157793	4846109949	-524288
++8804682957	4846109949	-524288
++8783208120	4846109949	-524288
++8761733284	4846109949	-524288
++8740258447	4846109949	-524288
++8718783611	4846109949	-524288
++8697308774	4846109949	-524288
++8675833938	4846109949	-524288
++8654359101	4846109949	-524288
++8632884265	4846109949	-524288
++8611409428	4846109949	-524288
++8589934592	4846109949	-524288
++8568459756	4846112973	-4726029549568
++8546984919	4846131104	-37379992715264
++8525510083	4846179286	-124704142131200
++8504035246	4846272627	-292138622910464
++8482560410	4846425520	-563824298557440
++8461085573	4846651050	-962618194395136
++8439610737	4846962886	-1510119636992000
++8418135900	4847371801	-2226706482987008
++8396661064	4847889606	-3131579218001920
++8375186227	4848530971	-4242812604776448
++8353711391	4849303639	-5577412538007552
++8332236554	4850217114	-7151378250596352
++8310761718	4851282063	-8979766973038592
++8289286881	4852507379	-11076762062553088
++8267812045	4853896525	-13455740955000832
++8246337208	4855460708	-16129344589529088
++8224862372	4857204266	-19109544218066944
++8203387535	4859131049	-22407708597551104
++8181912699	4861246271	-26034666017914880
++8160437862	4863552628	-30000764945432576
++8138963026	4866051880	-34315927236378624
++8117488189	4868746166	-38989698500657152
++8096013353	4871635489	-44031288766627840
++8074538516	4874719571	-49449608604024832
++8053063680	4877994515	-55253292407062528
++8031588844	4881460756	-61450712780898304
++8010114007	4885113680	-68049986897051648
++7988639171	4888950160	-75058969806635008
++7967164334	4892963273	-82485237530492928
++7945689498	4897150541	-90336051615760384
++7924214661	4901499053	-98618310878822400
++7902739825	4906005353	-107338480274112512
++7881264988	4910662684	-116502520159272960
++7859790152	4915459669	-126115788135333888
++7838315315	4920391859	-136182929084645376
++7816840479	4925442282	-146707732523646976
++7795365642	4930605332	-157692988842049536
++7773890806	4935868920	-169140329684402176
++7752415969	4941223539	-181050054034325504
++7730941133	4946658157	-193420923394588672
++7709466296	4953624140	-197141099735154688
++7687991460	4960761433	-200735096513232896
++7666516623	4968052068	-204234667211096064
++7645041787	4975480051	-207672064025821184
++7623566950	4983028570	-211079410019729408
++7602092114	4990681091	-214488050772213760
++7580617277	4998420911	-217927909243879424
++7559142441	5006232647	-221426929073913856
++7537667604	5014096738	-225010515932348416
++7516192768	5021992032	-228701031683850240
++7494717932	5029907768	-232517398908895232
++7473243095	5037819332	-236474714537590784
++7451768259	5045712762	-240583982405124096
++7430293422	5053570095	-244851945507389440
++7408818586	5061373202	-249280958912528384
++7387343749	5069108132	-253869026513518592
++7365868913	5076758344	-258609911480451072
++7344394076	5084304998	-263493335566516224
++7322919240	5091736442	-268505337609846784
++7301444403	5099039436	-273628701032185856
++7279969567	5106194863	-278843485669818368
++7258494730	5113192507	-284127703500587008
++7237019894	5120024450	-289458049809645568
++7215545057	5126676743	-294810735149580288
++7194070221	5133140043	-300162426323075072
++7172595384	5139404131	-305491239300497408
++7151120548	5145469010	-310777788569223168
++7129645711	5151323035	-316006326520512512
++7108170875	5156965314	-321165911232348160
++7086696038	5162391304	-326251605934473216
++7065221202	5167606271	-331265720142266368
++7043746365	5172610379	-336219088918937600
++7022271529	5177404342	-341132365780746240
++7000796692	5182000691	-346037343922159616
++6979321856	5186404583	-350978316339511296
++6957847020	5190633441	-356013496295489536
++6936372183	5194698303	-361216502171959296
++6914897347	5198614171	-366677945451282432
++6893422510	5202409225	-372507164396224512
++6871947674	5206104730	-378834156696633344
++6850472837	5209775064	-385530985693839360
++6828998001	5213475453	-392373937832460288
++6807523164	5217208374	-399366150096945152
++6786048328	5220975792	-406510772997849088
++6764573491	5224772718	-413810964663631872
++6743098655	5228602714	-421269883568783360
++6721623818	5232466662	-428890686737088512
++6700148982	5236363245	-436676519991967744
++6678674145	5240288892	-444630513231069184
++6657199309	5244248491	-452755767660380160
++6635724472	5248238854	-461055346973605888
++6614249636	5252263171	-469532267905024000
++6592774799	5256317980	-478189493533278208
++6571299963	5260403278	-487029918822563840
++6549825126	5264520223	-496056361069576192
++6528350290	5268667661	-505271539564281856
++6506875453	5272845585	-514678067020431360
++6485400617	5277052135	-524278433196277760
++6463925780	5281286872	-534074992275488768
++6442450944	5285551111	-544069941796012032
++6420976108	5289841664	-554265303377248256
++6399501271	5294157383	-564662903162535936
++6378026435	5298499577	-575264352478167040
++6356551598	5302864628	-586071029291417600
++6335076762	5307255723	-597084050563268608
++6313601925	5311664781	-608304247181148160
++6292127089	5316094003	-619732135526268928
++6270652252	5320542345	-631367897110806528
++6249177416	5325004913	-643211345457053696
++6227702579	5329482589	-655261899186241536
++6206227743	5333974221	-667518541000867840
++6184752906	5338470742	-679979791965224960
++6163278070	5342977045	-692643674150928384
++6141803233	5347484058	-705507678792187904
++6120328397	5351995671	-718568721760124928
++6098853560	5356503839	-731823104744488960
++6077378724	5361005965	-745266473768845312
++6055903887	5365495730	-758893782637740032
++6034429051	5369973401	-772699243711299584
++6012954214	5374434103	-786676284668248064
++5991479378	5378870798	-800817494362161152
++5970004541	5383278427	-815114584153653248
++5948529705	5387655125	-829558333530177536
++5927054868	5391992432	-844138544510271488
++5905580032	5396287436	-858843981344669696
++5884105196	5400529810	-873662321912184832
++5862630359	5404716802	-888580105504817152
++5841155523	5408840504	-903582676317896704
++5819680686	5412895312	-918654132917108736
++5798205850	5416869579	-933777264758226944
++5776731013	5420760557	-948933500476588032
++5755256177	5424557756	-964102848784105472
++5733781340	5428254852	-979263847538884608
++5712306504	5431843501	-994393501081796608
++5690831667	5435311609	-1009467228755591168
++5669356831	5438654735	-1024458800768745472
++5647881994	5441862649	-1039340288275382272
++5626407158	5444923269	-1054082003005603840
++5604932321	5447828145	-1068652446947475456
++5583457485	5450568745	-1083018251417944064
++5561982648	5453138758	-1097144127546458112
++5540507812	5455521649	-1110992806425919488
++5519032975	5457712087	-1124524990073929728
++5497558139	5459696554	-1137699292898131968
++5476083302	5461470168	-1150472194293760000
++5454608466	5463015942	-1162797980921626624
++5433133629	5464330152	-1174628698834337792
++5411658793	5465400259	-1185914096392339456
++5390183956	5466217102	-1196601576076083200
++5368709120	5466770999	-1206636137512173568
++5347234284	5467050037	-1215960327852130304
++5325759447	5467084705	-1224490559392448512
++5304284611	5467084705	-1232035131997814784
++5282809774	5467084705	-1238530605924745216
++5261334938	5467084705	-1243935851258839040
++5239860101	5467084705	-1248208535458676736
++5218385265	5467084705	-1251305089293352960
++5196910428	5467084705	-1253180675545104384
++5175435592	5467084705	-1253789154135244800
++5153960755	5467084705	-1253083048231043072
++5132485919	5467084705	-1251013508556390400
++5111011082	5467084705	-1247530276739874816
++5089536246	5467084705	-1242581648789733376
++5068061409	5467084705	-1236114435524263936
++5046586573	5467084705	-1228073925187993600
++5025111736	5467084705	-1218403840796131328
++5003636900	5467084705	-1207046301867835392
++4982162063	5467084705	-1193941778504876032
++4960687227	5467084705	-1179029052228894720
++4939212390	5467084705	-1162245166593474560
++4917737554	5467084705	-1143525387105992704
++4896262717	5467084705	-1122803148175966208
++4874787881	5467084705	-1100010012102098944
++4853313044	5467084705	-1075075612138799104
++4831838208	5467084705	-1047927610531119104
++4810363372	5467084705	-1018491638898491392
++4788888535	5467084705	-986691248175185920
++4767413699	5467084705	-952447859122241536
++4745938862	5467084705	-915680695889690624
++4724464026	5467084705	-876306741586821120
++4702989189	5467084705	-834240665898975232
++4681514353	5467084705	-789394779636498432
++4660039516	5467084705	-741678957372375040
++4638564680	5467084705	-691000590922153984
++4617089843	5467084705	-637264506722975744
++4595615007	5467084705	-580372918238183424
++4574140170	5467084705	-520225337761071104
++4552665334	5467084705	-456718527730548736
++4531190497	5467084705	-389746406643466240
++4509715661	5467084705	-319199999254593536
++4488240824	5467084705	-244967336275083264
++4466765988	5467084705	-166933403431600128
++4445291151	5467084705	-84980034591260672
++4423816315	5467084705	1014140334768128
++4402341478	5467084705	91173809203183616
++4380866642	5467084705	185627030923509760
++4359391805	5467084705	284505356585402368
++4337916969	5467084705	387943883958386688
++4316442132	5467084705	496081386345070592
++4294967296	5467084705	609060368321347584
+diff --git a/runs/2027-01-02_rm48_scan_H.tsv b/runs/2027-01-02_rm48_scan_H.tsv
+new file mode 100644
+index 0000000..c4f15c0
+--- /dev/null
++++ b/runs/2027-01-02_rm48_scan_H.tsv
+@@ -0,0 +1,402 @@
++XC_Q32	CO_Q32	relative_Q59
++12884901888	4846109949	-524288
++12863427052	4846109949	-524288
++12841952215	4846109949	-524288
++12820477379	4846109949	-524288
++12799002542	4846109949	-524288
++12777527706	4846109949	-524288
++12756052869	4846109949	-524288
++12734578033	4846109949	-524288
++12713103196	4846109949	-524288
++12691628360	4846109949	-524288
++12670153523	4846109949	-524288
++12648678687	4846109949	-524288
++12627203850	4846109949	-524288
++12605729014	4846109949	-524288
++12584254177	4846109949	-524288
++12562779341	4846109949	-524288
++12541304504	4846109949	-524288
++12519829668	4846109949	-524288
++12498354831	4846109949	-524288
++12476879995	4846109949	-524288
++12455405158	4846109949	-524288
++12433930322	4846109949	-524288
++12412455485	4846109949	-524288
++12390980649	4846109949	-524288
++12369505812	4846109949	-524288
++12348030976	4846109949	-524288
++12326556140	4846109949	-524288
++12305081303	4846109949	-524288
++12283606467	4846109949	-524288
++12262131630	4846109949	-524288
++12240656794	4846109949	-524288
++12219181957	4846109949	-524288
++12197707121	4846109949	-524288
++12176232284	4846109949	-524288
++12154757448	4846109949	-524288
++12133282611	4846109949	-524288
++12111807775	4846109949	-524288
++12090332938	4846109949	-524288
++12068858102	4846109949	-524288
++12047383265	4846109949	-524288
++12025908429	4846109949	-524288
++12004433592	4846109949	-524288
++11982958756	4846109949	-524288
++11961483919	4846109949	-524288
++11940009083	4846109949	-524288
++11918534246	4846109949	-524288
++11897059410	4846109949	-524288
++11875584573	4846109949	-524288
++11854109737	4846109949	-524288
++11832634900	4846109949	-524288
++11811160064	4846109949	-524288
++11789685228	4846109949	-524288
++11768210391	4846109949	-524288
++11746735555	4846109949	-524288
++11725260718	4846109949	-524288
++11703785882	4846109949	-524288
++11682311045	4846109949	-524288
++11660836209	4846109949	-524288
++11639361372	4846109949	-524288
++11617886536	4846109949	-524288
++11596411699	4846109949	-524288
++11574936863	4846109949	-524288
++11553462026	4846109949	-524288
++11531987190	4846109949	-524288
++11510512353	4846109949	-524288
++11489037517	4846109949	-524288
++11467562680	4846109949	-524288
++11446087844	4846109949	-524288
++11424613007	4846109949	-524288
++11403138171	4846109949	-524288
++11381663334	4846109949	-524288
++11360188498	4846109949	-524288
++11338713661	4846109949	-524288
++11317238825	4846109949	-524288
++11295763988	4846109949	-524288
++11274289152	4846109949	-524288
++11252814316	4846109949	-524288
++11231339479	4846109949	-524288
++11209864643	4846109949	-524288
++11188389806	4846109949	-524288
++11166914970	4846109949	-524288
++11145440133	4846109949	-524288
++11123965297	4846109949	-524288
++11102490460	4846109949	-524288
++11081015624	4846109949	-524288
++11059540787	4846109949	-524288
++11038065951	4846109949	-524288
++11016591114	4846109949	-524288
++10995116278	4846109949	-524288
++10973641441	4846109949	-524288
++10952166605	4846109949	-524288
++10930691768	4846109949	-524288
++10909216932	4846109949	-524288
++10887742095	4846109949	-524288
++10866267259	4846109949	-524288
++10844792422	4846109949	-524288
++10823317586	4846109949	-524288
++10801842749	4846109949	-524288
++10780367913	4846109949	-524288
++10758893076	4846109949	-524288
++10737418240	4846109949	-524288
++10715943404	4846109949	-524288
++10694468567	4846109949	-524288
++10672993731	4846109949	-524288
++10651518894	4846109949	-524288
++10630044058	4846109949	-524288
++10608569221	4846109949	-524288
++10587094385	4846109949	-524288
++10565619548	4846109949	-524288
++10544144712	4846109949	-524288
++10522669875	4846109949	-524288
++10501195039	4846109949	-524288
++10479720202	4846109949	-524288
++10458245366	4846109949	-524288
++10436770529	4846109949	-524288
++10415295693	4846109949	-524288
++10393820856	4846109949	-524288
++10372346020	4846109949	-524288
++10350871183	4846109949	-524288
++10329396347	4846109949	-524288
++10307921510	4846109949	-524288
++10286446674	4846109949	-524288
++10264971837	4846109949	-524288
++10243497001	4846109949	-524288
++10222022164	4846109949	-524288
++10200547328	4846109949	-524288
++10179072492	4846109949	-524288
++10157597655	4846109949	-524288
++10136122819	4846109949	-524288
++10114647982	4846109949	-524288
++10093173146	4846109949	-524288
++10071698309	4846109949	-524288
++10050223473	4846109949	-524288
++10028748636	4846109949	-524288
++10007273800	4846109949	-524288
++9985798963	4846109949	-524288
++9964324127	4846109949	-524288
++9942849290	4846109949	-524288
++9921374454	4846109949	-524288
++9899899617	4846109949	-524288
++9878424781	4846109949	-524288
++9856949944	4846109949	-524288
++9835475108	4846109949	-524288
++9814000271	4846109949	-524288
++9792525435	4846109949	-524288
++9771050598	4846109949	-524288
++9749575762	4846109949	-524288
++9728100925	4846109949	-524288
++9706626089	4846109949	-524288
++9685151252	4846109949	-524288
++9663676416	4846109949	-524288
++9642201580	4846109949	-524288
++9620726743	4846109949	-524288
++9599251907	4846109949	-524288
++9577777070	4846109949	-524288
++9556302234	4846109949	-524288
++9534827397	4846109949	-524288
++9513352561	4846109949	-524288
++9491877724	4846109949	-524288
++9470402888	4846109949	-524288
++9448928051	4846109949	-524288
++9427453215	4846109949	-524288
++9405978378	4846109949	-524288
++9384503542	4846109949	-524288
++9363028705	4846109949	-524288
++9341553869	4846109949	-524288
++9320079032	4846109949	-524288
++9298604196	4846109949	-524288
++9277129359	4846109949	-524288
++9255654523	4846109949	-524288
++9234179686	4846109949	-524288
++9212704850	4846109949	-524288
++9191230013	4846109949	-524288
++9169755177	4846109949	-524288
++9148280340	4846109949	-524288
++9126805504	4846109949	-524288
++9105330668	4846109949	-524288
++9083855831	4846109949	-524288
++9062380995	4846109949	-524288
++9040906158	4846109949	-524288
++9019431322	4846109949	-524288
++8997956485	4846109949	-524288
++8976481649	4846109949	-524288
++8955006812	4846109949	-524288
++8933531976	4846109949	-524288
++8912057139	4846109949	-524288
++8890582303	4846109949	-524288
++8869107466	4846109949	-524288
++8847632630	4846109949	-524288
++8826157793	4846109949	-524288
++8804682957	4846109949	-524288
++8783208120	4846109949	-524288
++8761733284	4846109949	-524288
++8740258447	4846109949	-524288
++8718783611	4846109949	-524288
++8697308774	4846109949	-524288
++8675833938	4846109949	-524288
++8654359101	4846109949	-524288
++8632884265	4846109949	-524288
++8611409428	4846109949	-524288
++8589934592	4846109949	-524288
++8568459756	4846109949	-524288
++8546984919	4846109949	-524288
++8525510083	4846109949	-524288
++8504035246	4846109949	-524288
++8482560410	4846109949	-524288
++8461085573	4846109949	-524288
++8439610737	4846109949	-524288
++8418135900	4846109949	-524288
++8396661064	4846109949	-524288
++8375186227	4846109949	-524288
++8353711391	4846109949	-524288
++8332236554	4846109949	-524288
++8310761718	4846109949	-524288
++8289286881	4846109949	-524288
++8267812045	4846109949	-524288
++8246337208	4846109949	-524288
++8224862372	4846109949	-524288
++8203387535	4846109949	-524288
++8181912699	4846109949	-524288
++8160437862	4846109949	-524288
++8138963026	4846111819	3162392494080
++8117488189	4846123907	25240223612928
++8096013353	4846155551	84972131057664
++8074538516	4846217687	200865824112640
++8053063680	4846318227	391142357073920
++8031588844	4846468539	673666348613632
++8010114007	4846675936	1065864051818496
++7988639171	4846948931	1584630280486912
++7967164334	4847297302	2246226329206784
++7945689498	4847727643	3066169862914048
++7924214661	4848247316	4059119376400384
++7902739825	4848864505	5238753594966016
++7881264988	4849588279	6617649142824960
++7859790152	4850420064	8207156397998080
++7838315315	4851369802	10017277267148800
++7816840479	4852441068	12056544266944512
++7795365642	4853640505	14331905357381632
++7773890806	4854973391	16848613167595520
++7752415969	4856443244	19610123386224640
++7730941133	4858049125	22618000417357824
++7709466296	4859803617	25871835290140672
++7687991460	4861701056	29369173546631168
++7666516623	4863746948	33105458507022336
++7645041787	4865940849	37073986196078592
++7623566950	4868283740	41265878501687296
++7602092114	4870779257	45670069403385856
++7580617277	4873426078	50273311325159424
++7559142441	4876222771	55060195834331136
++7537667604	4879165603	60013197197312000
++7516192768	4882253424	65112729660162048
++7494717932	4885488808	70337224299249664
++7473243095	4888859400	75663223189143552
++7451768259	4892368223	81065491321847808
++7430293422	4896013677	86517148495642624
++7408818586	4899780378	91989815464034304
++7387343749	4903675094	97453783865884672
++7365868913	4907683314	102878189636288512
++7344394076	4911805150	108231205892128768
++7322919240	4916033568	113480246225797120
++7301444403	4920358347	118592183830839296
++7279969567	4924773174	123533582588182528
++7258494730	4929271567	128270933372174336
++7237019894	4933846760	132770889301753856
++7215545057	4938490847	137000513843494912
++7194070221	4943192626	140927530149871616
++7172595384	4947950056	144520581209391104
++7151120548	4952745602	147749472350240768
++7129645711	4957580989	150585414588039168
++7108170875	4962439835	153001264078127104
++7086696038	4967316206	154971762284560384
++7065221202	4972205107	156473761318567936
++7043746365	4977093568	157486427518533632
++7022271529	4981975708	157991437683654656
++7000796692	4986842469	157973163088019456
++6979321856	4991686483	157418840805343232
++6957847020	4996502757	156318709323399168
++6936372183	5001279742	154666127126953984
++6914897347	5006010856	152457671894106112
++6893422510	5010693787	149693219962093568
++6871947674	5015316450	146375994161233920
++6850472837	5019878843	142512576487489536
++6828998001	5024369323	138112901442961408
++6807523164	5028784862	133190219466276864
++6786048328	5033121731	127761039157624832
++6764573491	5037370419	121845025754054656
++6743098655	5041532966	115464876622086144
++6721623818	5045603597	108646166786736128
++6700148982	5049579294	101417171788759040
++6678674145	5053453735	93808662002794496
++6657199309	5057226480	85853669084364800
++6635724472	5060896109	77587223071424512
++6614249636	5064462889	69046075079524352
++6592774799	5067918198	60268392999288832
++6571299963	5071269942	51293445199757312
++6549825126	5074509507	42161262415052800
++6528350290	5077642485	32912286506024960
++6506875453	5080666573	23587002282147840
++6485400617	5083582377	14225566949965824
++6463925780	5086391159	4867425036140544
++6442450944	5089093357	-4449075082559488
++6420976108	5091691995	-13687074201796608
++6399501271	5094188225	-22811591157219328
++6378026435	5096582760	-31789912983339008
++6356551598	5098881649	-40591986170265600
++6335076762	5101083730	-49190796694388736
++6313601925	5103192913	-57562751261212672
++6292127089	5105215786	-65688045558956032
++6270652252	5107153226	-73551031701602304
++6249177416	5109009247	-81140572173631488
++6227702579	5110790771	-88450392415272960
++6206227743	5112496913	-95479421057630208
++6184752906	5114138783	-102232130187689984
++6163278070	5115718073	-108718867249889280
++6141803233	5117240118	-114956191051284480
++6120328397	5118710244	-120967204904632320
++6098853560	5120139658	-126781901365575680
++6077378724	5121524626	-132437513982705664
++6055903887	5122885147	-137978891881414656
++6034429051	5124214024	-143458895595044864
++6012954214	5125531254	-148938831662940160
++5991479378	5126834529	-154475893222277120
++5970004541	5128126871	-160081292103254016
++5948529705	5129407563	-165753896267415552
++5927054868	5130678479	-171492466403311616
++5905580032	5131936153	-177295649334624256
++5884105196	5133184048	-183161975272898560
++5862630359	5134414692	-189089852184068096
++5841155523	5135638141	-195077560154980352
++5819680686	5136842743	-201123248447422464
++5798205850	5138034548	-207224928151797760
++5776731013	5139209812	-213380469264744448
++5755256177	5140371835	-219587593079095296
++5733781340	5141518205	-225843868924379136
++5712306504	5142646717	-232146706370134016
++5690831667	5143758692	-238493351786577920
++5669356831	5144853690	-244880880194551808
++5647881994	5145930282	-251306191619620864
++5626407158	5146988476	-257766002754322432
++5604932321	5148026939	-264256843047501824
++5583457485	5149046013	-270775046097076224
++5561982648	5150043768	-277316745594667008
++5540507812	5151022573	-283877866464083968
++5519032975	5151978624	-290454120612495360
++5497558139	5152913528	-297040997837701120
++5476083302	5153826018	-303633761431453696
++5454608466	5154714336	-310227438879637504
++5433133629	5155579631	-316816817273176064
++5411658793	5156420921	-323396433868750848
++5390183956	5157235725	-329960571466153984
++5368709120	5158025815	-336503248784457728
++5347234284	5158792165	-343018215384809472
++5325759447	5159528298	-349498943470043136
++5304284611	5160239269	-355938619765030912
++5282809774	5160922773	-362330140216655872
++5261334938	5161575618	-368666100368408576
++5239860101	5162201874	-374938790371786752
++5218385265	5162799064	-381140185364037632
++5196910428	5163368513	-387261940502102016
++5175435592	5163904993	-393295381454651392
++5153960755	5164411154	-399231499547705344
++5132485919	5164886381	-405060942377779200
++5111011082	5165329964	-410774009113739264
++5089536246	5165745360	-416360641420328960
++5068061409	5166124496	-421810418880086016
++5046586573	5166472867	-427112550378766336
++5025111736	5166791023	-432255869698703360
++5003636900	5167071929	-437228827498774528
++4982162063	5167323498	-442019487178293248
++4960687227	5167541112	-446615517455187968
++4939212390	5167724942	-451004188810805248
++4917737554	5167876683	-455172366694088704
++4896262717	5167995625	-459106508555157504
++4874787881	5168084518	-462792658019942400
++4853313044	5168135721	-466216442599047168
++4831838208	5168156433	-469363068914106368
++4810363372	5168145500	-472217321143795712
++4788888535	5168117591	-474731607053828096
++4767413699	5168089407	-476858167402168320
++4745938862	5168062378	-478585017031720960
++4724464026	5168033589	-479899904935723008
++4702989189	5168004691	-480790295354015744
++4681514353	5167975355	-481243361241989120
++4660039516	5167946288	-481245978409041920
++4638564680	5167916238	-480784719055159296
++4617089843	5167887174	-479845845327937536
++4595615007	5167856685	-478415302921551872
++4574140170	5167826908	-476478714032947200
++4552665334	5167795700	-474021371057274880
++4531190497	5167766365	-471028228879810560
++4509715661	5167734280	-467483898671005696
++4488240824	5167701920	-463372639512559616
++4466765988	5167670274	-458678352296280064
++4445291151	5167639783	-453384570631880704
++4423816315	5167606269	-447474454866952192
++4402341478	5167573911	-440930782246600704
++4380866642	5167541111	-433735941069209600
++4359391805	5167508039	-425871920062267392
++4337916969	5167474085	-417320302668677120
++4316442132	5167438705	-408062255602597888
++4294967296	5167406344	-398078523312963584
+diff --git a/runs/2027-01-02_rm48_scan_N.tsv b/runs/2027-01-02_rm48_scan_N.tsv
+new file mode 100644
+index 0000000..cae2cd9
+--- /dev/null
++++ b/runs/2027-01-02_rm48_scan_N.tsv
+@@ -0,0 +1,402 @@
++XC_Q32	CO_Q32	relative_Q59
++12884901888	4846109949	-524288
++12863427052	4846109949	-524288
++12841952215	4846109949	-524288
++12820477379	4846109949	-524288
++12799002542	4846109949	-524288
++12777527706	4846109949	-524288
++12756052869	4846109949	-524288
++12734578033	4846109949	-524288
++12713103196	4846109949	-524288
++12691628360	4846109949	-524288
++12670153523	4846109949	-524288
++12648678687	4846109949	-524288
++12627203850	4846109949	-524288
++12605729014	4846109949	-524288
++12584254177	4846109949	-524288
++12562779341	4846109949	-524288
++12541304504	4846109949	-524288
++12519829668	4846109949	-524288
++12498354831	4846109949	-524288
++12476879995	4846109949	-524288
++12455405158	4846109949	-524288
++12433930322	4846109949	-524288
++12412455485	4846109949	-524288
++12390980649	4846109949	-524288
++12369505812	4846109949	-524288
++12348030976	4846109949	-524288
++12326556140	4846109949	-524288
++12305081303	4846109949	-524288
++12283606467	4846109949	-524288
++12262131630	4846109949	-524288
++12240656794	4846109949	-524288
++12219181957	4846109949	-524288
++12197707121	4846109949	-524288
++12176232284	4846109949	-524288
++12154757448	4846109949	-524288
++12133282611	4846109949	-524288
++12111807775	4846109949	-524288
++12090332938	4846109949	-524288
++12068858102	4846109949	-524288
++12047383265	4846109949	-524288
++12025908429	4846109949	-524288
++12004433592	4846109949	-524288
++11982958756	4846109949	-524288
++11961483919	4846109949	-524288
++11940009083	4846109949	-524288
++11918534246	4846109949	-524288
++11897059410	4846109949	-524288
++11875584573	4846109949	-524288
++11854109737	4846109949	-524288
++11832634900	4846109949	-524288
++11811160064	4846109949	-524288
++11789685228	4846109949	-524288
++11768210391	4846109949	-524288
++11746735555	4846109949	-524288
++11725260718	4846109949	-524288
++11703785882	4846109949	-524288
++11682311045	4846109949	-524288
++11660836209	4846109949	-524288
++11639361372	4846109949	-524288
++11617886536	4846109949	-524288
++11596411699	4846109949	-524288
++11574936863	4846109949	-524288
++11553462026	4846109949	-524288
++11531987190	4846109949	-524288
++11510512353	4846109949	-524288
++11489037517	4846109949	-524288
++11467562680	4846109949	-524288
++11446087844	4846109949	-524288
++11424613007	4846109949	-524288
++11403138171	4846109949	-524288
++11381663334	4846109949	-524288
++11360188498	4846109949	-524288
++11338713661	4846109949	-524288
++11317238825	4846109949	-524288
++11295763988	4846109949	-524288
++11274289152	4846109949	-524288
++11252814316	4846109949	-524288
++11231339479	4846109949	-524288
++11209864643	4846109949	-524288
++11188389806	4846109949	-524288
++11166914970	4846109949	-524288
++11145440133	4846109949	-524288
++11123965297	4846109949	-524288
++11102490460	4846109949	-524288
++11081015624	4846109949	-524288
++11059540787	4846109949	-524288
++11038065951	4846109949	-524288
++11016591114	4846109949	-524288
++10995116278	4846109949	-524288
++10973641441	4846109949	-524288
++10952166605	4846109949	-524288
++10930691768	4846109949	-524288
++10909216932	4846109949	-524288
++10887742095	4846109949	-524288
++10866267259	4846109949	-524288
++10844792422	4846109949	-524288
++10823317586	4846109949	-524288
++10801842749	4846109949	-524288
++10780367913	4846109949	-524288
++10758893076	4846109949	-524288
++10737418240	4846109949	-524288
++10715943404	4846109949	-524288
++10694468567	4846109949	-524288
++10672993731	4846109949	-524288
++10651518894	4846109949	-524288
++10630044058	4846109949	-524288
++10608569221	4846109949	-524288
++10587094385	4846109949	-524288
++10565619548	4846109949	-524288
++10544144712	4846109949	-524288
++10522669875	4846109949	-524288
++10501195039	4846109949	-524288
++10479720202	4846109949	-524288
++10458245366	4846109949	-524288
++10436770529	4846109949	-524288
++10415295693	4846109949	-524288
++10393820856	4846109949	-524288
++10372346020	4846109949	-524288
++10350871183	4846109949	-524288
++10329396347	4846109949	-524288
++10307921510	4846109949	-524288
++10286446674	4846109949	-524288
++10264971837	4846109949	-524288
++10243497001	4846109949	-524288
++10222022164	4846109949	-524288
++10200547328	4846109949	-524288
++10179072492	4846109949	-524288
++10157597655	4846109949	-524288
++10136122819	4846109949	-524288
++10114647982	4846109949	-524288
++10093173146	4846109949	-524288
++10071698309	4846109949	-524288
++10050223473	4846109949	-524288
++10028748636	4846109949	-524288
++10007273800	4846109949	-524288
++9985798963	4846109949	-524288
++9964324127	4846109949	-524288
++9942849290	4846109949	-524288
++9921374454	4846109949	-524288
++9899899617	4846109949	-524288
++9878424781	4846109949	-524288
++9856949944	4846109949	-524288
++9835475108	4846109949	-524288
++9814000271	4846109949	-524288
++9792525435	4846109949	-524288
++9771050598	4846109949	-524288
++9749575762	4846109949	-524288
++9728100925	4846109949	-524288
++9706626089	4846109949	-524288
++9685151252	4846109949	-524288
++9663676416	4846109949	-524288
++9642201580	4846109949	-524288
++9620726743	4846109949	-524288
++9599251907	4846109949	-524288
++9577777070	4846109949	-524288
++9556302234	4846109949	-524288
++9534827397	4846109949	-524288
++9513352561	4846109949	-524288
++9491877724	4846109949	-524288
++9470402888	4846109949	-524288
++9448928051	4846109949	-524288
++9427453215	4846109949	-524288
++9405978378	4846109949	-524288
++9384503542	4846109949	-524288
++9363028705	4846109949	-524288
++9341553869	4846109949	-524288
++9320079032	4846109949	-524288
++9298604196	4846109949	-524288
++9277129359	4846109949	-524288
++9255654523	4846109949	-524288
++9234179686	4846109949	-524288
++9212704850	4846109949	-524288
++9191230013	4846109949	-524288
++9169755177	4846109949	-524288
++9148280340	4846109949	-524288
++9126805504	4846109949	-524288
++9105330668	4846109949	-524288
++9083855831	4846109949	-524288
++9062380995	4846109949	-524288
++9040906158	4846109949	-524288
++9019431322	4846109949	-524288
++8997956485	4846109949	-524288
++8976481649	4846109949	-524288
++8955006812	4846109949	-524288
++8933531976	4846109949	-524288
++8912057139	4846109949	-524288
++8890582303	4846109949	-524288
++8869107466	4846109949	-524288
++8847632630	4846109949	-524288
++8826157793	4846109949	-524288
++8804682957	4846109949	-524288
++8783208120	4846109949	-524288
++8761733284	4846109949	-524288
++8740258447	4846109949	-524288
++8718783611	4846109949	-524288
++8697308774	4846109949	-524288
++8675833938	4846109949	-524288
++8654359101	4846109949	-524288
++8632884265	4846109949	-524288
++8611409428	4846109949	-524288
++8589934592	4846109949	-524288
++8568459756	4846111819	-2993767841792
++8546984919	4846118575	-23822892269568
++8525510083	4846137863	-79963452604416
++8504035246	4846175550	-188481090355200
++8482560410	4846237686	-366011769946112
++8461085573	4846329874	-628743805075456
++8439610737	4846458319	-992400728653824
++8418135900	4846628468	-1472225750286336
++8396661064	4846845812	-2082966839230464
++8375186227	4847114626	-2838863484026880
++8353711391	4847442288	-3753633955971072
++8332236554	4847831204	-4840464417030144
++8310761718	4848289895	-6111998470782976
++8289286881	4848822368	-7580328663187456
++8267812045	4849430053	-9256988404350976
++8246337208	4850118442	-11152946019434496
++8224862372	4850894573	-13278599153975296
++8203387535	4851760584	-15643771735113728
++8181912699	4852722412	-18257710805942272
++8160437862	4853779008	-21129086746755072
++8138963026	4854935430	-24265992787984384
++8117488189	4856194257	-27675948335759360
++8096013353	4857561537	-31365901767933952
++8074538516	4859032818	-35342237242490880
++8053063680	4860618150	-39610780591587328
++8031588844	4862314511	-44176809503752192
++8010114007	4864121636	-49045063653130240
++7988639171	4866043969	-54219756268421120
++7967164334	4868082388	-59704589664911360
++7945689498	4870233985	-65502768791552000
++7924214661	4872501937	-71617020059713536
++7902739825	4874884114	-78049607400554496
++7881264988	4877383366	-84802353337204736
++7859790152	4879993654	-91876655224586240
++7838315315	4882717717	-99273509429051392
++7816840479	4885552100	-106993529893421056
++7795365642	4888492624	-115036971865735168
++7773890806	4891537864	-123403749392646144
++7752415969	4894691997	-132093458068799488
++7730941133	4897942053	-141105389972226048
++7709466296	4901289620	-150438550727819264
++7687991460	4904731856	-160091669743009792
++7666516623	4908263971	-170063217018011648
++7645041787	4911881957	-180351407180742656
++7623566950	4915585810	-190954206865129472
++7602092114	4919364604	-201869329706254336
++7580617277	4923215311	-213094230572662784
++7559142441	4927137934	-224626088595685376
++7537667604	4931121983	-236461797289230336
++7516192768	4935165859	-248597936345710592
++7494717932	4940310064	-254433619450789888
++7473243095	4945574805	-260174843757461504
++7451768259	4950952445	-265831601445273600
++7430293422	4956438524	-271414869742845952
++7408818586	4962028171	-276936443543683072
++7387343749	4967707869	-282408753461460992
++7365868913	4973478331	-287844671176572928
++7344394076	4979328894	-293257334689366016
++7322919240	4985248785	-298659953817681920
++7301444403	4991234990	-304065602738192384
++7279969567	4997280314	-309487022339784704
++7258494730	5003376126	-314936441928941568
++7237019894	5009513632	-320425385418817536
++7215545057	5015682071	-325964476827828224
++7194070221	5021881003	-331563283015794688
++7172595384	5028098778	-337230164590592000
++7151120548	5034326333	-342972119358373888
++7129645711	5040559220	-348794662347603968
++7108170875	5046790509	-354701739058790400
++7086696038	5053008286	-360695647671156736
++7065221202	5059207653	-366776974364901376
++7043746365	5065383564	-372944593676140544
++7022271529	5071526404	-379195683572809728
++7000796692	5077627103	-385525761100480512
++6979321856	5083682919	-391928766034608128
++6957847020	5089685658	-398397195179524096
++6936372183	5095630441	-404922254516813824
++6914897347	5101510065	-411494042251034624
++6893422510	5107314748	-418101799653212160
++6871947674	5113044499	-424734185413410816
++6850472837	5118692553	-431379580841361408
++6828998001	5124252867	-438026432714113024
++6807523164	5129720114	-444663651967696896
++6786048328	5135094019	-451281030445268992
++6764573491	5140368541	-457869687117578240
++6743098655	5145542797	-464422549529821184
++6721623818	5150611348	-470934877643472896
++6700148982	5155578917	-477404802469855232
++6678674145	5160439193	-483833891156656128
++6657199309	5165193328	-490227736556077056
++6635724472	5169844176	-496596586711744512
++6614249636	5174394923	-502955989045608448
++6592774799	5178843977	-509327465751511040
++6571299963	5183203425	-515739211065720832
++6549825126	5187472826	-522226837276327936
++6528350290	5191659107	-528834156702466048
++6506875453	5195777918	-535614014927929344
++6485400617	5199829705	-542629179302608896
++6463925780	5203828420	-549953303357685760
++6442450944	5207790604	-557671983191949312
++6420976108	5211758381	-565700084817199104
++6399501271	5215769894	-573891136201949184
++6378026435	5219825416	-582248334287175680
++6356551598	5223925824	-590774810516127744
++6335076762	5228071393	-599473611328192512
++6313601925	5232260968	-608347688706506752
++6292127089	5236498451	-617399879830863872
++6270652252	5240776204	-626632891516846080
++6249177416	5245100986	-636049274151370752
++6227702579	5249470213	-645651400399257600
++6206227743	5253883884	-655441442725429248
++6184752906	5258340851	-665421352709652480
++6163278070	5262839242	-675592830720671744
++6141803233	5267383233	-685957297753554944
++6120328397	5271965180	-696515859313590272
++6098853560	5276592732	-707269281942863872
++6077378724	5281257975	-718217955748872192
++6055903887	5285960027	-729361861872451584
++6034429051	5290700204	-740700524771803136
++6012954214	5295477631	-752232978204065792
++5991479378	5300285548	-763957722430308352
++5970004541	5305125556	-775872684202917888
++5948529705	5309997479	-787975162843103232
++5927054868	5314892420	-800261781668233216
++5905580032	5319812525	-812728438560915456
++5884105196	5324755654	-825370257996120064
++5862630359	5329713447	-838181533179183104
++5841155523	5334687060	-851155660575342592
++5819680686	5339668589	-864285088811057152
++5798205850	5344658744	-877561255823933440
++5776731013	5349646752	-890974530467528704
++5755256177	5354631558	-904514137312722944
++5733781340	5359606329	-918168094983061504
++5712306504	5364568298	-931923148339150848
++5690831667	5369510264	-945764704271728640
++5669356831	5374422182	-959676752902225920
++5647881994	5379303445	-973641796855267328
++5626407158	5384140701	-987640779357290496
++5604932321	5388931370	-1001653016933171200
++5583457485	5393667372	-1015656119379951616
++5561982648	5398338217	-1029625915504066560
++5540507812	5402935992	-1043536376343560192
++5519032975	5407452512	-1057359548758097920
++5497558139	5411880855	-1071065475679518720
++5476083302	5416209812	-1084622125538476032
++5454608466	5420432185	-1097995310312456192
++5433133629	5424534462	-1111148621538000896
++5411658793	5428508562	-1124043353661374464
++5390183956	5432346197	-1136638436900339712
++5368709120	5436036096	-1148890360718032896
++5347234284	5439568211	-1160753105219354624
++5325759447	5442931332	-1172178071361945600
++5304284611	5446116667	-1183114011235319808
++5282809774	5449115153	-1193506962570477568
++5261334938	5451917177	-1203300175732277248
++5239860101	5454509499	-1212434048629604352
++5218385265	5456886348	-1220846053730287616
++5196910428	5459037940	-1228470671361703936
++5175435592	5460953517	-1235239316891893760
++5153960755	5462622410	-1241080271972335616
++5132485919	5464040182	-1245918608591683584
++5111011082	5465196599	-1249676115889881088
++5089536246	5466084914	-1252271220651458560
++5068061409	5466696061	-1253618908196765696
++5046586573	5467024434	-1253630637790724096
++5025111736	5467084705	-1252214733876494336
++5003636900	5467084705	-1249293352191918080
++4982162063	5467084705	-1244807594615767040
++4960687227	5467084705	-1238698075082981376
++4939212390	5467084705	-1230903631798075392
++4917737554	5467084705	-1221361280652673024
++4896262717	5467084705	-1210006162151833600
++4874787881	5467084705	-1196771493470535680
++4853313044	5467084705	-1181588511349800960
++4831838208	5467084705	-1164386422763290624
++4810363372	5467084705	-1145092344481579008
++4788888535	5467084705	-1123631247564210176
++4767413699	5467084705	-1099925902084538368
++4745938862	5467084705	-1073896809606676480
++4724464026	5467084705	-1045462150166347776
++4702989189	5467084705	-1014537709057212416
++4681514353	5467084705	-981036822252486656
++4660039516	5467084705	-944870297957302272
++4638564680	5467084705	-905946360421810176
++4617089843	5467084705	-864170565952864256
++4595615007	5467084705	-819445745059889152
++4574140170	5467084705	-771671912606072832
++4552665334	5467084705	-720746208237715456
++4531190497	5467084705	-666562800312647680
++4509715661	5467084705	-609012824567447552
++4488240824	5467084705	-547984281468665856
++4466765988	5467084705	-483361973049229312
++4445291151	5467084705	-415027393295024128
++4423816315	5467084705	-342858663094910976
++4402341478	5467084705	-266730413266829312
++4380866642	5467084705	-186513717550645248
++4359391805	5467084705	-102075967838093312
++4337916969	5467084705	-13280805162844160
++4316442132	5467084705	80012013326041088
++4294967296	5467084705	177946685453893632
+diff --git a/src/simtheory/contracts/reactive_md/__init__.py b/src/simtheory/contracts/reactive_md/__init__.py
+index 6d8e90a..2f8cdb0 100644
+--- a/src/simtheory/contracts/reactive_md/__init__.py
++++ b/src/simtheory/contracts/reactive_md/__init__.py
+@@ -51,6 +51,7 @@ from simtheory.contracts.reactive_md.screened_oxidation import SCREENED_OXIDATIO
+ from simtheory.contracts.reactive_md.valence import VALENCE_CHEMISTRY as VALENCE_CHEMISTRY
+ from simtheory.contracts.reactive_md.bond_order import BOND_ORDER_VALENCE as BOND_ORDER_VALENCE
+ from simtheory.contracts.reactive_md.abstraction import ABSTRACTION as ABSTRACTION
++from simtheory.contracts.reactive_md.co_entry import CO_ENTRY as CO_ENTRY
+ from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH as ZELDOVICH
+ from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH_ENTRY as ZELDOVICH_ENTRY
+ from simtheory.contracts.reactive_md.spin import SINGLET_CAPTURE as SINGLET_CAPTURE
+diff --git a/src/simtheory/contracts/reactive_md/co_entry.py b/src/simtheory/contracts/reactive_md/co_entry.py
+new file mode 100644
+index 0000000..464116f
+--- /dev/null
++++ b/src/simtheory/contracts/reactive_md/co_entry.py
+@@ -0,0 +1,251 @@
++"""CO_ENTRY (31). Local corrections to ABSTRACTION. See runs/2027-01-02_rm48.md.
++
++The CO attraction changes with bond formation at C. An occupied HOCO group
++uses the pair kernel for which its basin was calibrated. Screen the original
++chain and basin when additional bonds occupy that group. No global fragment
++labels. All energy changes and radial derivatives below are Q40.
++"""
++
++from __future__ import annotations
++
++from dataclasses import dataclass
++from hashlib import blake2b
++from itertools import combinations
++from math import isqrt
++from typing import ClassVar
++
++from simtheory.contracts import reactive_bend as b, reactive_subcycle as sub
++from simtheory.contracts.reactive_md import abstraction, bond_order as bo, carbon, hoco_path, mixed, valence
++from simtheory.contracts.reactive_md.bond_order import _ONE, _ZERO, _Weight, _switch
++from simtheory.contracts.reactive_md.carbon import C, CH, CO, F, KINDS
++from simtheory.contracts.reactive_md.coordination import Graph, Species
++
++LAW, RULESET, DOMAIN = 31, 0x434D001E, b"st-chem-v30"
++SHOULDER = b.nearest(65 * F, 100)
++FORMYL = b.nearest(68 * F, 1000)
++QUARTET = (C, b.O, b.O, b.H)
++
++
++def _edge(i: int, j: int) -> b.Edge:
++    return (i, j) if i < j else (j, i)
++
++
++def _progress(total: _Weight, hydrogen: _Weight) -> _Weight:
++    """Normalized Morse binding fraction, with a small H entry shoulder."""
++    if total.x >= F:
++        return _ONE
++    gap = _ONE - total
++    return _ONE - (gap * gap) * (_ONE - hydrogen.scale(SHOULDER))
++
++
++def _ratio(e: b.Edge, group: set[b.Edge], a: dict[b.Edge, _Weight]) -> _Weight:
++    """Law 28's unpromoted attraction share A_e / ||A|| and its derivative."""
++    norm = isqrt(sum(a[f].x ** 2 for f in group))
++    if not norm:
++        return _ZERO
++    dn = _Weight(norm, {f: b.nearest(a[f].x * a[f].grad[f], norm) for f in group})
++    ratio = b.nearest(a[e].x * F, norm)
++    return _Weight(ratio, {f: b.nearest(v * F, norm) for f, v in (a[e] - dn.scale(ratio)).grad.items()})
++
++
++def _entry(
++    sp: Species,
++    kinds: dict[b.Edge, int],
++    stars: list[set[b.Edge]],
++    s: dict[b.Edge, _Weight],
++    a: dict[b.Edge, _Weight],
++) -> _Weight:
++    delta = _ZERO
++    orders = bo._orders(sp, kinds, stars, s)
++    for e, kind in kinds.items():
++        if kind != CO:
++            continue
++        c, o = e if sp[e[0]] == C else e[::-1]
++        group = stars[c] | stars[o]
++        ligands = {f for f in stars[c] - {e} if kinds[f] != CO}
++        if not ligands:
++            continue
++        # Leave O-substituted and O-C-O environments to the existing
++        # surface and the separate, symmetric HOCO correction below.
++        other = sum((s[f] for f in group - ligands - {e}), _ZERO)
++        exposed = _ONE - _switch(other)
++        if not exposed.x and not exposed.grad:
++            continue
++        total, hydrogen, gain = _ZERO, _ZERO, _ZERO
++        for f in ligands:
++            t = a[f].scale(b.nearest(F * F, valence.alpha(kinds[f])))
++            total = total + t
++            if kinds[f] == CH:
++                hydrogen = hydrogen + t
++                rest = sum((s[g] for g in ligands - {f}), _ZERO)
++                gain = gain + (_ONE - _switch(rest)) * _progress(t, t)
++        base = _ratio(e, group, a)
++        mix, target, support = orders[e]
++        # E = R - A share. Return A (old share - new share).
++        diff = (mix - _progress(total, hydrogen)) * (target - base) - (gain * support).scale(FORMYL)
++        delta = delta + exposed * (a[e] * diff)
++    return delta
++
++
++def _quartets(sp: Species, edges: Graph) -> set[tuple[int, int, int, int]]:
++    """Both orientations of an OH bridge share one induced four-site graph."""
++    near: list[set[int]] = [set() for _ in sp]
++    for i, j in edges:
++        near[i].add(j)
++        near[j].add(i)
++    return {
++        (c, u, v, h)
++        for c, z in enumerate(sp)
++        if z == C
++        for u, v in combinations(sorted(o for o in near[c] if sp[o] == b.O), 2)
++        for h in near[u] | near[v]
++        if sp[h] == b.H
++    }
++
++
++def _induced(atoms: tuple[int, ...], edges: Graph) -> Graph:
++    graph: Graph = {}
++    for i, j in combinations(range(len(atoms)), 2):
++        u, v = atoms[i], atoms[j]
++        d = edges.get(_edge(u, v))
++        if d is not None:
++            graph[i, j] = d if u < v else sub.vector(*(-x for x in d))
++    return graph
++
++
++def _weighted(
++    atoms: tuple[int, ...],
++    kicks: list[list[int]],
++    weight: _Weight,
++    add: b.Evaluation,
++    remove: b.Evaluation,
++) -> _Weight:
++    """Scale the internal forces. The returned weight carries the product-rule term."""
++    for i in range(1, len(atoms)):
++        for k in range(3):
++            pulse = b.nearest(weight.x * (add.kick[i][k] - remove.kick[i][k]), F)
++            kicks[atoms[i]][k] += pulse
++            kicks[atoms[0]][k] -= pulse
++    return weight.scale((add.potential - remove.potential) >> 19)
++
++
++def _hoco(
++    sp: Species,
++    edges: Graph,
++    stars: list[set[b.Edge]],
++    s: dict[b.Edge, _Weight],
++    kicks: list[list[int]],
++) -> _Weight:
++    delta = _ZERO
++    owners = set(range(4))
++    for atoms in _quartets(sp, edges):
++        c, u, v, h = atoms
++        local = _induced(atoms, edges)
++        outside: set[b.Edge] = set().union(*(stars[i] for i in atoms)) - {
++            _edge(i, j) for i, j in combinations(atoms, 2)
++        }
++        blocked = _switch(sum((s[e] for e in outside), _ZERO))
++        if blocked.x or blocked.grad:
++            # Cancel only the inherited chain + basin. The H/O transfer,
++            # CO2 bend and every other molecule's forces remain intact.
++            bare = carbon._evaluate(QUARTET, local, owners)
++            path = hoco_path._path_evaluate(QUARTET, local, owners)
++            delta = delta + _weighted(atoms, kicks, blocked, bare, path)
++        oh = _switch(s.get(_edge(u, h), _ZERO) + s.get(_edge(v, h), _ZERO))
++        # Apply I - (1-contact) * delete to each arm group. A simple
++        # product of contacts would reintroduce the new kernel halfway
++        # through CO dissociation and create a second artificial well.
++        # If a group is already absent the two terms cancel exactly.
++        if blocked == _ONE:
++            continue
++        terms = [(local, _ONE)]
++        for group, contact in (
++            (((0, 1),), s.get(_edge(c, u), _ZERO)),
++            (((0, 2),), s.get(_edge(c, v), _ZERO)),
++            (((1, 3), (2, 3)), oh),
++        ):
++            if not any(_edge(atoms[i], atoms[j]) in s for i, j in group):
++                terms.clear()
++                break
++            if contact != _ONE:
++                terms += [
++                    ({e: d for e, d in graph.items() if e not in group}, w * (contact - _ONE)) for graph, w in terms
++                ]
++        for graph, w in terms:
++            fitted = valence.pairs(QUARTET, graph, owners)
++            current = bo.pairs(QUARTET, graph)
++            delta = delta + _weighted(atoms, kicks, w * (_ONE - blocked), fitted, current)
++    return delta
++
++
++def evaluate(
++    sp: Species, edges: Graph, *, seed: int = 0, temperature: int = 2000, ids: tuple[int, ...] | None = None
++) -> b.Evaluation:
++    base = abstraction.evaluate(sp, edges, seed=seed, temperature=temperature, ids=ids)
++    if not any(KINDS[sp[i]][sp[j]] == CO for i, j in edges):
++        return base
++    sheets = mixed.marks(sp, seed, temperature, ids)
++    stars: list[set[b.Edge]] = [set() for _ in sp]
++    kinds: dict[b.Edge, int] = {}
++    s: dict[b.Edge, _Weight] = {}
++    a: dict[b.Edge, _Weight] = {}
++    for e, d in edges.items():
++        i, j = e
++        kind = KINDS[sp[i]][sp[j]]
++        if kind == KINDS[valence.N][b.O] and 6 in (sheets[i], sheets[j]):
++            continue
++        r = isqrt(b.dot(d, d))
++        row = carbon.radial(kind, r)
++        if any(row):
++            kinds[e] = kind
++            stars[i].add(e)
++            stars[j].add(e)
++            s[e] = bo._contact(e, kind, r)
++            a[e] = _Weight(row[1], {e: row[3]})
++    kicks = [list(p) for p in base.kick]
++    delta = _entry(sp, kinds, stars, s, a) + _hoco(sp, edges, stars, s, kicks)
++    for e, slope in delta.grad.items():
++        d = edges[e]
++        mixed._pulse(kicks, e, d, isqrt(b.dot(d, d)), slope)
++    return b.Evaluation(base.potential + (delta.x << 19), tuple(sub.vector(*p) for p in kicks), base.bonds)
++
++
++@dataclass(frozen=True, slots=True, kw_only=True)
++class Frame(mixed.Frame):
++    identity: ClassVar[tuple[bytes, int, int]] = (DOMAIN, RULESET, LAW)
++
++    def root(self) -> str:
++        return blake2b(b"co-entry" + bytes.fromhex(mixed.Frame.root(self)), digest_size=32, person=DOMAIN).hexdigest()
++
++    def forces(self) -> b.Evaluation:
++        return evaluate(self.species, mixed.neighbours(self.box, self.x), seed=self.seed, temperature=self.temperature)
++
++
++@dataclass(frozen=True, slots=True)
++class Boundary(carbon.Boundary):
++    frame_type: ClassVar[type[carbon.Frame]] = Frame
++
++
++@dataclass(frozen=True, slots=True)
++class Receipt(carbon.CarbonReceipt):
++    domain: ClassVar[bytes] = DOMAIN
++    ruleset: ClassVar[int] = RULESET
++    boundary_type: ClassVar[type[carbon.Boundary]] = Boundary
++
++
++@dataclass(frozen=True, slots=True)
++class CoEntryLaw(mixed.MixedLaw):
++    ID = LAW
++    RULESET = RULESET
++    DOMAIN = DOMAIN
++    State: ClassVar[type[carbon.Boundary]] = Boundary
++    Receipt: ClassVar[type[carbon.CarbonReceipt]] = Receipt
++    FrameType: ClassVar[type[carbon.Frame]] = Frame
++    evaluate = staticmethod(evaluate)
++
++    @staticmethod
++    def potential(species: Species, edges: Graph, *, seed: int = 0, temperature: int = 2000) -> int:
++        return evaluate(species, edges, seed=seed, temperature=temperature).potential
++
++
++CO_ENTRY = CoEntryLaw()
+diff --git a/tests/rm48_replay.py b/tests/rm48_replay.py
+new file mode 100644
+index 0000000..4fe50c2
+--- /dev/null
++++ b/tests/rm48_replay.py
+@@ -0,0 +1,307 @@
++"""Replay RM-48 from the repository root with PYTHONPATH=src:. python tests/rm48_replay.py MODE."""
++
++from __future__ import annotations
++
++import argparse
++import csv
++import math
++from fractions import Fraction
++from hashlib import sha256
++from pathlib import Path
++from types import ModuleType
++
++import rm47_replay as replay
++from experiments import rm44 as ma, rm46_methane_path as me
++from simtheory.contracts import reactive_bend as b, reactive_subcycle as sub
++from simtheory.contracts.reactive_md import abstraction, bond_order, carbon, co_entry, hoco_path, mixed, valence
++
++RUNS = Path(__file__).resolve().parents[1] / "runs"
++PREFIX = "2027-01-02_rm48"
++MODEL = "6b103bd99debd8d5f871f31686fa5f590e4fa0b9925f75f73659c8724fd9e61b"
++REG = "3d147c6f67fb4a08b89a211702e2362ac5262bd999d2981b773311c8c94f07ef"
++Q, U = b.Q, b.U
++KCAL = Fraction("96.48533212331") / Fraction("4.184")
++CM = Fraction("0.0001239841984332")
++
++
++def xyz(*points: tuple[float, float]) -> sub.Vecs:
++    return tuple((ma.BOX // 2 + round(x * Q), ma.BOX // 2 + round(y * Q), ma.BOX // 2) for x, y in points)
++
++
++def trans(rounded: bool = False) -> sub.Vecs:
++    r, s, h, c, d = (p / 10**8 for p in hoco_path.PATH_PARAMS[:5])
++    if rounded:
++        r, s, h, c, d = 1.18, 1.34, 0.96, math.cos(math.radians(127)), -math.cos(math.radians(108))
++    return xyz((0, 0), (r * c, r * math.sqrt(1 - c * c)), (s, 0), (s + h * d, -h * math.sqrt(1 - d * d)))
++
++
++def search(model: ModuleType, kinds: str) -> ma.Search:
++    return ma.Search(tuple(map("HONC".index, kinds)), model.evaluate)
++
++
++def relax(model: ModuleType, kinds: str, x: sub.Vecs) -> tuple[sub.Vecs, b.Evaluation, Fraction]:
++    solver = search(model, kinds)
++    y, ev, n, stop = solver.descend(x)
++    grad = solver.residual(y)
++    print(kinds, stop, n, f"residual={float(grad):.7f} eV/A", ev.bonds, "Q59", ev.potential, "Q32", y)
++    return y, ev, grad
++
++
++def inherited(kinds: str, x: sub.Vecs) -> int:
++    sp = tuple(map("HONC".index, kinds))
++    graph = mixed.neighbours(ma.BOX, x)
++    owners = set(range(len(sp)))
++    return hoco_path._path_evaluate(sp, graph, owners).potential - carbon._evaluate(sp, graph, owners).potential
++
++
++def signed(x: sub.Vecs, i: int) -> int:
++    a, p, z = x[0], x[2], x[i]
++    return (p[0] - a[0]) * (z[1] - a[1]) - (p[1] - a[1]) * (z[0] - a[0])
++
++
++def hoco(model: ModuleType, co: int) -> bool:
++    oh = relax(model, "OH", xyz((0, 0), (0.96966, 0)))[1].potential
++    co2 = relax(model, "COO", xyz((0, 0), (-1.16, 0), (1.16, 0)))[1].potential
++    opt = search(model, "COOH")
++    passed = False
++    for rounded in (False, True):
++        start = trans(rounded)
++        at = opt.at(start)
++        peak = max(math.sqrt(b.dot(p, p)) for p in at.kick) / ma.FORCE
++        largest = max(abs(v) for p in at.kick for v in p) / ma.FORCE
++        graph = mixed.neighbours(ma.BOX, start)
++        diff = bond_order.pairs(opt.sp, graph).potential - valence.pairs(opt.sp, graph, set(range(4))).potential
++        print(
++            "Li rounded" if rounded else "PATH",
++            f"V28pair-V27pair={diff / U:.7f} inherited={inherited('COOH', start) / U:.7f} eV",
++            f"max_norm={peak:.7f} max_component={largest:.7f} eV/A",
++        )
++        print("full minus BO pairs", (at.potential - bond_order.pairs(opt.sp, graph).potential) / U, "eV")
++        end, ev, grad = relax(model, "COOH", start)
++        depth = Fraction(co + oh - ev.potential, U) * KCAL
++        print(
++            f"law {model.LAW} trans depth CO+OH {float(depth):.7f} H+CO2 {float(Fraction(co2 - ev.potential, U) * KCAL):.7f} kcal/mol",
++            f"inherited={inherited('COOH', end) / U:.7f} eV",
++        )
++        if not rounded:
++            passed = (
++                abs(depth - Fraction("29.59")) <= 5
++                and grad <= Fraction(1, 500)
++                and signed(end, 1) * signed(end, 3) < 0
++                and ev.bonds == ((0, 1), (0, 2), (2, 3))
++            )
++    acid = trans(True) + xyz((-0.55, -0.953))
++    final = relax(model, "COOHH", acid)[0]
++    for point in (acid, final):
++        solver = search(model, "COOHH")
++        graph = mixed.neighbours(ma.BOX, point)
++        ref = abstraction.evaluate(solver.sp, graph, seed=7)
++        ev = solver.at(point)
++        print(f"full minus BO pairs {(ev.potential - bond_order.pairs(solver.sp, graph).potential) / U:.7f} eV")
++        if model is co_entry:
++            residual = ev.potential - ref.potential + inherited("COOHH", point)
++            print("HCOOH residual versus law 29 minus chain+motif (Q59)", residual)
++            if point is acid:
++                passed = passed and residual == 0 and (0, 4) in ev.bonds
++        print(f"HCOOH law {model.LAW} unscreened chain+motif {inherited('COOHH', point) / U:.7f} eV")
++    return passed
++
++
++def scan(model: ModuleType, atom: str, co: int, rigid: bool) -> bool:
++    solver = search(model, atom + "CO")
++
++    def points(r: int, s: int) -> sub.Vecs:
++        a = ma.BOX // 2
++        return ((a - r, a, a), (a, a, a), (a + s, a, a))
++
++    rows: list[tuple[int, int, int]] = []
++    for m in range(3000, 999, -5):
++        r = me.tick(m)
++
++        def en(s: int, r: int = r) -> int:
++            return solver.at(points(r, s)).potential - co
++
++        s = b.nearest(1128323 * Q, 10**6) if rigid else me.minimum(en, Q, 3 * Q // 2)
++        rows.append((en(s), r, s))
++    if not rigid:
++        print("40 mA subgrid", max(x[0] for x in rows[::8] if x[1] >= me.tick(1500)) / U)
++        if model is co_entry:
++            save("scan_" + atom, "XC_Q32 CO_Q32 relative_Q59".split(), [[str(r), str(t), str(v)] for v, r, t in rows])
++    bottom = min(row for row in rows if row[1] <= 3 * Q // 2)
++    peak = max(rows[: rows.index(bottom) + 1])
++    barrier = Fraction(max(0, peak[0]), U)
++    print(
++        f"law {model.LAW} {atom}+CO {'rigid' if rigid else 'adiabatic'} barrier {float(barrier):.7f} eV",
++        f"at {peak[1] / Q:.6f},{peak[2] / Q:.6f} inner E {bottom[0] / U:.7f} eV at {bottom[1] / Q:.6f},{bottom[2] / Q:.6f}",
++        flush=True,
++    )
++    if atom != "H" or rigid:
++        return barrier <= Fraction(1, 5)
++    _, ev, grad = relax(model, "HCO", points(*bottom[1:]))
++    depth = Fraction(co - ev.potential, U)
++    print(f"HCO depth {float(depth):.7f} eV")
++    return (
++        abs(barrier - 1138 * CM) <= Fraction(1, 5)
++        and abs(depth - 6737 * CM) <= Fraction(1, 5)
++        and ev.bonds == ((0, 1), (1, 2))
++        and grad <= Fraction(1, 500)
++    )
++
++
++def probes(model: ModuleType) -> bool:
++    print("law", model.LAW)
++    co = relax(model, "CO", xyz((0, 0), (1.128323, 0)))[1].potential
++    ok = hoco(model, co)
++    if model is not valence:
++        for atom in "CNH":
++            scan(model, atom, co, True)
++            ok = scan(model, atom, co, False) and ok
++    return ok
++
++
++def save(tag: str, header: list[str], rows: list[list[str]]) -> None:
++    path = RUNS / f"{PREFIX}_{tag}.tsv"
++    data = "".join("\t".join(row) + "\n" for row in [header, *rows]).encode()
++    path.write_bytes(data)
++    print(path.name, len(rows), sha256(data).hexdigest())
++
++
++def panel() -> bool:
++    errors: list[Fraction] = []
++    rows: list[list[str]] = []
++    for name, m in {**ma.PANEL, **ma.CONTROLS}.items():
++        ends = ma.solve(m, co_entry.evaluate)
++        win = ma.winner(ends)
++        rows.extend(ma.row(31, name, m, e, e is win) for e in ends)
++        ref = m.energies()[1]
++        if win:
++            error = 100 * (win.binding - ref) / ref
++            print(
++                name, sum(e.status == "retained" for e in ends), win.tag, ma.fmt(win.binding), ma.fmt(error), flush=True
++            )
++            if name in ma.PANEL:
++                errors.append(error)
++        else:
++            print(name, "no retained start")
++    save("panel", ma.HEADER, rows)
++    if not errors:
++        return False
++    mean, worst, ok = ma.score(errors, len(ma.PANEL))
++    print(len(errors), "of", len(ma.PANEL), "MAPE", ma.fmt(mean), "worst", ma.fmt(worst))
++    return ok and mean < 10 and worst < 25
++
++
++def methane() -> bool:
++    with (RUNS / "2027-01-01_rm47_barriers.tsv").open(encoding="utf-8") as f:
++        old = {r["X"]: r for r in csv.DictReader(f, delimiter="\t") if r["law"] == "29"}
++    rows: list[list[str]] = []
++    errors: dict[str, Fraction] = {}
++    passed = True
++    for model in (abstraction, co_entry):
++        with replay.surface(model):
++            for ch in me.CHANNELS:
++                out = me.run(ch, me.read_rates()[ch.name])
++                fields = out.summary.split("\t")
++                digest = sha256(("\n".join(out.path) + "\n").encode()).hexdigest()
++                name = ch.name
++                peak = fields[13]
++                err = abs(Fraction(peak) - Fraction(str(ch.reference)))
++                if model is abstraction:
++                    errors[name] = err
++                    if digest != old[name]["trace_sha256"] or peak != old[name]["peak"]:
++                        raise ArithmeticError("control mismatch")
++                passed = passed and err <= errors[name]
++                data = [
++                    str(model.LAW),
++                    name,
++                    fields[1],
++                    fields[2],
++                    peak,
++                    str(ch.reference),
++                    ma.fmt(err),
++                    str(int(err <= errors[name])),
++                    str(int(digest == old[name]["trace_sha256"])),
++                    digest,
++                ]
++                print(*data, flush=True)
++                rows.append(data)
++    save("methane", "law X n peak_i peak_kcal_mol ref abs_error no_worse matches_trace29 trace_sha256".split(), rows)
++    return passed
++
++
++def extension() -> bool:
++    start = trans()
++    opt = search(co_entry, "COOH")
++    initial = opt.at(start).potential
++    fragments = (
++        search(co_entry, "CO").at(xyz((0, 0), (1.128323, 0))).potential
++        + search(co_entry, "OH").at(xyz((0, 0), (0.96966, 0))).potential
++    )
++
++    def shifted(m: int, side: int) -> sub.Vecs:
++        points = list(start)
++        if side:
++            points[3] = sub.vector(
++                *(a + b.nearest((a - z) * m * 100000, 96068227) for a, z in zip(start[3], start[2], strict=True))
++            )
++        else:
++            for j in (2, 3):
++                points[j] = (start[j][0] + me.tick(m), start[j][1], start[j][2])
++        return tuple(points)
++
++    passed = True
++    for m in (280, 340, 450, 600):
++        y, ev, residual = relax(co_entry, "COOH", shifted(m, 0))
++        depth = Fraction(fragments - ev.potential, U) * KCAL
++        tree = ev.bonds == ((0, 1), (0, 2), (2, 3)) and signed(y, 1) * signed(y, 3) < 0
++        separate = ev.bonds == ((0, 1), (2, 3))
++        ok = residual <= Fraction(1, 500) and (
++            (tree and abs(depth - Fraction("29.59")) <= 5) or (separate and depth <= 5)
++        )
++        passed = passed and ok
++        print("offset", m, "s", math.dist(y[0], y[2]) / Q, "depth kcal/mol", float(depth), "pass", ok)
++    for side, name in enumerate(("CO", "OH")):
++        curve = [opt.at(shifted(m, side)).potential - initial for m in range(0, 901, 5)]
++        dips = [
++            (i * 5, e / U) for i, e in enumerate(curve) if 0 < i < len(curve) - 1 and curve[i - 1] > e < curve[i + 1]
++        ]
++        print(name, "minimum eV", min(curve) / U, "dips (offset milliangstrom, eV)", dips)
++        passed = passed and min(curve) * 100 >= -U
++    hco = search(co_entry, "HCO")
++    zero = search(co_entry, "CO").at(xyz((0, 0), (1.128323, 0))).potential
++    for angle in (180, 150, 135, 120, 110, 100, 95, 90):
++        theta = math.radians(angle)
++        x = xyz((1.0875 * math.cos(theta), 1.0875 * math.sin(theta)), (0, 0), (1.20325, 0))
++        print("fixed HCO angle", angle, "E eV", (hco.at(x).potential - zero) / U)
++    return passed
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("mode", choices=("baseline", "static", "methane", "panel", "extension"))
++    options = parser.parse_args()
++    if sha256((RUNS / f"{PREFIX}_REGISTRATION.md").read_bytes().replace(b"\r\n", b"\n")).hexdigest() != REG:
++        raise ValueError("registration")
++    print("registration", REG, flush=True)
++    ext = "4f87421dd7d2e88f2c8b3a697473f1519213bd85d8a7c5553c33dce1fef83d7b"
++    if sha256((RUNS / f"{PREFIX}_extension_REGISTRATION.md").read_bytes().replace(b"\r\n", b"\n")).hexdigest() != ext:
++        raise ValueError("extension registration")
++    print("extension registration", ext, flush=True)
++    replay.check()
++    if options.mode == "baseline":
++        probes(valence)
++        probes(bond_order)
++        return
++    if sha256(Path(co_entry.__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest() != MODEL:
++        raise ValueError("candidate")
++    print("candidate", MODEL, flush=True)
++    passed = {"static": lambda: probes(co_entry), "methane": methane, "panel": panel, "extension": extension}[
++        options.mode
++    ]()
++    print(options.mode, "PASS" if passed else "FAIL")
++    if not passed:
++        raise SystemExit(1)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tests/test_co_entry.py b/tests/test_co_entry.py
+new file mode 100644
+index 0000000..0f9ab8d
+--- /dev/null
++++ b/tests/test_co_entry.py
+@@ -0,0 +1,198 @@
++"""Behavioral regression checks for RM-48. No source pins or native kernels."""
++
++from __future__ import annotations
++
++import math
++from dataclasses import replace
++from fractions import Fraction
++
++import pytest
++
++from simtheory.contracts import reactive_bend as b, reactive_md as md, reactive_subcycle as sub
++from simtheory.contracts.reactive_md import (
++    abstraction,
++    bond_order as bo,
++    carbon,
++    co_entry as ce,
++    hoco_path,
++    mixed,
++    valence,
++)
++
++Q, BOX, Z = b.Q, 20 * b.Q, b.ZERO
++LAW = md.CO_ENTRY
++TRANS = (Z, (-709, 939, 0), (1339, 0, 0), (1633, -915, 0))
++ACID = (*TRANS, (-550, -953, 0))
++METHANOL = (Z, (1370, 0, 0), (-363, 1028, 0), (-363, -514, 890), (-363, -514, -890), (1700, -904, 0))
++FORMYL = ((-1090, 0, 0), Z, (1200, 0, 0))
++
++
++def sp(kinds: str) -> tuple[int, ...]:
++    return tuple(map("HONC".index, kinds))
++
++
++def place(points: sub.Vecs) -> sub.Vecs:
++    return tuple(sub.vector(*(BOX // 2 + b.nearest(v * Q, 1000) for v in p)) for p in points)
++
++
++def test_parent_energies() -> None:
++    # A half-contact competitor probes the pi ration, methanol the OH norm.
++    for names, points, expected in (
++        ("CCC", (Z, (1250, 0, 0), (3050, 0, 0)), -4822989842697682944),
++        ("COHHHH", METHANOL, -12669568115235295922),
++        (
++            "NNHHHH",
++            (Z, (1420, 0, 0), (-380, 624, 712), (-380, 624, -712), (1800, -712, 624), (1800, 712, 624)),
++            -9577236517851496448,
++        ),
++    ):
++        assert bo.evaluate(sp(names), mixed.neighbours(BOX, place(points)), seed=7).potential == expected
++
++
++def test_parent_stagger() -> None:
++    x = place((Z, (1200, 0, 0), (-1060, 0, 0), (2260, 0, 0)))
++    f = bo.Frame(BOX, sp("CCHH"), x, (Z,) * 4, seed=29, temperature=2500)
++    law = bo.BOND_ORDER_VALENCE
++    state = law.start(f, Fraction(1, 10))
++    assert f.forces().potential == -10175900056064884736
++    assert state.frame.p == sub.scale(f.forces().kick, law.N - 1)
++    assert state.reference == -10026376386356003391234424523724654
++
++
++@pytest.mark.parametrize(
++    "names, points",
++    [
++        ("HCO", ((-1550, 60, 0), Z, (1150, 0, 0))),
++        ("CCO", ((-1770, 25, -23), Z, (1190, 0, 0))),
++        ("NCO", ((-1630, 50, 0), Z, (1250, 0, -40))),
++        ("HCOH", ((-1530, 95, 0), Z, (1170, 25, 0), (2710, 0, 0))),
++        ("COHH", (Z, (1190, 0, 0), (-1340, 0, 0), (0, 1640, 70))),
++        ("COOH", TRANS),
++        ("COOH", (Z, (-709, 939, 0), (1690, 0, 0), (1984, -915, 0))),
++        ("COOH", (Z, (-709, 939, 0), (1339, 0, 0), (1800, -1410, 10))),
++        ("COOHH", (*TRANS, (-850, -1410, 50))),
++        ("COOHH", ACID),
++    ],
++)
++def test_gradient(names: str, points: sub.Vecs) -> None:
++    x = place(points)
++    species = sp(names)
++    graph = mixed.neighbours(BOX, x)
++    ev = ce.evaluate(species, graph, seed=7)
++    assert all(sum(col) == 0 for col in zip(*ev.kick, strict=True))
++    assert ev == ce.evaluate(species, dict(reversed(list(graph.items()))), seed=7)
++    rev = ce.evaluate(species[::-1], mixed.neighbours(BOX, x[::-1]), seed=7, ids=tuple(reversed(range(len(x)))))
++    assert ev.potential == rev.potential and ev.kick == rev.kick[::-1]
++    h = Q >> 15
++    for i, p in enumerate(x):
++        for k in range(3):
++            values: list[int] = []
++            for shift in (-h, h):
++                y = list(x)
++                y[i] = sub.vector(*(v + (shift if j == k else 0) for j, v in enumerate(p)))
++                values.append(LAW.potential(species, mixed.neighbours(BOX, tuple(y)), seed=7))
++            fd = (values[0] - values[1]) * Q / (2 * h * b.U)
++            assert math.isclose(ev.kick[i][k] / (1 << 28), fd, abs_tol=4e-4, rel_tol=4e-4), (
++                i,
++                k,
++                fd,
++                ev.kick[i][k] / (1 << 28),
++            )
++
++
++def test_isolation_and_exact_subtraction() -> None:
++    g = mixed.neighbours(BOX, place(TRANS))
++    assert ce.evaluate(sp("COOH"), g) == valence.evaluate(sp("COOH"), g)
++    g = mixed.neighbours(BOX, place(ACID))
++    species = sp("COOHH")
++    a = ce.evaluate(species, g)
++    parent = abstraction.evaluate(species, g)
++    path = hoco_path._path_evaluate(species, g, set(range(5)))
++    bare = carbon._evaluate(species, g, set(range(5)))
++    assert path.potential < bare.potential - 2 * b.U
++    assert a.potential == parent.potential - path.potential + bare.potential
++    assert a.kick == b.plus(b.plus(parent.kick, path.kick, -1), bare.kick)
++    far = place((*TRANS, (7100, 0, 0)))
++    diag = ce.evaluate(species, mixed.neighbours(BOX, far))
++    alone = ce.evaluate(species[:-1], mixed.neighbours(BOX, far[:-1]))
++    assert diag.potential == alone.potential and diag.kick == (*alone.kick, Z)
++
++
++def test_spectator_mark() -> None:
++    species = sp("HCON")
++    graph = mixed.neighbours(BOX, place((*FORMYL, (2450, 0, 0))))
++    seen: set[bool] = set()
++    for j in range(30):
++        ids = (99, 100, 101, j)
++        spectator = mixed.marks(species, 9, 2500, ids)[3] == 6
++        seen.add(spectator)
++
++        def correction(g: dict[b.Edge, b.Vector], ids: tuple[int, ...] = ids) -> int:
++            return (
++                ce.evaluate(species, g, seed=9, temperature=2500, ids=ids).potential
++                - abstraction.evaluate(species, g, seed=9, temperature=2500, ids=ids).potential
++            )
++
++        assert (correction(graph) == correction({e: d for e, d in graph.items() if e != (2, 3)})) is spectator
++    assert seen == {False, True}
++
++
++def test_boundary_and_domain() -> None:
++    assert (LAW.ID, LAW.RULESET, LAW.DOMAIN) == (31, 0x434D001E, b"st-chem-v30")
++    args = BOX, sp("HCO"), place(FORMYL), (Z,) * 3
++    f = ce.Frame(*args, seed=31)
++    prev = abstraction.Frame(*args, seed=31)
++    assert f.root() != prev.root()
++    state = LAW.start(f, Fraction(1, 100))
++    block = LAW.audit_block(state)
++    assert LAW.verify(state, block) == block.state
++    assert LAW.undo(block) == state
++    assert block.state.frame.momentum() == state.frame.momentum()
++    with pytest.raises(ValueError):
++        LAW.start(prev, 1)
++    with pytest.raises(ValueError):
++        LAW.verify(state, replace(block, parent="0" * 64))
++
++
++@pytest.mark.parametrize(
++    "names, points, expected",
++    [
++        ("COOH", TRANS, -9764802106956958507),
++        ("COOHH", ACID, -12799899276281367339),
++        ("HCO", FORMYL, -6963292288049479680),
++        ("HCO", ((-1635, 0, 0), Z, (1160, 0, 0)), -6324322016685981696),
++        ("CCO", ((-1720, 0, 0), Z, (1128, 0, 0)), -6652011918344585216),
++        ("NCO", ((-1665, 0, 0), Z, (1128, 0, 0)), -6763919268207656960),
++    ],
++)
++def test_entry_energies_and_seams(names: str, points: sub.Vecs, expected: int) -> None:
++    x = place(points)
++    wrapped = tuple(sub.vector(*((k + BOX // 2) % BOX for k in p)) for p in x)
++    ev = ce.evaluate(sp(names), mixed.neighbours(BOX, x), seed=7)
++    assert ev.potential == expected
++    assert ce.evaluate(sp(names), mixed.neighbours(BOX, wrapped), seed=7) == ev
++
++
++def test_disconnected_and_inactive() -> None:
++    # A remote CH4 subgraph and an aligned HCO across a periodic seam.
++    left = place(FORMYL)
++    right = place(((6000, 0, 0), (6615, 615, 615), (6615, -615, -615), (5385, 615, -615), (5385, -615, 615)))
++    a = ce.evaluate(sp("HCO"), mixed.neighbours(BOX, left))
++    b0 = ce.evaluate(sp("CHHHH"), mixed.neighbours(BOX, right))
++    assert b0 == abstraction.evaluate(sp("CHHHH"), mixed.neighbours(BOX, right))
++    both = ce.evaluate(sp("HCOCHHHH"), mixed.neighbours(BOX, left + right))
++    assert both.potential == a.potential + b0.potential and both.kick == a.kick + b0.kick
++    # Guard the last Q32 radial knot, where a switched attraction may round to zero.
++    e = (0, 1)
++    zero = bo._Weight(0, {e: 0})
++    assert ce._ratio(e, {e}, {e: zero}) == bo._ZERO
++    assert ce.evaluate(sp("CO"), {}) == b.Evaluation(0, (Z, Z), ())
++
++
++def test_partial_hoco_does_not_release_the_calibrated_pair_term() -> None:
++    # At s = 1.68 Å a second multiplication by the contact function
++    # used to create a false minimum with a disconnected bond census.
++    for shift in (200, 340, 450, 600, 740):
++        points = (*TRANS[:2], (1339 + shift, 0, 0), (1633 + shift, -915, 0))
++        graph = mixed.neighbours(BOX, place(points))
++        assert ce.evaluate(sp("COOH"), graph) == valence.evaluate(sp("COOH"), graph)
+-- 
+2.43.0
+

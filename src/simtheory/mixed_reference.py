@@ -98,19 +98,29 @@ def rates(
     return tuple(result)
 
 
-def rm36e_rates(oxidation: Mapping[str, float]) -> tuple[Rate, ...]:
-    """Registered hybrid for the RM-36e 18 Å mixture only. See the rate registration.
+def rm36e_rates(
+    oxidation: Mapping[str, float], initial: Mapping[str, int], side: int, *, all_air: bool = False
+) -> tuple[Rate, ...]:
+    """Build the RM-36e hybrid from the supplied genesis census and side in Å.
 
-    Frozen spectator populations are initial counts. The CO efficiency
-    sum is 125 + 1.5*22 + 0.9*24. For NO, use only the four tabulated
-    air partners present at initialization. No extra spin factors.
+    Freeze densities for the solve as registered. Li et al. Table I, R20
+    specifies four nonunit efficiencies among SPECIES. Taylor p. 70, R3
+    lists four equal air partners and a separate coefficient for NO.
+    Only the all_air sensitivity treats unlisted partners as air.
     """
+    if type(side) is not int or side <= 0:
+        raise ValueError("positive integer side required")
+    if any(s not in SPECIES or type(n) is not int or n < 0 for s, n in initial.items()):
+        raise ValueError("species or initial count")
     base = rates(oxidation=oxidation)
-    t, density = 2000.0, 1e24 / 18**3
+    t, density = 2000.0, 1e24 / side**3
     na, gas = 6.02214076e23, 8.31446261815324 / 4.184
     high = 1.80e10 * math.exp(-2380 / (gas * t)) / na
     low = 1.55e24 * t**-2.79 * math.exp(-4190 / (gas * t)) / na**2
-    limit = low * (125 + 1.5 * 22 + 0.9 * 24) * density
+    total = sum(initial.values())
+    effective = (total + 1.5 * initial.get("H2", 0) + 0.9 * initial.get("CO", 0)
+                 + 11 * initial.get("H2O", 0) + 2.8 * initial.get("CO2", 0))
+    limit = low * effective * density
     baulch = "10.1063/1.1748524"
     branching = 3.43e-10 * t**-0.097 * math.exp(-7560 / t)
     updates = {
@@ -126,13 +136,19 @@ def rm36e_rates(oxidation: Mapping[str, float]) -> tuple[Rate, ...]:
         net.append(term)
     if updates:
         raise ValueError("missing RM-36c channel")
-    air = (8 + 24 + 16 + 8) * density
+    no = initial.get("NO", 0)
+    air = sum(initial.get(s, 0) for s in ("N2", "O2", "N", "O"))
+    capture = 2.8e-28 * t**-1.5 * (air * density)
+    if all_air:
+        # Preserve the registered multiply-then-divide rounding for nonempty air.
+        capture = capture * (total - no) / air if air else 2.8e-28 * t**-1.5 * ((total - no) * density)
+    capture += 5.5e-27 * t**-1.5 * (no * density)
     return (
         *net,
         Rate(baulch, "O+OH", ("O", "OH"), ("O2", "H"), 2e-10 * t**-0.352 * math.exp(113 / t)),
         Rate(baulch, "N+OH", ("N", "OH"), ("NO", "H"), 1.8e-10 * t**-0.2),
         Rate(baulch, "N+NO", ("N", "NO"), ("N2", "O"), 3.5e-11),
-        Rate("10.6028/NBS.IR.73-203", "N+O+M", ("N", "O"), ("NO",), 2.8e-28 * t**-1.5 * air),
+        Rate("10.6028/NBS.IR.73-203", "N+O+M", ("N", "O"), ("NO",), capture),
     )
 
 

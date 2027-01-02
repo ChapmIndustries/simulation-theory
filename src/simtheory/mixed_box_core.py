@@ -31,6 +31,7 @@ from simtheory.contracts.reactive_md import (
     hoco_saddle,
     mixed,
     nitrogen_competition as nc,
+    nitrogen_recombination as nr,
     screened_oxidation as so,
     transfer,
     zeldovich_surfaces,
@@ -64,6 +65,13 @@ def write_table(path: Path, rows: list[dict[str, object]]) -> None:
 
 
 def energy(f: mixed.Frame, ev: b.Evaluation) -> int:
+    if nr.AR in f.species:
+        unit = MASS[2] * nr.MASS[nr.AR]
+        check(f.species == (2, 2, nr.AR) and type(f) is nr.Frame, "Ar wire")
+        return 1024 * unit * ev.potential + sum(
+            (unit // nr.MASS[e]) * (b.dot(r, r) + 2 * b.dot(r, k))
+            for e, r, k in zip(f.species, f.p, ev.kick, strict=True)
+        )
     return 1024 * BASE * ev.potential + sum(
         FAC[e] * (b.dot(r, r) + 2 * b.dot(r, k)) for e, r, k in zip(f.species, f.p, ev.kick, strict=True)
     )
@@ -94,6 +102,7 @@ def library(path: Path) -> tuple[Any, Any, Any, Any]:
         rows = carbon.table(t)
         flat.extend(v for row in rows for v in row)
         flat.extend([0] * (4 * (401 - len(rows))))
+    flat.extend(v for rows in (nr.bridge(), nr.argon()) for row in rows for v in row)
     fit = [v for row in hoco_saddle.COEFFICIENTS for v in row] + list(hoco_path.PATH_COEFF)
     heights = [zeldovich_surfaces.height(s) for s in (2, 4)]
     return lib, (L * len(flat))(*flat), (L * 70)(*fit), (L * 5)(*heights, so.SCREEN_HEIGHT, *ao.PEAKS)
@@ -106,16 +115,18 @@ def advance(
     n = len(f.x)
     check(0 < n <= 256 and 0 <= ticks <= PERIOD, "native extent")
     sp = (I * n)(*f.species)
-    competition = type(f) is nc.Frame
+    repair = type(f) is nr.Frame
+    competition = type(f) is nc.Frame or repair
     flux = type(f) is ao.FluxFrame or competition
     labels = nc.marks if competition else ao.flux_marks if flux else mixed.marks
-    marks = (I * n)(*labels(f.species, f.seed, f.temperature))
+    tags = nr.marks(f.species, f.seed, f.temperature) if repair else labels(f.species, f.seed, f.temperature)
+    marks = (I * n)(*tags)
     x = (L * (3 * n))(*(v for row in f.x for v in row))
     p = (L * (3 * n))(*(v for row in f.p for v in row))
     kick = (L * (3 * n))()
     wire = ct.create_string_buffer((ticks + 1) * 32)
     stat = (L * 10)()
-    stat[8] = 3 if competition else 2 if flux else int(type(f) is so.ScreenedFrame)
+    stat[8] = 4 if repair else 3 if competition else 2 if flux else int(type(f) is so.ScreenedFrame)
     stat[6] = int(vacuum)
     errors: list[Exception] = []
 
@@ -144,7 +155,9 @@ def advance(
     ticks = stat[6]
     child = replace(f, x=vectors(x, n), p=vectors(p, n), tick=f.tick + ticks)
     check(tuple(sp) == child.species == f.species and child.momentum() == f.momentum(), "atom or momentum mismatch")
-    expected = (MIXED_CHEMISTRY, so.SCREENED_OXIDATION, ao.ACTIVATED_OXIDATION, nc.NITROGEN_COMPETITION)[stat[8]].forces(child)
+    laws = (MIXED_CHEMISTRY, so.SCREENED_OXIDATION, ao.ACTIVATED_OXIDATION, nc.NITROGEN_COMPETITION,
+            nr.NITROGEN_RECOMBINATION)
+    expected = laws[stat[8]].forces(child)
     check(vectors(kick, n) == expected.kick, f"accelerated kick at {child.tick}")
     raw = wire.raw[: 32 * (ticks + 1)]
     check(
@@ -277,6 +290,17 @@ def freeze_e() -> None:
     freeze("gates.tsv", GATES_C)
 
 
+PIN_55 = "30c919c311bd5794e8c53d0703543d01c5d8aab6de46f2281cccb330d211af60"
+
+
+def freeze_55() -> None:
+    freeze_g()
+    parent = "64211777bec7eb860af329c06b1ffb4e4ce7307415e42f2717f3af6707bce883"
+    for key, expected in (("", parent), ("surface_", PIN_55)):
+        path = ROOT / f"runs/2027-01-02_rm55_{key}REGISTRATION.md"
+        check(sha256(path.read_bytes()).hexdigest() == expected, "RM-55 pin")
+
+
 PIN_G = "5eb83b1bde0e987b2afff6447b84a3f64a73e2eb7c87b88272e75717ccf09d51"
 PIN_G_PARENT = "19a6b1abb2ec19b3fd00ef0e27aa3567b7b36ae2c5d3eea57fe3fe549978c902"
 
@@ -321,7 +345,8 @@ def read_box(
     meta = json.loads((folder / "metadata.json").read_bytes())
     check(
         (meta["registration"], meta["tick"], meta["blocks"], meta["law"], meta["draw"])
-        == (PIN_G if law == nc.LAW else BOX_PIN if draw < 4 else PIN_E, POINTS[-1], POINTS[-1] // 8, law, draw),
+        == (PIN_55 if law == nr.LAW else PIN_G if law == nc.LAW else BOX_PIN if draw < 4 else PIN_E,
+            POINTS[-1], POINTS[-1] // 8, law, draw),
         "identity or duration",
     )
     check(meta["element_counts"] == dict(H=67, O=103, N=32, C=24), "inventory")
@@ -340,7 +365,7 @@ def read_box(
         audits.append(dict(law=law, draw=draw, **r))
     check(max(int(r["peak_abs_segment"]) for r in log) == meta["max_residual"], "peak")
     digest = hashes(folder)
-    if repaired and draw < 4 and law != nc.LAW:
+    if repaired and draw < 4 and law not in (nc.LAW, nr.LAW):
         with (ROOT / "runs" / (STEM_C + "receipts.tsv")).open(encoding="utf8") as stream:
             (old,) = (
                 r for r in csv.DictReader(stream, delimiter="\t") if (int(r["law"]), int(r["draw"])) == (law, draw)
@@ -354,7 +379,7 @@ def read_box(
         replay = "identical"
     if law == 25 and draw == (4 if repaired else 0):
         check(replay == "identical", "missing primary repeat")
-    if repaired and draw < 4 and law != nc.LAW:
+    if repaired and draw < 4 and law not in (nc.LAW, nr.LAW):
         replay = "pinned"
     keys = (
         "placement",

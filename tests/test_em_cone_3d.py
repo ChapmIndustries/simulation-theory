@@ -157,3 +157,20 @@ def test_local_validation() -> None:
     s.neg[0][0][0] = -1
     with pytest.raises(ValueError, match="negative"):
         cone.render(q, 4)
+
+
+@pytest.mark.parametrize("law", LAWS_3D)
+@pytest.mark.parametrize("slot", [6, 7], ids=["pos", "neg"])
+def test_independent_token_counts(law: int, slot: int) -> None:
+    # Exercise both validators separately. At the checkpoint tick the cone
+    # only checks the requested owner, without stepping or validating a box.
+    s = EMState3D.vacuum(3, 3, 2, law)
+    q = (2, 1, 1)
+    s.pos[1][1][2], s.neg[1][1][2] = 7, 11
+    s.validate()
+    assert EMCone3D(s).render([q], 0)[q][6:] == (7, 11)
+    s.grids()[slot][1][1][2] = -1
+    with pytest.raises(ValueError, match="negative token count"):
+        s.validate()
+    with pytest.raises(ValueError, match="negative token count"):
+        EMCone3D(s).render([q], 0)

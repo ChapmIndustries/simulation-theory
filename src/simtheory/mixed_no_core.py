@@ -263,7 +263,8 @@ def events(trace: mp.Trace, d: int, marks: Key, *, compare_prior: bool = True) -
         info = outcome(trace, e, next_tick)
         loss = "gap" if nxt and e.episode == nxt.episode else info["match"]
         row = e.row(trace.sp)
-        marks_n = marks[e.key[0]]
+        # Law 30 adds a triplet flag above the three N+O2 label bits.
+        marks_n = marks[e.key[0]] & 7
         check(marks_n in (2, 4), "closed N made NO")
         row.update(
             N_mark=marks_n,

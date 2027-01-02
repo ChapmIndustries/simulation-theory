@@ -1,4 +1,4 @@
-"""ChemistryEM3D v0.1. Integer carriers on periodic LatticeEM3D.
+"""ChemistryEM3D. Integer carriers on periodic LatticeEM3D.
 
 No independent token motion. The sparse scatter and electric sampler
 are also used by the RM-50 experiment. See CONTRACT_ChemistryEM3D_v0.1.
@@ -15,9 +15,10 @@ from itertools import product
 
 from simtheory.contracts import chemistry_em as ce
 from simtheory.contracts import reactive_bend as md
-from simtheory.contracts.lattice_em_3d import RULESET_LATTICE_EM_3D, Cube, EMState3D
+from simtheory.contracts.lattice_em_3d import RULESET_EDGE_CURL_3D, RULESET_LATTICE_EM_3D, Cube, EMState3D
 
 RULESET = 0x454D000A
+EDGE_CURL = 0x454D000B
 A, D, R = ce.A, ce.D, ce.R
 UNIT = F(ce.G, ce.SCALE)
 Vec = tuple[int, int, int]
@@ -219,6 +220,7 @@ class State:
     band: F
     reference: F
     steps: int
+    ruleset: int
     support: Vec
     chemical: md.Evaluation
     electric: ce.Vectors
@@ -233,6 +235,7 @@ class State:
         band: F,
         *,
         steps: int = 1,
+        ruleset: int = RULESET,
         support: Vec = md.ZERO,
         reference: F | None = None,
     ) -> None:
@@ -240,8 +243,12 @@ class State:
             raise TypeError("expected bend and LatticeEM3D states")
         frame.__post_init__()
         em.validate()
-        if em.ruleset != RULESET_LATTICE_EM_3D:
-            raise ValueError("ChemistryEM3D v0.1 runs on the LatticeEM3D v0.1 field only")
+        if type(ruleset) is not int or ruleset not in (RULESET, EDGE_CURL):
+            raise ValueError("ChemistryEM3D ruleset")
+        if em.ruleset != (RULESET_EDGE_CURL_3D if ruleset == EDGE_CURL else RULESET_LATTICE_EM_3D):
+            raise ValueError("incompatible field law")
+        if ruleset == EDGE_CURL and any(any(row) for plane in em.magnetic_divergence() for row in plane):
+            raise ValueError("magnetic divergence")
         if not (em.width == em.height == em.depth and frame.box == em.width * A and frame.tick == em.tick):
             raise ValueError("geometry or clock")
         if type(steps) is not int or steps not in (1, 32):
@@ -287,6 +294,7 @@ class State:
             ("band", band),
             ("reference", reference),
             ("steps", steps),
+            ("ruleset", ruleset),
             ("support", support),
             ("chemical", force),
             ("electric", e),
@@ -299,11 +307,13 @@ class State:
     def em(self) -> EMState3D:
         n = self.frame.box // A
         ex, ey, ez, bx, by, bz, pos, neg = ([[list(row) for row in p] for p in g] for g in self._data)
-        return EMState3D(n, n, n, self.frame.tick, ex, ey, ez, bx, by, bz, pos, neg)
+        field_law = RULESET_EDGE_CURL_3D if self.ruleset == EDGE_CURL else RULESET_LATTICE_EM_3D
+        return EMState3D(n, n, n, self.frame.tick, ex, ey, ez, bx, by, bz, pos, neg, field_law)
 
     def root(self) -> str:
-        h = blake2b(digest_size=32, person=b"st-chem-em3d-01")
-        h.update(RULESET.to_bytes(8, "little") + bytes([self.steps]))
+        person = b"st-chem-em3d-02" if self.ruleset == EDGE_CURL else b"st-chem-em3d-01"
+        h = blake2b(digest_size=32, person=person)
+        h.update(self.ruleset.to_bytes(8, "little") + bytes([self.steps]))
         h.update(self.frame.root() + self.em.state_root())
         h.update(bytes(q + 1 for q in self.labels))
         for v in (
@@ -330,7 +340,10 @@ class State:
             )
         new, links = advance(old, frame, moved, self.labels)
         support, w, r = _receipt(old, new, links, kick, self.support)
-        nxt = State(moved, self.labels, new, self.band, steps=self.steps, support=support, reference=self.reference)
+        nxt = State(
+            moved, self.labels, new, self.band, steps=self.steps, ruleset=self.ruleset,
+            support=support, reference=self.reference,
+        )
         if self.steps == 1:
             we = ce._products(frame, moved.p, md.plus(kick, nxt.electric))
             wm = ce._products(frame, moved.p, md.plus(self.chemical.kick, nxt.chemical.kick))
@@ -343,6 +356,7 @@ class State:
 
 class ChemistryEM3DLaw:
     RULESET = RULESET
+    EDGE_CURL = EDGE_CURL
     State = State
 
 

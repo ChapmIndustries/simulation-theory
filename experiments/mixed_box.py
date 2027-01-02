@@ -28,6 +28,7 @@ from simtheory.contracts.reactive_md import (
     activated_oxidation as ao,
     mixed,
     nitrogen_competition as nc,
+    nitrogen_recombination as nr,
     screened_oxidation as so,
 )
 from simtheory.mixed_box_core import (
@@ -36,6 +37,8 @@ from simtheory.mixed_box_core import (
     BOX_PIN,
     DEADLINE,
     PIN_G,
+    PIN_55,
+    freeze_55,
     _census,
     atom_launch,
     freeze_g,
@@ -211,7 +214,8 @@ def contact(
 
 
 def simulate(
-    out: Path, *, fresh: bool = False, screened: bool = False, draw: int | None = None, competition: bool = False
+    out: Path, *, fresh: bool = False, screened: bool = False, draw: int | None = None, competition: bool = False,
+    recombination: bool = False,
 ) -> None:
     start = time.process_time()
     if draw is not None:
@@ -229,6 +233,11 @@ def simulate(
     if competition:
         freeze_g()
         registration = PIN_G
+    if recombination:
+        check(competition, "RM-55 recipe")
+        freeze_55()
+        registration = PIN_55
+        f = nr.Frame(f.box, f.species, f.x, f.p, seed=f.seed, temperature=f.temperature)
     ev = f.forces()
     counts = census(f, ev)
     check({k: v for k, v in counts.items() if v} == INITIAL, "genesis census")
@@ -2115,8 +2124,9 @@ def main() -> None:
         return
     if args.stage == "replicate":
         law = int(str(args.paths[1]))
-        check(law in (24, 25, nc.LAW), "replicate law")
-        simulate(args.paths[0], draw=int(str(args.paths[2])), screened=law == 24, competition=law == nc.LAW)
+        check(law in (24, 25, nc.LAW, nr.LAW), "replicate law")
+        simulate(args.paths[0], draw=int(str(args.paths[2])), screened=law == 24,
+                 competition=law in (nc.LAW, nr.LAW), recombination=law == nr.LAW)
         return
     if args.stage in ("rescore", "confirm"):
         score_e(args.paths[0], args.paths[1], holdout=args.stage == "confirm")

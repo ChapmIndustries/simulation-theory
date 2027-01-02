@@ -1,4 +1,4 @@
-"""RM-52 isolated nitrogen flux, RM-36g inventory and gross episode ledger."""
+"""RM-52 and RM-55 isolated nitrogen flux, RM-36g inventory and gross episode ledger."""
 
 from __future__ import annotations
 
@@ -18,6 +18,8 @@ from simtheory import mixed_sources_core as src, qct
 from simtheory.contracts import reactive_bend as b, reactive_subcycle as sub
 from simtheory.contracts.reactive_md import DT_FS, mixed, nitrogen as air, nitrogen_competition as nc
 
+from simtheory.contracts.reactive_md import nitrogen_recombination as nr
+
 PIN = "c12dcf0df3bf83f8b22c63d42525b24db49ded8b5adc77e3d01dc49fc4f35a4e"
 STEM = "2027-01-02_rm52_"
 OLD = "2027-01-01_rm36g_30_"
@@ -33,10 +35,14 @@ MID = box.VAC // 2
 H, O, N = 0, 1, 2
 NAMES = ("N+N+N", "N+H2", "H+NH", "O+NH", "OH+NH", "N+OH")
 SIZES = (16384, 32768, 4096, 4096, 8192, 4096)
-DISKS = (5.0, 2.8, 4.0, 4.0, 5.1, 4.0)
+STEM55 = "2027-01-02_rm55_"
+NAMES55 = (*NAMES, "N+N+N2", "N+N+Ar")
+SIZES55 = (16384, 32768, 8192, 4096, 8192, 4096, 16384, 16384)
+DISKS = (5.0, 2.8, 4.0, 4.0, 5.1, 4.0, 5.0, 5.0)
 LEFT = ((), (N,), (H,), (O,), (O, H), (N,))
 RIGHT = ((), (H, H), (N, H), (N, H), (N, H), (O, H))
-HITS = (("N2+N",), ("NH+H",), ("N+H2",), ("NO+H",), ("NO+H2", "N+H2O", "H+HNO"), ("NO+H",))
+HITS: tuple[tuple[str, ...], ...] = (("N2+N",), ("NH+H",), ("N+H2",), ("NO+H",), ("NO+H2", "N+H2O", "H+HNO"), ("NO+H",))
+HITS = (*HITS, ("N2+N2",), ("N2+Ar",))
 UNKNOWN = ("launch_guard", "guard", "deadline")
 Row = dict[str, Any]
 check = box.check
@@ -56,11 +62,13 @@ def target(j: int) -> float:
         1.16e-10,
         8e-11,
         1.8e-10 * t**-0.2,
+        7.6e-32 * t**-0.5,
+        4.4e-31 * t**-0.82,
     )[j]
 
 
 def mu(j: int) -> float:
-    if not j:
+    if j in (0, 6, 7):
         return MASS[N] / 1024
     m, n = (sum(MASS[s] for s in sp) for sp in (LEFT[j], RIGHT[j]))
     return m * n / (1024 * (m + n))
@@ -68,8 +76,10 @@ def mu(j: int) -> float:
 
 def scale(j: int) -> float:
     v = math.sqrt(2 * KT / (qct.AMU * mu(j)))
-    if not j:
-        return math.sqrt(27) / 6 * (8 * math.pi**2 / 15) * DISKS[0] ** 5 * v * math.gamma(3.5) / 2 * 1e-33
+    if j in (0, 6, 7):
+        rho = 1.0 if not j else 2.0 if j == 6 else nr.MASS[nr.AR] / MASS[N]
+        jac = math.sqrt(27) / 6 if not j else (1 + 2 / rho) ** 1.5 / 2
+        return jac * (8 * math.pi**2 / 15) * DISKS[0] ** 5 * v * math.gamma(3.5) / 2 * 1e-33
     return math.pi * DISKS[j] ** 2 * 2 * v / math.sqrt(math.pi) * 1e-9
 
 
@@ -218,15 +228,164 @@ def binary_exit(j: int, f: mixed.Frame, bonds: tuple[b.Edge, ...]) -> str:
     }[left]
 
 
-def shot(job: tuple[int, int]) -> Row:
-    j, i = job
-    seed = 520000000000000000 + j * 10000000 + i
+def _inverse_three(v: list[float], rho: float) -> list[list[float]]:
+    """Inverse mass-scaled Jacobi coordinates, M/m=rho, total COM at rest."""
+    a = [x / math.sqrt(2) for x in v[:3]]
+    c = [y * math.sqrt(rho / (2 * (2 + rho))) for y in v[3:]]
+    return [[s * x + y for x, y in zip(a, c, strict=True)] for s in (1, -1)] + [[-2 * y / rho for y in c]]
+
+
+def _thermal_n2(rng: random.Random, center: b.Vector, total: b.Vector) -> tuple[list[b.Vector], list[b.Vector]]:
+    """Canonical N2, sampling the relative momentum independently of the COM."""
+    depth, _, _, inner, _ = air.PARAM[5]
+    while True:
+        r = Q * inner / 100 * rng.random() ** (1 / 3)
+        d = sub.vector(*(round(x) for x in no.direction(rng, r)))
+        sq = b.dot(d, d)
+        if not 0 < 10000 * sq < (Q * inner) ** 2:
+            continue
+        rep, att, _, _ = air.radial(5, math.isqrt(sq))
+        if qct._accept(rng, (rep - att) / air.F + float(depth) + 1e-6, KT):
+            break
+    tail = sub.vector(*(z - b.nearest(x, 2) for z, x in zip(center, d, strict=True)))
+    sigma = UNIT * 1024 * math.sqrt(KT * MASS[N] / (2048 * qct.AMU))
+    first = sub.vector(*(round(rng.gauss(0, sigma) + a / 2) for a in total))
+    return [box.add(tail, d), tail], [first, box.add(total, first, -1)]
+
+
+def collider(j: int, seed: int) -> tuple[mixed.Frame | None, float, float, str]:
+    """RM-55 streams 6 and 7. Sphere crossings are for fragment centers."""
+    check(j in (6, 7), "collider stream")
+    argon = j == 7
+    rho = nr.MASS[nr.AR] / MASS[N] if argon else 2.0
+    rng = random.Random(seed)
+    direction = [rng.gauss(0, 1) for _ in range(6)]
+    norm = math.hypot(*direction)
+    u = [x / norm for x in direction]
+    e = rng.gammavariate(3.5, KT)
+    g = [rng.gauss(0, 1) for _ in range(6)]
+    projection = sum(a * z for a, z in zip(g, u, strict=True))
+    transverse = [a - projection * z for a, z in zip(g, u, strict=True)]
+    impact = DISKS[j] * rng.random() ** 0.2
+    factor = impact / math.hypot(*transverse)
+    r = _inverse_three([x * factor for x in transverse], rho)
+    v = _inverse_three(u, rho)
+    roots: list[float] = []
+    for i, h in combinations(range(3), 2):
+        radius = 2.55 if h == 1 else 4.60 if argon else 3.60
+        dx = [r[i][k] - r[h][k] for k in range(3)]
+        dv = [v[i][k] - v[h][k] for k in range(3)]
+        a = sum(w * w for w in dv)
+        c = sum(w * w for w in dx) - radius**2
+        cross = sum(w * z for w, z in zip(dx, dv, strict=True))
+        disc = cross**2 - a * c
+        if a and disc >= 0:
+            roots.append((-cross - math.sqrt(disc)) / a)
+    if not roots:
+        return None, impact, e, "miss"
+    t = min(roots)
+    x = [sub.vector(*(MID + round(Q * (r[i][k] + t * v[i][k])) for k in range(3))) for i in range(3)]
+    amp = MASS[N] * UNIT * math.sqrt(2 * e / (qct.AMU * (MASS[N] / 1024)))
+    p = [sub.vector(*(round(amp * z) for z in row)) for row in v[:2]]
+    p.append(box.add(b.ZERO, box.add(p[0], p[1]), -1))
+    if not argon:
+        x[2:], p[2:] = _thermal_n2(rng, x[2], p[2])
+    if any(5 * min(a, box.VAC - a) <= (12 if argon else 7) * Q for row in x for a in row):
+        return None, impact, e, "launch_guard"
+    f = nr.Frame(box.VAC, (N, N, nr.AR) if argon else (N, N, N, N), tuple(x), tuple(p), seed=seed)
+    for i in (0, 1):
+        for h in range(i + 1, len(x)):
+            d = box.add(x[i], x[h], -1)
+            reach = 9 * Q // 2 + 1 if argon and h == 2 else mixed.HALO
+            check(b.dot(d, d) > reach**2, "collider cross stencil")
+    ev = f.forces()
+    check(ev.bonds == (() if argon else ((2, 3),)), "collider reagents")
+    return replace(f, p=b.plus(f.p, ev.kick, -1)), impact, e, ""
+
+
+def _negative_dimer(f: mixed.Frame, i: int, h: int) -> bool:
+    """Remove translation from the isolated pair's exact staggered energy."""
+    pair = nr.Frame(f.box, (N, N), (f.x[i], f.x[h]), (f.p[i], f.p[h]), seed=f.seed, temperature=f.temperature)
+    p = pair.momentum()
+    return pair.energy() * (1024 * b.U * 2 * MASS[N]) < b.dot(p, p)
+
+
+def collider_exit(j: int, f: mixed.Frame) -> str:
+    """Require an isolated partition, pairwise recession and net dimer gain."""
+    pairs: list[b.Edge] = []
+    used: set[int] = set()
+    for i, h in combinations(range(len(f.x)), 2):
+        d = box.add(f.x[i], f.x[h], -1)
+        sq = b.dot(d, d)
+        if nr.AR in (f.species[i], f.species[h]):
+            if sq <= (9 * Q // 2 + 1) ** 2:
+                return ""
+        elif sq < (2 * Q) ** 2:
+            if not sq or i in used or h in used:
+                return ""
+            used.update((i, h))
+            pairs.append((i, h))
+        elif sq <= mixed.HALO**2:
+            return ""
+    groups: list[tuple[int, ...]] = list(pairs)
+    groups.extend((i,) for i in range(len(f.x)) if i not in used)
+    # Weighted positions and total staggered momenta. Internal kicks cancel
+    # within each group, so the COM recession sign needs no approximation.
+    masses = [nr.MASS[s] for s in f.species]
+    centers = [
+        (
+            sum(masses[i] for i in g),
+            sub.vector(*(sum(masses[i] * f.x[i][k] for i in g) for k in range(3))),
+            sub.vector(*(sum(f.p[i][k] for i in g) for k in range(3))),
+        )
+        for g in groups
+    ]
+    for a, z in combinations(range(len(groups)), 2):
+        m, x, p = centers[a]
+        n, y, w = centers[z]
+        delta = sub.vector(*(n * x[k] - m * y[k] for k in range(3)))
+        rel = sub.vector(*(n * p[k] - m * w[k] for k in range(3)))
+        if b.dot(delta, rel) <= 0:
+            return ""
+        if max(len(groups[a]), len(groups[z])) == 2:
+            radius10 = 56 if j == 7 else 40
+            if 100 * b.dot(delta, delta) < (radius10 * m * n * Q) ** 2:
+                return ""
+    if not all(_negative_dimer(f, i, h) for i, h in pairs):
+        return ""
+    if j == 7:
+        return "N2+Ar" if pairs else "scatter"
+    if len(pairs) == 2:
+        return "N2+N2"
+    return "exchange" if pairs and pairs[0] != (2, 3) else "scatter"
+
+
+def address(j: int, i: int, repair: bool) -> int:
+    return (550000000000000000 if repair else 520000000000000000) + j * 10000000 + i
+
+
+def denominator(j: int) -> int:
+    return 1024 * b.U * MASS[N] * nr.MASS[nr.AR] if j == 7 else box.DEN
+
+
+def shot(job: tuple[int, int] | tuple[int, int, bool]) -> Row:
+    j, i = job[:2]
+    repair = len(job) == 3 and job[2]
+    seed = address(j, i, repair)
     status = ""
-    f: nc.Frame | None
-    if j:
+    f: mixed.Frame | None
+    if j >= 6:
+        check(repair, "RM-55 only")
+        f, impact, e, status = collider(j, seed)
+    elif j:
         f, impact, e = binary(j, seed)
     else:
         f, impact, e, status = ternary(seed)
+    if f is not None and repair and j < 6:
+        # NH shift is constant on the entire launch support.
+        g = nr.Frame(f.box, f.species, f.x, f.p, seed=seed)
+        check(f.forces().kick == g.forces().kick, "stagger")
+        f = g
     row = dict(j=j, i=i, seed=seed, b_A=impact, E_eV=e, initial="-", tick=0, peak=0, terminal="-", status=status)
     if f is None:
         return row
@@ -241,19 +400,21 @@ def shot(job: tuple[int, int]) -> Row:
         energy, defect, local = box.vacuum_audit(NATIVE, raw, origin, defect)
         peak = max(peak, local)
         check(box.graphs(NATIVE)[-1][1] == end.bonds, "graph")
-        status = binary_exit(j, state, end.bonds) if j else n3_exit(state, energy)
+        status = (
+            collider_exit(j, state) if j >= 6 else binary_exit(j, state, end.bonds) if j else n3_exit(state, energy)
+        )
         if status:
             break
         if stat[-1]:
             status = "guard"
             break
-    check(10 * peak <= box.DEN, "drift")
+    check(10 * peak <= denominator(j), "drift")
     row.update(tick=state.tick, peak=peak, terminal=state.root(), status=status or "deadline")
     return row
 
 
-def batch(path: Path, j: int, start: int, stop: int, workers: int) -> None:
-    check(0 <= start < stop <= SIZES[j] and start % 512 == stop % 512 == 0, "extent")
+def batch(path: Path, j: int, start: int, stop: int, workers: int, repair: bool = False) -> None:
+    check(0 <= start < stop <= (SIZES55 if repair else SIZES)[j] and start % 512 == stop % 512 == 0, "extent")
     path.mkdir(exist_ok=True, parents=True)
     box.library(NATIVE)
     begin = time.monotonic()
@@ -261,7 +422,7 @@ def batch(path: Path, j: int, start: int, stop: int, workers: int) -> None:
         for a in range(start, stop, 512):
             out = path / f"j{j}_{a:05}.tsv"
             check(not out.exists(), "existing batch")
-            rows = list(pool.imap(shot, ((j, i) for i in range(a, a + 512)), chunksize=8))
+            rows = list(pool.imap(shot, ((j, i, repair) for i in range(a, a + 512)), chunksize=8))
             box.write_table(out, rows)
             print(
                 j,
@@ -273,7 +434,7 @@ def batch(path: Path, j: int, start: int, stop: int, workers: int) -> None:
             )
 
 
-def gate(j: int, n: int, hits: int, unknown: int) -> Row:
+def gate(j: int, n: int, hits: int, unknown: int, repair: bool = False) -> Row:
     check(0 <= hits <= hits + unknown <= n and n > 0, "counts")
     factor = scale(j)
     k = factor * hits / n
@@ -282,7 +443,7 @@ def gate(j: int, n: int, hits: int, unknown: int) -> Row:
     ref = target(j)
     point = "slow" if k < ref / 3 else "fast" if k > 3 * ref else "inside"
     verdict = "indeterminate"
-    if n != SIZES[j]:
+    if n != (SIZES55 if repair else SIZES)[j]:
         verdict = "incomplete"
     elif lower > 3 * ref:
         verdict = "fast"
@@ -307,11 +468,13 @@ def gate(j: int, n: int, hits: int, unknown: int) -> Row:
     )
 
 
-def score(path: Path, out: Path) -> None:
+def score(path: Path, out: Path, repair: bool = False) -> None:
+    names, sizes, stem = (NAMES55, SIZES55, STEM55) if repair else (NAMES, SIZES, STEM)
     rates: list[Row] = []
     batches: list[Row] = []
     counts: list[Row] = []
-    for j, name in enumerate(NAMES):
+    cumulative: list[Row] = []
+    for j, name in enumerate(names):
         data: list[dict[str, str]] = []
         for file in sorted(path.glob(f"j{j}_*.tsv")):
             start = len(data)
@@ -319,10 +482,10 @@ def score(path: Path, out: Path) -> None:
             check(file.name == f"j{j}_{start:05}.tsv" and len(rows) == 512, "batch order")
             for i, row in enumerate(rows, start):
                 check(
-                    (int(row["j"]), int(row["i"]), int(row["seed"])) == (j, i, 520000000000000000 + j * 10000000 + i),
+                    (int(row["j"]), int(row["i"]), int(row["seed"])) == (j, i, address(j, i, repair)),
                     "address",
                 )
-                check(0 <= float(row["b_A"]) <= DISKS[j] and 0 <= 10 * int(row["peak"]) <= box.DEN, "bounds")
+                check(0 <= float(row["b_A"]) <= DISKS[j] and 0 <= 10 * int(row["peak"]) <= denominator(j), "bounds")
                 check(
                     row["status"]
                     in HITS[j]
@@ -331,7 +494,7 @@ def score(path: Path, out: Path) -> None:
                     "unrecognized outcome",
                 )
                 if row["status"] in ("miss", "launch_guard"):
-                    check(j == 0 and int(row["tick"]) == 0, "analytic")
+                    check(j in (0, 6, 7) and int(row["tick"]) == 0, "analytic")
                 else:
                     check(len(row["initial"]) == len(row["terminal"]) == 64 and int(row["tick"]) > 0, "receipt")
             batches.append(
@@ -346,7 +509,7 @@ def score(path: Path, out: Path) -> None:
             )
             data.extend(rows)
         n = len(data)
-        check(0 < n <= SIZES[j], "missing or excess shots")
+        check(0 < n <= sizes[j], "missing or excess shots")
         results = Counter(row["status"] for row in data)
         for label, count in sorted(results.items()):
             counts.append(
@@ -362,28 +525,33 @@ def score(path: Path, out: Path) -> None:
         good = [float(r["b_A"]) for r in data if r["status"] in HITS[j]]
         unknown = sum(results[s] for s in UNKNOWN)
         outer = sum(r >= DISKS[j] - 0.25 for r in good)
-        stats = gate(j, n, len(good), unknown)
+        stats = gate(j, n, len(good), unknown, repair)
         row_out = dict(
-            law=30,
+            law=33 if repair else 30,
             T=box.TEMP,
             channel=name,
-            order=3 if j == 0 else 2,
+            order=3 if j in (0, 6, 7) else 2,
             aperture=DISKS[j],
             n=n,
             **stats,
             outer_hits=outer,
             max_hit=max(good, default="-"),
             mean_E_kT=math.fsum(float(r["E_eV"]) for r in data) / (n * KT),
-            mean_volume=math.fsum((float(r["b_A"]) / DISKS[j]) ** (5 if j == 0 else 2) for r in data) / n,
-            peak_eV=max(int(r["peak"]) for r in data) / box.DEN,
+            mean_volume=math.fsum((float(r["b_A"]) / DISKS[j]) ** (5 if j in (0, 6, 7) else 2) for r in data) / n,
+            peak_eV=max(int(r["peak"]) for r in data) / denominator(j),
         )
         rates.append(row_out)
         print(row_out)
-        if j == 0:
+        if j in (0, 6, 7):
             for cut in (3, 4, 5):
-                print("cumulative", cut, sum(b0 <= cut for b0 in good), scale(j) * sum(b0 <= cut for b0 in good) / n)
+                hits = sum(b0 <= cut for b0 in good)
+                value = scale(j) * hits / n
+                print("cumulative", cut, hits, value)
+                cumulative.append(dict(channel=name, radius_A=cut, n=n, hits=hits, k=value))
+    if repair:
+        box.write_table(out / (stem + "cumulative.tsv"), cumulative)
     for key, table in (("rates", rates), ("outcomes", counts), ("batches", batches)):
-        box.write_table(out / (STEM + key + ".tsv"), table)
+        box.write_table(out / (stem + key + ".tsv"), table)
     print("overall", "PASS" if all(r["screen"] == "pass" and not r["outer_hits"] for r in rates) else "FAIL")
 
 
@@ -538,19 +706,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("beam", "score", "budget"))
     parser.add_argument("path", type=Path)
-    parser.add_argument("--stream", type=int, choices=range(6), default=0)
+    parser.add_argument("--stream", type=int, choices=range(8), default=0)
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--stop", type=int)
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--out", type=Path, default=src.ROOT)
+    parser.add_argument("--rm55", action="store_true")
     args = parser.parse_args()
     freeze()
-    if args.mode == "beam":
-        stop = SIZES[args.stream] if args.stop is None else args.stop
-        batch(args.path, args.stream, args.start, stop, args.workers)
-    elif args.mode == "score":
-        score(args.path, args.out)
+    if args.rm55:
+        box.freeze_55()
     else:
+        check(args.stream < 6, "RM-52 stream")
+    if args.mode == "beam":
+        stop = (SIZES55 if args.rm55 else SIZES)[args.stream] if args.stop is None else args.stop
+        batch(args.path, args.stream, args.start, stop, args.workers, args.rm55)
+    elif args.mode == "score":
+        score(args.path, args.out, args.rm55)
+    else:
+        check(not args.rm55, "use nitrogen_competition recombination")
         budget(args.path, args.out)
 
 

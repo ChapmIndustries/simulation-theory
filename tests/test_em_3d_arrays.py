@@ -114,3 +114,20 @@ def test_lower_guard_rejects_true_underflow(law: int) -> None:
         s.step()
     with pytest.raises(OverflowError):
         step_vacuum_arrays(fields, law)
+
+
+@pytest.mark.parametrize("law", LAWS_3D)
+def test_single_negative_face_overflows_backward_difference(law: int) -> None:
+    # With E=0, By is unchanged and Ez at x=1 receives 0 - INT64_MIN.
+    # Every other input word is zero. An int64 subtraction would wrap.
+    s = EMState3D.vacuum(3, 3, 2, law)
+    s.by[1][1][0] = -(1 << 63)
+    fields = tuple(np.array(g, dtype=np.int64) for g in s.grids()[:6])
+    with pytest.raises(OverflowError):
+        s.step()
+    with pytest.raises(OverflowError):
+        step_vacuum_arrays(fields, law)
+    assert all(a.tolist() == g for a, g in zip(fields, s.grids()[:6], strict=True))
+    # One unit inside the endpoint must produce an exact, representable value.
+    fields[4][1, 1, 0] += 1
+    assert step_vacuum_arrays(fields, law)[2][1, 1, 1] == (1 << 63) - 1

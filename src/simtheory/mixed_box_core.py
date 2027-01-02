@@ -32,6 +32,7 @@ from simtheory.contracts.reactive_md import (
     mixed,
     nitrogen_competition as nc,
     nitrogen_recombination as nr,
+    nitrogen_three_body as nt,
     screened_oxidation as so,
     transfer,
     zeldovich_surfaces,
@@ -67,7 +68,7 @@ def write_table(path: Path, rows: list[dict[str, object]]) -> None:
 def energy(f: mixed.Frame, ev: b.Evaluation) -> int:
     if nr.AR in f.species:
         unit = MASS[2] * nr.MASS[nr.AR]
-        check(f.species == (2, 2, nr.AR) and type(f) is nr.Frame, "Ar wire")
+        check(f.species == (2, 2, nr.AR) and type(f) in (nr.Frame, nt.Frame), "Ar wire")
         return 1024 * unit * ev.potential + sum(
             (unit // nr.MASS[e]) * (b.dot(r, r) + 2 * b.dot(r, k))
             for e, r, k in zip(f.species, f.p, ev.kick, strict=True)
@@ -115,7 +116,8 @@ def advance(
     n = len(f.x)
     check(0 < n <= 256 and 0 <= ticks <= PERIOD, "native extent")
     sp = (I * n)(*f.species)
-    repair = type(f) is nr.Frame
+    three_body = type(f) is nt.Frame
+    repair = type(f) is nr.Frame or three_body
     competition = type(f) is nc.Frame or repair
     flux = type(f) is ao.FluxFrame or competition
     labels = nc.marks if competition else ao.flux_marks if flux else mixed.marks
@@ -126,7 +128,7 @@ def advance(
     kick = (L * (3 * n))()
     wire = ct.create_string_buffer((ticks + 1) * 32)
     stat = (L * 10)()
-    stat[8] = 4 if repair else 3 if competition else 2 if flux else int(type(f) is so.ScreenedFrame)
+    stat[8] = 5 if three_body else 4 if repair else 3 if competition else 2 if flux else int(type(f) is so.ScreenedFrame)
     stat[6] = int(vacuum)
     errors: list[Exception] = []
 
@@ -156,7 +158,7 @@ def advance(
     child = replace(f, x=vectors(x, n), p=vectors(p, n), tick=f.tick + ticks)
     check(tuple(sp) == child.species == f.species and child.momentum() == f.momentum(), "atom or momentum mismatch")
     laws = (MIXED_CHEMISTRY, so.SCREENED_OXIDATION, ao.ACTIVATED_OXIDATION, nc.NITROGEN_COMPETITION,
-            nr.NITROGEN_RECOMBINATION)
+            nr.NITROGEN_RECOMBINATION, nt.NITROGEN_THREE_BODY)
     expected = laws[stat[8]].forces(child)
     check(vectors(kick, n) == expected.kick, f"accelerated kick at {child.tick}")
     raw = wire.raw[: 32 * (ticks + 1)]
@@ -301,6 +303,17 @@ def freeze_55() -> None:
         check(sha256(path.read_bytes()).hexdigest() == expected, "RM-55 pin")
 
 
+PIN_57 = "b680868d8a2e11c27c98ddea0d8989ef054a9b46cd5bb96c19651d8d477ca79a"
+PARENT_57 = "a9766fa0dfd577f257b076e01723a5214ecc6908418eff83788908a0596ffe16"
+
+
+def freeze_57() -> None:
+    freeze_55()
+    for key, expected in (("", PARENT_57), ("surface_", PIN_57)):
+        path = ROOT / f"runs/2027-01-02_rm57_{key}REGISTRATION.md"
+        check(sha256(path.read_bytes()).hexdigest() == expected, "RM-57 pin")
+
+
 PIN_G = "5eb83b1bde0e987b2afff6447b84a3f64a73e2eb7c87b88272e75717ccf09d51"
 PIN_G_PARENT = "19a6b1abb2ec19b3fd00ef0e27aa3567b7b36ae2c5d3eea57fe3fe549978c902"
 
@@ -345,7 +358,7 @@ def read_box(
     meta = json.loads((folder / "metadata.json").read_bytes())
     check(
         (meta["registration"], meta["tick"], meta["blocks"], meta["law"], meta["draw"])
-        == (PIN_55 if law == nr.LAW else PIN_G if law == nc.LAW else BOX_PIN if draw < 4 else PIN_E,
+        == (PIN_57 if law == nt.LAW else PIN_55 if law == nr.LAW else PIN_G if law == nc.LAW else BOX_PIN if draw < 4 else PIN_E,
             POINTS[-1], POINTS[-1] // 8, law, draw),
         "identity or duration",
     )
@@ -365,7 +378,7 @@ def read_box(
         audits.append(dict(law=law, draw=draw, **r))
     check(max(int(r["peak_abs_segment"]) for r in log) == meta["max_residual"], "peak")
     digest = hashes(folder)
-    if repaired and draw < 4 and law not in (nc.LAW, nr.LAW):
+    if repaired and draw < 4 and law not in (nc.LAW, nr.LAW, nt.LAW):
         with (ROOT / "runs" / (STEM_C + "receipts.tsv")).open(encoding="utf8") as stream:
             (old,) = (
                 r for r in csv.DictReader(stream, delimiter="\t") if (int(r["law"]), int(r["draw"])) == (law, draw)
@@ -379,7 +392,7 @@ def read_box(
         replay = "identical"
     if law == 25 and draw == (4 if repaired else 0):
         check(replay == "identical", "missing primary repeat")
-    if repaired and draw < 4 and law not in (nc.LAW, nr.LAW):
+    if repaired and draw < 4 and law not in (nc.LAW, nr.LAW, nt.LAW):
         replay = "pinned"
     keys = (
         "placement",

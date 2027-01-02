@@ -1,7 +1,9 @@
 """Independent checks of RM-52 off-ledger sampling, labels and stock accounting."""
 
 import math
+import random
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -145,3 +147,146 @@ def test_panel_closure_and_episode_balance() -> None:
         assert starts - ends - counts["NO", "tracking", "in_gap"] == int(row["NO"])
         live_n2 = sum(v for (product, k, _), v in counts.items() if product == "N2" and k == "live")
         assert 2 * (live_n2 - 32) == int(row["net_N2_atoms"])
+
+
+def test_ternary_registered_flux_draws() -> None:
+    # The registered stream includes analytic misses. Check the inverse
+    # five-ball CDF, not just the range of radii conditional on launching.
+    for i in range(64):
+        seed = 520000000000000000 + i
+        _, radius, energy, _ = r.ternary(seed)
+        rng = random.Random(seed)
+        for _ in range(6):
+            rng.gauss(0, 1)
+        expected = rng.gammavariate(7 / 2, box.KT)
+        for _ in range(6):
+            rng.gauss(0, 1)
+        assert math.isclose(energy, expected, rel_tol=1e-13)
+        assert math.isclose((radius / 5) ** 5, rng.random(), rel_tol=1e-13)
+
+
+def test_earliest_incoming_crossing(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Collinear line: atoms 0 and 1 have opposite velocities. Atom 2
+    # stays at -8/sqrt(6) Å. All three pairs cross the contact sphere.
+    class Line:
+        def __init__(self, seed: int) -> None:
+            self.draws = iter((1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0))
+
+        def gauss(self, mean: float, sigma: float) -> int:
+            return next(self.draws)
+
+        def gammavariate(self, shape: float, scale: float) -> float:
+            return scale
+
+        def random(self) -> float:
+            return (4 / 5) ** 5
+
+    with monkeypatch.context() as patch:
+        patch.setattr(r.random, "Random", Line)
+        f, radius, _, status = r.ternary(520000000000000000)
+    assert f is not None and status == "" and math.isclose(radius, 4)
+    assert abs(f.x[2][0] - r.MID + 8 * r.Q / math.sqrt(6)) <= 1
+    assert abs(f.x[0][0] - f.x[2][0] + 2.55 * r.Q) <= 2
+    assert f.x[0][0] < f.x[2][0] < f.x[1][0]
+    assert f.p[0][0] > f.p[2][0] > f.p[1][0]
+    assert f.momentum() == r.b.ZERO
+    assert not r.mixed.neighbours(f.box, f.x)
+
+
+# Stream, bonds, fragment containing atom 0, label, credited. Both
+# hydrogens in H2 can transfer, and either H can survive in HNO.
+@pytest.mark.parametrize(
+    "j,bonds,left,label,hit",
+    [
+        (1, ((0, 1),), (0, 1), "NH+H", True),
+        (1, ((0, 2),), (0, 2), "NH+H", True),
+        (2, ((0, 2),), (0, 2), "N+H2", True),
+        (2, ((0, 1),), (0, 1), "exchange", False),
+        (3, ((0, 1),), (0, 1), "NO+H", True),
+        (3, ((0, 2),), (0, 2), "N+OH", False),
+        (4, ((0, 2), (1, 3)), (0, 2), "NO+H2", True),
+        (4, ((0, 1), (0, 3)), (0, 1, 3), "N+H2O", True),
+        (4, ((0, 2), (1, 2)), (0, 1, 2), "H+HNO", True),
+        (4, ((0, 2), (2, 3)), (0, 2, 3), "H+HNO", True),
+        (4, ((0, 1), (0, 2)), (0, 1, 2), "H+HON", False),
+        (4, ((1, 2), (2, 3)), (0,), "O+NH2", False),
+        (4, ((0, 3), (1, 2)), (0, 3), "exchange", False),
+        (5, ((0, 1),), (0, 1), "NO+H", True),
+        (5, ((0, 2),), (0, 2), "NH+O", False),
+    ],
+)
+def test_binary_products(
+    j: int, bonds: tuple[tuple[int, int], ...], left: tuple[int, ...], label: str, hit: bool
+) -> None:
+    species = r.LEFT[j] + r.RIGHT[j]
+    n = len(species)
+    # Supply the explicit graph to the real COM and separation checks.
+    x = tuple(((8 if k in left else 18) * r.Q, (10 + k) * r.Q, r.MID) for k in range(n))
+    p = tuple((len(left) - n if k in left else len(left), 0, 0) for k in range(n))
+    f = nc.Frame(26 * r.Q, species, x, p)
+    assert f.momentum() == r.b.ZERO
+    assert r.binary_exit(j, f, bonds) == label
+    assert (label in r.HITS[j]) is hit
+    approaching = replace(f, p=tuple((-v, 0, 0) for v, _, _ in p))
+    assert r.binary_exit(j, approaching, bonds) == ""
+
+
+def test_portable_wire_preserves_receipts() -> None:
+    row = dict(
+        j="0",
+        i="1",
+        seed="41",
+        b_A="2.1234567885",
+        E_eV="0.1234567895",
+        initial="-",
+        tick="0",
+        peak="0",
+        terminal="-",
+        status="miss",
+    )
+    expected = (
+        b"j\ti\tseed\tb_A\tE_eV\tinitial\ttick\tpeak\tterminal\tstatus\n"
+        b"0\t1\t41\t2.123456788\t0.123456790\t-\t0\t0\t-\tmiss\n"
+    )
+    assert r.portable_batch([row]) == expected
+    assert row["b_A"] == "2.1234567885" and row["E_eV"] == "0.1234567895"
+    near = dict(row, b_A="2.1234567880000001", E_eV="0.1234567899999999")
+    assert r.portable_batch([near]) == expected
+    for key in row:
+        replacement = "1.00000001" if key in ("b_A", "E_eV") else "changed"
+        assert r.portable_batch([{**row, key: replacement}]) != expected
+    with pytest.raises(ArithmeticError, match="scalar"):
+        r.portable_batch([dict(row, E_eV="NaN")])
+
+
+def test_score_emits_separate_manifests(tmp_path: Path) -> None:
+    # Score real 512-address prefixes with synthetic receipts. Rounding the
+    # first hit before scoring would move it into the outer annulus.
+    for j in range(6):
+        rows = [
+            dict(
+                j=j,
+                i=i,
+                seed=520000000000000000 + j * 10000000 + i,
+                b_A=r.DISKS[j] - 0.25000000001,
+                E_eV=0.456789123045,
+                initial="a" * 64,
+                tick=2048,
+                peak=0,
+                terminal="b" * 64,
+                status=r.HITS[j][0] if not i else "return",
+            )
+            for i in range(512)
+        ]
+        box.write_table(tmp_path / f"j{j}_00000.tsv", rows)
+    r.score(tmp_path, tmp_path)
+    raw, portable, rates = (
+        src.read(tmp_path / (r.STEM + k + ".tsv")) for k in ("batches", "batches_portable", "rates")
+    )
+    assert len(raw) == len(portable) == len(rates) == 6
+    for a, b, rate in zip(raw, portable, rates, strict=True):
+        f = tmp_path / a["file"]
+        assert a["sha256"] == src.digest(f) != b["sha256"]
+        data = r.portable_batch(src.read(f))
+        assert b == dict(a, size=str(len(data)), sha256=sha256(data).hexdigest())
+        assert rate["hits"] == "1" and rate["outer_hits"] == "0"

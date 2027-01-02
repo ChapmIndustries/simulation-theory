@@ -4,18 +4,25 @@ An educational physics simulator in which space is represented by accounts, matt
 
 Code, experiments and interactive explorer: [ChapmIndustries/simulation-theory](https://github.com/ChapmIndustries/simulation-theory)
 
-**White paper v1.0.73** · 2027-01-02 · [Roadmap v1.9.59](ROADMAP.md) · [Changes since v1.0.72](#changes-since-last-version) · [Experiment index](#experiment-index)
+**White paper v1.0.74** · 2027-01-02 · [Roadmap v1.9.60](ROADMAP.md) · [Changes since v1.0.73](#changes-since-last-version) · [Experiment index](#experiment-index)
 
 ## Changes since last version
 
-**How much energy must two ions lose to stay together?** In our test they needed to lose more than 0.350 millielectronvolts. When the surrounding field occupied a plane, they lost enough. In a volume they lost only about 0.080 millielectronvolts before [crossing the escape barrier at tick 299](#why-did-the-pair-escape-in-three-dimensions). The field carried a wave in both cases.
+**How can two pairs lose almost the same energy and meet different fates?** Launch each pair 0.085 millielectronvolts above the head-on escape barrier. Each loses about 0.080 millielectronvolts. At tick 358 one crosses the boundary and the other turns back. The difference is the direction of approach. To tell which pair stayed together, follow the motion.
 
-- **[RM-49b PASS](#which-field-should-a-new-run-use).** We recommend LatticeEM3D v0.2 for new 3D field runs. The magnetic flux through each closed cell stays in balance if it starts in balance. Rounding can still change the energy.
-- **[RM-50 FAIL on capture](#why-did-the-pair-escape-in-three-dimensions).** ChemistryEM3D v0.1 used the original 3D field. A separate driven charge radiated nearly the predicted power. The free pair escaped despite the successful radiation test.
-- **[RM-51 FAIL on barriers](#how-high-is-the-barrier-for-ammonia).** The rule put the barrier for removing H from ammonia 26.47 kcal/mol too high. Separately, [Grok PF](#why-keep-law-31-out-of-mixtures) found that the calculated energy can drop simply because an approaching molecule switches off the HOCO correction. **Do not use law 31 in mixed boxes.**
-- **[RM-52 FAIL on rates](#what-removed-the-free-nitrogen).** Nitrogen atoms became scarce in the mixtures. Three of six isolated reactions were too slow, including both directions of hydrogen exchange. We still need to learn what keeps so many nitrogen atoms bound in a crowded box.
+- **[RM-53 PASS](#when-do-two-ions-stay-together).** A 3D forecast correctly classified nine captures and nineteen escapes. The two ions kept their assigned charges and remained within one grid cell. [QF’s self-force finding](#can-an-ion-push-itself) limits what we can infer about more widely separated ions.
+- **[RM-54 FAIL](#what-did-law-32-fix).** The energy barrier for taking H from ammonia fell from 41.67 to 14.41 kcal/mol against a target of 15.20. Law 32 still lacks verified paths for several reactions.
+- **[RM-55 FAIL](#did-law-33-leave-enough-free-nitrogen).** The old rule made it too hard for H and NH to produce N and H₂. Law 33 allowed that reaction in the sample. Nitrogen recombination with a third N atom remained too slow, and both complete groups missed the nitric oxide target.
 
-[What molecules form today](#what-molecules-form-today) · [Rules and branches](#which-chemistry-rule-was-used) · [3D models](#what-remains-open-in-three-dimensions) · [Next tests](#what-remains-to-be-tested) · [Edition record](#changes-in-v1073)
+[Products](#what-molecules-form-today) · [Branches](#which-chemistry-rule-was-used) · [3D models](#what-remains-open-in-three-dimensions) · [QF and QG reviews](#what-did-qf-and-qg-review) · [Next tests](#what-remains-to-be-tested) · [Edition record](#changes-in-v1074)
+
+## What the 3D universe can do today
+
+**Send a flash across a box.** A driven charge can send out a wave. On the measured line, doubling the distance roughly halved the field amplitude. In [version 0.2](#which-field-should-a-new-run-use), magnetic flux leaving each small cube exactly balances the flux entering it if the two balance at the start. That is what **div B = 0** means. We measure energy separately because rounding can change it.
+
+**Follow two ions.** A positive and a negative hydrogen ion can approach at an angle, pass close together and swing back for another close pass. The [capture test](#when-do-two-ions-stay-together) watches for escape through a fixed time. The ions keep their charges throughout. This rule cannot turn them into a neutral hydrogen molecule.
+
+**Watch atoms change partners.** The [3D atom model](#what-molecules-form-today) can make molecular hydrogen, water, carbon dioxide and nitric oxide. A separate rule fitted to methane and ammonia produced both. These are different experiments. In [one set of collisions](../runs/2027-01-02_rm55_outcomes.tsv), all 402 reactions counted between NH and OH made water and a nitrogen atom. None produced nitroxyl (HNO) and a hydrogen atom. A rarer route could be missed in a sample this size.
 
 > **The idea in one minute**
 >
@@ -191,6 +198,8 @@ In a [separate field test](#what-can-a-sample-of-field-cells-tell-us), a checker
 Sound speed and several directional properties matched predictions. An initial **channel-flow batch** (a group of runs simulating fluid flowing between parallel walls) failed its registered test. A registered rerun passed.
 
 [Light now propagates through a volume on the ledger](#how-will-the-ledger-handle-light-in-three-dimensions). The field strength from a short dipole pulse fell approximately as the inverse of distance along the measured ray. A separate replay verified 1,000 blocks with mobile charges. The model has no inertia for these charges, so it cannot predict when two ions bind. The [separate coupled experiment](#why-did-the-pair-escape-in-three-dimensions) gives the ions mass and follows their energy through a close encounter.
+
+[ChemistryEM3D v0.2](#when-do-two-ions-stay-together) combines the flux-preserving field with moving ions. Its close-pair test gives us a finite capture window. An [unphysical push on an off-centre ion](#can-an-ion-push-itself) limits the interpretation of general trajectories.
 
 A [new model of atoms](#atoms-and-molecules) lets pairs form and split. [Two different starts](https://github.com/ChapmIndustries/simulation-theory/blob/2864ae48a46026c9decdc298adcf6996fdba89e1/runs/2026-12-28_reactive_md_hydrogen.md?plain=1#L30-L51) led to much the same average number of pairs. Both missed the prediction. [Counting only close pairs](../runs/2026-12-28_reactive_md_rm2.md#hydrogen-at-fixed-total-energy) left out energy carried by nearby atoms that still attracted each other.
 
@@ -1099,6 +1108,10 @@ Exact divergence gives no general energy or wave accuracy bound. For example, wi
 
 **Which version did the independent program check?** The [clean-room implementation](../impl/lattice_em_3d_ref.py) agreed on the successors and endpoint roots of **2,048 v0.1** starts, half of them charged. For **v0.2**, a separate integer calculation matched the energy and face-count traces. The [targeted tests](../experiments/rm49_mutants.py) detected all 40 deliberate changes in that suite. [PF’s review](#what-did-pf-and-pg-review) tried a different set.
 
+**[QB · the weak-field comparison](../runs/2027-01-02_qb.md).** Start both rules with the same electric field derived from a random potential bounded by 2¹⁰, and zero magnetic field. On a 10 × 9 × 8 grid the largest absolute local div B under v0.1 was 24 at tick 100 and 203 at tick 5,000. It peaked at 217. Under v0.2 every one of 3,600,720 site checks, including the initial state, gave zero. The signed sum over the box was zero for both rules. This is why checking a single total would miss the problem.
+
+At this amplitude the largest relative change in staggered energy was 0.173% under v0.1 and 0.425% under v0.2. Both ended within 0.1% of the start, so checking just the end would miss both excursions. These are observations from one weak start. The high-amplitude RM-49b verdict stands.
+
 ##### Why did the pair escape in three dimensions?
 
 **[PA · RM-50 FAIL on capture](../runs/2027-01-02_rm50.md).** [ChemistryEM3D v0.1](contracts/CONTRACT_ChemistryEM3D_v0.1.md), `0x454D000A`, couples moving ions to the **LatticeEM3D v0.1** field update. Each ion carries its assigned charge as it moves. Moving that charge supplies electric current on nearby grid edges. The field then acts back on the ions. [The coupled model](../src/simtheory/contracts/chemistry_em_3d.py) allows three spatial coordinates. In this encounter the centres moved head-on along a single axis within a plane. The wave could leave the plane. The experiment did not vary the sideways offset.
@@ -1118,7 +1131,38 @@ A wave in a volume spreads over a sphere whose area grows as distance squared. I
 
 The pair entered H–H contact at tick 153 and reached its inner turn at 181. The continuum estimate put an outward crossing at 298.68. Tick **299** fell within the conditional window of 252–348. The ions passed the barrier instead of turning back. The primary test required an outer turn more than 0.175 meV below the barrier, more than 0.350 meV through the detector by that turn, a further inner turn and no recrossing through tick 720. They regained the launch separation at tick 366. Peak closed energy error was **0.003950 meV**, below the **0.010 meV** limit. Count the full field energy, kinetic energy and short-range potential once each. Adding the static field contribution again would double count it.
 
-**How close was capture?** With the excess reduced to **0.040 meV**, the first outer turn came at tick 354, only 0.039918 meV below the barrier. There was no outward recrossing through tick 720. This unscored control reached less than the 0.175 meV depth required of the main pair. The primary verdict stands. The formal charges, bias, neutral H–H potential, finite periodic volume and possible late wave returns limit the interpretation. Neither run establishes permanent binding or neutral H₂ production. [RM-53](#what-remains-open-in-three-dimensions) will test how the boundary moves with launch energy and offset.
+**How close was capture?** With the excess reduced to **0.040 meV**, the first outer turn came at tick 354, only 0.039918 meV below the barrier. There was no outward recrossing through tick 720. This unscored control reached less than the 0.175 meV depth required of the main pair. The primary verdict stands. The formal charges, bias, neutral H–H potential, finite periodic volume and possible late wave returns limit the interpretation. Neither run establishes permanent binding or neutral H₂ production. [RM-53](#when-do-two-ions-stay-together) tested the boundary with its own criterion.
+
+##### When do two ions stay together?
+
+**[QA · RM-53 PASS](../runs/2027-01-02_rm53.md).** Imagine watching only the distance between H⁺ and H⁻. It falls, reaches a minimum and rises. If it crosses the escape boundary on the way back out, the pair has escaped. If it turns inside and falls again, we wait for another minimum and keep watching for escape.
+
+The [local registration](../runs/2027-01-02_rm53_REGISTRATION.md) requires an H–H bond before the first outward turn, the sequence **inner turn → outer turn → second inner turn**, and separation strictly below the saddle radius from the first inner turn through tick 720. A post-entry outward recrossing counts as escape. An ambiguous outcome would fail the boundary check. No launch was ambiguous. This definition drops the old depth margin of 0.175 meV, which exceeds the predicted head-on loss. The earlier experiment keeps its original verdict.
+
+The [coupled rule](contracts/CONTRACT_ChemistryEM3D_v0.1.md#v02--shared-edge-faraday-law-and-unrestricted-flight) uses `EDGE_CURL` (`0x454D000B`) with LatticeEM3D v0.2 (`0x454D0009`). The pair starts 109/64 Å apart along x in the central cell of a periodic cube. A uniform electric bias favours separation. We tilt the opposite incoming momenta while keeping the starting positions fixed. The impact parameter *b* is how far the ions would miss each other if they travelled straight. Energies are launch excesses above the prepared **axial** barrier. On the 128³ grid the saddle radius is about 1.61214 Å.
+
+| [Primary grid](../runs/2027-01-02_rm53_summary.tsv) | b, Å | Forecast, meV | Last capture, meV | First escape, meV | Captures / 7 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Head-on X | 0 | 0.074889 | 0.060 | 0.085 | 2 |
+| Tilt toward Y | 0.015625 | 0.077623 | 0.060 | 0.085 | 2 |
+| Tilt toward Z | 0.015625 | 0.077623 | 0.060 | 0.085 | 2 |
+| Tilt toward Y and Z | 0.031250 | 0.089430 | 0.085 | 0.115 | 3 |
+
+The forecast classified all **9 captures and 19 escapes** correctly. The largest factor between a measured endpoint and its prediction was about **1.29** (upper bound 1.2938, limit 2). These are brackets between sampled energies. Y and Z are paired rotations. The four selected 192³ launches agreed in class and first decision tick. The [matched planar pair](../runs/2027-01-02_rm53_planar.json) at 0.350 meV turned at tick 293. The 3D pair crossed outward at 299. Each started the same energy above its own barrier, with different momentum.
+
+**Why the two 0.085 meV launches differed.** Both reached a decision at tick 358. X crossed outward after losing 0.079656 meV. YZ turned inside after losing 0.079661 meV and came closest again at tick 503. Its estimated energy at the outer turn was still **0.005339 meV above** the axial barrier. Off axis, the bias can turn the trajectory and the diagnostic energy uses an approximate static field. An energy cut at the head-on barrier would misclassify this pair.
+
+**What the wave accounts for.** The [forecast](../experiments/rm53.py) treats the pair as a coherent dipole and scales the Larmor power by the earlier measured factor 0.96. The integer dynamics impose no extra energy loss. The measured diagnostic losses on the small cube were 5.90–6.81% above prediction despite the correct classifications. At YZ and 0.040 meV even the continuum calculation with radiation switched off predicted confinement. This control does not isolate radiation in the lattice.
+
+**What is exact.** All 16,513 stored 3D boundaries across 16,481 steps had zero magnetic divergence and zero electric divergence **minus signed charge**. Work, continuity and momentum including support balanced. Peak absolute closed energy drift stayed below 0.004137 meV against a 0.010 meV limit. The accounting records the residual. It does not remove it.
+
+Periodic waves can return before tick 720. The charges stay fixed, the short-range potential is for neutral H–H and there is no magnetic kick. These launches establish a finite capture window for this model. They do not measure a lifetime, a neutral H₂ production rate or a cross section in open space.
+
+##### Can an ion push itself?
+
+**Yes, spuriously, in the present coupling.** To move an ion we read the [electric field on the links of its home cell](contracts/CONTRACT_ChemistryEM3D_v0.1.md#local-update). This operation is called a gather. The ion’s own field can contribute an unbalanced kick when the ion is away from the centre. [Grok QF](reviews/REVIEW_QF_Grok_2027-01-02c.md) reported a lone-ion self-force as large as **0.06 C** in the model’s impulse units, roughly three times the Coulomb force at two cells. Here C is the [contract scale](contracts/CONTRACT_ChemistryEM3D_v0.1.md#boundary) `2Ug/A`. An opposite-charge pair at 1.25 cells repelled.
+
+QF reported that this issue did not affect the symmetric RM-50 pair inside one cell. The v0.2 field change preserves the same gather. RM-53 also kept both ions in the central cell. The restricted result remains useful, but neither exact divergence nor a balanced support account establishes correct forces for arbitrary positions. **This limitation remains open at `51818d7`.** [RA](#what-remains-to-be-tested) is to test a matched distribution and gather, measure attraction across cells and repeat the capture panel. Any change in the window must be reported under the new rule.
 
 ##### Where did the energy go when one packet turned?
 
@@ -1839,15 +1883,16 @@ Seven of the 15 settings repeat XB-8 on the small grid. The eight marked **Explo
 
 [The field](#which-field-should-a-new-run-use) and [the moving pair](#why-did-the-pair-escape-in-three-dimensions) have separate rules. Choosing one never silently upgrades the other.
 
-| Model at `33ca732` | Spatial scope | Next test |
+| Model at `51818d7` | Spatial scope | Next test |
 | --- | --- | --- |
 | [LatticeEM3D](contracts/CONTRACT_LatticeEM3D_v0.1.md) | Both versions use a volume. v0.2 keeps the original magnetic divergence exactly. | Choose v0.2 for new runs. Compare weak fields and directions beyond the measured ray. |
 | [LatticeEM](contracts/CONTRACT_LatticeEM_v0.1.md), plasma variants, [coupled walks](../src/simtheory/contracts/coupled_block.py) and [FHP-I gas](../src/simtheory/contracts/lattice_gas.py) | Planar grids, with some experiments on lines and rings. | Retain these as controls. Test reduction for each proposed extension separately. |
 | [ReactiveMD](../src/simtheory/contracts/reactive_md/__init__.py) | Standalone atoms already move in three dimensions. | Check chemical forces and reaction rates independently of the field tests. |
 | [ChemistryEM and SUBCYCLE32](../src/simtheory/contracts/chemistry_em.py), `0x454D0006` and `0x454D0007` | Planar capture including [RM-45c](#what-changed-at-the-resistive-boundary). | Keep planar controls at matched launch excess. |
-| [ChemistryEM3D v0.1](contracts/CONTRACT_ChemistryEM3D_v0.1.md), `0x454D000A` | [Head-on escape in a volume](#why-did-the-pair-escape-in-three-dimensions) with the original field stencil. | Test fully three-dimensional encounters using the shared-edge field. |
+| [ChemistryEM3D v0.1](contracts/CONTRACT_ChemistryEM3D_v0.1.md), `0x454D000A` | [Head-on escape in a volume](#why-did-the-pair-escape-in-three-dimensions) with the original field stencil. | Replay with v0.1. The default coupled rule still selects it. |
+| [ChemistryEM3D v0.2](contracts/CONTRACT_ChemistryEM3D_v0.1.md#v02--shared-edge-faraday-law-and-unrestricted-flight), `0x454D000B` | [Three-axis approach](#when-do-two-ions-stay-together) within one cell with field `0x454D0009`. | Check the [self-force](#can-an-ion-push-itself) and the effect of changing the impact parameter at fixed energy. |
 
-**QA · planned ChemistryEM3D v0.2 and RM-53.** Use a distinct ruleset (`0x454D000B`) for the shared-edge coupling. Vary energy and impact parameter, the sideways distance by which the incoming paths would miss each other. Include offsets out of the original plane. Before running, use the 3D radiation estimate with the measured 0.96 calibration to predict the capture boundary. Test agreement within a factor of two in energy. Compare matched planar cases. Track closed energy drift and require exact electric and magnetic balance every tick. Preserve v0.1 replay.
+The [implementation](../src/simtheory/contracts/chemistry_em_3d.py) rejects mismatched field and ion rules. Both versions can move ions in three directions. RM-50 restricted the launch. RM-53 included a trajectory with all three velocity components nonzero.
 
 **Fluid and gravity.** Two approaches to a 3D fluid remain proposals.
 
@@ -2154,6 +2199,9 @@ The tracer's identity is a bookkeeping convention, not a new physical law.
 | Nitrogen ended up in N₂, NH and NO | [Twelve law 30 boxes](#what-removed-the-free-nitrogen) ended with 45 more N₂, 40 more NH and 41 more NO in total. | Two groups had too little NO. Three of six isolated reaction rates were too low. NH has one hydrogen atom. Ammonia has three. |
 | H₂ stayed intact next to HOCO | [Review of law 31](#why-keep-law-31-out-of-mixtures) found an artificial energy minimum. | Exclude this arrangement from claims about new molecules. Keep law 31 out of mixtures. |
 | Two charged hydrogen particles touched and separated | [RM-50](#why-did-the-pair-escape-in-three-dimensions) followed them past the barrier in a 3D field. | The main pair escaped. The calculation keeps both charges fixed and gives no yield of neutral H₂. |
+| Charged particles returned for a second close pass | [RM-53](#when-do-two-ions-stay-together) saw nine pairs stay inside the barrier through tick 720. | Finite capture. The experiment tracked the same two ions throughout. |
+| Hydrogen transferred between N + H₂ and H + NH | [Law 33](#did-law-33-leave-enough-free-nitrogen) gave products in both directions. | The short samples leave the rates unverified. Both full groups missed their NO target. |
+| Hydrogen approached HOCO without a new bond | [Law 32](#what-did-law-32-fix) retained an off-plane attraction with H₂ intact. | This was a search for low energy starting from prepared fragments. It gives no evidence of acid formation. |
 
 The [roadmap table](ROADMAP.md#what-molecules-form-today) lists the individual rules, starting conditions and decisions, including tests that began with an already assembled molecule.
 
@@ -2171,8 +2219,8 @@ Each experiment records the force rule it runs. Rules 24 and 25 explore competin
 | 29 | [`ABSTRACTION`](#what-did-fitting-the-methane-barriers-change) | `0x434D001C` | **Experimental, PR 151.** Fits three methane barriers on law 28. No partner passed both kinetic checks. |
 | 30 | [`NITROGEN_COMPETITION`](../src/simtheory/contracts/reactive_md/nitrogen_competition.py) | `0x434D001D` | **Experimental, in this tree.** Alters N + NO encounters on law 25. [OA](../runs/2027-01-02_oa.md) reproduced the [mixed-gas failure](#did-slower-no-loss-restore-the-count). |
 | 31 | [`CO_ENTRY`](../handoff/patches/OB_2027-01-02a/0001-Land-OB-law-31-CO_ENTRY-0x434D001E-fixes-law-28-HOCO.patch) | `0x434D001E` | **Experimental on PR 151. Do not use in mixed boxes.** The [isolated fit](#what-did-the-co-entry-repair-change) fails on [outside contact](#why-keep-law-31-out-of-mixtures). |
-| 32 | Proposed correction to the law 28 binding model | `0x434D001F` | **Planned, QC / RM-54.** Test [HOCO and acid binding](#why-keep-law-31-out-of-mixtures) alongside barrier transfer. |
-| 33 | Conditional nitrogen correction | `0x434D0020` | **Proposed only if the diagnosis warrants it, QE / RM-55.** Test [N–H exchange and N₂ stabilization](#what-removed-the-free-nitrogen) on the law 30 branch. |
+| 32 | [`VALENCE_SCREEN`](../handoff/patches/QC_2027-01-02c/0001-Land-QC-law-32-VALENCE_SCREEN-experimental-RM-54-reg.patch) | `0x434D001F` | **Experimental, PR 151 patch.** Screens competing contacts at HOCO and adds a shared-H term for nitrogen. [RM-54 failed](#what-did-law-32-fix) on saddle coverage. |
+| 33 | [`NITROGEN_RECOMBINATION`](../src/simtheory/contracts/reactive_md/nitrogen_recombination.py) | `0x434D0020` | **Experimental, in this tree.** Extends law 30 with a changed NH well, a transfer term and a penalty for sharing N between two neighbours. [RM-55 failed](#did-law-33-leave-enough-free-nitrogen) on recombination and NO counts. |
 
 The [PR 151 chamber note](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/runs/2027-01-01_nature_chamber.md) uses the earlier number 24 and filenames containing `v24` for the valence experiment. Its [contract](https://github.com/ChapmIndustries/simulation-theory/blob/769fa898d611b0726d5f98d76c1bc491acd23515/docs/contracts/CONTRACT_ValenceChemistry_v0.1.md) and code now assign **27** to that rule. In this table **24** always means screened oxidation. The chamber results come from [PR 151](https://github.com/ChapmIndustries/simulation-theory/pull/151), separate from [the January collection](https://github.com/ChapmIndustries/simulation-theory/tree/2f767ae5e748753e37160d61c29568ce02d87796).
 
@@ -2191,6 +2239,8 @@ The [PR 151 chamber note](https://github.com/ChapmIndustries/simulation-theory/b
 | PR 151 at `8210ea0` plus the [OB patch](../handoff/patches/OB_2027-01-02a/0001-Land-OB-law-31-CO_ENTRY-0x434D001E-fixes-law-28-HOCO.patch) | Apply this patch once with `git am` on that revision. It contains the law 31 implementation, both RM-48 plans, run note, tables, replay driver and tests. Law 31 follows law 29 on this branch. Law 30 extends law 25 separately. |
 | Collection at `33ca732` | [RM-49b](../runs/2027-01-02_rm49b.md), [RM-50](../runs/2027-01-02_rm50.md) and [RM-52](../runs/2027-01-02_rm52.md) run here. The [RM-51 material](../handoff/patches/PC_2027-01-02b/0001-Land-PC-RM-51-held-out-barrier-panel-on-laws-28-29-3.patch) is a patch. |
 | PR 151 at `b1fdb71` | Law 31 is already present from `8a291ae`. Apply only the [PC patch](../handoff/patches/PC_2027-01-02b/0001-Land-PC-RM-51-held-out-barrier-panel-on-laws-28-29-3.patch) for the RM-51 driver, three plans, report, seven tables and tests. The earlier OB patch belongs to the older checkout above. |
+| Collection at `51818d7` (PR 160) | [RM-53](../runs/2027-01-02_rm53.md), [QB](../runs/2027-01-02_qb.md) and [RM-55](../runs/2027-01-02_rm55.md) are live. [Claude’s verification](reviews/VERIFY_QA-QE_Claude_2027-01-02.md) identifies the patch and replay scope. |
+| PR 151 at `f887380` | This checkout already contains PC. Apply the [QC patch](../handoff/patches/QC_2027-01-02c/0001-Land-QC-law-32-VALENCE_SCREEN-experimental-RM-54-reg.patch) once here to obtain law 32, the RM-54 report, registrations, tables and tests. Law 33 belongs to the separate nitrogen branch. |
 
 #### What the valence law can and cannot do yet
 
@@ -2370,7 +2420,7 @@ The isolated HOCO correction includes roughly +5.0 eV from replacing pair intera
 | H–COOH separation energy | 7.57 eV | Reviewer’s comparison ≈4.3 eV |
 | CH₃–COOH separation energy | 7.34 eV | Reviewer’s comparison ≈4.1 eV |
 
-These are review findings. The acid comparisons are approximate. The [planned RM-54 test](#what-remains-to-be-tested) needs independent thermochemical references with consistent energy conventions. The earlier RM-48 result still describes its prepared geometries. Its success does not clear the rule for reactions in a mixture.
+These are review findings. The acid comparisons are approximate. [RM-54](#what-did-law-32-fix) used gas-phase enthalpies as proxies for the two bond depths. The earlier RM-48 result still describes its prepared geometries. Its success does not clear the rule for reactions in a mixture.
 
 #### How high is the barrier for ammonia?
 
@@ -2388,6 +2438,23 @@ Three starts reached a connected saddle at **41.672 kcal/mol**, against the froz
 The lower bounds divide the known errors by eight. Missing connections leave the full saddle means unknown. The extra interior and recovery searches did not change that decision. Two water directions share a saddle, earlier work had tested the ethane examples and the CO target informed the design. Treating all eight rows as independent blind trials would overstate the evidence. These are static classical barriers. They give no observed rates.
 
 **Why did the methane correction miss ammonia?** At the constrained ammonia peak the two bonds competing for the moving H lose 49.184 kcal/mol in attraction. Forming the new pair gains 7.771 and donor strain costs 0.266, giving **49.184 − 7.771 + 0.266 = 41.679 kcal/mol**. This diagnostic evaluates one geometry. The cost comes from law 28. Laws 29 and 31 add zero there. The carbon-specific term in law 29 lowers analogous carbon peaks by about 26.95 kcal/mol. A repair to the HOCO switch alone would leave the ammonia problem unexplained.
+
+#### What did law 32 fix?
+
+**[QC · RM-54 FAIL](../handoff/patches/QC_2027-01-02c/0001-Land-QC-law-32-VALENCE_SCREEN-experimental-RM-54-reg.patch).** Experimental `VALENCE_SCREEN` changes how neighbouring atoms compete for the HOCO correction and adds stabilization for a hydrogen shared along N–H–H. The [patch on PR 151](#which-chemistry-rule-was-used) keeps the law 28 pair calculation, law 29 terms and law 31 treatment of entry to CO. The earlier misses were known during development.
+
+| Static comparison | Law 31 | Law 32 | Reference or limit |
+| --- | ---: | ---: | ---: |
+| NH₃ + H → NH₂ + H₂ saddle, kcal/mol | 41.672 | 14.410 | 15.20 |
+| H–COOH depth, eV | 7.567 | 4.228 | 4.272 |
+| CH₃–COOH depth, eV | 7.341 | 4.036 | 4.094 |
+| Lowest freely relaxed H₂ approach to HOCO on the original grid, eV | −3.377 | −0.0104 | ≥ −0.100 |
+
+For ammonia, the new term lowers the energy at the new constrained peak by 26.54 kcal/mol. There is no HOCO group in this reaction. For the acids the comparison uses gas-phase enthalpies at 298.15 K as proxies for static well depths. Both targets informed development. The separate eight-molecule atomization test gave a mean absolute percentage error of 4.589% against a 5% limit, with a 13.73% error for cyanogen.
+
+**Why the barrier test failed.** A maximum on a chosen path can be bypassed. To count a saddle, check for one unstable direction and follow both downhill paths to the required bond patterns. In the requested set the constrained paths averaged 2.545 kcal/mol absolute error, but only **5/8** saddle connections were verified. In the set outside the original fit the path error averaged 3.933 and **3/8** connections were verified. Both sets required eight connections and a mean absolute saddle error at most 3 kcal/mol. Neither full mean can be calculated. Extra searches recovered no missing connection.
+
+**Why the flat contact grids missed a well.** Starting all the atoms in a plane can keep them there by symmetry. The primary H and H₂ approaches passed. A separate restart from the old H₂ encounter reached an unstable planar arrangement 0.256 eV below separated fragments. Moving slightly to either side of the plane led to an apparent local minimum **0.450196 eV below separation**. H₂ kept its bond and made no new one. The interaction contributed −1.525589 eV and distorting the fragments cost +1.075393 eV. A term inherited from law 29 favours a C–H–H arrangement even though both H atoms have partners. This finding limits use in mixtures independently of the failed barrier test. The supplemental search leaves the original grid verdict intact.
 
 #### What agrees with experiment?
 
@@ -3126,6 +3193,9 @@ In [XB-7](#why-did-the-walker-miss-the-turn) the plan predicted that the origina
 | Charged pair in a volume | Does radiation trap the pair? | [RM-50 FAIL](#why-did-the-pair-escape-in-three-dimensions) at 0.350 meV. | Radiation scaling passed. The lower-energy control was unscored. |
 | Ammonia barrier | Do the methane fits transfer? | [RM-51 FAIL](#how-high-is-the-barrier-for-ammonia), 41.672 versus 15.20 kcal/mol. | Three of eight requested saddle connections remain unresolved. |
 | Free nitrogen | Is there a fast isolated route into N₂ or NH? | [RM-52 FAIL](#what-removed-the-free-nitrogen). Three slow rates and three passes. | Other colliders and repeated encounters remain open. |
+| Finite capture | Where does the pair switch from returning to escaping? | [RM-53 PASS](#when-do-two-ions-stay-together) on all four headings. | One cell, finite time and a [force defect](#can-an-ion-push-itself). |
+| Barrier coverage | Does a better ammonia result transfer? | [RM-54 FAIL](#what-did-law-32-fix) on both eight-reaction sets. | Flat contact tests missed an off-plane well. |
+| Nitrogen balance | Does lowering the barrier restore NO? | [RM-55 FAIL](#did-law-33-leave-enough-free-nitrogen). Both full groups missed. | The third group and seven isolated samples are incomplete. |
 | Exact replay | Can another implementation reproduce every law 15 kick? | [BE FAIL and CB PASS](#can-the-written-law-reproduce-every-kick) on the original and clarified rules. [EC](#which-reference-is-live) kept the corrected version. | The corrected replay uses known production conventions. |
 | Law 21 replay | Can another program implement the written barrier? | [GC PASS](#can-another-program-follow-law-21). Zero differences across 65,856 blocks, 20/20 deliberate changes detected. | [HB resolved GF’s two boundary changes](#can-another-program-follow-law-22). |
 | Law 22 replay | Can an independent program reproduce labelled steps? | [HB PASS](#can-another-program-follow-law-22). Zero differences in 66,624 blocks, 24/24 changes detected. | The two programs share the launch sampler. |
@@ -3161,14 +3231,14 @@ In [XB-7](#why-did-the-walker-miss-the-turn) the plan predicted that the origina
 
 ### What remains to be tested?
 
-The [roadmap](ROADMAP.md#upcoming-checks) separates the [results at `33ca732`](#changes-in-v1073) from the proposals below. These tests have no verdict in this edition.
+The [roadmap](ROADMAP.md#upcoming-checks) separates the [results through `51818d7`](#changes-in-v1074) from the following assignments. They have no verdict in this edition.
 
 | Assignment | Question and comparison |
 | --- | --- |
-| QA · RM-53 | Predict [capture versus escape](#what-remains-open-in-three-dimensions) with the v0.2 field across energies and impact parameters. Include out-of-plane motion and a matched 2D control. |
-| QB · software tests | Check [PF’s field, wall and nitrogen cases](#what-did-pf-and-pg-review), the law 30 event labels and the launch distribution. Compare magnetic divergence at amplitude 1,024 for 5,000 ticks under both field rules. |
-| QC · law 32 / RM-54 | Refit HOCO on law 28 and change its correction only when a bond changes the group’s valence. Test relaxed H₂ toward C and H toward the hydroxyl H. Allow [no false well](#why-keep-law-31-out-of-mixtures) deeper than 0.1 eV. Require both acid bond energies within 10%, RM-51 mean absolute barrier error ≤3 kcal/mol and RM-44 mean absolute percentage error ≤5% across eight molecules. Recheck C3, C5 and C10 on law 31. |
-| QE · RM-55 | Map the [N + H₂ ⇌ NH + H](#what-removed-the-free-nitrogen) paths, barriers and reaction energy. Check N₂ well depth, entry and stabilization. At 2,000 K test both exchange rates and N + N + M with M = N, N₂ or Ar against a factor-of-three limit. Introduce law 33 only for a demonstrated defect. Preserve the three passing RM-52 channels and repeat the free-N balance in each RM-36g group. |
+| [RA · RM-56](https://github.com/ChapmIndustries/simulation-theory/blob/3afb233d10b025486f1dfecf0db355316fd792cc/handoff/briefs/BRIEF_RA_ChatGPT_2027-01-02d.md) | Can matching deposition and gather remove [self-force](#can-an-ion-push-itself) at every tested position? Require attraction at 1–6 cells, agreement within 15% of the discrete reference at 2–6 cells, momentum balance including support, unchanged old replays and a fresh capture grid. |
+| [RB · RM-57](https://github.com/ChapmIndustries/simulation-theory/blob/3afb233d10b025486f1dfecf0db355316fd792cc/handoff/briefs/BRIEF_RB_ChatGPT_2027-01-02d.md) | Check [law 33](#did-law-33-leave-enough-free-nitrogen) on linear and bent N–H–H and three-nitrogen paths before changing it. Test both transfer directions, recombination with N and N₂, and the four-box NO counts. |
+| [RC · software checks](https://github.com/ChapmIndustries/simulation-theory/blob/3afb233d10b025486f1dfecf0db355316fd792cc/handoff/briefs/BRIEF_RC_ChatGPT_2027-01-02d.md) | Can independent examples expose errors in extreme field values, the ledger, collision labels, launch sampling and barrier scoring? Preserve the old batch record alongside a portable comparison. |
+| [RE · RM-58](https://github.com/ChapmIndustries/simulation-theory/blob/3afb233d10b025486f1dfecf0db355316fd792cc/handoff/briefs/BRIEF_RE_ChatGPT_2027-01-02d.md) | At fixed energy, how far sideways can a pair miss and still bind for the observation window? Scan at three or more energies using v0.2. Compare with the [classical prediction](#what-did-qf-and-qg-review) while retaining the self-force limitation. |
 | Planar boundary | Vary the incidence angle, frequency and bias of the [resistive surface](#what-changed-at-the-resistive-boundary). |
 
 Other open questions include the continuous gas, the timing of heat-bath contacts and the choice of reference for short-lived groups.
@@ -4134,7 +4204,46 @@ The first row counts a three-body event. A third nitrogen atom can carry off ene
 
 A [count of starts](../runs/2027-01-02_rm52_channels.tsv) can be much larger than the number of pairs. The 104 N + N entries involved 32 distinct pairs and 131 N + H entries involved 34. A pair can break apart and come back together. At the measured exposure, the reference NH + H rate would return only about 4.17 free atoms. Missing that reaction alone cannot explain 40 remaining NH groups. The census cannot assign a unique cause to each net change.
 
-**What to test next.** No isolated channel ran more than threefold fast. Keep N + OH as a control. Map the N–H energy barriers and the cost of exchanging H in both directions. Check whether another collider, a later encounter or the heat bath removes energy from a newly formed pair. [RM-55](#what-remains-to-be-tested) should distinguish those effects before changing the rate of NO production.
+No isolated channel ran more than threefold fast. The next comparison kept N + OH as a control and examined the energy needed for H transfer and the ability of a third particle to remove energy.
+
+#### Why was hydrogen transfer so rare?
+
+A nitrogen atom can take one H from H₂, leaving NH and a free H atom. Reading the same path backwards gives H + NH → N + H₂. The height of the same crest above each starting arrangement differs by the reaction energy. [Grok QF](reviews/REVIEW_QF_Grok_2027-01-02c.md) found the collinear **reverse** barrier under law 30 to be **1.73 eV**, roughly 40 kcal/mol or ten times the thermal energy at 2,000 K. Exchanging which H is bound to N costs much less in QF’s probe and need not produce H₂.
+
+| N + H₂ ⇌ NH + H, kcal/mol | Forward barrier | Reverse barrier | Forward energy change |
+| --- | ---: | ---: | ---: |
+| [Law 30](../runs/2027-01-02_rm55_path.tsv) | 60.276 | 39.984 | +20.292 |
+| [Law 33](../runs/2027-01-02_rm55.md#what-changed-on-the-potential) | 27.229 | 2.325 | +24.905 |
+| [Adam et al., Tables II and III](https://doi.org/10.1063/1.1862615), electronic av6z calculation used in RM-55 | 29.273 | 2.323 | +26.950 |
+
+[Gemini QG](reviews/REVIEW_QG_Gemini_2027-01-02c.md) reported about **33 ± 7 forward and 4.4 reverse** in kcal/mol from excerpts attributed to Poveda. [Zhang and Truong, pp. 6149–6152](https://truong.hec.utah.edu/E-papers/2000-JCP-113-6149.pdf) identify 33 ± 7 as an experimental activation-energy range and 4.4 as an earlier reverse barrier calculated by Koshi and colleagues. Their own classical estimates are 31.33 and 2.17. The two review numbers have different origins. Treat the attribution to a single DMBE surface as unconfirmed. The [RM-55 plan](../runs/2027-01-02_rm55_REGISTRATION.md) uses the Adam electronic values above. All these comparisons point to a large excess on law 30. The barrier is a plausible explanation for the zero reactions observed in [RM-52](#what-removed-the-free-nitrogen). It cannot by itself predict a rate.
+
+The old attraction to the departing H persisted as H₂ lost binding. That penalized the new NH bond. [Law 33](contracts/CONTRACT_NitrogenRecombination.md) weakens the isolated NH well by 0.200 eV and stabilizes the transfer geometry. It uses the reverse electronic height as a design input. Agreement there is expected. The [angle scan](../runs/2027-01-02_rm55_angles.tsv) found no lower crossing in the sampled family. It leaves unsampled paths open. An electronic barrier, a thermal enthalpy and an activation free energy are different quantities.
+
+#### Did law 33 leave enough free nitrogen?
+
+**[QE · RM-55 FAIL](../runs/2027-01-02_rm55.md).** Experimental `NITROGEN_RECOMBINATION` also penalizes an N atom shared equally between two others. The isolated N₂ well remains 9.905 eV deep. A pair with enough energy to separate can still escape unless something takes energy away. A third particle, written M, can do that. The [well survey](../runs/2027-01-02_rm55_wells.tsv) and the two bent geometries in the report show a limit of fitting a straight, equal-arm configuration. Law 33 orders the two bent geometries incorrectly.
+
+| [Isolated collisions at 2,000 K](../runs/2027-01-02_rm55_rates.tsv) | Hits / attempted | Rate / reference | Decision |
+| --- | ---: | ---: | --- |
+| N + H₂ → NH + H | 1 / 7,680 | 0.322 | Incomplete |
+| H + NH → N + H₂ | 10 / 3,584 | 0.188 | Incomplete |
+| N + N + M → N₂ + M, M = N | 49 / 16,384 | **0.01501** | **FAIL**, too slow |
+| M = N₂ | 9 / 6,144 | 0.514 | Incomplete, 245 unresolved |
+| M = Ar | 5 / 6,144 | 0.440 | Incomplete, 632 unresolved |
+
+Only the atomic-N collider sample finished. Even treating all 189 unresolved cases as hits puts the conservative upper ratio at **0.08271**, below the lower limit of one third. In all, 47,104 of 106,496 planned trials ran. None of the three oxygen checks finished. The [outcome table](../runs/2027-01-02_rm55_outcomes.tsv) separates 67 H exchanges from the ten reverse reactions. All 402 scored NH + OH events gave N + H₂O. The absent HNO + H branch that QG flagged in [RM-52](../runs/2027-01-02_rm52_outcomes.tsv) remains absent here.
+
+**Where did the nitrogen go?** Compare [the same eleven starts under law 30](../runs/2027-01-02_rm52_draws.tsv) with the [completed law 33 boxes](../runs/2027-01-02_rm55_budget.tsv). Each started with 16 free N atoms and eight N₂ molecules. The N₂ column counts the net gain in nitrogen atoms, two per additional molecule.
+
+| Rule | Free N at end, from 176 | Net fall | N in extra N₂ | NH | NO | Other N |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Law 30 | 18 | 158 | 84 | 35 | 38 | 1 |
+| Law 33 | 32 | **144** | **64** | **37** | **40** | **3** |
+
+Law 33 left 14 more atoms free. The two complete [four-box groups](../runs/2027-01-02_rm55_panels.tsv) ended with **11 and 15 NO**, each below **16–63**. The third group had 14 NO in three finished boxes. Draw 11 lacks its final read, so the group is **INCOMPLETE**. Both complete failures stand.
+
+The inventory balances, but the **free-N budget remains open** as a physical explanation. Counts at the end measure net changes, while [individual histories](../runs/2027-01-02_rm55_transitions.tsv) can count repeated encounters. Identify which partner took energy away, how long the complex lasted and whether cooling intervened before changing NO formation rates. A multiplier inferred from isolated N atoms would overlook those distinctions.
 
 #### Can the written law reproduce every kick?
 
@@ -4221,7 +4330,7 @@ YC published [46,470 digests](../runs/2026-12-30_yc_digests.b64) for regenerated
 - Which local checks should reject an imported state before replay? [BB](../runs/2026-12-26_walk_waves_cleanroom.md) reproduced the v0.2 histories and [CB](#can-a-second-program-reproduce-the-light) reproduced the v0.3 light histories. The [earlier proposals](contracts/ERRATA_RationalPhaseWalk_v0.1-v0.2.md) and [v0.3 proposals](contracts/ERRATA_RationalPhaseWalk_v0.3.md) are separate from the frozen laws.
 - Could measurements ever choose the next state safely if a supplier can hide unwanted results?
 - How much work can a graphics card save when a camera moves or rewinds in a three-dimensional world?
-- How does the [3D capture boundary](#why-did-the-pair-escape-in-three-dimensions) depend on the direction of approach? Can a fluid or gravity model share this grid while keeping an accurate account of matter and energy?
+- How does the [3D capture boundary](#when-do-two-ions-stay-together) change after correcting self-force, varying the offset at fixed energy and allowing waves to escape? Can a fluid or gravity model share this grid while keeping an accurate account of matter and energy?
 
 Appendix D records the project decisions and research priorities behind these questions.
 
@@ -5076,10 +5185,19 @@ The [collection](https://github.com/ChapmIndustries/simulation-theory/tree/ada99
 | [PC · interior search](../handoff/patches/PC_2027-01-02b/0001-Land-PC-RM-51-held-out-barrier-panel-on-laws-28-29-3.patch) | `e1d66b5b6fbccb7d4c8bfd386e5c66f113e4503ef35e7dfc1c9c1a0474ff5385` | Additional starts after observing a reactant complex. |
 | [PC · numerical recovery](../handoff/patches/PC_2027-01-02b/0001-Land-PC-RM-51-held-out-barrier-panel-on-laws-28-29-3.patch) | `2f05bb2c87293e18848836d1034f068c1c4a540678a6a4a56dcf2c32630e32bb` | Search for unresolved connections with preliminary results known. |
 | [PE · RM-52](../runs/2027-01-02_rm52_REGISTRATION.md) | `c12dcf0df3bf83f8b22c63d42525b24db49ded8b5adc77e3d01dc49fc4f35a4e` | [Trial batches](../runs/2027-01-02_rm52_batches.tsv), [rates](../runs/2027-01-02_rm52_rates.tsv) and [box totals](../runs/2027-01-02_rm52_panels.tsv). |
+| [QA · RM-53](../runs/2027-01-02_rm53_REGISTRATION.md) | `1f2dd36267f6b2b6aae374d6020b544888f1045ed5a5878b65be2f2d34bf300e` | [Launch grid](../runs/2027-01-02_rm53_summary.tsv) and [planar control](../runs/2027-01-02_rm53_planar.json). |
+| [QB · regression tests](../runs/2027-01-02_qb_REGISTRATION.md) | `91c34e7385307cdb7bdb621fff9c2ea220212e0a5a8e4819c8bbd2c134f0ed61` | [Weak-field traces and PF tests](../runs/2027-01-02_qb.md). |
+| [QC · RM-54](../handoff/patches/QC_2027-01-02c/0001-Land-QC-law-32-VALENCE_SCREEN-experimental-RM-54-reg.patch) | `4b92be6f9d2ccb754a7145509ee39ea38613f37daad5432eedf65c71ca1af421` | Primary contacts, acid depths, saddle connections and atomization. |
+| [QC · restart](../handoff/patches/QC_2027-01-02c/0001-Land-QC-law-32-VALENCE_SCREEN-experimental-RM-54-reg.patch) | `cd017a5ca03fc4ea987fc5d7ee518cb24b5e43073ed966846595340900e43003` | Secondary search from the earlier encounter after the primary results were known. |
+| [QC · curvature](../handoff/patches/QC_2027-01-02c/0001-Land-QC-law-32-VALENCE_SCREEN-experimental-RM-54-reg.patch) | `5390d544d623140beceba656199fec892abf36f977da7ede1006e7397d316056` | Secondary stability check after the planar stationary point was found. |
+| [QE · RM-55](../runs/2027-01-02_rm55_REGISTRATION.md) | `64211777bec7eb860af329c06b1ffb4e4ce7307415e42f2717f3af6707bce883` | [Collisions](../runs/2027-01-02_rm55_rates.tsv) and [matched groups](../runs/2027-01-02_rm55_panels.tsv). |
+| [QE · surface](../runs/2027-01-02_rm55_surface_REGISTRATION.md) | `30c919c311bd5794e8c53d0703543d01c5d8aab6de46f2281cccb330d211af60` | After the law 30 diagnosis, before the new law and dynamics. [Path](../runs/2027-01-02_rm55_path.tsv) and [angles](../runs/2027-01-02_rm55_angles.tsv). |
 
 **Evidence at `5a95801`.** The [branch guide](#which-chemistry-rule-was-used) distinguishes live files from patch contents. The [NC report](../runs/2027-01-01_rm36g.md) retains SHA-256 `eaea226d385e73c1934db9285d9d4d889c04499bf46ae56d1718abbdaa3f015a` including the final line feed. The plan hashes identify local versions without independent timestamps. Claude reported matching all four RM-49 trace hashes and passing the RM-48 static, panel and methane replays plus 66 tests on the patched PR 151 checkout.
 
 **Evidence at `33ca732`.** The new registrations are also local commitments without independent timestamps. Claude reported matching all five RM-49b trace digests and all seven RM-51 tables on replay. For RM-51, use [the PC patch](../handoff/patches/PC_2027-01-02b/0001-Land-PC-RM-51-held-out-barrier-panel-on-laws-28-29-3.patch) on PR 151 at `b1fdb71`. The original report describes the equivalent earlier setup with the OB patch. Keep the two follow-up searches distinct from the primary plan.
+
+**Evidence at `51818d7`.** The QA, QB, QC and QE hashes above identify local plans without an independent timestamp. The QC entries refer to files inside the same PR 151 patch. [Claude’s verification](reviews/VERIFY_QA-QE_Claude_2027-01-02.md) matched the planar control and the three RM-55 surface tables. It also reported 282 focused passes here and 34 on PR 151 with QC applied. The full 3D trajectory campaign and nitrogen collision streams were outside that replay. A matching table confirms reproducibility of the calculation it covers.
 
 **[Collection at 8016899](https://github.com/ChapmIndustries/simulation-theory/tree/80168999593e0d7bd382f6ab97765fea651fa8fe).** These five local hashes identify plans without independent timestamps. MA froze the law and procedure before evaluating the eight molecules. MB knew the RM-36e histories and froze the address supplement before the corrected beam. MC knew the first 720 ticks and planned the centred controls separately from the primary score. ME knew the RM-41 rates before fixing the explanation test.
 
@@ -5713,6 +5831,21 @@ The available OF record contains no overall mark. These reviews leave the projec
 **Where did the tests miss an error?** If launch points cover a disk evenly, half its area lies inside a radius of about 0.707 times the outer radius. The mean squared relative radius should be 0.5. A test suite that accepts a uniform draw in radius can miss an excess of near-central hits. PF’s N5 change survived. This shows a gap in the tests, without demonstrating a bias in the production sample.
 
 PF reported 14 detections in 24 attempts and separately named twelve surviving cases across checkouts. Keep the lists separate from that aggregate. The follow-up covers field counts and overflow (E7, E8, E12), wall impulse and reflection (R2–R4), nitrogen forces, temperature and launch sampling (N2, N3, N5), and contact and temperature handling on PR 151 (C3, C5, C10). These differ from the 40 changes tried in RM-49b.
+
+##### What did QF and QG review?
+
+[Grok QF](reviews/REVIEW_QF_Grok_2027-01-02c.md) checked software and [Gemini QG](reviews/REVIEW_QG_Gemini_2027-01-02c.md) assessed the physics of the earlier collection. These overall marks out of ten predate RM-53 to RM-55. QG reported relying on search excerpts and recall. The review estimates are leads for comparison, separate from the frozen scoring references.
+
+| Study | QF | QG | Finding and implication |
+| --- | ---: | ---: | --- |
+| RM-49b | 9.0 | 9.3 | The edge curl maintained div B. Check rounding bias with driven charges, short oblique waves and the angular pattern of dipole radiation. |
+| RM-50 | 7.0 | 8.2 | QF found [self-force](#can-an-ion-push-itself). QG challenged the transfer of a planar depth threshold to 3D. RM-53 used a separate 3D forecast. The origin of the 0.96 power ratio remains open. |
+| RM-51 | 8.0 | 7.0 | QF found the high ammonia saddle in 32 of 32 searches. Large reaction-energy errors can coexist with plausible barriers. Compare both energy differences and the paths connecting the intended products. |
+| RM-52 | 8.0 | 6.7 | QF measured the [high reverse N–H–H barrier](#why-was-hydrogen-transfer-so-rare). QG also flagged the missing HNO branch. Check reaction labels, internal energy and the distribution of impact parameters independently. |
+
+**Which tests still need work?** [QB](../runs/2027-01-02_qb.md) caught nine reconstructions of PF’s changes. The [QC patch](../handoff/patches/QC_2027-01-02c/0001-Land-QC-law-32-VALENCE_SCREEN-experimental-RM-54-reg.patch) caught two variants each of PF’s C3, C5 and C10. The later **QF** report lists 12 undetected changes in its counted set and three more outside it. Its labels are local to that review. E7 and L3 concern the lower numeric bound and magnetic-plane audit. C3, C4, C7, C9, C10, C17 and C25 cover ion transport, validation, chemical impulses and what enters the state fingerprint. N2, N3, N5, N6 and N8 concern three-body sampling, products and entry. P1 concerns the RM-51 scoring driver. QF reproduced 135 of 136 RM-52 batch hashes. The cause of the differing `j0_14336.tsv` hash remains unconfirmed.
+
+**What would a capture cross section mean?** In the [classical Coulomb calculation](https://arxiv.org/abs/2204.10860) cited by QG, energy loss greater than the incident energy can bind a pair. If all incoming paths within a disk of radius ρₘ are captured, its area gives σ = πρₘ². RM-53 varied energy at a few fixed offsets in a biased, periodic field. The fraction 9/28 describes this particular grid of launches. Inferring a probability for a gas or a capture area requires more information. [The proposed comparison](#what-remains-to-be-tested) needs a scan over offsets at each energy.
 
 **Project scorecard.** In v1.0.28, science moved from **8.5 to 9.0** and engineering from **8.0 to 8.5** out of ten. The [roadmap](ROADMAP.md) explains the timing and cutoff tests, local rendering and verified chains behind the changes. The ratings carry forward unchanged. SO and SP reported no priority-zero issues in their scopes. XA-1 addresses SO’s request for signed accounting. [SQ](https://github.com/ChapmIndustries/simulation-theory/blob/3f079e7e5806d9d57c9b3c904bb3a618223df0fe/handoff/reviews/REVIEW_PR112_Grok_SQ_2026-12-26.md) supplied the walk-weight bound. SS and ST cover PR 113. SU covers PR 114. SV evaluates XB-3 only. SW scores PR 115 and SX evaluates XB-4. SY scores PR 116 and SZ evaluates XB-5. The ratings apply to those scopes. [TA](../handoff/reviews/REVIEW_TA_PR117_Grok_2026-12-26.md) reviewed PR 117. [TF](../handoff/reviews/REVIEW_TF_PR119_Grok_2026-12-27.md) assessed the earlier snapshot at `9adeaa0`, before EA corrected the instability estimate.
 
@@ -6996,6 +7129,10 @@ Use this index to find the code for a question. It covers the top-level Python p
 | Did the 3D pair stay inside? [RM-50 FAIL](#why-did-the-pair-escape-in-three-dimensions) | [Contract](contracts/CONTRACT_ChemistryEM3D_v0.1.md), [driver](../experiments/rm50.py), [summary](../runs/2027-01-02_rm50_summary.tsv), [report](../runs/2027-01-02_rm50.md) and [tests](../tests/test_chemistry_em_3d.py). |
 | Do the barriers transfer? [RM-51 FAIL](#how-high-is-the-barrier-for-ammonia) | [PC patch on PR 151](../handoff/patches/PC_2027-01-02b/0001-Land-PC-RM-51-held-out-barrier-panel-on-laws-28-29-3.patch) contains the plans, report, driver, evidence tables and tests. |
 | What removes free N? [RM-52 FAIL](#what-removed-the-free-nitrogen) | [Report](../runs/2027-01-02_rm52.md), [driver](../experiments/rm52.py), [outcomes](../runs/2027-01-02_rm52_outcomes.tsv), [panels](../runs/2027-01-02_rm52_panels.tsv) and [tests](../tests/test_rm52.py). |
+| Which launches return? [RM-53 PASS](#when-do-two-ions-stay-together) | [Contract](contracts/CONTRACT_ChemistryEM3D_v0.1.md#v02--shared-edge-faraday-law-and-unrestricted-flight), [driver](../experiments/rm53.py), [report](../runs/2027-01-02_rm53.md), [grid](../runs/2027-01-02_rm53_summary.tsv), [planar control](../runs/2027-01-02_rm53_planar.json) and [tests](../tests/test_rm53.py). |
+| How does rounding affect weak fields? [QB](#which-field-should-a-new-run-use) | [Traces and regression cases](../runs/2027-01-02_qb.md) and the [field tests](../tests/test_em_3d_arrays.py). |
+| Did the repair transfer to new barriers? [RM-54 FAIL](#what-did-law-32-fix) | [QC patch on PR 151](../handoff/patches/QC_2027-01-02c/0001-Land-QC-law-32-VALENCE_SCREEN-experimental-RM-54-reg.patch) contains the contract, three plans, report, driver, tables and tests. |
+| Did more free N restore NO? [RM-55 FAIL](#did-law-33-leave-enough-free-nitrogen) | [Contract](contracts/CONTRACT_NitrogenRecombination.md), [report](../runs/2027-01-02_rm55.md), [surface](../experiments/rm55_surface.py), [rates](../runs/2027-01-02_rm55_rates.tsv), [inventory](../runs/2027-01-02_rm55_budget.tsv), [groups](../runs/2027-01-02_rm55_panels.tsv) and [tests](../tests/test_rm55.py). |
 | Do the added forces agree? [AC](../runs/2026-12-30_ac.md) | [Record](../experiments/ac_record.py), [replay](../experiments/ac_replay.py), [starts](../src/simtheory/ac_paths.py), [force tests](../tests/test_ac_forces.py), [UT tests](../tests/test_ut_survivors.py) |
 | Do matched starts reproduce outcomes? [YC](../runs/2026-12-30_yc.md#outcome-comparison) | [yc_replay.py](../experiments/yc_replay.py), [digests](../runs/2026-12-30_yc_digests.b64), [frames and outcomes](../runs/2026-12-30_yc_detail.tsv) |
 | Did shared rules preserve earlier results? [TD](../runs/2026-12-29_td.md) | [Plan](../runs/2026-12-29_td_REGISTRATION.md), [bath](../src/simtheory/contracts/heat_bath.py), [atom rules](../src/simtheory/contracts/reactive_md/__init__.py), [archive](ARCHIVE.md#chemistry-laws-on-29-december-2026) |
@@ -7073,9 +7210,20 @@ Use this index to find the code for a question. It covers the top-level Python p
 
 ## Appendix D: change lists
 
+### Changes in v1.0.74
+
+This edition and [Roadmap v1.9.60](ROADMAP.md#changes-since-last-version) extend [v1.0.73](#changes-in-v1073) through `51818d7`. The [newcomer overview](#what-the-3d-universe-can-do-today) distinguishes light, charged pairs and products formed under separate atom rules. Project ratings and historical decisions are unchanged.
+
+| Study | Change |
+| --- | --- |
+| QA and QB | Recorded the [3D capture brackets](#when-do-two-ions-stay-together), the weak-field comparison and the limits of exact magnetic balance. |
+| QC | Added [the law 32 verdict](#what-did-law-32-fix), including the incomplete saddle sets and the off-plane attraction. |
+| QE | Compared [barriers and reaction energies](#why-was-hydrogen-transfer-so-rare) and reconciled the [free-N totals](#did-law-33-leave-enough-free-nitrogen) across completed boxes. |
+| QF and QG | Recorded [the reviews](#what-did-qf-and-qg-review), the self-force limitation and the distinction between an energy bracket and a cross section. |
+
 ### Changes in v1.0.73
 
-This edition and [Roadmap v1.9.59](ROADMAP.md) update the [v1.0.72 record](#changes-in-v1072) with results through `33ca732`. The [molecule table](#what-molecules-form-today) separates observed products, prepared paths, reaction rates and assigned ion charges. The project ratings are unchanged.
+This edition and [Roadmap v1.9.59](ROADMAP.md#changes-since-v1958) update the [v1.0.72 record](#changes-in-v1072) with results through `33ca732`. The [molecule table](#what-molecules-form-today) separates observed products, prepared paths, reaction rates and assigned ion charges. The project ratings are unchanged.
 
 | Study | Change in interpretation |
 | --- | --- |
@@ -7928,6 +8076,9 @@ The main text of sections 1 to 4 is written for a first-time reader. This append
 | **3D ion capture** | [RM-50 FAIL](#why-did-the-pair-escape-in-three-dimensions). Primary escape at 299, radiation and planar comparisons passed. |
 | **Transfer of barriers** | [RM-51 FAIL](#how-high-is-the-barrier-for-ammonia). Ammonia barrier high by 26.472 kcal/mol. [PF](#why-keep-law-31-out-of-mixtures) separately rules out law 31 mixed boxes. |
 | **Nitrogen rates** | [RM-52 FAIL](#what-removed-the-free-nitrogen). N₂ recombination with N and both N–H exchange directions too slow. |
+| **3D capture window** | [RM-53 PASS](#when-do-two-ions-stay-together) on the finite-time grid. [QF’s self-force finding](#can-an-ion-push-itself) remains open. |
+| **Law 32** | [RM-54 FAIL](#what-did-law-32-fix), only 5/8 requested saddles and 3/8 outside the original fit. Experimental on PR 151. |
+| **Law 33** | [RM-55 FAIL](#did-law-33-leave-enough-free-nitrogen). The free-N balance closes numerically. How those atoms stay bound remains open. |
 | **Law 15 exact replay** | [BE FAIL and CB PASS](#can-the-written-law-reproduce-every-kick). The amended reference matched every tested frame after clarification. [EC](#which-reference-is-live) kept it as the sole live reference. |
 | **Force additions** | [AC](#did-the-two-force-calculations-agree) reproduced 96 selected paths with zero differences. The comparison shares the base force law. |
 | **Independent launch replay** | [XD FAIL](#can-we-reconstruct-the-start) from the written distributions. [YC](#what-if-both-programs-start-together) matched status and product mask for all supplied starts. |
@@ -8104,7 +8255,7 @@ The sound test labels the three directions q, r and q+r in the axial coordinates
 
 | Topic | The plan | What we know so far |
 | --- | --- | --- |
-| Light, Track A (the faithful one) | The standard grid method for light waves (Yee 1966), implemented with integer arithmetic and checked by replay | The [2D pilot](#contract-3-lattice-electromagnetism) measured drift at two amplitudes. The [3D run](#how-will-the-ledger-handle-light-in-three-dimensions) measured a peak staggered energy change of 2.04 × 10⁻⁷ relative to its initial value. Magnetic flux can fail to balance. A general bound remains open. One 1D experiment found that an apparent energy drift of 14% to 46% per 10,000 ticks came from a biased rounding rule (halves always rounded up). With unbiased rounding the energy stayed within about 0.1% over 100,000 ticks. That earlier result applies only to its 1D pulse |
+| Light, Track A (the faithful one) | The standard grid method for light waves (Yee 1966), implemented with integer arithmetic and checked by replay | The [2D pilot](#contract-3-lattice-electromagnetism) measured drift at two amplitudes. The [first 3D run](#how-will-the-ledger-handle-light-in-three-dimensions) measured a peak staggered energy change of 2.04 × 10⁻⁷ relative to its initial value. Magnetic flux can fail to balance under v0.1. [Version 0.2](#which-field-should-a-new-run-use) preserves magnetic divergence exactly. A general energy bound remains open. One 1D experiment found that an apparent energy drift of 14% to 46% per 10,000 ticks came from a biased rounding rule (halves always rounded up). With unbiased rounding the energy stayed within about 0.1% over 100,000 ticks. That earlier result applies only to its 1D pulse |
 | Light, Track B (an exact baseline) | A simpler rule that only moves whole numbers between cells and swaps them | It conserves energy exactly, forever, but a pulse never spreads or interferes. It is a test bed for the ledger, not a model of light and not a fallback for Track A |
 | Gravity (a toy, 3D only) | A field that spreads at a finite speed and reproduces Newton's law for slow bodies in weak fields | It is not general relativity: it gets the bending of light and several other effects wrong, and every demo will show one known failure next to its results |
 

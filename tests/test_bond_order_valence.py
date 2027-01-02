@@ -124,3 +124,68 @@ def test_integrator_and_domain_separation() -> None:
         LAW.start(f.step(), 1)
     with pytest.raises(ValueError):
         LAW.verify(state, replace(receipt, parent="0" * 64))
+
+
+def test_shared_pi_demand_and_remote_force() -> None:
+    # A partially occupied second CC competes with the first for pi capacity.
+    ev = _at("CCCH", _place((Z, (1310, 20, 0), (3100, 70, 0), (-1520, 10, 10))))
+    assert ev.potential == -6529751411221069824
+    assert ev.kick == (
+        (-743903374, 42377603, 16182236), (1096776249, 52368119, 0),
+        (-2812572793, -78563486, 0), (2459699918, -16182236, -16182236),
+    )
+    assert ev.bonds == ((0, 1),)
+
+
+def test_nn_and_cn_at_partial_contact() -> None:
+    # The CN contact is in the taper. Treating it as a whole ligand changes NN.
+    ev = _at("NNCH", _place((Z, (1410, 0, 0), (3040, -270, 150), (-1150, 0, -110))))
+    assert ev.potential == -5466598289056989184
+    assert ev.kick == (
+        (105532872, 0, -95275452), (1154682886, -373739185, 207632881),
+        (-2256277303, 373739185, -207632881), (996061545, 0, 95275452),
+    )
+    assert ev.bonds == ((0, 1), (0, 3))
+
+
+def test_hoco_pair_and_full_surface() -> None:
+    x = _place((Z, (1176, 0, 0), (-805, 1070, 0), (-1520, 465, 90)))
+    assert bo.pairs(_sp("COOH"), mixed.neighbours(BOX, x)).potential == -10411897889824440320
+    ev = _at("COOH", x)
+    assert ev.potential == -12156390475738364338
+    assert ev.kick == (
+        (-189752591, 1546802873, -61615728), (274536789, -12536590, -20803046),
+        (925999168, -2512638985, 82196385), (-1010783366, 978372702, 222389),
+    )
+    assert ev.bonds == ((0, 1), (0, 2), (2, 3))
+
+
+def test_saturated_oxygen_rejects_carbon() -> None:
+    # Both O-H contacts fill O. Neither H competes with C for the OH norm.
+    ev = _at("COHH", _place((Z, (1300, 0, 0), (1800, 820, 0), (1800, -820, 0))))
+    assert ev.bonds == ((1, 2), (1, 3))
+    assert ev.potential == -2486576018881028211
+    assert ev.kick[0] == (-6302197680, 0, 0)
+
+
+def test_overfill_includes_the_current_hydrogen() -> None:
+    ev = _at("NHHHH", _place((Z, (575, 575, 575), (575, -575, -575),
+                              (-575, 575, -575), (-575, -575, 575))))
+    assert ev.potential == 55869506707259392
+    assert ev.bonds == ()
+    assert ev.kick[1] == (1700566460,) * 3
+
+
+def test_census_is_strict_at_inner_radius() -> None:
+    for step in (-1, 0, 1):
+        ev = bo.evaluate(_sp("CO"), {(0, 1): (3 * Q // 2 + step, 0, 0)}, seed=7)
+        assert ev.bonds == (((0, 1),) if step < 0 else ())
+
+
+def test_ledger_vectors() -> None:
+    f = bo.Frame(BOX, _sp("CCHH"), _place(ACETYLENE), (Z,) * 4, seed=29, temperature=2500)
+    assert f.root() == "9869b90058b7901b07eb40023811410b640cc2be51fa6267a912a99845cba26f"
+    state = LAW.start(f, Fraction(1, 10))
+    assert state.root() == "70f352f965d52f27cf5db5a13ae2055c529f95bc353dbec4104c3cd57df865d5"
+    receipt = LAW.audit_block(state)
+    assert receipt.root() == "fbdd5cedad4e585669fbc267f93f7571395733f331f5a8c38e601a8d9e617de4"

@@ -165,12 +165,18 @@ extern "C" int prepare(int n, I* g, I charge, I bias, int sweeps) {
 // On refined grids m columns span m+1 source rows.
 // The extended receipt adds full flux, interior Hf change and exterior rounding.
 static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
-                        char* out, int fine, std::size_t fields, int width = 0) {
+                        char* out, int fine, std::size_t fields, int width = 0, bool centered = false) {
     if (!shape(n) || !g || !out || !small(charge) || !small(delta) || !small(bias)
         || !small(charge + delta) || radius < 1 || radius >= n/2) return 1;
     if (fine != 0 && fine != 1 && fine != 3) return 1;
     const int count = n*n, h = n/2, lo = h-radius, hi = h+radius;
     if (width < 0 || width > 128 || (width && (fine || width >= lo-1))) return 1;
+    // RM-45 control only. Shift both cuts by one plaquette, centering
+    // the physical square on (h,h). Use the same distance in the sink.
+    const int shift = centered ? 1 : 0;
+    const auto distance = [=](int i, int j) {
+        return std::min({i-shift, j-shift, n-2+shift-i, n-2+shift-j});
+    };
     const I den = width*width;
     const int m = fine+1, first = h-m/2, last = first+m-1;
     if (charge % m || delta % m || radius < m/2) return 1;
@@ -203,7 +209,7 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
         for (int i = 0; i < n; ++i) {
             const int p = j*n+i, r = i+1 == n ? j*n : p+1;
             const I curl = ey[r] - ey[p] - ex[up+i] + ex[p];
-            const int d = std::min({i, j, n-2-i, n-2-j});
+            const int d = distance(i, j);
             if (!width || d >= width) {
                 bn[p] = b[p] - quarter(curl);
             } else if (d < 0) {
@@ -292,7 +298,7 @@ static int advance_impl(int n, I* g, I charge, I delta, I bias, int radius,
             // RM-42 sink numerator. The ordinary defect above already includes
             // the loss and the true rounding residual, with their actual signs.
             if (width) {
-                const int edge = std::min({i, j, n-2-i, n-2-j});
+                const int edge = distance(i, j);
                 if (edge >= 0 && edge < width) {
                     W loss;
                     if (__builtin_mul_overflow(sq(b[p]+bn[p]), (width-edge)*(width-edge), &loss)
@@ -354,4 +360,8 @@ extern "C" int advance_pair(int n, I* g, I charge, I delta, I bias, int radius, 
 
 extern "C" int advance_absorbing(int n, I* g, I charge, I delta, I bias, int radius, char* out, int width) {
     return advance_impl(n, g, charge, delta, bias, radius, out, 0, 17, width);
+}
+
+extern "C" int advance_centered(int n, I* g, I charge, I delta, I bias, int radius, char* out, int width) {
+    return advance_impl(n, g, charge, delta, bias, radius, out, 0, 17, width, true);
 }

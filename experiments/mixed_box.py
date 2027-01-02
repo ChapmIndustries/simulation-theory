@@ -8,15 +8,13 @@ import ctypes as ct
 import json
 import math
 import random
-import sys
 import time
 from collections import Counter
 from dataclasses import replace
 from fractions import Fraction
-from functools import cache
 from hashlib import blake2b, sha256
 from itertools import product
-from math import isqrt, lcm
+from math import isqrt
 from pathlib import Path
 from typing import Any
 
@@ -26,50 +24,64 @@ from simtheory.contracts.reactive_md import (
     DT_FS,
     MIXED_CHEMISTRY,
     carbon,
-    coordination,
-    hoco_path,
     hoco_saddle,
     activated_oxidation as ao,
     mixed,
     screened_oxidation as so,
-    transfer,
-    zeldovich_surfaces,
+)
+from simtheory.mixed_box_core import (
+    BASE as BASE,
+    BOX_PIN,
+    CHANNELS,
+    DEN,
+    FAC,
+    FIT_PIN,
+    I,
+    INITIAL,
+    KT,
+    LP,
+    MASS,
+    PERIOD,
+    PIN_C,
+    PIN_E,
+    POINTS,
+    Q,
+    ROOT,
+    SIDE,
+    STEM_C,
+    STEM_E,
+    TEMP,
+    V,
+    VAC,
+    add,
+    advance,
+    audit,
+    box_rates,
+    check,
+    energy,
+    freeze,
+    freeze_e,
+    graphs,
+    interval,
+    library,
+    outgoing,
+    reference,
+    vectors,
+    write_table,
 )
 
+NATIVE = Path(__file__).with_name("_rm36.so")
 REG = "1673efefd3cad27ba179be4000a3701b400073f725f555a6c23a47d932258613"
-ROOT = Path(__file__).resolve().parents[1]
 REG_FILE = ROOT / "runs/2026-12-31_rm36_REGISTRATION.md"
-INITIAL = {"H2": 22, "O2": 24, "CO": 24, "N2": 8, "OH": 23, "N": 16, "O": 8}
-POINTS = (262144, 524288, 786432)
-SIDE, PERIOD, TEMP = 18, 2048, 2000
-Q, MASS, DEN = b.Q, carbon.MASS, carbon.DEN
-BASE = lcm(*MASS)
-FAC = tuple(BASE // m for m in MASS)
 SYMBOLS = "HONC"
 BATH = heat_bath.SpeciesRadialLaw(361232, PERIOD, TEMP, TEMP)
 FRESH = "1c0f87f3ea33bc60ae3f1c2035503fd8b47b96e377e14f2394d37b0248906cd5"
 EARLY = (32768, 65536, 131072, 196608)
 NEW_BATH = heat_bath.SpeciesRadialLaw(362232, PERIOD, TEMP, TEMP)
-V = tuple[int, int, int]
-L, I, P = ct.c_int64, ct.c_int, ct.c_void_p
-LP = ct.POINTER(L)
-FALLBACK = ct.CFUNCTYPE(I, LP, LP, P)
-
-
-def check(ok: bool, message: str) -> None:
-    if not ok:
-        raise ArithmeticError(message)
 
 
 def canonical(data: object) -> bytes:
     return json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
-
-
-def write_table(path: Path, rows: list[dict[str, object]]) -> None:
-    with path.open("w", encoding="utf8", newline="") as out:
-        writer = csv.DictWriter(out, list(rows[0]), delimiter="\t", lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
 
 
 def prepare(*, fresh: bool = False, screened: bool = False, draw: int | None = None) -> mixed.Frame:
@@ -160,16 +172,6 @@ def census(f: mixed.Frame, ev: b.Evaluation) -> dict[str, int]:
     return counts
 
 
-def energy(f: mixed.Frame, ev: b.Evaluation) -> int:
-    return 1024 * BASE * ev.potential + sum(
-        FAC[e] * (b.dot(r, r) + 2 * b.dot(r, k)) for e, r, k in zip(f.species, f.p, ev.kick, strict=True)
-    )
-
-
-def add(a: V, c: V, sign: int = 1) -> V:
-    return sub.vector(*(a[k] + sign * c[k] for k in range(3)))
-
-
 def contact(
     f: mixed.Frame, ev: b.Evaluation, bath: heat_bath.SpeciesRadialLaw = BATH
 ) -> tuple[mixed.Frame, int, V, list[int]]:
@@ -189,114 +191,6 @@ def contact(
     check(energy(f, ev) - energy(child, ev) == heat, "bath energy")
     check(add(child.momentum(), recoil) == f.momentum(), "bath recoil")
     return child, heat, recoil, ke
-
-
-def vectors(arr: Any, n: int) -> sub.Vecs:
-    return tuple((arr[i], arr[i + 1], arr[i + 2]) for i in range(0, 3 * n, 3))
-
-
-@cache
-def library() -> tuple[Any, Any, Any, Any]:
-    if sys.byteorder != "little":
-        raise RuntimeError("little-endian audit wire required")
-    # Load only when explicitly checking or running the native driver.
-    lib = ct.CDLL(str(Path(__file__).with_name("_rm36.so")))
-    lib.mixed_segment.argtypes = [I, L, I, ct.POINTER(I), ct.POINTER(I), LP, LP, LP, LP, LP, LP, P, LP, FALLBACK]
-    lib.mixed_segment.restype = ct.c_char_p
-    lib.rm36_graphs.argtypes = [ct.POINTER(I)]
-    lib.rm36_graphs.restype = ct.POINTER(I)
-    flat: list[int] = []
-    for t in range(10):
-        rows = carbon.table(t)
-        flat.extend(v for row in rows for v in row)
-        flat.extend([0] * (4 * (401 - len(rows))))
-    fit = [v for row in hoco_saddle.COEFFICIENTS for v in row] + list(hoco_path.PATH_COEFF)
-    heights = [zeldovich_surfaces.height(s) for s in (2, 4)]
-    return lib, (L * len(flat))(*flat), (L * 70)(*fit), (L * 5)(*heights, so.SCREEN_HEIGHT, *ao.PEAKS)
-
-
-def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.Frame, b.Evaluation, bytes, list[int]]:
-    lib, tab, params, h = library()
-    n = len(f.x)
-    check(0 < n <= 256 and 0 <= ticks <= PERIOD, "native extent")
-    sp = (I * n)(*f.species)
-    flux = type(f) is ao.FluxFrame
-    labels = ao.flux_marks if flux else mixed.marks
-    marks = (I * n)(*labels(f.species, f.seed, f.temperature))
-    x = (L * (3 * n))(*(v for row in f.x for v in row))
-    p = (L * (3 * n))(*(v for row in f.p for v in row))
-    kick = (L * (3 * n))()
-    wire = ct.create_string_buffer((ticks + 1) * 32)
-    stat = (L * 10)()
-    stat[8] = 2 if flux else int(type(f) is so.ScreenedFrame)
-    stat[6] = int(vacuum)
-    errors: list[Exception] = []
-
-    @FALLBACK
-    def fallback(pos: Any, out: Any, val: Any) -> int:
-        try:
-            ho = {e: d for e, d in mixed.neighbours(f.box, vectors(pos, n)).items() if all(f.species[i] < 2 for i in e)}
-            model = coordination._Stencil8(f.species, ho)
-            ev = transfer.correct_edges(f.species, ho, b.Evaluation(model.energy(), model.gradient(), ()))
-            ct.memmove(val, ev.potential.to_bytes(16, "little", signed=True), 16)
-            for a, row in enumerate(ev.kick):
-                for k, v in enumerate(row):
-                    check(-(1 << 63) <= v < 1 << 63, "fallback kick")
-                    out[3 * a + k] = v
-            return 1
-        except Exception as exc:
-            errors.append(exc)
-            return 0
-
-    msg = lib.mixed_segment(n, f.box, ticks, sp, marks, tab, params, h, x, p, kick, wire, stat, fallback)
-    if errors:
-        raise errors[0]
-    if msg:
-        raise ArithmeticError((f.tick, msg))
-    check(0 <= stat[6] <= ticks and (stat[6] == ticks or (vacuum and bool(stat[7]))), "segment length")
-    ticks = stat[6]
-    child = replace(f, x=vectors(x, n), p=vectors(p, n), tick=f.tick + ticks)
-    check(tuple(sp) == child.species == f.species and child.momentum() == f.momentum(), "atom or momentum mismatch")
-    expected = (MIXED_CHEMISTRY, so.SCREENED_OXIDATION, ao.ACTIVATED_OXIDATION)[stat[8]].forces(child)
-    check(vectors(kick, n) == expected.kick, f"accelerated kick at {child.tick}")
-    raw = wire.raw[: 32 * (ticks + 1)]
-    check(
-        int.from_bytes(raw[-32:-16], "little", signed=True) == energy(child, expected),
-        f"accelerated energy at {child.tick}",
-    )
-    return child, expected, raw, list(stat[:6]) + ([stat[9]] if flux and vacuum else []) + ([stat[7]] if vacuum else [])
-
-
-def audit(
-    raw: bytes, start: int, heat: int, defect: int, origin: int, *, partial: bool = False
-) -> tuple[int, int, int]:
-    """All endpoints, with independently accumulated work on each drift."""
-    check(len(raw) >= 32 and len(raw) % 32 == 0 and (partial or len(raw) % 256 == 32), "short block")
-    prev, peak = start, 0
-    for i in range(0, len(raw), 32):
-        gas = int.from_bytes(raw[i : i + 16], "little", signed=True)
-        work = int.from_bytes(raw[i + 16 : i + 32], "little", signed=True)
-        check((i > 0 or work == 0) and gas - prev == work, "cross work")
-        defect -= work
-        check(gas + heat + defect == origin, "ledger joint energy")
-        peak = max(peak, abs(defect))
-        prev = gas
-    return prev, defect, peak
-
-
-def graphs() -> list[tuple[int, tuple[b.Edge, ...]]]:
-    lib = library()[0]
-    size = I()
-    buf = lib.rm36_graphs(ct.byref(size))
-    result: list[tuple[int, tuple[b.Edge, ...]]] = []
-    offset = 0
-    while offset < size.value:
-        t, n = buf[offset : offset + 2]
-        offset += 2
-        check(n >= 0 and offset + n <= size.value, "trace extent")
-        result.append((t, tuple(sorted(divmod(i, 256) for i in buf[offset : offset + n]))))
-        offset += n
-    return result
 
 
 def simulate(out: Path, *, fresh: bool = False, screened: bool = False, draw: int | None = None) -> None:
@@ -319,7 +213,7 @@ def simulate(out: Path, *, fresh: bool = False, screened: bool = False, draw: in
     f, q0, r0, _ = contact(f, ev, bath)
     first, origin, momentum = f.root(), energy(f, ev), f.momentum()
     labels = mixed.marks(f.species, f.seed, TEMP)
-    check(advance(f, 0)[0] == f, "accelerated genesis")
+    check(advance(NATIVE, f, 0)[0] == f, "accelerated genesis")
     chain = blake2b(digest_size=32, person=b"st-rm36-box")
     chain.update(canonical([registration, first, bath.seed, PERIOD, TEMP, labels, q0, r0, origin, momentum]))
     history: list[dict[str, object]] = []
@@ -337,8 +231,8 @@ def simulate(out: Path, *, fresh: bool = False, screened: bool = False, draw: in
         with (out / "starts.jsonl").open("ab") as stream:
             stream.write(canonical([f.tick, f.x, f.p, ev.kick]) + b"\n")
         before = ev.bonds
-        f, ev, raw, stat = advance(f, PERIOD)
-        events = graphs()
+        f, ev, raw, stat = advance(NATIVE, f, PERIOD)
+        events = graphs(NATIVE)
         check(events[0] == (0, before) and events[-1][1] == ev.bonds, "native bonds")
         with (out / "links.jsonl").open("ab") as stream:
             for t, links in events:
@@ -623,8 +517,6 @@ def summarize(source: Path, out: Path, label: str) -> None:
 # centered momenta are integers and the same mixed dispatch advances them.
 CELLS = {"O": (1,), "O2": (1, 1), "OH": (1, 0), "HO2": (0, 1, 1)}
 RADIUS = {"O": 4.0, "O2": 4.8, "OH": 4.8, "HO2": 5.6}
-VAC = 26 * Q
-KT = qct.KB * TEMP
 QCT_PIN = "b550b67c83b2c3dda3a8577154ccd93f69330391591d46d635551ad6df03b560"
 
 
@@ -678,22 +570,6 @@ def launch(name: str, seed: int, cls: type[mixed.Frame] = mixed.Frame) -> tuple[
     return replace(f, p=b.plus(f.p, f.forces().kick, -1)), impact, energy_ev
 
 
-def outgoing(f: mixed.Frame, left: tuple[int, ...], radius: float) -> bool:
-    """Unwrapped coordinates, intact fragments, no cross forces, increasing COM distance."""
-    right = tuple(i for i in range(len(f.x)) if i not in left)
-    if not right:
-        return False
-    if any(b.dot(d := add(f.x[i], f.x[j], -1), d) <= hoco_saddle.HALO**2 for i in left for j in right):
-        return False
-    m = [MASS[s] for s in f.species]
-    a, z = sum(m[i] for i in left), sum(m[i] for i in right)
-    delta = sub.vector(
-        *(z * sum(m[i] * f.x[i][k] for i in left) - a * sum(m[i] * f.x[i][k] for i in right) for k in range(3))
-    )
-    rel = sub.vector(*(z * sum(f.p[i][k] for i in left) - a * sum(f.p[i][k] for i in right) for k in range(3)))
-    return b.dot(delta, delta) >= (a * z * round(radius * Q)) ** 2 and b.dot(delta, rel) > 0
-
-
 def residue(g: paths.Graph, left: tuple[int, ...], name: str) -> bool:
     rest = [i for i in range(len(g)) if i not in left]
     if len(rest) <= 1:
@@ -733,7 +609,7 @@ def encounter(
             for boundary in checkpoint[0]:
                 if start < boundary:
                     panel = min(panel, boundary - start)
-        f, ev, wire, stat = advance(f, panel, vacuum=True)
+        f, ev, wire, stat = advance(NATIVE, f, panel, vacuum=True)
         if checkpoint and f.tick in checkpoint[0]:
             expected, tag = checkpoint[0][f.tick]
             check(f.root() == expected, "followup prefix")
@@ -741,7 +617,7 @@ def encounter(
         # The final guard can interrupt a block. Keep all completed phases.
         _, defect, part = audit(wire, old, 0, defect, origin, partial=True)
         peak = max(peak, part)
-        events = graphs()
+        events = graphs(NATIVE)
         check(events[-1][1] == ev.bonds, "scatter bonds")
         if reverse and stat[-2]:
             status = "recross"
@@ -858,23 +734,6 @@ def coefficient(name: str) -> float:
     return math.pi * RADIUS[name] ** 2 * math.sqrt(8 * KT / (math.pi * qct.AMU * reduced(name))) * 1e-9
 
 
-def reference(name: str) -> float:
-    t, r, na = TEMP, 8.31446261815324 / 4.184, 6.02214076e23
-    return {
-        "O2": 4.2e-12 * math.exp(-24000 / t),
-        "O": 1.880e11 * math.exp(-2430 / (r * t)) / na,
-        "OH": 1.17e-19 * t**2.053 * math.exp(139 / t) + 9.56e-12 * t ** (-0.664) * math.exp(-167 / t),
-        "HO2": 1.57e5 * t**2.18 * math.exp(-9030 / t) / na,
-    }[name]
-
-
-def interval(hits: int, n: int) -> tuple[float, float]:
-    z = 1.959963984540054
-    a = hits + z * z / 2
-    radius = z * math.sqrt(hits * (n - hits) / n + z * z / 4)
-    return max(0.0, (a - radius) / (n + z * z)), min(1.0, (a + radius) / (n + z * z))
-
-
 def trial(job: tuple[str, int, int]) -> dict[str, object]:
     began = time.process_time()
     name, i, law = job
@@ -901,7 +760,7 @@ def qct_campaign(out: Path, law: int, workers: int) -> None:
     check(law in (23, 24), "QCT law")
     check(sha256((ROOT / "runs" / (paths.STEM + "qct_REGISTRATION.md")).read_bytes()).hexdigest() == QCT_PIN, "QCT pin")
     out.mkdir(exist_ok=False)
-    library()
+    library(NATIVE)
     table: list[dict[str, object]] = []
     charge = 0.0
     with mp.get_context("fork").Pool(workers) as pool:
@@ -1091,7 +950,7 @@ def differential() -> None:
             x[4] = (box - 2 * q, 2 * q, 0)
             x[5] = (box - q // 2, 2 * q, 0)
         f = mixed.Frame(box, sp, tuple(x), (b.ZERO,) * len(x), seed=i)
-        g, _, raw, stat = advance(f, 8)
+        g, _, raw, stat = advance(NATIVE, f, 8)
         native = [int.from_bytes(raw[t : t + 16], "little", signed=True) for t in range(0, len(raw), 32)]
         exact = [energy(f, f.forces())]
         for _ in range(8):
@@ -1106,11 +965,11 @@ def differential() -> None:
     g0 = mixed.Frame(box, (1, 0, 0, 0, 0, 0), x0, (b.ZERO,) * 6)
     g1 = replace(g0, species=(1, 0, 0, 0, 0, 1), x=(*x0[:-1], (0, 0, 6 * q // 5)))
     for dense in (g0, g1):
-        step, _, _, stat = advance(dense, 1)
+        step, _, _, stat = advance(NATIVE, dense, 1)
         check(step == dense.step() and stat[-1] == 0, "crowded transfer")
     f = prepare()
     f = contact(f, f.forces())[0]
-    g, ev, raw, stat = advance(f, 8)
+    g, ev, raw, stat = advance(NATIVE, f, 8)
     rec = MIXED_CHEMISTRY.audit_block(MIXED_CHEMISTRY.genesis(f, Fraction(1, 10)))
     check(rec.state.frame == g and energy(g, ev) == rec.energies[-1], "genesis replay")
     print("96 mixed blocks exact, positive-phase support counts", counters, "crowded and full genesis blocks exact")
@@ -1144,8 +1003,8 @@ def verify(*, flux: bool = False) -> None:
         f = cls(18 * Q, sp, xyz, (b.ZERO,) * len(sp), seed=seeds[i % 5] if flux else i)
         if f.forces().potential != mixed.Frame(f.box, sp, xyz, f.p, seed=f.seed).forces().potential:
             active += 1
-        new, _, wire, _ = advance(f, 8)
-        graph = dict(graphs())
+        new, _, wire, _ = advance(NATIVE, f, 8)
+        graph = dict(graphs(NATIVE))
         links: tuple[b.Edge, ...] = ()
         for t in range(9):
             if t:
@@ -1165,22 +1024,14 @@ def verify(*, flux: bool = False) -> None:
     for flag in (False, True):
         frame = prepare(fresh=True, screened=flag)
         frame = contact(frame, frame.forces(), NEW_BATH)[0]
-        result, ev, _, _ = advance(frame, 8)
+        result, ev, _, _ = advance(NATIVE, frame, 8)
         law = so.SCREENED_OXIDATION if flag else MIXED_CHEMISTRY
         receipt = law.audit_block(law.genesis(frame, Fraction(1, 10)))
         check(receipt.state.frame == result and receipt.energies[-1] == energy(result, ev), "fresh genesis")
     print("96 screened blocks exact, active starting motifs", active, "both paired genesis blocks exact")
 
 
-STEM_C = "2027-01-01_rm36c_"
-PIN_C = "85118f893a86d5bc7134bf7358cc455b90a6a14dff7ce90fb927291317a5997b"
-CHANNELS = ("O2", "HO2", "O")
 ATOM_MU = MASS[1] * MASS[3] / (1024 * (MASS[1] + MASS[3]))
-
-
-def freeze(suffix: str, pin: str) -> None:
-    path = ROOT / "runs" / (STEM_C + suffix)
-    check(sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == pin, "RM-36c freeze " + suffix)
 
 
 def conditioned(seed: int, name: str, pilot: bool) -> int:
@@ -1307,7 +1158,7 @@ def flux_campaign(out: Path, pilot: bool, workers: int, temperature: int = TEMP)
     if not pilot:
         freeze("fit_REGISTRATION.md", FIT_PIN)
     out.mkdir(exist_ok=False)
-    library()
+    library(NATIVE)
     table: list[dict[str, object]] = []
     with mp.get_context("fork").Pool(workers) as pool:
         for j, name in enumerate(CHANNELS[:2] if pilot else CHANNELS if temperature == TEMP else ("O2",)):
@@ -1366,29 +1217,6 @@ def flux_campaign(out: Path, pilot: bool, workers: int, temperature: int = TEMP)
             write_table(out / "summary.tsv", table)
 
 
-FIT_PIN = "cf95f9c905972f3f18fd6e451f83a1985f9e10f39ff9519df310934fc1d14139"
-
-BOX_PIN = "9b7e2088b1e1928a447b4ab4c2ebfdc0d0bb5f1e8ca6dde1e7510bbe76e77da1"
-RATE_PIN = "2f39c32870f792e25018bc704b0b6cd5d34ad8c5bc73235a9b95952414925e51"
-
-
-def box_rates() -> dict[str, float]:
-    freeze("REGISTRATION.md", BOX_PIN)
-    freeze("fit_REGISTRATION.md", FIT_PIN)
-    freeze("qct_REGISTRATION.md", PIN_C)
-    freeze("qct.tsv", RATE_PIN)
-    with (ROOT / "runs" / (STEM_C + "qct.tsv")).open(encoding="utf8") as f:
-        rows = list(csv.DictReader(f, delimiter="\t"))
-    check(tuple(r["channel"] for r in rows) == CHANNELS, "missing channel")
-    check(tuple(int(r["width"]) for r in rows) == ao.WIDTHS, "changed calibration")
-    for r in rows:
-        check(
-            1 / 3 <= float(r["k"]) / reference(r["channel"]) <= 3 and float(r["max_drift_eV"]) <= 0.1,
-            "failed isolated gate",
-        )
-    return {r["channel"]: float(r["ode_k"]) for r in rows}
-
-
 def pair_check(draw: int) -> None:
     box_rates()
     left = prepare(draw=draw, screened=True)
@@ -1401,7 +1229,7 @@ def pair_check(draw: int) -> None:
         frame = contact(f, f.forces(), bath)[0]
         check(frame.p == contact(left, left.forces(), bath)[0].p, "unpaired momentum")
         law = ao.ACTIVATED_OXIDATION if type(f) is ao.FluxFrame else so.SCREENED_OXIDATION
-        child, ev, wire, _ = advance(frame, 8)
+        child, ev, wire, _ = advance(NATIVE, frame, 8)
         rec = law.audit_block(law.genesis(frame, Fraction(1, 10)))
         check(child == rec.state.frame and rec.energies[-1] == energy(child, ev), "genesis verification")
         check(
@@ -1415,21 +1243,6 @@ def pair_check(draw: int) -> None:
 def hashes(folder: Path) -> dict[str, str]:
     files = ("audit.tsv", "census.tsv", "metadata.json", "starts.jsonl", "links.jsonl")
     return {Path(name).stem + "_sha256": sha256((folder / name).read_bytes()).hexdigest() for name in files}
-
-
-STEM_E = "2027-01-01_rm36e_"
-PIN_E = "75b3f6555c81d5023e4954abd9e4b089706da3f620052e3def28c2025ae14964"
-RATES_E = "f45732d7dfe6334bec8e49b900ab06fa7396a6cba66c38d513829318d7457d1b"
-RECEIPTS_C = "eb8f026e7b741c804e56952147e7065499d24c0da1d39ec3107294cba52dedf8"
-GATES_C = "814f10bea908d8a1524719e98c318d52a5698acf4bb263d91ef3f67b48a87dfc"
-
-
-def freeze_e() -> None:
-    for suffix, pin in (("REGISTRATION.md", PIN_E), ("rates_REGISTRATION.md", RATES_E)):
-        path = ROOT / "runs" / (STEM_E + suffix)
-        check(sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == pin, "RM-36e " + suffix)
-    freeze("receipts.tsv", RECEIPTS_C)
-    freeze("gates.tsv", GATES_C)
 
 
 def read_box(
@@ -1894,7 +1707,7 @@ def proximity(source: Path, out: Path) -> None:
                         continue
                     parent = replace(base, x=tuple(map(tuple, x)), p=tuple(map(tuple, p)), tick=t)
                     check(parent.forces().kick == tuple(map(tuple, k)), "restart kick")
-                    frame, ev, raw, _ = advance(parent, PERIOD)
+                    frame, ev, raw, _ = advance(NATIVE, parent, PERIOD)
                     check(sha256(raw).hexdigest() == wire[frame.tick], "checkpoint replay")
                     graph = paths.adjacency(len(frame.x), ev.bonds)
                     for row in identities:
@@ -2018,7 +1831,7 @@ def observe_draw(folder: Path, out: Path, draw: int) -> None:
         for point in POINTS:
             if t <= point < end:
                 schedules.setdefault(point - PERIOD, []).append((ep, key, 0, point))
-    lib = library()[0]
+    lib = library(NATIVE)[0]
     lib.rm36_observe.argtypes = [I]
     lib.rm36_observe.restype = None
     lib.rm36_positions.argtypes = [ct.POINTER(I)]
@@ -2036,7 +1849,7 @@ def observe_draw(folder: Path, out: Path, draw: int) -> None:
                     continue
                 parent = replace(base, x=tuple(map(tuple, x)), p=tuple(map(tuple, p)), tick=t)
                 check(parent.forces().kick == tuple(map(tuple, k)), "observer kick")
-                child, _, raw, _ = advance(parent, PERIOD)
+                child, _, raw, _ = advance(NATIVE, parent, PERIOD)
                 check(sha256(raw).hexdigest() == wire[child.tick], "observer wire")
                 size = I()
                 buf = lib.rm36_positions(ct.byref(size))
@@ -2148,10 +1961,10 @@ def scatter_n(f: mixed.Frame) -> dict[str, object]:
     status = "open"
     while f.tick < cutoff:
         start = f.tick
-        f, ev, wire, stat = advance(f, min(PERIOD, cutoff - start), vacuum=True)
+        f, ev, wire, stat = advance(NATIVE, f, min(PERIOD, cutoff - start), vacuum=True)
         _, defect, part = audit(wire, origin - defect, 0, defect, origin, partial=True)
         peak = max(peak, part)
-        states = graphs()
+        states = graphs(NATIVE)
         check(states[-1][1] == ev.bonds, "N terminal graph")
         for dt, edges in states:
             if first < 0 and len(edges) == 1 and edges[0][0] == 0 and f.species[edges[0][1]] == 1:
@@ -2240,7 +2053,7 @@ def probe_campaign(out: Path, workers: int) -> None:
     freeze_d("qct_REGISTRATION.md", PROBE_PIN)
     check(1 <= workers <= 8, "workers")
     out.mkdir(exist_ok=False)
-    library()
+    library(NATIVE)
     results: list[dict[str, object]] = []
     charge = 0.0
     with mp.get_context("fork").Pool(workers) as pool:
@@ -2312,7 +2125,7 @@ def continuation(source: Path, out: Path, workers: int, *, tail: bool = False) -
             for key in ("status", "ever", "peak_eV"):
                 orig[key] = old[key]
         check(len(todo) == 8, "tail set")
-    library()
+    library(NATIVE)
     charge = 0.0
     results: list[dict[str, Any]] = []
     with mp.get_context("fork").Pool(workers) as pool:

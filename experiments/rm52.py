@@ -1,14 +1,20 @@
-"""RM-52 and RM-55 isolated nitrogen flux, RM-36g inventory and gross episode ledger."""
+"""RM-52, RM-55 and RM-57 isolated nitrogen flux, RM-36g inventory and gross episode ledger."""
 
 from __future__ import annotations
 
 import argparse
+import csv
+import ctypes as ct
+import io
 import math
 import multiprocessing
 import random
 import time
+from statistics import median
 from collections import Counter
 from dataclasses import replace
+from decimal import ROUND_HALF_EVEN, Decimal
+from hashlib import sha256
 from itertools import combinations
 from pathlib import Path
 from typing import Any
@@ -18,7 +24,7 @@ from simtheory import mixed_sources_core as src, qct
 from simtheory.contracts import reactive_bend as b, reactive_subcycle as sub
 from simtheory.contracts.reactive_md import DT_FS, mixed, nitrogen as air, nitrogen_competition as nc
 
-from simtheory.contracts.reactive_md import nitrogen_recombination as nr
+from simtheory.contracts.reactive_md import nitrogen_recombination as nr, nitrogen_three_body as nt
 
 PIN = "c12dcf0df3bf83f8b22c63d42525b24db49ded8b5adc77e3d01dc49fc4f35a4e"
 STEM = "2027-01-02_rm52_"
@@ -192,6 +198,11 @@ def n3_exit(f: mixed.Frame, energy: int) -> str:
                     return "N2+N"
         elif b.dot(d, box.add(f.p[i], f.p[h], -1)) <= 0:
             free = False
+    if free and isinstance(f, nt.Frame):
+        # Two arms inside the loose switch can still exchange energy.
+        if sum(b.dot(d := box.add(f.x[i], f.x[h], -1), d) < nt.REACH**2
+               for i, h in combinations(range(3), 2)) >= 2:
+            return ""
     return "scatter" if free else ""
 
 
@@ -368,10 +379,38 @@ def denominator(j: int) -> int:
     return 1024 * b.U * MASS[N] * nr.MASS[nr.AR] if j == 7 else box.DEN
 
 
-def shot(job: tuple[int, int] | tuple[int, int, bool]) -> Row:
+STEM57 = "2027-01-02_rm57_"
+PIN57 = "a9766fa0dfd577f257b076e01723a5214ecc6908418eff83788908a0596ffe16"
+SIZES57 = (8192, 32768, 8192, 0, 0, 0, 8192, 0)
+
+
+def residence(nticks: int) -> tuple[int, int, int, int]:
+    """Observe only. Recheck near-threshold squared distances as unbounded integers."""
+    import numpy as np
+
+    lib = box.library(NATIVE)[0]
+    size = box.I()
+    ptr = lib.rm36_positions(ct.byref(size))
+    check(size.value == 9 * (nticks + 1), "residence wire")
+    positions = np.ctypeslib.as_array(ptr, shape=(size.value,)).reshape(-1, 3, 3)[1:]
+    delta = positions - positions[:, (1, 2, 0)]
+    d = delta.astype(float) / Q
+    sq = np.einsum("ijk,ijk->ij", d, d)
+    active = sq < 4
+    for t, e in zip(*np.nonzero(np.abs(sq - 4) < 1e-10), strict=True):
+        active[t, e] = sum(int(x)**2 for x in delta[t, e]) < (2 * Q)**2
+    count = active.sum(axis=1)
+    loose = sq < 6.25
+    for t, e in zip(*np.nonzero(np.abs(sq - 6.25) < 1e-10), strict=True):
+        loose[t, e] = sum(int(x)**2 for x in delta[t, e]) < nt.REACH**2
+    return int((count > 0).sum()), int((count >= 2).sum()), int((count == 3).sum()), int((loose.sum(axis=1) >= 2).sum())
+
+
+def shot(job: tuple[int, int] | tuple[int, int, bool], *, survey: int = 0) -> Row:
     j, i = job[:2]
     repair = len(job) == 3 and job[2]
-    seed = address(j, i, repair)
+    seed = 570000000000000000 + j * 10000000 + i if survey else address(j, i, repair)
+    track = bool(survey and j == 0 and i < 4096)
     status = ""
     f: mixed.Frame | None
     if j >= 6:
@@ -386,7 +425,15 @@ def shot(job: tuple[int, int] | tuple[int, int, bool]) -> Row:
         g = nr.Frame(f.box, f.species, f.x, f.p, seed=seed)
         check(f.forces().kick == g.forces().kick, "stagger")
         f = g
-    row = dict(j=j, i=i, seed=seed, b_A=impact, E_eV=e, initial="-", tick=0, peak=0, terminal="-", status=status)
+    row: Row = dict(j=j, i=i, seed=seed, b_A=impact, E_eV=e, initial="-", tick=0, peak=0, terminal="-", status=status)
+    if survey:
+        row.update(contact=0, joint=0, triangle=0)
+    if survey == 34:
+        row.update(loose=0)
+        if f is not None:
+            candidate = nt.Frame(f.box, f.species, f.x, f.p, seed=seed)
+            check(f.forces().kick == candidate.forces().kick, "RM-57 launch stagger")
+            f = candidate
     if f is None:
         return row
     check(f.momentum() == b.ZERO, "momentum")
@@ -397,6 +444,13 @@ def shot(job: tuple[int, int] | tuple[int, int, bool]) -> Row:
     state: mixed.Frame = f
     while state.tick < cutoff:
         state, end, raw, stat = box.advance(NATIVE, state, min(box.PERIOD, cutoff - state.tick), vacuum=True)
+        if track:
+            contact, joint, triangle, loose = residence(len(raw) // 32 - 1)
+            row["contact"] += contact
+            row["joint"] += joint
+            row["triangle"] += triangle
+            if survey == 34:
+                row["loose"] += loose
         energy, defect, local = box.vacuum_audit(NATIVE, raw, origin, defect)
         peak = max(peak, local)
         check(box.graphs(NATIVE)[-1][1] == end.bonds, "graph")
@@ -411,6 +465,33 @@ def shot(job: tuple[int, int] | tuple[int, int, bool]) -> Row:
     check(10 * peak <= denominator(j), "drift")
     row.update(tick=state.tick, peak=peak, terminal=state.root(), status=status or "deadline")
     return row
+
+
+def survey_batch(path: Path, law: int, j: int, start: int, stop: int) -> None:
+    check(src.digest(src.ROOT / (STEM57 + "REGISTRATION.md")) == PIN57, "RM-57 pin")
+    if law == 34:
+        box.freeze_57()
+    else:
+        check(law == 33 and j == 0 and stop <= 4096, "baseline")
+    check(0 <= start < stop <= SIZES57[j] and start % 512 == stop % 512 == 0, "range")
+    path.mkdir(parents=True, exist_ok=True)
+    lib = box.library(NATIVE)[0]
+    lib.rm36_observe.argtypes = [box.I]
+    lib.rm36_observe.restype = None
+    lib.rm36_positions.argtypes = [ct.POINTER(box.I)]
+    lib.rm36_positions.restype = box.LP
+    begin = time.process_time()
+    try:
+        for a in range(start, stop, 512):
+            lib.rm36_observe(int(j == 0 and a < 4096))
+            file = path / f"j{j}_{a:05}.tsv"
+            check(not file.exists(), "existing batch")
+            rows = [shot((j, i, True), survey=law) for i in range(a, a + 512)]
+            box.write_table(file, rows)
+            print(law, j, a, round(time.process_time() - begin, 3), Counter(r["status"] for r in rows),
+                  src.digest(file), flush=True)
+    finally:
+        lib.rm36_observe(0)
 
 
 def batch(path: Path, j: int, start: int, stop: int, workers: int, repair: bool = False) -> None:
@@ -434,7 +515,7 @@ def batch(path: Path, j: int, start: int, stop: int, workers: int, repair: bool 
             )
 
 
-def gate(j: int, n: int, hits: int, unknown: int, repair: bool = False) -> Row:
+def gate(j: int, n: int, hits: int, unknown: int, repair: bool = False, *, rb: bool = False) -> Row:
     check(0 <= hits <= hits + unknown <= n and n > 0, "counts")
     factor = scale(j)
     k = factor * hits / n
@@ -443,7 +524,7 @@ def gate(j: int, n: int, hits: int, unknown: int, repair: bool = False) -> Row:
     ref = target(j)
     point = "slow" if k < ref / 3 else "fast" if k > 3 * ref else "inside"
     verdict = "indeterminate"
-    if n != (SIZES55 if repair else SIZES)[j]:
+    if n != (SIZES57 if rb else SIZES55 if repair else SIZES)[j]:
         verdict = "incomplete"
     elif lower > 3 * ref:
         verdict = "fast"
@@ -468,13 +549,37 @@ def gate(j: int, n: int, hits: int, unknown: int, repair: bool = False) -> Row:
     )
 
 
-def score(path: Path, out: Path, repair: bool = False) -> None:
+def portable_batch(rows: list[dict[str, str]]) -> bytes:
+    """RM-52 comparison wire. Never feed rounded values back into scoring."""
+    columns = ("j", "i", "seed", "b_A", "E_eV", "initial", "tick", "peak", "terminal", "status")
+    buf = io.StringIO(newline="")
+    writer = csv.DictWriter(buf, columns, delimiter="\t", lineterminator="\n")
+    writer.writeheader()
+    quantum = Decimal("0.000000001")
+    for row in rows:
+        check(tuple(row) == columns and None not in row.values(), "batch schema")
+        copy = row.copy()
+        for key in ("b_A", "E_eV"):
+            value = Decimal(row[key])
+            check(value.is_finite() and value >= 0, "invalid batch scalar")
+            copy[key] = format(value.quantize(quantum, rounding=ROUND_HALF_EVEN), "f")
+        writer.writerow(copy)
+    return buf.getvalue().encode("utf-8")
+
+
+def score(path: Path, out: Path, repair: bool = False, *, rb: bool = False) -> None:
     names, sizes, stem = (NAMES55, SIZES55, STEM55) if repair else (NAMES, SIZES, STEM)
+    if rb:
+        check(repair, "RM-57 parent")
+        sizes, stem = SIZES57, STEM57
     rates: list[Row] = []
     batches: list[Row] = []
+    portable: list[Row] = []
     counts: list[Row] = []
     cumulative: list[Row] = []
     for j, name in enumerate(names):
+        if not sizes[j]:
+            continue
         data: list[dict[str, str]] = []
         for file in sorted(path.glob(f"j{j}_*.tsv")):
             start = len(data)
@@ -482,7 +587,7 @@ def score(path: Path, out: Path, repair: bool = False) -> None:
             check(file.name == f"j{j}_{start:05}.tsv" and len(rows) == 512, "batch order")
             for i, row in enumerate(rows, start):
                 check(
-                    (int(row["j"]), int(row["i"]), int(row["seed"])) == (j, i, address(j, i, repair)),
+                    (int(row["j"]), int(row["i"]), int(row["seed"])) == (j, i, 570000000000000000 + j * 10000000 + i if rb else address(j, i, repair)),
                     "address",
                 )
                 check(0 <= float(row["b_A"]) <= DISKS[j] and 0 <= 10 * int(row["peak"]) <= denominator(j), "bounds")
@@ -507,6 +612,9 @@ def score(path: Path, out: Path, repair: bool = False) -> None:
                     sha256=src.digest(file),
                 )
             )
+            if not repair:
+                wire = portable_batch(rows)
+                portable.append(dict(batches[-1], size=len(wire), sha256=sha256(wire).hexdigest()))
             data.extend(rows)
         n = len(data)
         check(0 < n <= sizes[j], "missing or excess shots")
@@ -525,9 +633,9 @@ def score(path: Path, out: Path, repair: bool = False) -> None:
         good = [float(r["b_A"]) for r in data if r["status"] in HITS[j]]
         unknown = sum(results[s] for s in UNKNOWN)
         outer = sum(r >= DISKS[j] - 0.25 for r in good)
-        stats = gate(j, n, len(good), unknown, repair)
+        stats = gate(j, n, len(good), unknown, repair, rb=rb)
         row_out = dict(
-            law=33 if repair else 30,
+            law=34 if rb else 33 if repair else 30,
             T=box.TEMP,
             channel=name,
             order=3 if j in (0, 6, 7) else 2,
@@ -550,8 +658,15 @@ def score(path: Path, out: Path, repair: bool = False) -> None:
                 cumulative.append(dict(channel=name, radius_A=cut, n=n, hits=hits, k=value))
     if repair:
         box.write_table(out / (stem + "cumulative.tsv"), cumulative)
+    else:
+        box.write_table(out / (stem + "batches_portable.tsv"), portable)
     for key, table in (("rates", rates), ("outcomes", counts), ("batches", batches)):
         box.write_table(out / (stem + key + ".tsv"), table)
+    if rb:
+        print("isolated", "INCOMPLETE" if any(r["screen"] == "incomplete" for r in rates) else
+              "FAIL" if any(r["screen"] in ("fast", "slow") for r in rates) else
+              "PASS" if all(r["screen"] == "pass" and not r["outer_hits"] for r in rates) else "UNRESOLVED")
+        return
     print("overall", "PASS" if all(r["screen"] == "pass" and not r["outer_hits"] for r in rates) else "FAIL")
 
 
@@ -702,6 +817,54 @@ def budget(path: Path, out: Path) -> None:
         box.write_table(out / (STEM + key + ".tsv"), table)
 
 
+def compare_contacts(base: Path, candidate: Path, out: Path) -> None:
+    """Count observed access separately from successful stabilization."""
+    contact_summary: list[Row] = []
+    manifests: list[Row] = []
+    paired: list[list[dict[str, str]]] = []
+    for law, folder in ((33, base), (34, candidate)):
+        rows: list[dict[str, str]] = []
+        for start in range(0, 4096, 512):
+            file = folder / f"j0_{start:05}.tsv"
+            chunk = src.read(file)
+            check(len(chunk) == 512, "residence sample")
+            rows.extend(chunk)
+            manifests.append(dict(law=law, file=file.name, sha256=src.digest(file), size=file.stat().st_size))
+        for i, row in enumerate(rows):
+            check(int(row["seed"]) == 570000000000000000 + i, "contact address")
+            check(0 <= int(row["triangle"]) <= int(row["joint"]) <= int(row["contact"]) <= int(row["tick"]),
+                  "contact counts")
+        paired.append(rows)
+        for field in ("none", "one", "joint", "triangle", "loose", "joint_hit", "joint_scatter"):
+            if field == "loose" and law == 33:
+                continue
+            key = "contact" if field in ("none", "one") else field.split("_")[0]
+            if field == "none":
+                data = [r for r in rows if not int(r["contact"])]
+            elif field == "one":
+                data = [r for r in rows if int(r["contact"]) and not int(r["joint"])]
+            else:
+                data = [r for r in rows if int(r[key])]
+            if field.startswith("joint_"):
+                status = "N2+N" if field == "joint_hit" else "scatter"
+                data = [r for r in data if r["status"] == status]
+            durations = [qct.DT * int(r[key]) for r in data]
+            events = Counter(r["status"] for r in data)
+            unknown = sum(events[label] for label in UNKNOWN)
+            contact_summary.append(dict(law=law, field=field, n=len(data), hits=events["N2+N"],
+                                        scatter=events["scatter"], unknown=unknown, miss=events["miss"],
+                                        median_fs=median(durations) if data else "-", max_fs=max(durations, default=0.0)))
+        print(law, "joint or censored", sum(bool(int(r["joint"])) or r["status"] in UNKNOWN for r in rows))
+    changes: Counter[tuple[str, str]] = Counter()
+    for a, z in zip(*paired, strict=True):
+        check((a["b_A"], a["E_eV"]) == (z["b_A"], z["E_eV"]), "launch mismatch")
+        changes[a["status"], z["status"]] += 1
+    print("paired", changes)
+    for key, table in (("contacts", contact_summary), ("paired_batches", manifests),
+                       ("paired", [dict(before=a, after=z, count=n) for (a,z), n in sorted(changes.items())])):
+        box.write_table(out / (STEM57 + key + ".tsv"), table)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("beam", "score", "budget"))
@@ -712,8 +875,21 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--out", type=Path, default=src.ROOT)
     parser.add_argument("--rm55", action="store_true")
+    parser.add_argument("--rm57", action="store_true")
+    parser.add_argument("--baseline", type=Path, help="RM-57 score compares to these law 33 batches")
     args = parser.parse_args()
     freeze()
+    if args.rm57:
+        box.freeze_57()
+        check(not args.rm55, "one protocol")
+        if args.mode == "beam":
+            survey_batch(args.path, 34, args.stream, args.start, args.stop or SIZES57[args.stream])
+        elif args.mode == "score":
+            score(args.path, args.out, True, rb=True)
+            compare_contacts(args.baseline, args.path, args.out)
+        else:
+            survey_batch(args.path, 33, 0, 0, 4096)
+        return
     if args.rm55:
         box.freeze_55()
     else:

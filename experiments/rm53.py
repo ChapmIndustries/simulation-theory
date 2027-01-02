@@ -1,4 +1,4 @@
-"""RM-53. Register, forecast, then measure integer 3D launches. See the run note."""
+"""RM-53 launches and the matched RM-56 charge-gather replay. See the run notes."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from simtheory.contracts import reactive_bend as md
 from simtheory.contracts.lattice_em_3d import RULESET_EDGE_CURL_3D, EMState3D
 
 RUNS = Path(__file__).resolve().parents[1] / "runs"
+REG56 = "ef4b8ccecf8e7acf7296b4adb8331baec13b65f8111f0b1ba43b3f06b40ab1b5"
 REG = "1f2dd36267f6b2b6aae374d6020b544888f1045ed5a5878b65be2f2d34bf300e"
 PREFIX = "2027-01-02_rm53"
 START = F(109, 64)
@@ -255,7 +256,8 @@ class Reading(NamedTuple):
 
 
 class Mesh:
-    def __init__(self, lib: ct.CDLL, start: Any):
+    def __init__(self, lib: ct.CDLL, start: Any, *, cic: bool = False):
+        self.cic = cic
         self.lib = lib
         self.start, self.f, self.n = start, start.copy(), len(start[0])
         self.t = 0
@@ -266,8 +268,8 @@ class Mesh:
         return int(self.f[i, z, y, x])
 
     def forecast_field(self, links: law.Flux) -> law.Sampler:
-        # Only 12 outgoing edges can be queried here. A common face
-        # must give the very same answer from either adjacent cell.
+        # The current uses 12 central edges. CIC also reads the exterior
+        # incident links. Both stencils fit well inside this central box.
         @cache
         def face(i: int, x: int, y: int, z: int) -> int:
             j, k = (i + 1) % 3, (i + 2) % 3
@@ -299,11 +301,12 @@ class Mesh:
         return gathered
 
     def move(self, frame: md.State) -> tuple[md.State, F, F, ce.Vectors]:
-        old = law.gather(frame, LABELS, self.sample)
+        gather = law.gather_cic if self.cic else law.gather
+        old = gather(frame, LABELS, self.sample)
         trial = law.subcycle(frame, old)[0]
         links = law.current(frame, trial, LABELS)
         packet(frame, trial, links)
-        predicted = law.gather(frame, LABELS, self.forecast_field(links))
+        predicted = gather(frame, LABELS, self.forecast_field(links))
         applied = law.corrected(old, predicted)
         nxt, we, wm = law.subcycle(frame, applied)
         return nxt, we, wm, applied
@@ -362,16 +365,16 @@ def pair(n: int, p: law.Vec) -> md.State:
     return md.State(n * A, (0, 0), ((c - d, c, c), (c + d, c, c)), (p, (-p[0], -p[1], -p[2])))
 
 
-def differential(lib: ct.CDLL) -> None:
+def differential(lib: ct.CDLL, *, cic: bool = False) -> None:
     n = 16
-    box = Mesh(lib, prepared(lib, n))
-    fast = Mesh(lib, box.start)
+    box = Mesh(lib, prepared(lib, n), cic=cic)
+    fast = Mesh(lib, box.start, cic=cic)
     f = pair(n, (1 << 39, -(1 << 35), 1 << 36))
     em = EMState3D.vacuum(n, n, n, RULESET_EDGE_CURL_3D)
     for g, a in zip(em.grids()[:6], box.f, strict=True):
         g[:] = a.tolist()
     em.pos, em.neg = law.deposit(f, LABELS)
-    state = law.State(f, LABELS, em, BAND, steps=32, ruleset=law.EDGE_CURL)
+    state = law.State(f, LABELS, em, BAND, steps=32, ruleset=law.CIC if cic else law.EDGE_CURL)
     seen: set[int] = set()
     for _ in range(16):
         nxt, we, wm, kick = box.move(f)
@@ -470,12 +473,15 @@ def preparation(lib: ct.CDLL, n: int, path: Path) -> tuple[F, F, F, int]:
     return k, rb, top, old.h
 
 
-def run_case(folder: Path, n: int, h: str, e: int, setup: tuple[F, F, F, int]) -> dict[str, Any]:
+def run_case(
+    folder: Path, n: int, h: str, e: int, setup: tuple[F, F, F, int], *, cic: bool = False
+) -> dict[str, Any]:
     import numpy as np
 
     k, rb, top, h0 = setup
     start = np.load(folder / f"initial{n}.npy", mmap_mode="r")
-    box = Mesh(ct.CDLL(str(folder / "rm53.so")), start)
+    box = Mesh(ct.CDLL(str(folder / "rm53.so")), start, cic=cic)
+    rejected = False
     frame = launch(n, k, top, h, e)
     initial_p = frame.p[0]
     radii: list[int] = []
@@ -499,6 +505,12 @@ def run_case(folder: Path, n: int, h: str, e: int, setup: tuple[F, F, F, int]) -
             excursions[i] = max(excursions[i], abs(d[i] - (int(START * md.Q) if not i else 0)))
         radii.append(sum(u * u for u in d))
         stop = t == 720 or (t > 0 and radii[t] >= radii[0])
+        # Catch a rejected boundary before using it for another proposal.
+        # Recompute its full field sums at stop and keep it out of C/E scoring.
+        if cic and t:
+            energy = ce._products(frame, frame.p, frame.p) / ce.P_SCALE**2 + F(frame.forces().potential, md.U)
+            rejected = abs(energy - anchor + (box.h - h0) * UNIT) > BAND
+            stop |= rejected
         if not stop:
             nxt, je, jm, kick = box.move(frame)
             data = packet(frame, nxt, law.current(frame, nxt, LABELS))
@@ -522,7 +534,7 @@ def run_case(folder: Path, n: int, h: str, e: int, setup: tuple[F, F, F, int]) -
         kin = ce._products(frame, frame.p, frame.p) / ce.P_SCALE**2
         pot = F(f.potential, md.U)
         dh = kin - anchor + pot + (rec.h - h0) * UNIT
-        check(kin - anchor == we + wm and dh == we + wm + pot + rounding - work and abs(dh) <= BAND, "closed ledger")
+        check(kin - anchor == we + wm and dh == we + wm + pot + rounding - work and (abs(dh) > BAND) == rejected, "closed ledger")
         bonds.append(bool(f.bonds))
         drift.append(dh)
         energies.append(kin + pot + k * sum(u * u for u in dq) / 2 - 3 * dq[0] / 2)
@@ -542,12 +554,12 @@ def run_case(folder: Path, n: int, h: str, e: int, setup: tuple[F, F, F, int]) -
     result = classify(radii, bonds, (rb * md.Q) ** 2)
     event = result.event()
     peak = max(range(len(drift)), key=lambda t: abs(drift[t]))
-    return dict(
+    row: dict[str, Any] = dict(
         n=n,
         heading=h,
         ueV=e,
         P64=initial_p,
-        label=result.label,
+        label="invalid" if rejected else result.label,
         hh=result.hh,
         inner=result.inner,
         outer=result.outer,
@@ -566,10 +578,15 @@ def run_case(folder: Path, n: int, h: str, e: int, setup: tuple[F, F, F, int]) -
         ledger=abs(drift[peak]) <= LIMIT,
         sha256=trace.hexdigest(),
     )
+    if cic:
+        row.update(min_A=math.sqrt(min(radii)) / md.Q, accepted=t - int(rejected),
+                   mismatch_meV=float(1000 * (we - work)), chemical_meV=float(1000 * (wm + pot)))
+    return row
 
 
 def batch(
-    folder: Path, launches: list[tuple[int, str, int]], setups: dict[int, tuple[F, F, F, int]], jobs: int
+    folder: Path, launches: list[tuple[int, str, int]], setups: dict[int, tuple[F, F, F, int]], jobs: int,
+    *, cic: bool = False
 ) -> list[dict[str, Any]]:
     import json
     from concurrent.futures import as_completed
@@ -577,7 +594,7 @@ def batch(
 
     rows: list[dict[str, Any]] = []
     with ProcessPoolExecutor(max_workers=jobs, mp_context=get_context("spawn")) as pool:
-        tasks = {pool.submit(run_case, folder, n, h, e, setups[n]): (n, h, e) for n, h, e in launches}
+        tasks = {pool.submit(run_case, folder, n, h, e, setups[n], cic=cic): (n, h, e) for n, h, e in launches}
         for job in as_completed(tasks):
             n, h, e = tasks[job]
             try:
@@ -587,7 +604,10 @@ def batch(
                 raise
             line = json.dumps(row, sort_keys=True)
             (folder / f"{n}-{h}-{e}.json").write_text(line + "\n")
-            print(line, flush=True)
+            if cic:
+                print("CIC", h, e, row["label"], row["end"], row["peak_meV"], row["sha256"], flush=True)
+            else:
+                print(line, flush=True)
             rows.append(row)
     return rows
 
@@ -676,6 +696,69 @@ def report(
     return ok
 
 
+def replay_cic(dest: Path, jobs: int, control: bool) -> None:
+    """RM-56. No model fit. Change only the gather for the primary rows."""
+    import csv
+
+    import numpy as np
+
+    verify()
+    check(hashlib.sha256((RUNS / "2027-01-02_rm56_REGISTRATION.md").read_bytes()).hexdigest() == REG56, "RM-56")
+    print("registration", REG56, flush=True)
+    legacy = RUNS / f"{PREFIX}_summary.tsv"
+    check(hashlib.sha256(legacy.read_bytes()).hexdigest() ==
+          "ddf4c8bc1f63f166fe44e7df0b3281fbd647ee9e72a0bdf8b9b1ea6bc71604c5", "RM-53 table")
+    with legacy.open() as fp:
+        prior = {(a["heading"], int(a["ueV"])): a for a in csv.DictReader(fp, delimiter="\t") if a["n"] == "128"}
+    n = 128
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        path = folder / "rm53.so"
+        build(path)
+        lib = ct.CDLL(str(path))
+        differential(lib, cic=True)
+        detector(lib)
+        initial = folder / "initial128.npy"
+        original = preparation(lib, n, initial)
+        mesh = Mesh(lib, np.load(initial, mmap_mode="r"), cic=True)
+        f = pair(n, md.ZERO)
+        raw = [law.cic_sum(p, n, mesh.sample)[0] for p in f.x]
+        # Positive and negative charges. Remove the uniform bias before
+        # converting the half-difference to eV/angstrom. No kick rounding.
+        kf = (F(sum(raw), 2 * ce.SCALE) - F(BIAS, R)) * 7 / START
+        rf, tf = barrier(kf)
+        shift = tf - quiet(kf, START) - original[2] + quiet(original[0], START)
+        print("force k rb top delta_launch_meV", float(kf), float(rf), float(tf), float(1000 * shift), flush=True)
+        cases = [(n, h, e) for h, e in grid(n)]
+        rows = batch(folder, cases, {n: original}, jobs, cic=True)
+        groups = [("primary", rows)]
+        if control:
+            extra = batch(folder, [(n, "X", e) for e in ENERGIES], {n: (kf, rf, tf, original[3])}, jobs, cic=True)
+            groups.append(("force", extra))
+    cols = ("panel n heading ueV P64 legacy label accepted end hh inner outer cross event min_A "
+            "depth_meV loss_meV fluence_meV drift_meV peak_meV peak_t final_meV rounding_meV "
+            "mismatch_meV chemical_meV excursion_A ledger sha256").split()
+    with dest.open("w", newline="") as fp:
+        writer = csv.writer(fp, delimiter="\t", lineterminator="\n")
+        writer.writerow(cols)
+        for name, group in groups:
+            index = {(a["heading"], a["ueV"]): a for a in group}
+            keys = grid(n) if name == "primary" else [("X", e) for e in ENERGIES]
+            check(len(group) == len(keys) and set(index) == set(keys), "panel coverage")
+            for key in keys:
+                row = index[key]
+                if name == "primary":
+                    check(tuple(map(int, prior[key]["P64"].split(","))) == row["P64"], "matched launch")
+                row.update(panel=name, legacy=prior[key]["label"] if name == "primary" else "-")
+                writer.writerow([",".join(map(str, row[k])) if isinstance(row[k], (list, tuple)) else row[k] for k in cols])
+            for h in dict.fromkeys(h for h, _ in keys):
+                calls = [index[h, e]["label"] for e in ENERGIES]
+                print(name, h, calls, "bracket ueV", bracket(calls))
+            print(name, "ledger passes", sum(a["ledger"] for a in group), "/", len(group),
+                  "worst drift meV", max(a["peak_meV"] for a in group))
+    print("CIC TSV sha256", hashlib.sha256(dest.read_bytes()).hexdigest())
+
+
 def main() -> None:
     import json
 
@@ -684,7 +767,12 @@ def main() -> None:
     parser.add_argument("--planar", type=Path, default=RUNS / f"{PREFIX}_planar.json")
     parser.add_argument("--out", type=Path, default=Path(f"{PREFIX}_summary.tsv"))
     parser.add_argument("--forecast-only", action="store_true")
+    parser.add_argument("--cic-out", type=Path, help="run the RM-56 replay into this TSV instead")
+    parser.add_argument("--force-control", action="store_true", help="also run RM-56 matched force-saddle X controls")
     args = parser.parse_args()
+    if args.cic_out:
+        replay_cic(args.cic_out, args.jobs, args.force_control)
+        return
     guesses, bounds = forecast()
     if args.forecast_only:
         return

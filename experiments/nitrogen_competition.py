@@ -412,7 +412,7 @@ def profile(
                 ref_NNM=tertiary,
             )
         )
-        if law == 33:
+        if law in (33, 34):
             loss = 16 - counts["N"]
             change = 2 * (counts["N2"] - 8)
             check(loss == change + counts["NH"] + counts["NO"] + other, "free N balance")
@@ -428,6 +428,9 @@ def analyze(path: Path, out: Path, law: int, draws: int, *, last_prefix: bool = 
     if law == 33:
         box.freeze_55()
         stem = "2027-01-02_rm55_"
+    if law == 34:
+        box.freeze_57()
+        stem = "2027-01-02_rm57_"
     if law == 30:
         box.freeze_g()
     ledgers: list[Row] = []
@@ -474,27 +477,38 @@ def analyze(path: Path, out: Path, law: int, draws: int, *, last_prefix: bool = 
     net = ref.rm36e_rates(box.box_rates(), box.INITIAL, box.SIDE)
     means, _ = ref.solve(box.INITIAL, box.SIDE, [0, *box.POINTS], net)
     gates: list[Row] = []
-    for a, z in [*((i, i + 4) for i in range(0, draws, 4)), (0, 8)]:
+    panels = range(0, 12 if law == 34 else draws, 4)
+    for a, z in [*((i, i + 4) for i in panels), (0, 8)]:
         for t in box.POINTS:
             sample = [r for r in ledgers if r["tick"] == t and a <= r["draw"] < z]
             missing = last_prefix and z == 12 and t == mp.END
-            check([r["draw"] for r in sample] == list(range(a, z - int(missing))), "panel")
-            if missing:
+            stop_draw = min(z, draws) if law == 34 else z - int(missing)
+            check([r["draw"] for r in sample] == list(range(a, stop_draw)), "panel")
+            if law == 34 and len(sample) != z - a:
+                expected = means[t]["NO"] * (z - a)
+                lo, hi = ref.band(expected)
+                gate: dict[str, object] = dict(
+                    draws=len(sample), observed=sum(r["NO"] for r in sample) if sample else "-", expected=expected,
+                    band="Poisson95" if expected < 10 else "factor2", lo=lo, hi=hi, status="INCOMPLETE"
+                )
+            elif missing:
                 # Keep the registered four-box band. No imputed fourth draw.
                 expected = means[t]["NO"] * 4
                 lo, hi = ref.band(expected)
-                gate: dict[str, object] = dict(
+                gate = dict(
                     draws=3, observed=sum(r["NO"] for r in sample), expected=expected, band="factor2",
                     lo=lo, hi=hi, status="INCOMPLETE"
                 )
             else:
                 gate = ref.pooled_gate(means[t]["NO"], [r["NO"] for r in sample])
-            sums = {k: sum(r[k] for r in sample) for k in sample[0] if k not in ("law", "draw", "tick")}
+            sums = {k: sum(r[k] for r in sample) for k in ledgers[0] if k not in ("law", "draw", "tick")}
+            if not sample:
+                sums = dict.fromkeys(sums, "-")
             line = dict(
                 law=law,
                 panel=f"{a}-{z - 1}",
                 tick=t,
-                primary=int(law in (30, 33) and z - a == 4 and t == mp.END),
+                primary=int(law in (30, 33, 34) and z - a == 4 and t == mp.END),
                 **gate,
                 **sums,
             )
@@ -603,7 +617,7 @@ def explain(path: Path, out: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "mode", choices=("beam", "score", "control", "candidate", "validate", "explain", "recombination")
+        "mode", choices=("beam", "score", "control", "candidate", "validate", "explain", "recombination", "three-body")
     )
     parser.add_argument("path", type=Path)
     parser.add_argument("--out", type=Path, default=src.ROOT)
@@ -615,6 +629,10 @@ def main() -> None:
     freeze()
     if args.mode == "beam":
         beam(args.path, args.stream, args.workers)
+    elif args.mode == "three-body":
+        draws = [d for d in range(12) if (args.path / f"law34_{d}/metadata.json").is_file()]
+        check(bool(draws) and draws == list(range(len(draws))), "need nonempty contiguous completed draws")
+        analyze(args.path, args.out, 34, len(draws))
     elif args.mode == "recombination":
         analyze(args.path, args.out, 33, 12, last_prefix=args.last_prefix)
     elif args.mode == "explain":

@@ -195,3 +195,22 @@ def test_edge_claims_and_law_binding() -> None:
         EL.validate(s, parent, forged, bad)
     with pytest.raises(L.InvalidBlock, match="A3"):
         L.validate(s, parent, forged)
+
+
+@pytest.mark.parametrize("z", range(3))
+@pytest.mark.parametrize("axis", ["bx", "by"])
+def test_a2_checks_each_magnetic_plane(z: int, axis: str) -> None:
+    before = replace(_box(), ruleset=RULESET_EDGE_CURL_3D)
+    chain = EL.Chain.start(before)
+    parent = chain.blocks[0]
+    block = chain.advance()
+    bad = chain.world.copy()
+    # A tangential face changes two sites on just this slice. Bz would
+    # straddle slices and accidentally exercise the plane-zero-only audit.
+    getattr(bad, axis)[z][1][2] += 1
+    old, new = before.magnetic_divergence(), bad.magnetic_divergence()
+    assert [i for i in range(before.depth) if old[i] != new[i]] == [z]
+    assert bad.gauss_residuals() == before.gauss_residuals()
+    forged = replace(block, state_root=bad.state_root())
+    with pytest.raises(L.InvalidBlock, match="A2 magnetic divergence"):
+        EL.check_claim(before, parent, forged, bad)

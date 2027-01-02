@@ -235,14 +235,15 @@ def test_edge_ties() -> None:
 
 
 @pytest.mark.parametrize("steps", [1, 32])
-def test_edge_xyz(steps: int) -> None:
+@pytest.mark.parametrize("rule", [law.EDGE_CURL, law.CIC])
+def test_edge_xyz(steps: int, rule: int) -> None:
     f, em = vertical()
     em.ruleset = RULESET_EDGE_CURL_3D
     for z, y, x in product(range(4), repeat=3):
         em.ex[z][y][x] += R // 32 + z + 3*y
         em.ey[z][y][x] -= R // 64 + x*z
         em.bx[z][y][x] = 11*y - 8*z
-    s = law.State(f, LABELS, em, BAND, steps=steps, ruleset=law.EDGE_CURL)
+    s = law.State(f, LABELS, em, BAND, steps=steps, ruleset=rule)
     for _ in range(6):
         nxt, w = s.step()
         assert all(a != b for a, b in zip(nxt.frame.x[0], s.frame.x[0], strict=True))
@@ -254,7 +255,7 @@ def test_edge_xyz(steps: int) -> None:
         assert not any(any(row) for cube in (nxt.em.gauss_residuals(), nxt.em.magnetic_divergence())
                        for plane in cube for row in plane)
         restored = law.State(nxt.frame, LABELS, nxt.em, BAND, steps=steps, reference=s.reference,
-                             support=nxt.support, ruleset=law.EDGE_CURL)
+                             support=nxt.support, ruleset=rule)
         assert restored == nxt and restored.root() == nxt.root()
         s = restored
 
@@ -293,3 +294,175 @@ def test_v01_ruleset_rejects_edge_curl_field() -> None:
     em = replace(em, ruleset=RULESET_EDGE_CURL_3D)
     with pytest.raises(ValueError, match="incompatible field law"):
         law.CHEMISTRY_EM_3D.State(frame, LABELS, em, BAND)
+
+
+def test_z_rounding_ties() -> None:
+    """C3. Both tie parities in the apportioned cloud, corrector and free drift."""
+    for sign in (-1, 1):
+        for odd in (1, 3, 5, 7):
+            z = A * odd // 8
+            point = (256, 512, z)
+            # This upper corner receives 2*1*2 tokens before the z split.
+            assert dict(law.cloud(point, 4))[1, 1, 1] == round(F(odd, 2))
+            assert law._split(4 * sign, z)[1] == (1, round(F(sign * odd, 2)))
+            vz = sign * odd
+            assert law.corrected((md.ZERO,), ((0, 0, vz),)) == ((0, 0, round(F(vz, 2))),)
+            pz = vz * ce.P_SCALE * ce.SUBSTEPS * md.MASS[0] // 2
+            f = md.State(4 * A, (0,), ((A, A, A),), ((0, 0, pz),))
+            moved, _, _ = law.subcycle(f, (md.ZERO,))
+            assert moved.x[0][2] == A + ce.SUBSTEPS * round(F(vz, 2))
+
+
+def test_subcycle_seam() -> None:
+    """C4. Cross z during the first microstep in either direction."""
+    for sign in (-1, 1):
+        z = 4 * A - 1 if sign == 1 else 0
+        pz = sign * ce.P_SCALE * md.MASS[0] * md.Q
+        f = md.State(4 * A, (0,), ((1, 2, z),), ((0, 0, pz),))
+        nxt, we, wm = law.subcycle(f, (md.ZERO,))
+        assert nxt.x == ((1, 2, (z + sign * md.Q) % f.box),)
+        assert nxt.p == f.p and we == wm == 0 and nxt.tick == 1
+
+
+def test_horizontal_speed() -> None:
+    """C7. Test individual x, y and the joint norm at and just over the limit."""
+    limit = md.Q // ce.SUBSTEPS
+    scale = ce.P_SCALE * ce.SUBSTEPS * md.MASS[0]
+    for dx, dy in ((limit, 0), (0, -limit), (limit + 1, 0), (0, -limit - 1), (limit, -1), (1, limit)):
+        f = md.State(4 * A, (0,), ((A, A, A),), ((scale * dx, scale * dy, 0),))
+        if dx * dx + dy * dy > limit**2:
+            with pytest.raises(ValueError, match="microdrift"):
+                law.subcycle(f, (md.ZERO,))
+        else:
+            assert law.subcycle(f, (md.ZERO,))[0].x == ((A + 32 * dx, A + 32 * dy, A),)
+
+
+def test_validate_after_current() -> None:
+    """C9. The vacuum step is legal. Subtracting negative J then overflows."""
+    f = md.State(4 * A, (0, 0), (md.ZERO, md.ZERO), (md.ZERO,) * 2)
+    g = replace(f, x=(md.ZERO, (256, 0, 0)), tick=1)
+    em = EMState3D.vacuum(4, 4, 4, RULESET_EDGE_CURL_3D)
+    em.pos, em.neg = law.deposit(f, LABELS)
+    for plane in em.ex:
+        for row in plane:
+            row[:] = [2**63 - 1] * 4
+    assert law.current(f, g, LABELS) == {(0, 0, 0, 0): -2 * D}
+    before = em.state_root()
+    with pytest.raises(OverflowError, match="int64"):
+        law.advance(em, f, g, LABELS)
+    assert before == em.state_root()
+
+
+def test_root_vector() -> None:
+    """C10/C25. Commit the label bytes 02 00 and the raw 32-byte inner root."""
+    f, em = vertical()
+    assert f.root().hex() == "ce9ead234da8f4e00a962bd20f5db46bf5b908ed248aec21795bf3d30252ac35"
+    assert em.state_root().hex() == "b5fb183414b2fd0e8a18b9275ff558a304418e4fb310dcbf2a016f60d27625d1"
+    assert law.State(f, LABELS, em, BAND).root() == "ab2b30749d2dfa35347392408a927627f1307a0315298305f55b98ef4fa6586a"
+    em.ruleset = RULESET_EDGE_CURL_3D
+    assert em.state_root().hex() == "c1178782e23df39daa00e37cde0acee9ae39ec7ebc919353a11d722e84fe507e"
+    s = law.State(f, LABELS, em, BAND, ruleset=law.EDGE_CURL)
+    assert s.root() == "a1827023c0a74b264712e2c14c4a75581312557ece031b9e74bb3e5f2f7b42f7"
+    live = law.State(f, LABELS, em, BAND, ruleset=law.CIC)
+    assert live.root() == "edccac6669cef21f92406ab25cc6ee0ac82b4ffa9317ba9d6c3c47745414ddad"
+    assert live.electric == ((0, 0, 176160768), (0, 0, -176160768))
+
+
+def test_staggered_chemical_kick() -> None:
+    """C17. K uses incoming and outgoing momenta even with no charge."""
+    p = 1 << 32
+    f = md.State(4 * A, (0, 0), ((A, A, A), (A + md.Q, A, A)), ((p, 0, 0), (-p, 0, 0)))
+    s = law.State(f, (0, 0), EMState3D.vacuum(4, 4, 4), BAND, steps=1)
+    ix = f.forces().kick[0][0]
+    assert ix != 0 and s.electric == (md.ZERO, md.ZERO)
+    assert s.energy.kinetic == F(2 * p * (p + ix), 4 * md.MASS[0] * md.U)
+    nxt, w = s.step()
+    assert nxt.frame.p[0][0] == p + ix
+    assert nxt.energy.kinetic - s.energy.kinetic == w.chemical != 0 and w.electric == 0
+
+
+def test_cic_weights_locality_and_ties() -> None:
+    """Exact adjoint test with independently deposited sign grids on a triple seam."""
+    assert law.CHEMISTRY_EM_3D.CIC == 0x454D000C
+    n = 5
+    origin = (n - 1) * A
+    p = (origin + 256, origin + 761, origin + A // 8 + 17)
+    f = md.State(n * A, (0,), (p,), (md.ZERO,))
+    em = EMState3D.vacuum(n, n, n, RULESET_EDGE_CURL_3D)
+    em.pos, em.neg = law.deposit(f, (1,))
+    for i, grid in enumerate(em.grids()[:3]):
+        for x, y, z in product(range(n), repeat=3):
+            grid[z][y][x] = (x * y + 3 * z - 7 * x + i + 1) * (R // 16) + 1
+
+    def read(i: int, x: int, y: int, z: int) -> int:
+        assert {x, y, z} <= {n - 2, n - 1, 0}
+        return em.grids()[i][z][y][x]
+
+    expected: list[int] = []
+    for i, grid in enumerate(em.grids()[:3]):
+        dot = sum(grid[z][y][x] * (em.pos[z][y][x] + em.pos[(z + (i == 2)) % n][
+            (y + (i == 1)) % n][(x + (i == 0)) % n]) for x, y, z in product(range(n), repeat=3))
+        expected.append(dot)
+    assert law.cic_sum(p, n, read) == tuple(expected)
+    assert law.gather_cic(f, (1,), read)[0] == tuple(round(F(v * ce.IMPULSE, ce.SCALE)) for v in expected)
+    assert law.gather_cic(f, (0,), read) == (md.ZERO,)
+    with pytest.raises(ValueError, match="denominator"):
+        law.gather_cic(f, (1,), read, denominator=0)
+    # A rational constant field with kick exactly +1/2, +3/2, -5/2.
+    assert law.gather_cic(f, (1,), lambda i, *_: R * (1, 3, -5)[i], denominator=2 * ce.IMPULSE) == ((0, 2, -2),)
+
+
+def test_cic_self_force_identity() -> None:
+    """K_i(u) = [G(u-e_i)-G(u+e_i)]/2 is odd. Each pair of terms
+    w_a*w_b*K_i(a-b) and w_b*w_a*K_i(b-a) cancels, including a=b.
+    Check the actual pre-round numerators, not just a small integer kick.
+    """
+    from experiments import rm56
+
+    g, den = rm56.green(rm56.N)
+    for p, v in g.items():
+        assert v == g[-p[0] % rm56.N, -p[1] % rm56.N, -p[2] % rm56.N]
+    assert den > 0
+    for offset in product(rm56.OFFSETS, rm56.OFFSETS, rm56.OFFSETS):
+        for sign in (-1, 1):
+            assert rm56.single(offset, sign) == (md.ZERO, md.ZERO)
+
+
+def test_cic_pair() -> None:
+    from experiments import rm56
+
+    for axes, d in product(range(1, 4), range(1, 7)):
+        u = d * D
+        delta = (u, u if axes > 1 else 0, u if axes > 2 else 0)
+        f, sample, den = rm56.pair(delta)
+        pos, neg = law.gather_cic(f, LABELS, sample, denominator=den)
+        assert md.dot(pos, delta) > 0 and pos == tuple(-v for v in neg)
+        assert pos == tuple(round(v * ce.IMPULSE) for v in rm56.reference(delta))
+    # At x=3/4, 2 cells, the old home-link kicks point apart.
+    f, sample, den = rm56.pair((5 * D // 4, 0, 0), (3 * D // 4, 0, 0))
+    assert sample(0, 0, 0, 0) < 0 and sample(0, 2, 0, 0) < 0
+    assert law.gather_cic(f, LABELS, sample, denominator=den) == ((161411140, 0, 0), (-161411140, 0, 0))
+
+
+def test_cic_header() -> None:
+    f, em = vertical()
+    with pytest.raises(ValueError, match="incompatible"):
+        law.State(f, LABELS, em, BAND, ruleset=law.CIC)
+    em.ruleset = RULESET_EDGE_CURL_3D
+    em.bx[2][1][0] = 1
+    with pytest.raises(ValueError, match="magnetic divergence"):
+        law.State(f, LABELS, em, BAND, ruleset=law.CIC)
+
+
+def test_cic_predictor() -> None:
+    f, em = vertical()
+    em.ruleset = RULESET_EDGE_CURL_3D
+    s = law.State(f, LABELS, em, BAND, steps=32, ruleset=law.CIC)
+    trial = law.subcycle(f, s.electric)[0]
+    pred = law.advance(em, f, trial, LABELS)[0]
+    proposed = law.electric(pred, f, LABELS, ruleset=law.CIC)
+    assert proposed != law.electric(pred, f, LABELS)
+    assert proposed != law.electric(pred, trial, LABELS, ruleset=law.CIC)
+    moved, we, wm = law.subcycle(f, law.corrected(s.electric, proposed))
+    nxt, w = s.step()
+    assert nxt.frame == moved and (w.electric, w.chemical) == (we, wm)

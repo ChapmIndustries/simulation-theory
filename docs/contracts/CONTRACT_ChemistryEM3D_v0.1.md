@@ -223,3 +223,72 @@ every site. The tie case, a charged xyz example on both clocks, and
 rejection of corrupt boundaries are in `tests/test_chemistry_em_3d.py`.
 The [RM-53 run](../../runs/2027-01-02_rm53.md) distinguishes an
 off-axis dynamical turn from a demonstrated loss of binding energy.
+
+## v0.3 | Transpose charge gather
+
+RA, 2027-01-02d. Select `CHEMISTRY_EM_3D.CIC` (0x454D000C) explicitly
+as the outer ruleset. Only the shared-edge field 0x454D0009 is valid.
+Both schedules, zero forward magnetic divergence at stored boundaries,
+neutrality, all geometry and time checks, frozen state, and field and
+support receipts follow v0.2. The default stays 0x454D000A. The v0.3
+root uses the existing byte order with outer ID 0x454D000C and BLAKE2b
+personalization `st-chem-em3d-03`. No derived sampler data are serialized.
+
+### One prescription for scatter and gather
+
+Let W_p(v) be the actual unsigned integer tokens from the cloud above,
+including the floored subdivisions and the same rounded upper z share.
+Their sum is R. Use the same W at the eight wrapped vertices for all
+three components. First center each electric component at the vertex by
+averaging its outgoing and incoming directed links. Keep the factor two
+in the denominator until the final nearest-even operation.
+
+    T_i(p) = sum_v W_p(v) [E_i(v) + E_i(v-e_i)]
+    I_i(p) = nearest(q C T_i(p) / (2 R^2))
+
+Use unbounded integer products. A uniform E returns nearest(q C E_i/R).
+A neutral label returns zero. At schedule 32 this replaces **both**
+gathers, each at the old positions. The existing corrector averages
+the resulting integer kicks. The charge transport, including vertical
+closure, is unchanged. Edge origins per gather lie in the home cell
+plus offsets in {-1,0,1}^3. Even at the triple seam the lower adjacent
+origins wrap in all three coordinates. No global solve enters a step.
+
+### Exact static identity
+
+On the torus choose G(0)=0 and solve the seven-point equation
+(-Delta)G = delta_0 - 1/n^3. Uniqueness modulo constants and reflection
+symmetry give G(v)=G(-v). For electrostatics E_i(v)=phi(v)-phi(v+e_i)
+with phi=G*rho. The centered kernel is
+
+    K_i(d) = [G(d-e_i) - G(d+e_i)]/2 = -K_i(-d).
+
+The self term in the unrounded impulse is proportional to
+sum_{u,v} W_p(u) W_p(v) K_i(v-u). Interchange u and v. Each product
+is unchanged, each kernel changes sign, and diagonal and self-inverse
+displacements vanish. Thus the rational sum is zero at every position
+even with the preferred z rounding axis. Exchanging two separate
+clouds gives opposite cross terms. Nearest-even is odd, preserving this
+for an isolated pair. In general individually rounded forces on many
+particles can leave a remainder. The unchanged support update accounts
+for the actual applied impulses and field momentum on every step.
+
+The uniform subtraction only defines a one-source Green function for
+the proof and static oracle. Live genesis still requires zero net charge.
+The identity concerns a static longitudinal self-field. Real transverse
+fields, preparation errors, a bias, and retarded fields can exert forces.
+Transpose charge gathering preserves the above symmetry. The current
+used for work is a different link operation, so the closed energy can
+drift even when every field, matter and support identity is exact.
+The live band must still reject a violating candidate.
+
+### Worked vector
+
+For the earlier n=4 H+, O- vertical example with the edge field,
+steps=1 and band 1/10 eV, each ion samples one vertex layer at R/16
+and one at R/8 in z. The kicks are (0,0,+176160768) and its negative.
+Hf stays 49/16 eV at launch. With label bytes 02 00 the inner EM root
+is `c1178782e23df39daa00e37cde0acee9ae39ec7ebc919353a11d722e84fe507e`
+and the v0.3 root is
+`edccac6669cef21f92406ab25cc6ee0ac82b4ffa9317ba9d6c3c47745414ddad`.
+See `tests/test_chemistry_em_3d.py` and the [RM-56 run](../../runs/2027-01-02_rm56.md).

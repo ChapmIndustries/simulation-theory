@@ -19,6 +19,7 @@ from simtheory.contracts.lattice_em_3d import RULESET_EDGE_CURL_3D, RULESET_LATT
 
 RULESET = 0x454D000A
 EDGE_CURL = 0x454D000B
+CIC = 0x454D000C
 A, D, R = ce.A, ce.D, ce.R
 UNIT = F(ce.G, ce.SCALE)
 Vec = tuple[int, int, int]
@@ -106,9 +107,37 @@ def gather(frame: md.State, labels: ce.Labels, sample: Sampler) -> ce.Vectors:
     return tuple(result)
 
 
-def electric(em: EMState3D, frame: md.State, labels: ce.Labels) -> ce.Vectors:
+def cic_sum(p: Vec, n: int, sample: Sampler) -> Vec:
+    """Twice the unnormalised transpose scatter, on vertex-centred E.
+
+    Keep the exact eight deposited weights, including the rounded z split.
+    All edge origins lie in the owner's one-cell halo, also at a seam.
+    """
+    sx = sy = sz = 0
+    for (x, y, layer), w in cloud(p, n):
+        z = layer % n
+        sx += w * (sample(0, x, y, z) + sample(0, (x - 1) % n, y, z))
+        sy += w * (sample(1, x, y, z) + sample(1, x, (y - 1) % n, z))
+        sz += w * (sample(2, x, y, z) + sample(2, x, y, (z - 1) % n))
+    return sx, sy, sz
+
+
+def gather_cic(frame: md.State, labels: ce.Labels, sample: Sampler, *, denominator: int = 1) -> ce.Vectors:
+    """Round once. The offline Poisson oracle supplies a common field denominator."""
+    if type(denominator) is not int or denominator <= 0:
+        raise ValueError("field denominator")
+    result: list[Vec] = []
+    for p, q in zip(frame.x, labels, strict=True):
+        sx, sy, sz = cic_sum(p, frame.box // A, sample)
+        c, d = q * ce.IMPULSE, ce.SCALE * denominator
+        result.append((md.nearest(c * sx, d), md.nearest(c * sy, d), md.nearest(c * sz, d)))
+    return tuple(result)
+
+
+def electric(em: EMState3D, frame: md.State, labels: ce.Labels, *, ruleset: int = RULESET) -> ce.Vectors:
     fields = em.grids()
-    return gather(frame, labels, lambda i, x, y, z: fields[i][z][y][x])
+    sampler = gather_cic if ruleset == CIC else gather
+    return sampler(frame, labels, lambda i, x, y, z: fields[i][z][y][x])
 
 
 def subcycle(frame: md.State, kick: ce.Vectors) -> tuple[md.State, F, F]:
@@ -243,11 +272,11 @@ class State:
             raise TypeError("expected bend and LatticeEM3D states")
         frame.__post_init__()
         em.validate()
-        if type(ruleset) is not int or ruleset not in (RULESET, EDGE_CURL):
+        if type(ruleset) is not int or ruleset not in (RULESET, EDGE_CURL, CIC):
             raise ValueError("ChemistryEM3D ruleset")
-        if em.ruleset != (RULESET_EDGE_CURL_3D if ruleset == EDGE_CURL else RULESET_LATTICE_EM_3D):
+        if em.ruleset != (RULESET_EDGE_CURL_3D if ruleset != RULESET else RULESET_LATTICE_EM_3D):
             raise ValueError("incompatible field law")
-        if ruleset == EDGE_CURL and any(any(row) for plane in em.magnetic_divergence() for row in plane):
+        if ruleset != RULESET and any(any(row) for plane in em.magnetic_divergence() for row in plane):
             raise ValueError("magnetic divergence")
         if not (em.width == em.height == em.depth and frame.box == em.width * A and frame.tick == em.tick):
             raise ValueError("geometry or clock")
@@ -272,7 +301,7 @@ class State:
         if any(any(row) for p in em.gauss_residuals() for row in p):
             raise ValueError("Gauss")
         force = frame.forces()
-        e = electric(em, frame, labels)
+        e = electric(em, frame, labels, ruleset=ruleset)
         field, raw, pf = _field(em)
         scale = ce.P_SCALE if steps == 32 else 1
         instant = ce._products(frame, frame.p, frame.p) / scale**2
@@ -307,11 +336,13 @@ class State:
     def em(self) -> EMState3D:
         n = self.frame.box // A
         ex, ey, ez, bx, by, bz, pos, neg = ([[list(row) for row in p] for p in g] for g in self._data)
-        field_law = RULESET_EDGE_CURL_3D if self.ruleset == EDGE_CURL else RULESET_LATTICE_EM_3D
+        field_law = RULESET_EDGE_CURL_3D if self.ruleset != RULESET else RULESET_LATTICE_EM_3D
         return EMState3D(n, n, n, self.frame.tick, ex, ey, ez, bx, by, bz, pos, neg, field_law)
 
     def root(self) -> str:
         person = b"st-chem-em3d-02" if self.ruleset == EDGE_CURL else b"st-chem-em3d-01"
+        if self.ruleset == CIC:
+            person = b"st-chem-em3d-03"
         h = blake2b(digest_size=32, person=person)
         h.update(self.ruleset.to_bytes(8, "little") + bytes([self.steps]))
         h.update(self.frame.root() + self.em.state_root())
@@ -331,7 +362,7 @@ class State:
         if self.steps == 32:
             trial, _, _ = subcycle(frame, kick)
             pred, _ = advance(old, frame, trial, self.labels)
-            kick = corrected(kick, electric(pred, frame, self.labels))
+            kick = corrected(kick, electric(pred, frame, self.labels, ruleset=self.ruleset))
             moved, we, wm = subcycle(frame, kick)
         else:
             p = md.plus(frame.p, md.plus(self.chemical.kick, kick))
@@ -357,6 +388,7 @@ class State:
 class ChemistryEM3DLaw:
     RULESET = RULESET
     EDGE_CURL = EDGE_CURL
+    CIC = CIC
     State = State
 
 

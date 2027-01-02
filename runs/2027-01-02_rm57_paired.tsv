@@ -1,0 +1,10 @@
+before	after	count
+N2+N	N2+N	11
+N2+N	scatter	1
+guard	N2+N	2
+guard	guard	14
+launch_guard	launch_guard	29
+miss	miss	1270
+scatter	N2+N	4
+scatter	guard	2
+scatter	scatter	2763

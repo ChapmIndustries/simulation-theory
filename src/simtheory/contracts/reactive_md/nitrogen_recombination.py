@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
 from fractions import Fraction
@@ -157,6 +158,23 @@ def marks(sp: Species, seed: int, temperature: int) -> tuple[int, ...]:
 def evaluate(
     sp: Species, edges: Graph, *, seed: int = 0, temperature: int = 2000, ids: tuple[int, ...] | None = None
 ) -> b.Evaluation:
+    return _evaluate(sp, edges, seed, temperature, ids, 2 * Q, _exchange, _transfer)
+
+
+def _exchange(kicks: list[list[int]], h: int, n: int, other: int, u: b.Vector, v: b.Vector, r: int, s: int) -> int:
+    val, dr, ds = _three(r, s)
+    mixed._pulse(kicks, (n, h), u, r, dr)
+    mixed._pulse(kicks, (other, h), v, s, ds)
+    return val
+
+
+Triple = Callable[[list[list[int]], int, int, int, b.Vector, b.Vector, int, int], int]
+
+
+def _evaluate(
+    sp: Species, edges: Graph, seed: int, temperature: int, ids: tuple[int, ...] | None,
+    reach: int, exchange: Triple, transfer: Triple,
+) -> b.Evaluation:
     active = edges if AR not in sp else {e: d for e, d in edges.items() if AR not in (sp[e[0]], sp[e[1]])}
     base = nc.evaluate(_chemical(sp), active, seed=seed, temperature=temperature, ids=ids)
     kicks = [list(v) for v in base.kick]
@@ -174,7 +192,7 @@ def evaluate(
             value, slope = _sample(argon(), r)
             extra += value
             mixed._pulse(kicks, e, d, r, slope)
-        elif a == z == N and r < 2 * Q:
+        elif a == z == N and r < reach:
             for h in e:
                 nn.setdefault(h, []).append((e, r))
         elif a == z == b.H and 105 * Q < r * 100 < 170 * Q:
@@ -186,15 +204,14 @@ def evaluate(
             mixed._pulse(kicks, e, d, r, mul(SHIFT, dw))
             if r:
                 nh.append((j, i, d, r) if a == N else (i, j, sub.vector(*(-x for x in d)), r))
-    for arms in nn.values():
+    for center, arms in nn.items():
         for (e, r), (f, s) in combinations(arms, 2):
-            val, dr, ds = _three(r, s)
-            extra += val
-            mixed._pulse(kicks, e, edges[e], r, dr)
-            mixed._pulse(kicks, f, edges[f], s, ds)
+            u0 = edges[e] if e[1] == center else sub.vector(*(-x for x in edges[e]))
+            v0 = edges[f] if f[1] == center else sub.vector(*(-x for x in edges[f]))
+            extra += exchange(kicks, center, sum(e) - center, sum(f) - center, u0, v0, r, s)
     for h, n, u, r in nh:
         for other, v, s in hh.get(h, []):
-            extra += _transfer(kicks, h, n, other, u, v, r, s)
+            extra += transfer(kicks, h, n, other, u, v, r, s)
     return b.Evaluation(base.potential + (extra << 19), tuple(sub.vector(*vec) for vec in kicks), base.bonds)
 
 
@@ -246,13 +263,13 @@ class RecombinationLaw(mixed.MixedLaw):
     def potential(species: Species, edges: Graph, *, seed: int = 0, temperature: int = 2000) -> int:
         return evaluate(species, edges, seed=seed, temperature=temperature).potential
 
-    def genesis(self, frame: carbon.Frame, band: int | Fraction) -> Boundary:
-        if type(frame) is not Frame or frame.tick:
+    def genesis(self, frame: carbon.Frame, band: int | Fraction) -> carbon.Boundary:
+        if type(frame) is not self.FrameType or frame.tick:
             raise ValueError("fine genesis")
-        return Boundary(frame, _energy(frame), blocks._band(band))
+        return self.State(frame, _energy(frame), blocks._band(band))
 
     def audit_block(self, state: carbon.Boundary) -> carbon.CarbonReceipt:
-        if type(state) is not Boundary:
+        if type(state) is not self.State:
             raise ValueError("recombination state")
         f = state.frame
         values: list[int] = []
@@ -265,7 +282,7 @@ class RecombinationLaw(mixed.MixedLaw):
             if f.momentum() != state.frame.momentum():
                 raise ValueError("momentum")
             values.append(value)
-        return Receipt(Boundary(f, state.reference, state.band), state.root(), tuple(values))
+        return self.Receipt(self.State(f, state.reference, state.band), state.root(), tuple(values))
 
 
 def _energy(f: carbon.Frame) -> int:

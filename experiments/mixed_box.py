@@ -29,6 +29,7 @@ from simtheory.contracts.reactive_md import (
     mixed,
     nitrogen_competition as nc,
     nitrogen_recombination as nr,
+    nitrogen_three_body as nt,
     screened_oxidation as so,
 )
 from simtheory.mixed_box_core import (
@@ -38,6 +39,8 @@ from simtheory.mixed_box_core import (
     DEADLINE,
     PIN_G,
     PIN_55,
+    PIN_57,
+    freeze_57,
     freeze_55,
     _census,
     atom_launch,
@@ -215,9 +218,10 @@ def contact(
 
 def simulate(
     out: Path, *, fresh: bool = False, screened: bool = False, draw: int | None = None, competition: bool = False,
-    recombination: bool = False,
+    recombination: bool = False, three_body: bool = False, cpu_limit: float = 6300,
 ) -> None:
     start = time.process_time()
+    check(0 < cpu_limit <= 6300, "draw CPU limit")
     if draw is not None:
         box_rates()
     out.mkdir(parents=True, exist_ok=False)
@@ -233,6 +237,11 @@ def simulate(
     if competition:
         freeze_g()
         registration = PIN_G
+    if three_body:
+        check(competition and not recombination, "RM-57 recipe")
+        freeze_57()
+        registration = PIN_57
+        f = nt.Frame(f.box, f.species, f.x, f.p, seed=f.seed, temperature=f.temperature)
     if recombination:
         check(competition, "RM-55 recipe")
         freeze_55()
@@ -255,7 +264,7 @@ def simulate(
     recoil = b.ZERO
     counters = [0] * 6
     ke = [0] * 4
-    while f.tick < POINTS[-1] and time.process_time() - start < 6300:
+    while f.tick < POINTS[-1] and (not f.tick or time.process_time() - start < cpu_limit):
         if f.tick:
             f, q, r, _ = contact(f, ev, bath)
             heat += q
@@ -333,7 +342,8 @@ def simulate(
             preparation=f.seed,
             carbon_marks=[ao.sheet(f.seed, i) for i, s in enumerate(f.species) if s == carbon.C and not screened],
         )
-    (out / "metadata.json").write_bytes(canonical(data) + b"\n")
+    metadata = "partial.json" if three_body and f.tick < POINTS[-1] else "metadata.json"
+    (out / metadata).write_bytes(canonical(data) + b"\n")
     print(data, "CPU s", time.process_time() - start, flush=True)
 
 
@@ -2091,6 +2101,7 @@ def main() -> None:
         ),
     )
     parser.add_argument("paths", nargs="*", type=Path)
+    parser.add_argument("--cpu-limit", type=float, default=6300, help="CPU seconds for one replicate")
     args = parser.parse_args()
     if args.stage in ("followup", "tail"):
         continuation(args.paths[0], args.paths[1], int(str(args.paths[2])), tail=args.stage == "tail")
@@ -2124,9 +2135,10 @@ def main() -> None:
         return
     if args.stage == "replicate":
         law = int(str(args.paths[1]))
-        check(law in (24, 25, nc.LAW, nr.LAW), "replicate law")
+        check(law in (24, 25, nc.LAW, nr.LAW, nt.LAW), "replicate law")
         simulate(args.paths[0], draw=int(str(args.paths[2])), screened=law == 24,
-                 competition=law in (nc.LAW, nr.LAW), recombination=law == nr.LAW)
+                 competition=law in (nc.LAW, nr.LAW, nt.LAW), recombination=law == nr.LAW, three_body=law == nt.LAW,
+                 cpu_limit=args.cpu_limit)
         return
     if args.stage in ("rescore", "confirm"):
         score_e(args.paths[0], args.paths[1], holdout=args.stage == "confirm")

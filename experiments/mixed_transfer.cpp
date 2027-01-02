@@ -110,6 +110,45 @@ struct Term9 {
     }
 };
 
+// A hydrogen center has only pairwise star terms. Direct evaluation
+// avoids constructing a five-site model for every pair in a dense star.
+// Equal-kind arms give round_even(5*x*y/2^133), x,y in [0,2^96].
+// Split 5*x and y at 64 bits. The middle sum is <2^101, high <2^68.
+inline I equal_h(I x,I y) {
+    using D = unsigned __int128;
+    using U64 = uint64_t;
+    D a = D(x)*5, b = D(y);
+    D lo = D(U64(a))*U64(b);
+    D mid = (a>>64)*U64(b) + U64(a)*(b>>64) + (lo>>64);
+    D hi = (a>>64)*(b>>64) + (mid>>64);
+    I q = I(hi>>5);
+    auto r = U64(hi)&31;
+    return q + (r>16 || (r==16 && (U64(lo) || U64(mid) || (q&1))));
+}
+
+void hydrogen_star(const Incident9& adj,const vector<Stencil9>& graph,I& total,Pulses& delta) {
+    for(int u=0;u<adj.count;++u) for(int v=0;v<u;++v) {
+        const auto& a=graph[adj[u]];
+        const auto& b=graph[adj[v]];
+        bool mixed=a.base.k!=b.base.k;
+        auto term=[&](I x,I y) {
+            if(!mixed) return equal_h(x,y);
+            return fit::quick_star(x,y,4800*fit::F) +
+                   (a.base.k ? fit::quick_mixed(y,x) : fit::quick_mixed(x,y));
+        };
+        I x=a.base.row.w, y=b.base.row.w;
+        total+=term(x,y);
+        for(int k=0;k<3;++k) {
+            I p=term(a.probe[2*k].row.w,y)-term(a.probe[2*k+1].row.w,y);
+            I q=term(x,b.probe[2*k].row.w)-term(x,b.probe[2*k+1].row.w);
+            delta[a.base.i][k]+=p;
+            delta[a.base.j][k]-=p;
+            delta[b.base.i][k]+=q;
+            delta[b.base.j][k]-=q;
+        }
+    }
+}
+
 // Larger stars are sums of the same individually rounded two- and
 // three-arm terms. Feed each two-arm star to the unmodified fast model.
 void crowded_star(int i, const int* sp, const Incident9& a,
@@ -289,6 +328,10 @@ bool transfer9(int n, const int* sp, const std::vector<ca::Edge>& edges,
     for (int i = 0; i < n; ++i) {
         const auto& a = adj[i];
         if (a.count < 2) continue;
+        if (!sp[i]) {
+            hydrogen_star(a, graph, total, delta);
+            continue;
+        }
         if (a.count > 4) {
             crowded_star(i, sp, a, graph, total, delta);
             continue;

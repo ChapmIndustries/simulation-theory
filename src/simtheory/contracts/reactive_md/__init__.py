@@ -49,6 +49,7 @@ from simtheory.contracts.reactive_md.activated_oxidation import ACTIVATED_OXIDAT
 from simtheory.contracts.reactive_md.mixed import MIXED_CHEMISTRY as MIXED_CHEMISTRY
 from simtheory.contracts.reactive_md.nitrogen_competition import NITROGEN_COMPETITION as NITROGEN_COMPETITION
 from simtheory.contracts.reactive_md.nitrogen_recombination import NITROGEN_RECOMBINATION as NITROGEN_RECOMBINATION
+from simtheory.contracts.reactive_md.nitrogen_three_body import NITROGEN_THREE_BODY as NITROGEN_THREE_BODY
 from simtheory.contracts.reactive_md.screened_oxidation import SCREENED_OXIDATION as SCREENED_OXIDATION
 from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH as ZELDOVICH
 from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH_ENTRY as ZELDOVICH_ENTRY

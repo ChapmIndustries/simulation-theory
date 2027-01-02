@@ -63,7 +63,7 @@ struct Box {
     std::vector<int> first;
     std::vector<std::vector<Arm>> oxy,hyd,molecular;
     std::vector<Factor> donors,factors;
-    bool screened=false,activated=false,competition=false,recombination=false,inert=false;
+    bool screened=false,activated=false,competition=false,recombination=false,three_body=false,inert=false;
     std::vector<Edge> nn,nh,hh;
     std::vector<Edge> approach,target;
     std::vector<int> carbons;
@@ -115,6 +115,10 @@ struct Box {
         pairs.clear();
         if(n==3){
             pairs={{0,1},{0,2},{1,2}};
+            return;
+        }
+        if(n==4 && three_body){
+            pairs={{0,1},{0,2},{1,2},{0,3},{1,3},{2,3}};
             return;
         }
         constexpr L reach=halo+Q/2;
@@ -338,12 +342,72 @@ struct Box {
         L a=mul(t,F-t);
         return {w,nearest(-3000*mul(a,a),high-low)};
     }
+    std::pair<L,L> loose(L r){
+        auto [a,da]=window(r,135,180);
+        auto [w,dw]=window(r,180,250);
+        return {mul(F-a,w),mul(F-a,dw)-mul(da,w)};
+    }
+    // RM-57. Both displacements point away from the central atom.
+    L triplet(int center,int i,int h,const Vec& u,const Vec& v,L r,L s,bool nitrogen){
+        check(r && s,"coincident triplet");
+        Vec x,y;
+        L cosine=0;
+        for(int k=0;k<3;k++){
+            x[k]=nearest(I(u[k])*F,r);
+            y[k]=nearest(I(v[k])*F,s);
+            cosine+=mul(x[k],y[k]);
+        }
+        cosine=std::clamp(cosine,-F,F);
+        L energy,dr,ds,angular;
+        if(nitrogen){
+            auto [w,dw]=window(r,140,195);
+            auto [z,dz]=window(s,140,195);
+            L d=(r-s)*256,c=cosine+F/2,k=c<0?8*F:F/2;
+            L a=nearest(8*F,5),g=nearest(9*F,5)+mul(a,mul(d,d))+mul(k,mul(c,c));
+            L slope=mul(2*a,d);
+            auto [p,dp]=loose(r);
+            auto [q,dq]=loose(s);
+            L tail=-nearest(2*F,25),weight=mul(w,z);
+            energy=mul(g,weight)+mul(tail,mul(p,q));
+            dr=mul(g,mul(dw,z))+mul(slope,weight)+mul(tail,mul(dp,q));
+            ds=mul(g,mul(w,dz))-mul(slope,weight)+mul(tail,mul(p,dq));
+            angular=mul(mul(2*k,c),weight);
+        } else {
+            auto [c,dc]=sample(false,s);
+            auto [w,dw]=window(r,135,185);
+            auto [a,da]=window(s,105,118);
+            auto [z,dz]=window(s,118,170);
+            c+=nearest(mul(F-a,z),8);
+            dc+=nearest(mul(F-a,dz)-mul(da,z),8);
+            L q=nearest(F-cosine,2),gate=mul(mul(q,q),3*F-2*q);
+            energy=mul(mul(w,c),gate);
+            dr=mul(mul(dw,c),gate);
+            ds=mul(mul(w,dc),gate);
+            angular=mul(mul(w,c),-3*mul(q,F-q));
+        }
+        auto push=[&](int site,const Vec& axis,const Vec& back,L radius,L slope){
+            for(int k=0;k<3;k++){
+                L tangent=back[k]-mul(cosine,axis[k]);
+                L g=mul(slope,axis[k])+nearest(I(mul(angular,tangent))*Q,radius);
+                L pulse=nearest(-g,4096);
+                j[site][k]+=pulse;
+                j[center][k]-=pulse;
+            }
+        };
+        push(i,x,y,r,dr);
+        push(h,y,x,s,ds);
+        return energy;
+    }
     I correction(){
         I extra=0;
         for(size_t i=0;i<nn.size();i++) for(size_t k=i+1;k<nn.size();k++){
             const auto& a=nn[i]; const auto& b=nn[k];
             if(a.i!=b.i) continue;
             L r=root(norm(a.d)),s=root(norm(b.d));
+            if(three_body){
+                extra+=triplet(a.i,a.j,b.j,reverse(a.d),reverse(b.d),r,s,true);
+                continue;
+            }
             if(100*std::abs(r-s)>=65*Q) continue;
             auto [w,dw]=window(r,145,200);
             auto [v,dv]=window(s,145,200);
@@ -363,6 +427,10 @@ struct Box {
             for(const auto& b:hh) if(a.i==b.i){
                 L s=root(norm(b.d));
                 if(100*s<=105*Q || 100*s>=170*Q) continue;
+                if(three_body){
+                    extra+=triplet(a.i,a.j,b.j,a.d,b.d,r,s,false);
+                    continue;
+                }
                 auto [c,dc]=sample(false,s);
                 Vec x,y;
                 L cosine=0;
@@ -434,6 +502,9 @@ struct Box {
             }
             if(dist>sq(halo)) continue;
             int t=kind[sp[a]][sp[b]];
+            if(three_body && t==5 && dist<sq(5*Q/2)){
+                nn.push_back({a,b,d}); nn.push_back({b,a,reverse(d)});
+            }
             if(competition){
                 if(t==5 && dist>sq(2*Q) && dist<sq(5*Q/2)){
                     if(!(mark[a]&8)) approach.push_back({a,b,d});
@@ -459,7 +530,7 @@ struct Box {
             if(dist>=sq((off[t]*Q+99)/100)) continue;
             check(dist>=sq(Q/8),"short edge");
             if(recombination){
-                if(t==5){
+                if(t==5 && !three_body){
                     nn.push_back({a,b,d}); nn.push_back({b,a,reverse(d)});
                 } else if(t==3){
                     if(sp[a]==2) nh.push_back({b,a,d}); else nh.push_back({a,b,reverse(d)});
@@ -535,8 +606,9 @@ struct Box {
         if(observe_positions) positions.reserve(3*n*(ticks+1));
         const std::vector<int> inventory(sp,sp+n);
         const bool vacuum=stat[6]!=0;
-        check(stat[8]>=0 && stat[8]<=4,"oxidation selector");
-        recombination=stat[8]==4;
+        check(stat[8]>=0 && stat[8]<=5,"oxidation selector");
+        recombination=stat[8]>=4;
+        three_body=stat[8]==5;
         if(inert) check(recombination && n==3 && sp[0]==2 && sp[1]==2 && sp[2]==4 && vacuum,"N+N+Ar only");
         const L unit=inert?14339LL*40907:base;
         screened=stat[8]==1;

@@ -1,4 +1,4 @@
-"""RM-39, RM-39b, RM-40, RM-42, RM-45 and RM-45b. Two-body ChemistryEM with a passive square detector.
+"""RM-39, RM-39b, RM-40, RM-42, RM-45, RM-45b and RM-45c. Two-body ChemistryEM with a passive square detector.
 
 Run PYTHONPATH=src python3 -S experiments/rm39_capture.py from the repository.
 The full experiment uses a temporary C++17 integer mesh accelerator. The scalar
@@ -17,10 +17,11 @@ import time
 from array import array
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from decimal import Decimal, localcontext
 from fractions import Fraction as F
 from functools import cache
 from hashlib import sha256
-from math import fsum, isqrt, pi, sqrt
+from math import asin, cos, fsum, isqrt, pi, sin, sqrt
 from pathlib import Path
 from typing import NamedTuple
 
@@ -87,6 +88,8 @@ def build(folder: Path, *, parallel: bool = False) -> ct.CDLL:
     lib.advance_centered.argtypes = lib.advance_absorbing.argtypes
     lib.advance_centered.restype = i
     lib.advance_absorbing.restype = i
+    lib.advance_resistive.argtypes = [i, p, q, q, q, i, p, p]
+    lib.advance_resistive.restype = i
     return lib
 
 
@@ -633,6 +636,14 @@ def advance_b(mesh: Mesh, old: md.State, new: md.State,
     if mesh.lib is None:
         return scalar_b(mesh, old, new, c, dc, probe)
     buf = ct.create_string_buffer(4096)
+    if isinstance(probe, Resistive):
+        check(len(probe.wall) == 4*mesh.n**2, "wall size")
+        code = mesh.lib.advance_resistive(mesh.n, mesh.a.buffer_info()[0], c, dc, mesh.bias,
+                                         mesh.radius, buf, probe.wall.buffer_info()[0])
+        check(code == 0, f"resistive mesh error {code} at {old.tick}")
+        numbers = list(map(int, buf.value.split()))
+        probe.book(Wall(*numbers[16:]))
+        return Receipt(*numbers[:13]), numbers[13], numbers[14], numbers[15]
     func = mesh.lib.advance_pair if probe is None else mesh.lib.advance_absorbing
     if probe is not None and probe.centered:
         func = mesh.lib.advance_centered
@@ -652,10 +663,16 @@ def scalar_b(mesh: Mesh, old: md.State, new: md.State, c: int, dc: int,
     a = mesh.snapshot()
     a.tick = old.tick
     b = a.step()
-    if probe is not None:
-        probe.correct(a, b)
     jx = [[0]*n for _ in range(n)]
     jy = [[0]*n for _ in range(n)]
+    load_work = heat = 0
+    if isinstance(probe, Resistive):
+        assert mesh.origin is not None
+        probe.terminate(a, b, mesh.origin, jx, jy)
+        heat = probe.ledger[-1].heat-probe.ledger[-2].heat
+        load_work = heat+probe.ledger[-1].reference-probe.ledger[-2].reference
+    elif probe is not None:
+        probe.correct(a, b)
     for k, w in mesh.links.items():
         y, x = divmod(k, n)
         jx[y][x] = -w*dc//mesh.divisor
@@ -714,7 +731,7 @@ def scalar_b(mesh: Mesh, old: md.State, new: md.State, c: int, dc: int,
         mesh.a[k*n*n:(k+1)*n*n] = array("q", (u for row in g for u in row))
     scale = ce.P_SCALE*ce.IMPULSE
     return (Receipt(field_sum, b.energy2(), px//scale, py//scale, sx//ce.IMPULSE, sy//ce.IMPULSE,
-                    rounding, delivered, flux, exterior, error, perturb, mag), full, inside, out_round)
+                    rounding, delivered, flux, exterior, error-heat, perturb, mag), full, inside, out_round-load_work)
 
 
 def capture(mesh: Mesh, excess: F, wave: bool, *, fixed: int | None = None,
@@ -1832,6 +1849,409 @@ def report_45b(panel: Sequence[Trial], pulses: Mapping[int, tuple[F, F, int]], d
     return results[0], results[1], results[2]
 
 
+# RM-45c. The load is a boundary option of this experiment only.
+PLAN_45C = PLAN.with_name("2027-01-02_rm45c_REGISTRATION.md")
+REG_45C = "623f9ff9ab2fbbe13917fe2466221635865a4b329117dbc8d34541f8f0720699"
+
+
+def verify_45c() -> None:
+    verify_45b()
+    check(sha256(PLAN_45C.read_bytes()).hexdigest() == REG_45C, "RM-45c registration")
+    check(END_45B == 4000 and BOXES == (768, 1152, 1536) and RADIUS == 24, "RM-45c geometry")
+
+
+def surface_current(e: int, v: int) -> int:
+    """Y=8/15 at midpoint, e'=e+v-J. Solve before rounding."""
+    return md.nearest(4*(2*e+v), 19)
+
+
+class Wall(NamedTuple):
+    heat: int
+    reference: int
+    sx: int
+    sy: int
+    net_charge: int
+
+
+class Resistive(PlanarProbe):
+    """Offset cuts with local surface charge and no volumetric loss."""
+
+    def __init__(self) -> None:
+        super().__init__(1)
+        self.wall = array("q")
+        self.ledger: list[Wall] = [Wall(0, 0, 0, 0, 0)]
+
+    def start(self, box: Mesh) -> None:
+        super().start(box)
+        self.wall = array("q", [0])*(4*box.n**2)
+
+    def book(self, step: Wall) -> None:
+        check(step.heat >= 0 and step.net_charge == 0, "surface passivity or charge")
+        prev = self.ledger[-1]
+        self.ledger.append(Wall(*(a+b for a, b in zip(prev, step, strict=True))))
+        self.sink.append(self.sink[-1]+UNIT*(step.heat+step.reference))
+
+    def correct(self, a: EMState, b: EMState) -> None:
+        raise ValueError("resistive boundary requires reference and current grids")
+
+    def terminate(self, a: EMState, b: EMState, origin: EMState, jx: ce.Grid, jy: ce.Grid) -> None:
+        """Independent scalar path. Apply cuts, then tangential Ampere currents."""
+        n = a.width
+        for j in range(n):
+            for i in range(n):
+                if i != n-1 and j != n-1:
+                    continue
+                check(a.bz[j][i] == 0, "cut")
+                z = b.bz[j][i]
+                b.bz[j][i] = 0
+                b.ex[j][i] -= z
+                b.ex[(j+1) % n][i] += z
+                b.ey[j][i] += z
+                b.ey[j][(i+1) % n] -= z
+        heat = reference = 0
+        for face in (0, n-1):
+            for k in range(n-1):
+                for j, i, x, y, init, current in (
+                    (face, k, a.ex, b.ex, origin.ex, jx), (k, face, a.ey, b.ey, origin.ey, jy)
+                ):
+                    u = x[j][i]-init[j][i]
+                    v = y[j][i]-x[j][i]
+                    load = current[j][i] = surface_current(u, v)
+                    y[j][i] -= load
+                    heat += load*(2*u+v-load)
+                    reference += 2*load*init[j][i]
+        sx = sy = total = 0
+        old = self.wall[:n*n]
+        for j in range(n):
+            for i in range(n):
+                p = j*n+i
+                q = old[p]
+                qn = q-jx[j][i]+jx[j][i-1]-jy[j][i]+jy[j-1][i]
+                self.wall[p] = qn
+                total += qn
+                # Signed wall nodes are separate from the ions. Superpose
+                # their densities for the scalar Gauss and support checks.
+                a.pos[j][i], a.neg[j][i] = max(q, 0), max(-q, 0)
+                b.pos[j][i], b.neg[j][i] = max(qn, 0), max(-qn, 0)
+                r, up = (i+1) % n, (j+1) % n
+                cut = a.curl_e(i, j) if i == n-1 or j == n-1 else 0
+                sx += (a.ex[j][i]*(q+old[j*n+r])+4*b.bz[j][i]*(jy[j][i]+jy[j][r])
+                       - cut*(a.ey[j][i]+a.ey[j][r]))
+                sy += (a.ey[j][i]*(q+old[up*n+i])-4*b.bz[j][i]*(jx[j][i]+jx[up][i])
+                       + cut*(a.ex[j][i]+a.ex[up][i]))
+        self.book(Wall(heat, reference, sx, sy, total))
+
+    def accounts(self) -> bytes:
+        lines = ["tick\theat\treference\tsx\tsy\tnet_charge"]
+        lines.extend(tsv(t, *w) for t, w in enumerate(self.ledger))
+        return ("\n".join(lines)+"\n").encode("ascii")
+
+
+def resistive_case(box: Mesh) -> Trial:
+    verify_45c()
+    check(box.n in BOXES and box.factor == 1 and box.radius == RADIUS and box.bias == BIAS, "RM-45c box")
+    p = Resistive()
+    data = capture(box, LOW, True, probe=p, limit=END_45B)
+    return Trial(box.n, box.k, box.curl, data, p)
+
+
+def compare_45c(lib: ct.CDLL | None) -> None:
+    verify_45c()
+    a, p = Mesh(24, 2), Resistive()
+    x = capture(a, LOW, True, probe=p, limit=40)
+    check(len(x) == 41 and p.ledger[-1].heat > 0 and any(p.wall[:576]), "small resistive case")
+    if lib is not None:
+        b, q = Mesh(24, 2, lib), Resistive()
+        y = capture(b, LOW, True, probe=q, limit=40)
+        check(x == y and a.a[:1728] == b.a[:1728] and p.wall[:576] == q.wall[:576]
+              and p.ledger == q.ledger and p.motion == q.motion and p.sink == q.sink
+              and p.aligned == q.aligned and p.current == q.current, "resistive differential")
+    print("resistive 24 40", sha256(trace(x)).hexdigest(), "native", lib is not None, flush=True)
+
+
+def resistive_line(e: list[int], b: list[int]) -> tuple[list[int], list[int]]:
+    """Exact Ex(j), Bz(j) specialization. Offset cut, zero background."""
+    check(b[-1] == 0, "line cut")
+    x, z = line_step(e, b, 0)
+    x[0] += z[-1]
+    x[-1] -= z[-1]
+    z[-1] = 0
+    for i in (0, -1):
+        x[i] -= surface_current(e[i], x[i]-e[i])
+    return x, z
+
+
+def normal_45c() -> dict[int, tuple[F, int]]:
+    """The three padded references coincide over the measured stencil."""
+    verify_45c()
+    windows = [n//2 for n in BOXES]
+    h = windows[-1]+END_45B+2
+    u = [max(0, 256-(i-h)**2)**2 << 28 for i in range(2*h)]
+    v = [0]*len(u)
+    initial = 4*sum(z*z for z in u)
+    cases = {j: ([0]*(2*j), u[h-j:h+j]) for j in windows}
+    peaks = {n: (F(), 0) for n in BOXES}
+    for t in range(1, END_45B+1):
+        v, u = line_step(v, u, 0)
+        for j in windows:
+            e, b = cases[j] = resistive_line(*cases[j])
+            twice = 0
+            for k in range(-RADIUS, RADIUS+1):
+                x, y, z = e[j+k]-v[h+k], e[j+k+1]-v[h+k+1], b[j+k]-u[h+k]
+                twice += (x-z)**2+(y+z)**2+6*z*z
+            ratio = F(twice, 2*initial)
+            if ratio > peaks[2*j][0]:
+                peaks[2*j] = ratio, t
+    return peaks
+
+
+def diagonal_train() -> tuple[array, array]:
+    """Pure incoming Yee branch, period 256. Quantize once at launch.
+
+    At old B, harmonic k in m=i+j evolves as exp(+i omega t).
+    Ex/B = -Ey/B = exp(-ik/2) (sqrt(2-s*s)+i s), s=sin(k/2).
+    Use a high precision cosine table from half-angle recurrences.
+    """
+    n = 256
+    profile = [(max(0, 512-min(i, n-i)**2)**2) << 26 for i in range(n)]
+    dc, rem = divmod(sum(profile), n)
+    check(rem == 0, "mean")
+    b = array("q", (x-dc for x in profile))
+    with localcontext() as context:
+        context.prec = 56
+        c = Decimal(0)
+        for _ in range(7):
+            c = ((1+c)/2).sqrt()
+        co = [Decimal(1), c]
+        for _ in range(2, 2*n):
+            co.append(2*c*co[-1]-co[-2])
+        # The real Nyquist component is self-conjugate. Its group speed is zero.
+        weights: list[tuple[Decimal, Decimal]] = []
+        for l in range(1, n//2+1):
+            a = sum((b[j]*co[2*j*l % (2*n)] for j in range(n)), Decimal(0))/n
+            a *= 1 if l == n//2 else 2
+            s = co[n//2-l]
+            weights.append((a*(2-s*s).sqrt(), a*s))
+        e = array("q")
+        for i in range(n):
+            value = Decimal(0)
+            for l, (u, v) in enumerate(weights, 1):
+                j = (2*i-1)*l
+                value += u*co[j % (2*n)]-v*co[(n//2-j) % (2*n)]
+            e.append(round(value))
+    return e, b
+
+
+class Oblique(NamedTuple):
+    incident: int
+    returned: int
+    heat: int
+    rounding: int
+    sx: int
+    sy: int
+
+
+def oblique_45c(lib: ct.CDLL) -> Oblique:
+    verify_45c()
+    e, b = diagonal_train()
+    buf = ct.create_string_buffer(4096)
+    lib.oblique.argtypes = [ct.c_void_p]*3
+    lib.oblique.restype = ct.c_int
+    code = lib.oblique(e.buffer_info()[0], b.buffer_info()[0], buf)
+    check(code == 0, f"oblique strip error {code}")
+    row = Oblique(*map(int, buf.value.split()))
+    check(row.incident > 0 and row.heat > 0, "oblique illumination")
+    return row
+
+
+def reflectance(k: float, angle: int, w: int = 0, grade: int = 2) -> float:
+    """Power return in the linear, unrounded scheme. Preserves frequency."""
+    check(0 < k < pi and angle in (0, 45), "incident mode")
+    scale = 1.0 if angle == 0 else sqrt(2.0)
+    s = sin(k/2)/2
+    half = asin(2*s/scale)
+    if not w:
+        a = scale*cos(half)/2
+        y = (8/15)*sqrt(1-s*s)
+        return ((a-y)**2+s*s)/((a+y)**2+s*s)
+    # Riccati recursion from B[-1]=0 through the physical sponge.
+    re, im = cos(2*half), sin(2*half)
+    ratio = 0j
+    damping = 4j*s*sqrt(1-s*s)
+    for j in range(w):
+        ratio = 1/(2*re-damping*((w-j)/w)**grade-ratio)
+    return abs((complex(re, im)-ratio)/(ratio-complex(re, -im)))**2
+
+
+def spectrum_45c(count: int, angle: int, w: int = 0, grade: int = 2) -> tuple[float, float, float]:
+    """Full-pulse weighted power, band mass and sampled maximum in band."""
+    k = [(i+0.5)*pi/count for i in range(count)]
+    weights = [fsum((256-m*m)**2*cos(m*v) for m in range(-15, 16))**2 for v in k]
+    returns = [reflectance(v, angle, w, grade) for v in k]
+    stop = sum(v <= 0.5 for v in k)
+    mean = fsum(p*q for p, q in zip(returns, weights, strict=True))/fsum(weights)
+    return mean, fsum(weights[:stop])/fsum(weights), max(returns[:stop])
+
+
+def band_bound(angle: int) -> F:
+    """Analytic enclosure for all k in (0,1/2], including the DC limit."""
+    check(angle in (0, 45), "angle")
+    # s<=1/8, 0.529 <= Y cos(omega/2) <= 0.534.
+    # cos(k/2)>=31/32. For 45 use A=sqrt(2-sin(k/2)^2)/2.
+    lo, hi = (F(31, 64), F(1, 2)) if angle == 0 else (F(695, 1000), F(708, 1000))
+    ymin, ymax = F(529, 1000), F(534, 1000)
+    return (max(abs(hi-ymin), abs(ymax-lo))**2+F(1, 64))/(lo+ymin)**2
+
+
+def strict_contrast(periodic: Sequence[Reading], centered: Sequence[Reading]) -> tuple[str, bool]:
+    """Supplement only. The frozen RM-45 contrast table retains its old meaning."""
+    end = 2*N+LIMIT
+    check(all(len(row) == end+1 and all(z.tick == t for t, z in enumerate(row))
+              for row in (periodic, centered)), "contrast coverage")
+    dr = [abs(x.r-y.r) for x, y in zip(periodic, centered, strict=True)]
+    pre = max(range(2*N), key=dr.__getitem__)
+    late = max(range(2*N, end+1), key=dr.__getitem__)
+    first = next((t for t, d in enumerate(dr) if d), -1)
+    ok = dr[late] > max(F(1, 10**6), 10*dr[pre])
+    header = tsv("first", "pre_tick", "pre_A", "tick1328_A", "late_tick", "late_A", "pass")
+    return header+"\n"+tsv(first, pre, dr[pre], dr[1328], late, dr[late], int(ok))+"\n", ok
+
+
+def history_45c(dest: Path) -> bool:
+    """Compare newly generated historical tables with the repository bytes."""
+    check(dest.resolve() != PLAN.parent.resolve(), "use a scratch directory")
+    same = True
+    for tag in ("_cases", "_events", "_contrast", "b_cases"):
+        ref = PLAN.with_name("2027-01-01_rm45"+tag+".tsv")
+        data = (dest/ref.name).read_bytes()
+        equal = data == ref.read_bytes()
+        print(ref.name, sha256(data).hexdigest(), "identical", equal)
+        same &= equal
+    return same
+
+
+def wave_report(dest: Path, pulses: Mapping[int, tuple[F, int]], strip: Oblique) -> tuple[bool, bool]:
+    check(sorted(pulses) == list(BOXES) and strip.incident > 0 and strip.heat > 0, "wave coverage")
+    rows = [tsv("angle", "probe", "n_or_bins", "peak_tick", "fraction", "band_weight",
+                "band_sample_max", "band_bound", "pass")]
+    normal = True
+    for n in BOXES:
+        peak, tick = pulses[n]
+        check(peak >= 0 and 1 <= tick <= END_45B, "normal pulse")
+        passed = 50*peak <= 1
+        normal &= passed
+        rows.append(tsv(0, "integer_peak", n, tick, peak, "-", "-", "-", int(passed)))
+    returned = F(abs(strip.returned), strip.incident)
+    diagonal = 20*returned <= 1
+    rows.append(tsv(45, "integer_flux", 256, "-", returned, "-", "-", "-", int(diagonal)))
+    for angle, factor in ((0, 50), (45, 20)):
+        bound = band_bound(angle)
+        for count in (4096, 8192):
+            mean, weight, maximum = spectrum_45c(count, angle)
+            passed = (0 <= mean <= 1/factor and 0 <= maximum <= float(bound)
+                      and factor*bound <= 1 and 0 < weight <= 1)
+            if angle:
+                diagonal &= passed
+            else:
+                normal &= passed
+            rows.append(tsv(angle, "spectral", count, "-", mean, weight, maximum, bound, int(passed)))
+    print("oblique ledger", strip)
+    print(*rows, sep="\n")
+    (dest/"2027-01-02_rm45c_waves.tsv").write_bytes(("\n".join(rows)+"\n").encode("ascii"))
+    return normal, diagonal
+
+
+def dynamics_45c(panel: Sequence[Trial], dest: Path) -> bool:
+    check(sorted(z.n for z in panel) == list(BOXES), "resistive panel")
+    rows = [("n last HH inner outer T capture720 Phi_T_meV first_cross late_outer end_depth_meV "
+             "heat_meV reference_meV net_load_meV peak_open_meV peak_closed_meV closed_tick "
+             "wall_sx wall_sy peak_abs_py peak_half end_max_abs_wall_q net_wall_q pass "
+             "trace_sha256 diagnostics_sha256 motion_sha256 accounts_sha256 wall_sha256").replace(" ", "\t")]
+    ok = True
+    fmt = decimal_45
+    for case in sorted(panel, key=lambda z: z.n):
+        n, data, p = case.n, case.data, case.probe
+        if not isinstance(p, Resistive):
+            raise ValueError("resistive boundary required")
+        check(p.steps == 32 and p.width == 1 and not p.centered and len(p.wall) == 4*n*n
+              and len(data) == len(p.sink) == len(p.current) == len(p.ledger) == len(p.motion)+1 == END_45B+1
+              and all(z.tick == i for i, z in enumerate(data)), "resistive coverage")
+        py = (0, 0)
+        for i, motion in enumerate(p.motion, 1):
+            w = p.ledger[i]
+            check(w.heat >= p.ledger[i-1].heat and w.net_charge == 0
+                  and p.sink[i] == UNIT*(w.heat+w.reference), "load replay")
+            check(motion.tick == i and all(md.nearest(a+b, 2) == k and q+ce.P_SCALE*k == v
+                  for a, b, k, q, v in zip(motion.old, motion.predicted, motion.applied, py, motion.py, strict=True)),
+                  "kick replay")
+            py = motion.py
+            check(data[i].kinetic == F(2*data[i].p**2+sum(t*t for t in py), 2*DEN*ce.P_SCALE**2), "kinetic replay")
+        nodes = [p.wall[j*n+i] for j in range(n) for i in (range(n) if j in (0, n-1) else (0, n-1))]
+        check(sum(nodes) == 0, "final charge")
+        inner, outer = turns(data)
+        t = outer[0] if outer else 0
+        rb, top = barrier(case.k)
+        cross = next((z.tick for z in data[inner[0]:] if z.r >= rb), -1) if inner else -1
+        late = [v for v in outer if 2*n <= v <= 2*n+LIMIT]
+        closed, ctick = max((abs(z.drift+p.sink[z.tick]), z.tick) for z in data)
+        opened = max(abs(z.drift) for z in data)
+        cap = status_40(case.k, 1, data[:LIMIT+1])
+        peak_half = max(m.peak_half for m in p.motion)
+        last = p.ledger[-1]
+        passed = (t == 293 and cap == "capture" and case.curl < F(1, 10**7) and data[t].fluence > LOW
+                  and cross < 0 and bool(late) and last.heat > 0 and closed <= F(1, 100000)
+                  and 2*peak_half <= ce.P_SCALE*ce.SUBSTEPS*md.MASS[0])
+        ok &= passed
+        hashes: list[str] = []
+        for suffix, body in (("", trace(data)), ("_diagnostics", case.diagnostics()),
+                             ("_motion", p.transcript()), ("_accounts", p.accounts()),
+                             ("_wall", (tsv(*nodes)+"\n").encode("ascii"))):
+            (dest/f"rm45c_{n}{suffix}.tsv").write_bytes(body)
+            hashes.append(sha256(body).hexdigest())
+        groups = [",".join(map(str, g)) or "-" for g in (inner, outer, late)]
+        values = (top-data[-1].pair, UNIT*last.heat, UNIT*last.reference, p.sink[-1], opened, closed)
+        rows.append(tsv(n, data[-1].tick, next((z.tick for z in data if z.bonded), -1), *groups[:2], t,
+                        cap, fmt(1000*data[t].fluence), cross, groups[2], *(fmt(1000*v) for v in values),
+                        ctick, last.sx, last.sy, max(abs(q) for m in p.motion for q in m.py), peak_half,
+                        max(map(abs, nodes)), sum(nodes), int(passed), *hashes))
+    print(*rows, sep="\n")
+    (dest/"2027-01-02_rm45c_cases.tsv").write_bytes(("\n".join(rows)+"\n").encode("ascii"))
+    return ok
+
+
+def report_45c(panel: Sequence[Trial], legacy: Sequence[Echo], pulses: Mapping[int, tuple[F, int]],
+               strip: Oblique, dest: Path) -> tuple[bool, ...]:
+    verify_45c()
+    baseline = history_45c(dest)
+    pair = {z.edge: z.data for z in legacy if z.n == N}
+    table, contrast = strict_contrast(pair["periodic"], pair["centered"])
+    (dest/"2027-01-02_rm45c_contrast.tsv").write_bytes(table.encode("ascii"))
+    print(table, end="")
+    normal, diagonal = wave_report(dest, pulses, strip)
+    dynamics = dynamics_45c(panel, dest)
+    result = baseline, contrast, normal, diagonal, dynamics
+    print("RM-45c preservation, contrast, normal, diagonal, dynamics", *result)
+    return result
+
+
+def run_45c(lib: ct.CDLL, dest: Path) -> tuple[bool, ...]:
+    verify_45c()
+    check(dest.resolve() != PLAN.parent.resolve(), "use a scratch directory")
+    compare_45c(lib)
+    legacy: list[Echo] = []
+    previous: list[Trial] = []
+    panel: list[Trial] = []
+    for n in BOXES:
+        box = Mesh(n, RADIUS, lib)
+        for edge in (("offset", "centered", "periodic") if n == N else ("offset", "centered")):
+            legacy.append(echo_case(box, edge))
+        previous.append(return_case(box))
+        panel.append(resistive_case(box))
+    report_45(legacy, dest)
+    report_45b(previous, {n: line_echo(n) for n in BOXES}, dest)
+    return report_45c(panel, legacy, normal_45c(), oblique_45c(lib), dest)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trace-dir", type=Path, help="write exact per-tick TSVs to an existing directory")
@@ -1841,8 +2261,19 @@ def main() -> None:
     parser.add_argument("--rm42", action="store_true", help="absorbing boxes and planar power")
     parser.add_argument("--rm45", action="store_true", help="SUBCYCLE32 late returns")
     parser.add_argument("--rm45b", action="store_true", help="original cuts with planar impulses")
+    parser.add_argument("--rm45c", action="store_true", help="resistive termination, pulses and historical controls")
     parser.add_argument("--parallel", action="store_true", help="use OpenMP for RM-40, RM-42 or RM-45")
     args = parser.parse_args()
+    if args.rm45c:
+        verify_45c()
+        if args.scalar:
+            compare_45c(None)
+            return
+        if args.trace_dir is None or not args.trace_dir.is_dir():
+            parser.error("RM-45c needs an existing scratch --trace-dir")
+        with tempfile.TemporaryDirectory() as tmp:
+            result = run_45c(build(Path(tmp), parallel=args.parallel), args.trace_dir)
+        raise SystemExit(0 if all(result) else 1)
     if args.rm45b:
         verify_45b()
         if args.scalar:

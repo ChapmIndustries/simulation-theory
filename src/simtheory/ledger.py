@@ -14,6 +14,7 @@ from simtheory.contracts import lattice_gas as lg
 from simtheory.contracts.backreaction import BackreactingBlock
 from simtheory.contracts.closed_system import ClosedBlock
 from simtheory.contracts.lattice_em import EMState
+from simtheory.contracts.lattice_em_3d import EMState3D
 from simtheory.contracts.rational_phase_walk import RationalPhaseWalk
 
 if TYPE_CHECKING:
@@ -269,6 +270,10 @@ def validate(parent_world: EMState, parent: Block, block: Block, seed: None = No
 
 
 @overload
+def validate(parent_world: EMState3D, parent: Block, block: Block, seed: None = None) -> EMState3D: ...
+
+
+@overload
 def validate(parent_world: BackreactingBlock, parent: Block, block: Block, seed: None = None) -> BackreactingBlock: ...
 
 
@@ -285,11 +290,11 @@ def validate(parent_world: RadiatingWalk, parent: Block, block: Block, seed: Non
 
 
 def validate(
-    parent_world: World | EMState | BackreactingBlock | ClosedBlock | RationalPhaseWalk | RadiatingWalk,
+    parent_world: World | EMState | EMState3D | BackreactingBlock | ClosedBlock | RationalPhaseWalk | RadiatingWalk,
     parent: Block,
     block: Block,
     seed: bytes | None = None,
-) -> World | EMState | BackreactingBlock | ClosedBlock | RationalPhaseWalk | RadiatingWalk:
+) -> World | EMState | EMState3D | BackreactingBlock | ClosedBlock | RationalPhaseWalk | RadiatingWalk:
     """Verify a successor of an accepted header, selecting by the caller's state type.
 
     FHP replay supplies the trusted parent world and seed (spec section 7).
@@ -307,7 +312,7 @@ def validate(
         if seed is not None:
             raise InvalidBlock("coupled rulesets use no gas seed")
         return coupled_ledger.validate(parent_world, parent, block)
-    if isinstance(parent_world, EMState):
+    if isinstance(parent_world, (EMState, EMState3D)):
         from simtheory import em_ledger
 
         if seed is not None:

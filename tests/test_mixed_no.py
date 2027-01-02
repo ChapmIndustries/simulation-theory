@@ -72,6 +72,41 @@ def test_swap_and_free_history() -> None:
     assert no.events(late, 4, (2, -1, 2))[1]["source"] == "swap-in"
 
 
+def test_flux_share_of_kinetic_energy() -> None:
+    # Flux sampling gives shape 2 to the incident motion, Maxwell gives
+    # 3/2 to the internal motion. Check the order and which gets the draw.
+    class Split(random.Random):
+        def betavariate(self, alpha: float, beta: float) -> float:
+            assert (alpha, beta) == (2.0, 1.5)
+            return 0.75
+
+    rng = Split(360698)
+    for limit in (0.0, 2.18, 1.47):
+        _, _, beam, internal = no.draw_energy(rng, limit)
+        assert internal > 0 and math.isclose(beam, 3 * internal)
+
+
+def test_outcome_prefers_channel_then_free_then_swap_then_other() -> None:
+    # Four consecutive eligible partitions in increasing priority.
+    # A new N on the old O is a swap. A bonded carbon is unnamed.
+    sp = (2, 1, 2, 3)
+    exits: tuple[Edges, ...] = (((0, 3),), ((1, 2),), (), ((0, 2),))
+    for count, expected in enumerate(("other-out", "swap-out", "free", "N+NO"), 1):
+        rows = [(2 * WAIT + j * WAIT, edges) for j, edges in enumerate(exits[:count])]
+        tr = fixture(sp, (0, ()), (WAIT, PAIR), *rows)
+        event = no.events(tr, 4, (2, -1, 4, -1))[0]
+        assert event["match"] == expected
+        assert event["begin"] == (count + 1) * WAIT
+        assert len(event["qualifying"].split(";")) == count
+
+
+def test_rate_gate_edges() -> None:
+    for ratio in (1 / 3, 1.0, 3.0):
+        assert no.rate_gate(ratio) == "PASS"
+    for ratio in (math.nextafter(1 / 3, 0), math.nextafter(3.0, math.inf), 3.5, 4.0):
+        assert no.rate_gate(ratio) == "FAIL"
+
+
 def test_masses_and_reference() -> None:
     no.freeze()
     assert math.isclose(no.mass(0, 8192), 1.0)
@@ -165,3 +200,29 @@ def test_nitrogen_census() -> None:
             if t == mp.END:
                 assert states["N2"] == 2 * sum(int(r["draw"]) == d for r in read("n2"))
         assert sum(int(r["draw"]) == d and r["start"] == "0" for r in read("free")) == 16
+
+
+def test_empty_spans_and_prior_validation() -> None:
+    tr = fixture((2, 1), (0, ()), (700, PAIR))
+    assert no.spans_for(tr, 700, 700, (0, 1)) == []
+    with pytest.raises(ValueError, match="old NO spells"):
+        no.events(tr, 0, (2, -1))
+    # Law 30 reuses draw numbers, but has its own histories.
+    assert no.events(tr, 0, (2, -1), compare_prior=False)[0]["entry"] == "new"
+
+
+def test_launch_rejects_zero_radius_and_exhausted_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
+    class ZeroFirst(random.Random):
+        zero = True
+
+        def random(self) -> float:
+            if self.zero:
+                self.zero = False
+                return 0.0
+            return super().random()
+
+    p, _, _, _ = no.draw_energy(ZeroFirst(17), 0.0)
+    assert b.dot(p, p) > 0
+    monkeypatch.setattr(no.ao, "flux_marks", lambda *args: (2, 6, -1))
+    with pytest.raises(ValueError, match="mark address"):
+        no.launch(5, 7)

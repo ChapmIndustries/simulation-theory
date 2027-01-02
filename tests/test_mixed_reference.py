@@ -159,8 +159,9 @@ def test_pooled_gate_scales_mean_before_branching() -> None:
 def test_rm36e_rates_and_units(monkeypatch: pytest.MonkeyPatch) -> None:
     """Independent high-precision substitutions in the six literature expressions."""
     oxidation = {"O": 7e-14, "O2": 3e-17, "HO2": 2e-14}
+    initial = {"H2": 22, "O2": 24, "CO": 24, "N2": 8, "OH": 23, "N": 16, "O": 8}
     original = ref.rates(oxidation=oxidation)
-    net = ref.rm36e_rates(oxidation)
+    net = ref.rm36e_rates(oxidation, initial, 18)
     by_pair = {("+".join(r.reactants), "+".join(r.products)): r.k for r in net}
     assert len(net) == len(by_pair) == 17
     assert len(set(original) & set(net)) == 11
@@ -177,11 +178,51 @@ def test_rm36e_rates_and_units(monkeypatch: pytest.MonkeyPatch) -> None:
     assert original[2].k == 0 and ref.rates(oxidation=oxidation) == original
     monkeypatch.setattr(ref, "rates", lambda **kwargs: original[:-1])
     with pytest.raises(ValueError, match="missing RM-36c"):
-        ref.rm36e_rates(oxidation)
+        ref.rm36e_rates(oxidation, initial, 18)
+
+
+def test_rm36e_collider_census_and_volume() -> None:
+    ks = dict.fromkeys(("O", "O2", "HO2"), 0.0)
+    initial = {"N2": 1, "O2": 2, "N": 3, "O": 4, "NO": 5, "OH": 6, "H2": 7, "CO": 8, "H2O": 9, "CO2": 10}
+    # Independent weighted sums. Choose a dilute bath to expose the low-pressure dependence.
+    effective = 21 + 2.5 * 7 + 1.9 * 8 + 12 * 9 + 3.8 * 10
+    for side in (125, 250):
+        density = (side * 1e-8) ** -3
+        low = 9.185513779e-34 * density * effective
+        co = 1 / (1 / 1.642300017e-14 + 1 / low)
+        for all_air, air in ((False, 10), (True, 50)):
+            net = ref.rm36e_rates(ks, initial, side, all_air=all_air)
+            observed = {r.channel: r.k for r in net}
+            no = (2.8e-28 * air + 5.5e-27 * 5) * 2000**-1.5 * density
+            assert math.isclose(observed["CO+O(+M)"], co, rel_tol=1e-9)
+            assert math.isclose(observed["N+O+M"], no, rel_tol=1e-14)
+    sparse = {r.channel: r.k for r in ref.rm36e_rates(ks, {"OH": 9}, 18)}
+    assert sparse["N+O+M"] == 0 < sparse["CO+O(+M)"]
+    diagnostic = ref.rm36e_rates(ks, {"OH": 9}, 18, all_air=True)
+    assert math.isclose(diagnostic[-1].k, 2.8e-28 * 2000**-1.5 * 9 / (18e-8)**3, rel_tol=1e-14)
+    for census, side in (({"N": -1}, 18), ({"He": 1}, 18), ({"N2": True}, 18), ({}, 0)):
+        with pytest.raises(ValueError):
+            ref.rm36e_rates(ks, census, side)
+
+
+def test_rk4_registered_panel_and_remainder() -> None:
+    # A conserved single N collider makes H2 decay linear. Choose k so that
+    # 32 ticks give h*lambda = 1. The RK4 stability polynomial gives R(-1)
+    # = 3/8 and R(-1/2) = 233/384, distinguishable even at low precision.
+    k = 1 / (32 * ref.DT_FS / 8 * 1e9)
+    net = (ref.Rate("test", "dissociation", ("N", "H2"), ("N", "H", "H"), k),)
+    initial = {"N": 1, "H2": 1}
+    y, flows = ref.solve(initial, 1, [0, 48], net)
+    remaining = (3 / 8) * (233 / 384)
+    assert math.isclose(y[48]["H2"], remaining, rel_tol=1e-13)
+    assert math.isclose(flows[48][0], 1 - remaining, rel_tol=1e-13)
+    fine, _ = ref.solve(initial, 1, [0, 32], net, subdivisions=2)
+    assert math.isclose(fine[32]["H2"], (233 / 384)**2, rel_tol=1e-13)
 
 
 def test_rm36e_stoichiometry_and_extents() -> None:
-    net = ref.rm36e_rates(dict.fromkeys(("O", "O2", "HO2"), 1e-13))
+    start = dict.fromkeys(ref.SPECIES, 3)
+    net = ref.rm36e_rates(dict.fromkeys(("O", "O2", "HO2"), 1e-13), start, 18)
 
     def atoms(s: str, element: str) -> int:
         return int(element in s) + int(element + "2" in s)
@@ -189,7 +230,6 @@ def test_rm36e_stoichiometry_and_extents() -> None:
     for term in net:
         for elem in "HCNO":
             assert sum(atoms(s, elem) for s in term.reactants) == sum(atoms(s, elem) for s in term.products)
-    start = dict.fromkeys(ref.SPECIES, 3)
     y, flow = ref.solve(start, 18, [0, 31, 2157], net)
     assert not any(flow[0]) and all(x > 0 for x in flow[2157])
     for t in (31, 2157):

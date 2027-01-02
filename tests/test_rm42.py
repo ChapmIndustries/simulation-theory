@@ -32,6 +32,16 @@ def test_physical_clock_and_micro_work(s: int) -> None:
         assert (end, we, wm) == r.ce._subcycle(at_rest, ((kick, 0, 0), (-kick, 0, 0)))
 
 
+def test_registered_sponge_width_limit() -> None:
+    # Use the registered width directly so changing the cap cannot change this test.
+    p = r.Probe(32, 128)
+    p.absorb(128**2)
+    assert p.sink == [0, r.UNIT]
+    for width in (-1, 129):
+        with pytest.raises(ValueError, match="clock or layer"):
+            r.Probe(32, width)
+
+
 def test_sponge_local_loss_and_wrap_cut() -> None:
     field = r.EMState.vacuum(12, 12)
     field.bz[4][0] = 100

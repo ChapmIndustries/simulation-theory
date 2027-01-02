@@ -7,6 +7,8 @@ checking a ledger require neither a compiled extension nor a running box.
 from __future__ import annotations
 
 import csv
+import json
+import random
 import ctypes as ct
 import math
 import sys
@@ -17,9 +19,10 @@ from math import lcm
 from pathlib import Path
 from typing import Any
 
-from simtheory import qct
+from simtheory import mixed_reference as ref, qct
 from simtheory.contracts import reactive_bend as b, reactive_subcycle as sub
 from simtheory.contracts.reactive_md import (
+    DT_FS,
     MIXED_CHEMISTRY,
     activated_oxidation as ao,
     carbon,
@@ -27,6 +30,7 @@ from simtheory.contracts.reactive_md import (
     hoco_path,
     hoco_saddle,
     mixed,
+    nitrogen_competition as nc,
     screened_oxidation as so,
     transfer,
     zeldovich_surfaces,
@@ -83,6 +87,8 @@ def library(path: Path) -> tuple[Any, Any, Any, Any]:
     lib.mixed_segment.restype = ct.c_char_p
     lib.rm36_graphs.argtypes = [ct.POINTER(I)]
     lib.rm36_graphs.restype = ct.POINTER(I)
+    lib.rm36_audit.argtypes = [P, I, P, P]
+    lib.rm36_audit.restype = I
     flat: list[int] = []
     for t in range(10):
         rows = carbon.table(t)
@@ -100,15 +106,16 @@ def advance(
     n = len(f.x)
     check(0 < n <= 256 and 0 <= ticks <= PERIOD, "native extent")
     sp = (I * n)(*f.species)
-    flux = type(f) is ao.FluxFrame
-    labels = ao.flux_marks if flux else mixed.marks
+    competition = type(f) is nc.Frame
+    flux = type(f) is ao.FluxFrame or competition
+    labels = nc.marks if competition else ao.flux_marks if flux else mixed.marks
     marks = (I * n)(*labels(f.species, f.seed, f.temperature))
     x = (L * (3 * n))(*(v for row in f.x for v in row))
     p = (L * (3 * n))(*(v for row in f.p for v in row))
     kick = (L * (3 * n))()
     wire = ct.create_string_buffer((ticks + 1) * 32)
     stat = (L * 10)()
-    stat[8] = 2 if flux else int(type(f) is so.ScreenedFrame)
+    stat[8] = 3 if competition else 2 if flux else int(type(f) is so.ScreenedFrame)
     stat[6] = int(vacuum)
     errors: list[Exception] = []
 
@@ -137,7 +144,7 @@ def advance(
     ticks = stat[6]
     child = replace(f, x=vectors(x, n), p=vectors(p, n), tick=f.tick + ticks)
     check(tuple(sp) == child.species == f.species and child.momentum() == f.momentum(), "atom or momentum mismatch")
-    expected = (MIXED_CHEMISTRY, so.SCREENED_OXIDATION, ao.ACTIVATED_OXIDATION)[stat[8]].forces(child)
+    expected = (MIXED_CHEMISTRY, so.SCREENED_OXIDATION, ao.ACTIVATED_OXIDATION, nc.NITROGEN_COMPETITION)[stat[8]].forces(child)
     check(vectors(kick, n) == expected.kick, f"accelerated kick at {child.tick}")
     raw = wire.raw[: 32 * (ticks + 1)]
     check(
@@ -162,6 +169,17 @@ def audit(
         peak = max(peak, abs(defect))
         prev = gas
     return prev, defect, peak
+
+
+def vacuum_audit(path: Path, raw: bytes, origin: int, defect: int) -> tuple[int, int, int]:
+    """Same invariant as audit(partial=True), with zero heat and bounded segments."""
+    check(32 <= len(raw) <= 32 * (PERIOD + 1) and not len(raw) % 32, "vacuum wire")
+    check(int.from_bytes(raw[:16], "little", signed=True) + defect == origin, "vacuum start")
+    out = ct.create_string_buffer(16)
+    pin = origin.to_bytes(16, "little", signed=True)
+    check(library(path)[0].rm36_audit(raw, len(raw) // 32, pin, out) == 1, "vacuum work")
+    end = int.from_bytes(raw[-32:-16], "little", signed=True)
+    return end, origin - end, int.from_bytes(out.raw, "little")
 
 
 def graphs(path: Path) -> list[tuple[int, tuple[b.Edge, ...]]]:
@@ -257,3 +275,147 @@ def freeze_e() -> None:
         check(sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == pin, "RM-36e " + suffix)
     freeze("receipts.tsv", RECEIPTS_C)
     freeze("gates.tsv", GATES_C)
+
+
+PIN_G = "5eb83b1bde0e987b2afff6447b84a3f64a73e2eb7c87b88272e75717ccf09d51"
+PIN_G_PARENT = "19a6b1abb2ec19b3fd00ef0e27aa3567b7b36ae2c5d3eea57fe3fe549978c902"
+
+
+def freeze_g() -> None:
+    freeze_e()
+    for key, expected in (("", PIN_G_PARENT), ("surface_", PIN_G)):
+        path = ROOT / "runs" / f"2027-01-01_rm36g_{key}REGISTRATION.md"
+        check(sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == expected, "RM-36g registration")
+
+
+def _census(path: Path, ticks: list[int]) -> dict[int, dict[str, int]]:
+    fields = (*ref.SPECIES, "C", "other_atoms")
+    sizes = {"H": 1, "O": 1, "N": 1, "C": 1, "other_atoms": 1, "CO2": 3, "H2O": 3, "HO2": 3}
+    total = sum(sizes.get(s, 2) * n for s, n in INITIAL.items())
+    counts: dict[int, dict[str, int]] = {}
+    with path.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        check(sorted(reader.fieldnames or []) == sorted(("tick", *fields)), "census columns")
+        for row in reader:
+            t = int(row["tick"])
+            check(t not in counts and None not in row, "duplicate tick or extra column")
+            snapshot = {s: int(row[s]) for s in fields}
+            check(min(snapshot.values()) >= 0, "negative population")
+            check(sum(sizes.get(s, 2) * n for s, n in snapshot.items()) == total, "census lost atoms")
+            counts[t] = snapshot
+    check(list(counts) == ticks, "incomplete or unordered census")
+    check(counts[0] == {s: INITIAL.get(s, 0) for s in fields}, "census differs from reference start")
+    return counts
+
+
+def hashes(folder: Path) -> dict[str, str]:
+    files = ("audit.tsv", "census.tsv", "metadata.json", "starts.jsonl", "links.jsonl")
+    return {Path(name).stem + "_sha256": sha256((folder / name).read_bytes()).hexdigest() for name in files}
+
+
+def read_box(
+    source: Path, law: int, draw: int, ticks: list[int], audits: list[dict[str, object]], *, repaired: bool
+) -> tuple[dict[int, dict[str, int]], dict[str, object]]:
+    """Shared RM-36c/e checks and summaries. Recompute every stream digest."""
+    folder = source / f"law{law}_{draw}"
+    meta = json.loads((folder / "metadata.json").read_bytes())
+    check(
+        (meta["registration"], meta["tick"], meta["blocks"], meta["law"], meta["draw"])
+        == (PIN_G if law == nc.LAW else BOX_PIN if draw < 4 else PIN_E, POINTS[-1], POINTS[-1] // 8, law, draw),
+        "identity or duration",
+    )
+    check(meta["element_counts"] == dict(H=67, O=103, N=32, C=24), "inventory")
+    check(
+        (meta["placement"], meta["bath"], meta["preparation"]) == tuple(363231 + 1000 * draw + i for i in range(3)),
+        "seeds",
+    )
+    counts = _census(folder / "census.tsv", ticks)
+    with (folder / "audit.tsv").open(encoding="utf8") as f:
+        log = list(csv.DictReader(f, delimiter="\t"))
+    check([int(r["tick"]) for r in log] == list(range(PERIOD, POINTS[-1] + 1, PERIOD)), "missing receipt")
+    check(log[-1]["root"] == meta["root"] and meta["den"] == DEN, "chain")
+    for r in log:
+        check(sum(int(r[a]) for a in ("gas", "heat", "defect")) == meta["energy0"], "energy closure")
+        check(10 * abs(int(r["defect"])) <= 10 * int(r["peak_abs_segment"]) <= DEN, "energy band")
+        audits.append(dict(law=law, draw=draw, **r))
+    check(max(int(r["peak_abs_segment"]) for r in log) == meta["max_residual"], "peak")
+    digest = hashes(folder)
+    if repaired and draw < 4 and law != nc.LAW:
+        with (ROOT / "runs" / (STEM_C + "receipts.tsv")).open(encoding="utf8") as stream:
+            (old,) = (
+                r for r in csv.DictReader(stream, delimiter="\t") if (int(r["law"]), int(r["draw"])) == (law, draw)
+            )
+        check(all(meta[k] == old[k] for k in ("initial_root", "frame_root", "root")), "original roots")
+        check(all(v == old[k] for k, v in digest.items()), "original streams")
+    repeat = source / f"repeat{law}_{draw}"
+    replay = "unrequested"
+    if repeat.exists():
+        check(hashes(repeat) == digest, "replay")
+        replay = "identical"
+    if law == 25 and draw == (4 if repaired else 0):
+        check(replay == "identical", "missing primary repeat")
+    if repaired and draw < 4 and law != nc.LAW:
+        replay = "pinned"
+    keys = (
+        "placement",
+        "bath",
+        "preparation",
+        "initial_root",
+        "frame_root",
+        "root",
+        "energy0",
+        "initial_heat",
+        "initial_recoil",
+        "tick",
+        "blocks",
+        "element_counts",
+        "marks",
+        "carbon_marks",
+        "max_residual",
+        "den",
+        "counters",
+    )
+    temp = sum(meta["temperatures"][s] * n for s, n in meta["element_counts"].items()) / 226
+    receipt = dict(
+        law=law,
+        draw=draw,
+        **{k: meta[k] for k in keys},
+        peak_eV=meta["max_residual"] / DEN,
+        temperature=temp,
+        replay=replay,
+        **digest,
+    )
+    return counts, receipt
+
+
+BEAM = 4.0
+DEADLINE = 5000
+
+
+def nitrogen_mass(route: str) -> float:
+    check(route in ("N+OH", "N+O2"), "N entrance")
+    left = MASS[2]
+    right = MASS[1] + MASS[int(route == "N+O2")]
+    return left * right / (1024 * (left + right))
+
+
+def atom_launch(route: str, seed: int) -> tuple[mixed.Frame, float, float]:
+    mu = nitrogen_mass(route)
+    rng = random.Random(seed)
+    impact = BEAM * math.sqrt(rng.random())
+    ev = -KT * (math.log1p(-rng.random()) + math.log1p(-rng.random()))
+    phi = math.tau * rng.random()
+    mid = VAC // 2
+    center = (
+        mid - round(Q * math.sqrt(BEAM**2 - impact**2)),
+        mid + round(Q * impact * math.cos(phi)),
+        mid + round(Q * impact * math.sin(phi)),
+    )
+    unit = 16 * Q * DT_FS
+    beam = round(1024 * unit * math.sqrt(2 * ev * mu / qct.AMU))
+    pair = (1, int(route == "N+O2"))
+    y, w = qct._fragment(rng, KT, 9, pair, (mid, mid, mid), -beam / (unit * sum(MASS[j] for j in pair)))
+    w[-1] = (-beam - w[0][0], -w[0][1], -w[0][2])
+    f = ao.FluxFrame(VAC, (2, *pair), (center, *y), ((beam, 0, 0), *w), seed=seed)
+    check(f.momentum() == b.ZERO and not any(i == 0 for i, j in mixed.neighbours(VAC, f.x)), "N launch")
+    return replace(f, p=b.plus(f.p, f.forces().kick, -1)), impact, ev

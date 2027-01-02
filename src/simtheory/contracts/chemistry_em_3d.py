@@ -15,7 +15,7 @@ from itertools import product
 
 from simtheory.contracts import chemistry_em as ce
 from simtheory.contracts import reactive_bend as md
-from simtheory.contracts.lattice_em_3d import Cube, EMState3D
+from simtheory.contracts.lattice_em_3d import RULESET_LATTICE_EM_3D, Cube, EMState3D
 
 RULESET = 0x454D000A
 A, D, R = ce.A, ce.D, ce.R
@@ -240,6 +240,8 @@ class State:
             raise TypeError("expected bend and LatticeEM3D states")
         frame.__post_init__()
         em.validate()
+        if em.ruleset != RULESET_LATTICE_EM_3D:
+            raise ValueError("ChemistryEM3D v0.1 runs on the LatticeEM3D v0.1 field only")
         if not (em.width == em.height == em.depth and frame.box == em.width * A and frame.tick == em.tick):
             raise ValueError("geometry or clock")
         if type(steps) is not int or steps not in (1, 32):

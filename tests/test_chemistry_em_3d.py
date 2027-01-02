@@ -205,3 +205,10 @@ def test_column(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ce, "_legs", lambda *args: ())
     with pytest.raises(ValueError, match="column"):
         law.current(f, g, LABELS)
+
+
+def test_rejects_edge_curl_field() -> None:
+    frame, em = vertical()
+    em = replace(em, ruleset=0x454D0009)
+    with pytest.raises(ValueError, match="LatticeEM3D v0.1 field only"):
+        law.CHEMISTRY_EM_3D.State(frame, LABELS, em, BAND)

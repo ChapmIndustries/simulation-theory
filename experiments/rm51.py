@@ -16,9 +16,6 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-import numpy as np
-from scipy import optimize
-
 from simtheory.contracts import reactive_bend as b
 from simtheory.contracts.reactive_md import abstraction, bond_order, co_entry, mixed
 from simtheory.contracts.reactive_subcycle import Vecs
@@ -42,12 +39,26 @@ SETS = {
 }
 Q, U, BOX = b.Q, b.U, 20 * b.Q
 K = Fraction("96.48533212331") / Fraction("4.184")
-X = np.array([1.0, 0.0, 0.0])
-Y = np.array([0.0, 1.0, 0.0])
 Pair = tuple[int, int]
 Graph = tuple[Pair, ...]
 Row = dict[str, Any]
-Array = np.ndarray
+# Scores and minimax also run in the standard-library-only installation.
+try:
+    import numpy as np
+except ModuleNotFoundError as exc:
+    if exc.name != "numpy":
+        raise
+    HAS_NUMPY = False
+else:
+    HAS_NUMPY = True
+    Array = np.ndarray
+    X = np.array([1.0, 0.0, 0.0])
+    Y = np.array([0.0, 1.0, 0.0])
+
+
+def require(condition: bool, reason: str) -> None:
+    if not condition:
+        raise ValueError(f"RM-51 integrity: {reason}")
 
 
 def kcal(n: int) -> float:
@@ -76,7 +87,7 @@ class System:
         sp = tuple(map("HONC".index, self.name))
         ids = tuple(1 if z == "N" else i + 10 for i, z in enumerate(self.name))
         ev = law.evaluate(sp, mixed.neighbours(BOX, points), seed=7, temperature=2000, ids=ids)
-        assert all(sum(v) == 0 for v in zip(*ev.kick, strict=True))
+        require(all(sum(v) == 0 for v in zip(*ev.kick, strict=True)), f"{self.name} net impulse")
         return ev
 
     def fg(self, x: Array) -> tuple[float, Array]:
@@ -91,6 +102,8 @@ class System:
         ) / (2 * h * U)
 
     def relax(self, x: Array) -> Array:
+        from scipy import optimize
+
         opt = optimize.minimize(
             self.fg,
             x.ravel(),
@@ -105,7 +118,7 @@ def isol(name: str, x: Array, links: Graph) -> Array:
     s = System(name)
     p = s.relax(x)
     ev = s.at(lattice(p))
-    assert ev.bonds == links and s.residual(p) <= 0.002, (name, ev.bonds, links, s.residual(p))
+    require(ev.bonds == links and s.residual(p) <= 0.002, f"{name} isolated links or residual: {ev.bonds} vs {links}")
     return p
 
 
@@ -178,14 +191,20 @@ class Channel:
         i = [k for k in range(len(p)) if k < n and not (product and k == 1)]
         j = [k for k in range(len(p)) if k not in i]
         ev = self.sys.at(p)
-        assert ev.bonds == (self.right if product else self.left), (self.key, ev.bonds, self.left, self.right)
+        require(
+            ev.bonds == (self.right if product else self.left),
+            f"{self.key} detached links {ev.bonds} (product={product})",
+        )
         for u, v in mixed.neighbours(BOX, p):
-            assert (u in i) == (v in i)
+            require((u in i) == (v in i), f"{self.key} cross-fragment contact")
         parts = [System("".join(self.sys.name[k] for k in group)).at(tuple(p[k] for k in group)) for group in (i, j)]
-        assert ev.potential == sum(e.potential for e in parts)
-        assert all(tuple(ev.kick[k] for k in group) == part.kick for group, part in zip((i, j), parts, strict=True))
+        require(ev.potential == sum(e.potential for e in parts), f"{self.key} detached energy")
+        require(
+            all(tuple(ev.kick[k] for k in group) == part.kick for group, part in zip((i, j), parts, strict=True)),
+            f"{self.key} detached impulse",
+        )
         if not product:
-            assert self.sys.residual(real(p)) <= 0.002
+            require(self.sys.residual(real(p)) <= 0.002, f"{self.key} reactant residual")
         return ev.potential
 
 
@@ -235,7 +254,7 @@ def minimax(r0: int, s0: int, step: int, energy: Callable[[Pair], int]) -> list[
                 prev[u, v] = here
                 best[u, v] = cost
                 heapq.heappush(queue, (cost, abs(u - end[0]) + abs(v - end[1]), (u, v)))
-    raise AssertionError("no path")
+    raise ValueError("no minimax path")
 
 
 def fill(route: list[Pair]) -> Iterable[Pair]:
@@ -259,7 +278,7 @@ def record(
     top = max(route, key=lambda t: t[2])
     zero = sys.at(start).potential
     ev = sys.at(p)
-    assert ev.potential == top[2]
+    require(ev.potential == top[2], f"{key} crest energy")
     result: Row = dict(
         key=key,
         species=sys.name,
@@ -296,8 +315,8 @@ def transfer(ch: Channel) -> list[Row]:
     if ch.key != "WO":
         return [row]
     end = lattice(isol(ch.sys.name, real(ch.ends(True)), ch.right))
-    assert all(0 not in edge for edge in mixed.neighbours(BOX, end))
-    assert ch.sys.at(end).potential == System("HOH").at(end[1:]).potential
+    require(all(0 not in edge for edge in mixed.neighbours(BOX, end)), "WH cross-fragment contact")
+    require(ch.sys.at(end).potential == System("HOH").at(end[1:]).potential, "WH reference energy")
     return [row, record(ch.sys, "WH", data, p, end, ch.ends(False), *common)]
 
 
@@ -306,11 +325,13 @@ def hco(r: int, s: int, angle: float = 0.0) -> Array:
 
 
 def association() -> list[Row]:
+    from scipy import optimize
+
     sys = System("HCO")
     lengths = isol("CO", np.array([0 * X, 1.128323 * X]), ((0, 1),))
     start = lattice(hco(3 * Q, round((lengths[1, 0] - lengths[0, 0]) * Q)))
-    assert sys.at(start).potential == System("CO").at(start[1:]).potential
-    assert sys.at(start).bonds == ((1, 2),) and sys.residual(real(start)) <= 0.002
+    require(sys.at(start).potential == System("CO").at(start[1:]).potential, "CO reference energy")
+    require(sys.at(start).bonds == ((1, 2),) and sys.residual(real(start)) <= 0.002, "CO reactant links or residual")
 
     @lru_cache(None)
     def at(m: int) -> tuple[int, int, int]:
@@ -345,13 +366,25 @@ def association() -> list[Row]:
     )
     p = lattice(hco(*max(route, key=lambda t: t[2])[:2]))
     end = lattice(hco(*route[-1][:2]))
-    assert sys.at(end).bonds == ((0, 1), (1, 2))
+    require(sys.at(end).bonds == ((0, 1), (1, 2)), "HCO product links")
     return [record(sys, "CO", route, p, start, end, max(t[2] for t in rough), max(t[2] for t in fine))]
 
 
 def save(dest: Path, tag: str, rows: list[Row]) -> None:
-    with (dest / f"{PREFIX}_{tag}.tsv").open("w", newline="") as f:
-        w = csv.DictWriter(f, list(rows[0]), delimiter="\t", lineterminator="\n")
+    path = dest / f"{PREFIX}_{tag}.tsv"
+    if path.resolve().parent == RUNS:
+        raise ValueError("refusing to overwrite committed RM-51 evidence")
+    # An empty follow-up still has the primary search schema and replaces stale output.
+    columns = (
+        list(rows[0])
+        if rows
+        else (
+            "key start delta U residual force status index index2 spectrum spectrum2 "
+            "curvature down up down_U up_U Q32 down_Q32 up_Q32"
+        ).split()
+    )
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(f, columns, delimiter="\t", lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
 
@@ -388,6 +421,8 @@ def modes(sys: System, x: Array, step: float) -> tuple[Array, Array]:
 
 def solve(sys: System, start: Array) -> Array:
     """Local stationary root in a fixed slice transverse to rigid motions."""
+    from scipy import optimize
+
     v = basis(start)
     p = start.ravel()
 
@@ -580,10 +615,12 @@ def read(dest: Path, tag: str) -> list[Row]:
 
 
 def scores(dest: Path) -> None:
-    paths_by_key = {row["key"]: row for row in read(dest, "paths")}
+    paths_data = read(dest, "paths")
+    paths_by_key = {row["key"]: row for row in paths_data}
+    verdicts: list[Row] = []
     roots = read(dest, "roots")
     out: list[Row] = []
-    if set(paths_by_key) != set(REF) or len(roots) != 48:
+    if len(paths_data) != len(REF) or set(paths_by_key) != set(REF) or len(roots) != 48:
         raise ValueError("incomplete RM-51 primary search")
     extra = read(dest, "interior")
     recovered = read(dest, "recovery")
@@ -609,14 +646,36 @@ def scores(dest: Path) -> None:
             out.append(result)
         for label, keys in SETS.items():
             valid = [errors[k] for k in keys if k in errors]
-            print(method, label, len(valid), "/", len(keys), end=" ")
-            if len(valid) == len(keys):
-                mae, peak = sum(valid, Fraction()) / len(valid), max(valid)
-                print(f"MAE={float(mae):.8f} max={float(peak):.8f}", "PASS" if mae <= 3 and peak <= 6 else "FAIL")
-            else:
-                bound = sum(valid, Fraction()) / len(keys)
-                print(f"INCOMPLETE MAE >= {float(bound):.8f} max >= {float(max(valid, default=0)):.8f}")
+            # Zero for missing errors gives a rigorous lower bound, never a pass.
+            complete = len(valid) == len(keys)
+            mae = sum(valid, Fraction()) / len(keys)
+            peak = max(valid, default=Fraction())
+            verdict = "FAIL"
+            if mae <= 3 and peak <= 6:
+                verdict = "PASS" if complete else "INCOMPLETE"
+            verdicts.append(
+                dict(
+                    method=method,
+                    panel=label,
+                    n=len(valid),
+                    total=len(keys),
+                    metric="exact" if complete else "lower_bound",
+                    mae=float(mae),
+                    worst=float(peak),
+                    verdict=verdict,
+                )
+            )
+            op = "=" if complete else ">="
+            print(
+                method, label, len(valid), "/", len(keys), f"MAE{op}{float(mae):.8f} max{op}{float(peak):.8f}", verdict
+            )
+    # Only the primary verified saddles decide the physical gate.
+    primary = [v["verdict"] for v in verdicts if v["method"] == "saddle" and v["panel"] in ("requested", "out_of_fit")]
+    require(len(primary) == 2, "missing primary panel")
+    overall = "FAIL" if "FAIL" in primary else "INCOMPLETE" if "INCOMPLETE" in primary else "PASS"
     save(dest, "scores", out)
+    save(dest, "verdicts", verdicts)
+    print("physical", overall)
 
 
 INTERIOR = "e1d66b5b6fbccb7d4c8bfd386e5c66f113e4503ef35e7dfc1c9c1a0474ff5385"
@@ -624,6 +683,8 @@ INTERIOR = "e1d66b5b6fbccb7d4c8bfd386e5c66f113e4503ef35e7dfc1c9c1a0474ff5385"
 
 def interior_guesses(ch: Channel, row: Row) -> Iterable[tuple[str, Array]]:
     """Independent gradient roots of the collinear cut to seed a free search."""
+    from scipy import optimize
+
     base = np.array([ch.r, ch.s]) / Q
     peak = np.array([int(row["r_Q"]), int(row["s_Q"])]) / Q
     offsets = (0.05, 0.18, 0.31, 0.44, 0.57)
@@ -656,7 +717,10 @@ def interior_guesses(ch: Channel, row: Row) -> Iterable[tuple[str, Array]]:
 
 
 def additional(dest: Path) -> None:
-    assert sha256((RUNS / f"{PREFIX}_interior_REGISTRATION.md").read_bytes()).hexdigest() == INTERIOR
+    require(
+        sha256((RUNS / f"{PREFIX}_interior_REGISTRATION.md").read_bytes()).hexdigest() == INTERIOR,
+        "interior registration SHA-256",
+    )
     print(INTERIOR, flush=True)
     data = read(dest, "paths")
     results: list[Row] = []
@@ -670,8 +734,7 @@ def additional(dest: Path) -> None:
             result = analyze(ch.sys, key, label, x, int(row["zero_U"]), ch.left, ch.right)
             print(key, label, result["status"], result["index"], result["delta"], flush=True)
             results.append(result)
-        if results:
-            save(dest, "interior", results)
+    save(dest, "interior", results)
 
 
 def account(dest: Path) -> None:
@@ -700,7 +763,9 @@ def account(dest: Path) -> None:
         amp = {
             (i, j): ct.radial(ct.KINDS[kinds[i]][kinds[j]], math.isqrt(b.dot(d, d)))[1] for (i, j), d in graph.items()
         }
-        assert {e for e, x in amp.items() if x and (1 in e or e[0] < n <= e[1])} == {(0, 1), (1, n)}
+        require(
+            {e for e, x in amp.items() if x and (1 in e or e[0] < n <= e[1])} == {(0, 1), (1, n)}, f"{key} active bonds"
+        )
         a, x, y = amp[0, 1], amp[1, n], amp.get((n, n + 1), 0)
         # Other heavy ligands can have fractional fullness even in a stable molecule.
         occupancy = sum(
@@ -719,8 +784,8 @@ def account(dest: Path) -> None:
         parent = difference(bond_order)
         delta = difference(abstraction) - parent
         co = difference(co_entry) - parent - delta
-        assert cost + assoc + lost_a + lost_x == parent
-        assert parent + delta + co == int(row["peak_U"]) - int(row["zero_U"])
+        require(cost + assoc + lost_a + lost_x == parent, f"{key} law 28 decomposition")
+        require(parent + delta + co == int(row["peak_U"]) - int(row["zero_U"]), f"{key} path energy accounting")
         result = dict(
             key=key,
             distortion=cost,
@@ -759,11 +824,14 @@ def follow(sys: System, start: Array) -> Array:
 
 
 def recovery(dest: Path) -> None:
-    assert sha256((RUNS / f"{PREFIX}_recovery_REGISTRATION.md").read_bytes()).hexdigest() == RECOVERY
+    require(
+        sha256((RUNS / f"{PREFIX}_recovery_REGISTRATION.md").read_bytes()).hexdigest() == RECOVERY,
+        "recovery registration SHA-256",
+    )
     print(RECOVERY, flush=True)
     more = read(dest, "interior")
     primary = read(dest, "roots")
-    assert len(primary) == 48
+    require(len(primary) == 48, "expected 48 primary searches")
     done = {row["key"] for row in primary + more if row["status"] == "connected"}
     results: list[Row] = []
     for row in read(dest, "paths"):
@@ -779,22 +847,29 @@ def recovery(dest: Path) -> None:
             item = analyze(ch.sys, key, label, x, int(row["zero_U"]), ch.left, ch.right)
             print(key, label, item["status"], item["index"], item["residual"], item["delta"], flush=True)
             results.append(item)
-        save(dest, "recovery", results)
+    save(dest, "recovery", results)
 
 
 def verify() -> None:
-    assert sha256((RUNS / f"{PREFIX}_REGISTRATION.md").read_bytes()).hexdigest() == REG
-    assert sha256(Path(co_entry.__file__).read_bytes()).hexdigest() == MODEL
-    assert mixed.marks((2,), 7, 2000, (1,)) == (2,)
+    require(
+        sha256((RUNS / f"{PREFIX}_REGISTRATION.md").read_bytes()).hexdigest() == REG, "primary registration SHA-256"
+    )
+    require(sha256(Path(co_entry.__file__).read_bytes()).hexdigest() == MODEL, "CO_ENTRY SHA-256")
+    require(mixed.marks((2,), 7, 2000, (1,)) == (2,), "nitrogen mark")
     print(REG, MODEL, flush=True)
 
 
-if __name__ == "__main__":
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("stage", choices=("paths", "roots", "wells", "interior", "recovery", "account", "scores", "all"))
-    ap.add_argument("--dest", type=Path, default=RUNS)
+    ap.add_argument("--dest", type=Path, default=RUNS.parent / "tmp_rm51")
     args = ap.parse_args()
     verify()
+    if args.dest.resolve() == RUNS:
+        ap.error("--dest must be outside the committed evidence directory")
+    if args.stage != "scores" and not HAS_NUMPY:
+        ap.error("install the chem-audit dependencies for numerical searches")
+    print("destination", args.dest.resolve(), flush=True)
     args.dest.mkdir(parents=True, exist_ok=True)
     if args.stage in ("paths", "all"):
         paths(args.dest)
@@ -810,3 +885,7 @@ if __name__ == "__main__":
         account(args.dest)
     if args.stage in ("scores", "all"):
         scores(args.dest)
+
+
+if __name__ == "__main__":
+    main()

@@ -3,6 +3,7 @@
 from csv import DictReader
 from dataclasses import replace
 from fractions import Fraction as F
+from pathlib import Path
 
 import pytest
 
@@ -84,3 +85,79 @@ def test_published_windows() -> None:
         assert (z["post_max_r_A"] == "-") == (last < 2*n)
         complete = last == h and bool(late) and int(z["first_cross"]) < 0
         assert (z["pass"] == "1") == (complete and F(z["peak_abs_closed_meV"]) < F(7, 80))
+
+
+def test_closed_drift_is_strict_in_centered_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Supply a centered case that passes every other check. Offset and
+    # periodic cases only provide the required matched prefix and control.
+    monkeypatch.setattr(r, "BOXES", (r.N,))
+    monkeypatch.setattr(r.Echo, "diagnostics", lambda self: b"")
+    sample, = r.capture(r.Mesh(12, 2), r.LOW, True, limit=0)
+    data = [
+        replace(sample, tick=t, r=F(11, 10) if t in (293, 296, 2*r.N) else F(1),
+                bonded=True, pair=F(-10), fluence=2*r.LOW, drift=F())
+        for t in range(2*r.N + r.LIMIT + 1)
+    ]
+    for closed, expected in ((r.LOW/8, True), (r.LOW/4, False), (r.LOW/2, False)):
+        panel: list[r.Echo] = []
+        for edge in ("offset", "centered", "periodic"):
+            probe = r.Probe(32, 0 if edge == "periodic" else r.WIDTH, centered=edge == "centered")
+            probe.sink = [F()] * len(data)
+            if probe.width:
+                probe.sink[-1] = closed
+            panel.append(r.Echo(r.N, F(), F(), data, probe, ""))
+        assert r.report_45(panel, tmp_path)[1] is expected
+def test_full_pre_return_contrast() -> None:
+    z, = r.capture(r.Mesh(12, 2), r.LOW, True, limit=0)
+    a = [replace(z, tick=t) for t in range(2257)]
+    for early in (1001, 1328, 1535):
+        b = a.copy()
+        b[early] = replace(a[early], r=z.r+F(1, 10**4))
+        b[1536] = replace(a[1536], r=z.r+F(1, 1000))
+        assert r.contrast_45(a, b)[1]
+        assert not r.strict_contrast(a, b)[1]
+        b[-1] = replace(b[-1], r=b[1536].r+F(1, 10**10))
+        assert r.strict_contrast(a, b)[1]
+    with pytest.raises(ValueError, match="coverage"):
+        r.strict_contrast(a, b[:-1])
+    with pytest.raises(ValueError, match="coverage"):
+        r.strict_contrast(a, a[:1328]+[a[1329]]+a[1329:])
+
+
+def test_report_45_drift_and_panel_decisions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the actual reporter on a passing fixture, then isolate NF M21."""
+    box = r.Mesh(12, 2)
+    z, = r.capture(box, r.LOW, True, limit=0)
+    rb, top = r.barrier(box.k)
+    z = replace(z, bonded=True, pair=top-r.LOW, fluence=2*r.LOW, r=rb-F(1, 5))
+    data = [replace(z, tick=t, r=z.r+(F(1, 10) if t in (293, 501, 1609) else F())) for t in range(2257)]
+    # Only fixture inputs are redirected. All frozen registration checks still run.
+    plan = tmp_path/r.PLAN.name
+    plan.write_bytes(r.PLAN.read_bytes())
+    monkeypatch.setattr(r, "PLAN", plan)
+    monkeypatch.setattr(r, "BOXES", (768,))
+    digest = r.sha256(r.trace(data[:721])).hexdigest()
+    (tmp_path/"2027-01-01_rm42_cases.tsv").write_text(
+        f"case\tsha256\n768_32_128\t{digest}\n768_32_0\t{digest}\n", encoding="ascii")
+    panel: list[r.Echo] = []
+    for width, centered in ((128, False), (128, True), (0, False)):
+        probe = r.Probe(32, width, centered=centered)
+        probe.faces = [(0, 0, 0, len(data), 0)]
+        probe.sink = [F()]*len(data)
+        probe.current = [F()]*len(data)
+        row = data.copy()
+        if width:
+            probe.sink[-1] = r.LOW/100
+        else:
+            row[-1] = replace(row[-1], r=z.r+F(1, 1000))
+        panel.append(r.Echo(768, box.k, F(), row, probe, ""))
+    assert r.report_45(panel, tmp_path) == (True, True, True)
+    panel[1].data[1328] = replace(data[1328], drift=-r.LOW/4)
+    assert r.report_45(panel, tmp_path) == (True, False, True)
+    with (tmp_path/"2027-01-01_rm45_cases.tsv").open(encoding="ascii") as stream:
+        flags = {x["case"]: x["pass"] for x in DictReader(stream, delimiter="\t")}
+    assert flags == {"768_offset": "1", "768_centered": "0", "768_periodic": "1"}
+    panel[1].data[1328] = replace(data[1328], drift=r.LOW/4-F(1, 10**10))
+    panel[0].data[1328] = replace(data[1328], drift=r.LOW/2)
+    panel[2].data[-1] = data[-1]
+    assert r.report_45(panel, tmp_path) == (False, True, False)

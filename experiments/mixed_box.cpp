@@ -4,9 +4,9 @@
 #include <cstring>
 #include <string>
 namespace rm27 {
-#define CARBON_REFERENCE
+#define CARBON_FAST_MUL
 #include "carbon.cpp"
-#undef CARBON_REFERENCE
+#undef CARBON_FAST_MUL
 }
 bool transfer9(int, const int*, const std::vector<ca::Edge>&, ca::Vec*, __int128_t&);
 
@@ -63,10 +63,11 @@ struct Box {
     std::vector<int> first;
     std::vector<std::vector<Arm>> oxy,hyd,molecular;
     std::vector<Factor> donors,factors;
-    bool screened=false,activated=false;
+    bool screened=false,activated=false,competition=false;
+    std::vector<Edge> approach,target;
     std::vector<int> carbons;
     L counters[6]{};
-    // Law 27 (valence.py), oxidation selector 3. Off for laws 23-25.
+    // Law 27 (valence.py), oxidation selector 4 (5, 6: RM-47 laws 28, 29).
     bool valence=false;
     L alpha[10]{},beta[4]{},kappa=0;
     std::vector<I> factor;
@@ -98,10 +99,10 @@ struct Box {
         for(int i=0;i<n;i++){
             check(sp[i]>=0 && sp[i]<4,"identity");
             if(sp[i]==3) carbons.push_back(i);
-            if(sp[i]==2) check(mark[i]==2 || mark[i]==4 || mark[i]==6,"label");
         }
         int kinds[]={7,7,6,2,1,1};
-        for(int e=0;e<6;e++) std::copy_n(tables+rm27::stride*kinds[e],rm27::stride,local_tables+rm27::stride*e);
+        if(!carbons.empty())
+            for(int e=0;e<6;e++) std::copy_n(tables+rm27::stride*kinds[e],rm27::stride,local_tables+rm27::stride*e);
     }
     Vec diff(int i,int a) const {
         Vec d;
@@ -115,6 +116,10 @@ struct Box {
         // L < 28 A. At most three owner cells per axis, so every
         // site is in this periodic 27-cell halo. Search sub-bins.
         pairs.clear();
+        if(n==3){
+            pairs={{0,1},{0,2},{1,2}};
+            return;
+        }
         constexpr L reach=halo+Q/2;
         int nc=std::max(1,int(side/reach));
         std::vector<std::vector<int>> bins(nc*nc*nc);
@@ -155,7 +160,7 @@ struct Box {
             Pair& y=a.p;
             I power=sums[a.a]+sums[a.b]-sq(y.a);
             y.norm=power==sq(y.a)?y.a:root(power);
-            y.share=y.norm?nearest(I(y.a)*F,y.norm):0;
+            y.share=!y.a?0:y.norm==y.a?F:nearest(I(y.a)*F,y.norm);
             y.share2=mul(y.share,y.share);
             value+=y.rep-mul(y.a,y.share);
         }
@@ -163,6 +168,13 @@ struct Box {
             auto& a=rows[e];
             if(ho && !a.ho) continue;
             Pair& y=a.p;
+            if(y.a && first[a.a]==e && first[a.b]==e && a.next[0]<0 && a.next[1]<0){
+                // A single edge has share 1. Its H/O subtraction uses
+                // the same rounded radial kick with the opposite sign.
+                L slope=narrow(I(y.dr)-y.da);
+                radial(a.a,a.b,y.d,y.r,ho?-slope:slope);
+                continue;
+            }
             I factor=2*I(y.share)-mul(y.share,y.share2);
             for(int v:{a.a,a.b}) for(int h=first[v];h>=0;h=rows[h].next[rows[h].b==v]){
                 const Pair& z=rows[h].p;
@@ -395,10 +407,31 @@ struct Box {
     }
     I forces(bool count){
         edges.clear(); rows.clear();
+        approach.clear(); target.clear();
         for(auto& a:oxy) a.clear();
         for(auto& a:hyd) a.clear();
         if(screened || activated) for(auto& a:molecular) a.clear();
         std::fill(j.begin(),j.end(),Vec{});
+        // The RM-36f projectile is often outside the entire stencil.
+        // A lone active NO then has either unit share or zero attraction.
+        // Still observe every phase, including loss of the target bond.
+        if(!valence && n==3 && sp[1]==2 && sp[2]==1 && sp[0]!=3 && (mark[1]&7)!=6 &&
+           norm(diff(0,1))>sq(halo) && norm(diff(0,2))>sq(halo)){
+            Pair f{};
+            Vec d=diff(1,2);
+            f.dist=norm(d);
+            check(f.dist>=sq(Q/8),"short edge");
+            std::copy_n(d.begin(),3,f.d);
+            if(f.radial(tables+4*rm27::stride)){
+                f.norm=f.a;
+                rows.push_back({1,2,f,{},false});
+                radial(1,2,f.d,f.r,f.dr-(f.a?f.da:0));
+                observe();
+                return I(f.rep-f.a)*(I(1)<<19);
+            }
+            observe();
+            return 0;
+        }
         I value=0;
         bool active=false,basin=false,open=false,closed=false,ho_mix=false;
         for(auto [a,b]:pairs){
@@ -406,6 +439,17 @@ struct Box {
             I dist=norm(d);
             if(dist>sq(halo)) continue;
             int t=kind[sp[a]][sp[b]];
+            if(competition){
+                if(t==5 && dist>sq(2*Q) && dist<sq(5*Q/2)){
+                    if(!(mark[a]&8)) approach.push_back({a,b,d});
+                    if(!(mark[b]&8)) approach.push_back({b,a,reverse(d)});
+                }
+                if(t==4 && dist<sq(2*Q)){
+                    int center=sp[a]==2?a:b;
+                    if((mark[center]&7)!=6)
+                        target.push_back({center,a+b-center,center==a?d:reverse(d)});
+                }
+            }
             bool ho=sp[a]<=1 && sp[b]<=1;
             if(ho) edges.push_back({a,b,d});
             if(t==2 && ((screened && dist<sq(2*Q)) || (activated && dist<sq(17*Q/8)))){
@@ -423,9 +467,18 @@ struct Box {
             f.dist=dist;
             std::copy_n(d.begin(),3,f.d);
             if(!f.radial(tables+t*rm27::stride)) continue;
-            if(t==4 && mark[sp[a]==2?a:b]==6){
+            if(t==4 && (mark[sp[a]==2?a:b]&7)==6){
                 value+=f.rep; radial(a,b,f.d,f.r,f.dr); closed|=f.rep!=0;
             } else rows.push_back({a,b,f,{},ho});
+        }
+        // Law 30. X -> N -> O. Path arms use x_i - x_j. Add both
+        // derivatives before the standard Q40 -> U conversion.
+        for(const auto& xn:approach) for(const auto& no:target) if(xn.j==no.i){
+            L r=root(norm(xn.d)),s=root(norm(no.d));
+            Vec v=shape(r-Q/2,s,6*F);
+            value+=v[0];
+            radial(xn.i,xn.j,xn.d.data(),r,v[1]);
+            radial(no.i,no.j,no.d.data(),s,v[2]);
         }
         value+=stars(false);
         if(shared) value+=abstraction();
@@ -436,7 +489,7 @@ struct Box {
                 for(int o:{r.a,r.b}) for(int e=first[o];e>=0;e=rows[e].next[rows[e].b==o]){
                     auto& no=rows[e]; int l=no.a+no.b-o;
                     if(sp[l]==2){
-                        I term=barrier(no,r,mark[l]);
+                        I term=barrier(no,r,mark[l]&7);
                         value+=term; open|=term!=0;
                     }
                 }
@@ -447,7 +500,7 @@ struct Box {
                 }
             }
         }
-        value+=stars(true);
+        if(!edges.empty()) value+=stars(true);
         for(int c:carbons){
             auto& arms=oxy[c];
             for(auto& v:arms) for(auto& u:arms) if(u.site!=v.site){
@@ -462,7 +515,7 @@ struct Box {
             counters[3]+=open; counters[4]+=closed;
         }
         I result=value*(I(1)<<19);
-        if(!transfer9(n,sp,edges,j.data(),result)){
+        if(!edges.empty() && !transfer9(n,sp,edges,j.data(),result)){
             std::vector<Vec> extra(n);
             I v=0;
             check(py && py(x[0].data(),extra[0].data(),&v)==1,"TRANSFER fallback");
@@ -478,17 +531,24 @@ struct Box {
         if(observe_positions) positions.reserve(3*n*(ticks+1));
         const std::vector<int> inventory(sp,sp+n);
         const bool vacuum=stat[6]!=0;
-        check(stat[8]>=0 && stat[8]<=5,"oxidation selector");
-        ordered=stat[8]>=4;
-        shared=stat[8]==5;
-        valence=stat[8]>=3;
+        // Selectors: 0 law 23, 1 law 24, 2 law 25, 3 law 30 (competition),
+        // 4 law 27 valence, 5 law 28 and 6 law 29 (RM-47 inventories only).
+        check(stat[8]>=0 && stat[8]<=6,"oxidation selector");
+        ordered=stat[8]>=5;
+        shared=stat[8]==6;
+        valence=stat[8]>=4;
         if(ordered){
             check((n==6 || n==7) && sp[0]==3 && (sp[5]==1 || (sp[5]==0 && n==6)), "RM47 inventory");
             for(int i=1;i<n;i++) if(i!=5) check(sp[i]==0,"RM47 hydrogens");
         }
         check(!valence || alpha[3],"law 27 constants");
         screened=stat[8]==1;
-        activated=stat[8]==2;
+        activated=stat[8]==2 || stat[8]==3;
+        competition=stat[8]==3;
+        for(int i=0;i<n;i++) if(sp[i]==2){
+            int code=competition ? mark[i]&~8 : mark[i];
+            check(code==2 || code==4 || code==6,"label");
+        }
         if(activated) stat[9]=0;
         for(int i=0;i<n;i++) for(int k=0;k<3;k++){
             x[i][k]=pos[3*i+k]; p[i][k]=mom[3*i+k];
@@ -540,7 +600,12 @@ struct Box {
                 Vec d;
                 for(int k=0;k<3;k++){
                     p[i][k]+=2*j[i][k];
-                    d[k]=nearest(p[i][k],128*mass[sp[i]]);
+                    // The phase guards bound the post-kick magnitude
+                    // below 2^44. The divisor is even, ties go to even.
+                    uint64_t u=std::abs(p[i][k]), den=128*mass[sp[i]];
+                    uint64_t q=u/den, rem=u%den;
+                    L step=L(q+(rem+(q&1)>den/2));
+                    d[k]=p[i][k]<0?-step:step;
                     L a=x[i][k]+d[k];
                     x[i][k]=a<0?a+side:a>=side?a-side:a;
                 }
@@ -568,18 +633,40 @@ extern "C" const int* rm36_graphs(int* size){
     return trace.data();
 }
 
+// Optional exact vacuum wire audit. Verify every work identity and
+// return the peak absolute residual. The caller binds the start and
+// final energies independently, including the incoming correction.
+extern "C" int rm36_audit(const unsigned char* data,int count,const unsigned char* ref,
+                           unsigned char* out){
+    if(!data || !ref || !out || count<=0 || count>2049) return 0;
+    I origin,prev=0,peak=0;
+    std::memcpy(&origin,ref,16);
+    for(int i=0;i<count;i++){
+        I gas,work,diff=0,res;
+        std::memcpy(&gas,data+32*i,16);
+        std::memcpy(&work,data+32*i+16,16);
+        if(i && __builtin_sub_overflow(gas,prev,&diff)) return 0;
+        if(work!=diff || __builtin_sub_overflow(origin,gas,&res)) return 0;
+        if(res<0 && __builtin_sub_overflow(I(0),res,&res)) return 0;
+        peak=std::max(peak,res);
+        prev=gas;
+    }
+    std::memcpy(out,&peak,16);
+    return 1;
+}
+
 extern "C" const char* mixed_segment(int n, L side,int ticks,const int* sp,const int* labels,
     const L* tab,const L* coeff,const L* heights,L* pos,L* mom,L* kick,unsigned char* wire,L* stat,EvalHO py,
     const L* vparams){
     try{
         check(n>0 && n<=256 && side>=7*Q && side<28*Q && side%2==0 && ticks>=0 && ticks<=2048,"RM36 arguments");
         Box box(n,side,sp,labels,tab,coeff,heights,py);
-        // vparams (law 27, selector 3): alpha[10], beta_N, beta_C, kappa. May be null otherwise.
+        // vparams (law 27, selector 4): alpha[10], beta_N, beta_C, kappa. May be null otherwise.
         if(vparams){
             std::copy_n(vparams,10,box.alpha);
             box.beta[2]=vparams[10]; box.beta[3]=vparams[11]; box.kappa=vparams[12];
         }
-        if(stat[8]==4 || stat[8]==5){
+        if(stat[8]==5 || stat[8]==6){
             check(vparams,"RM47 parameters");
             box.ah=vparams[13]; box.ao=vparams[14]; box.water=vparams[15];
             box.depthCO=vparams[16]; box.sigma=vparams[17]; box.piCO=vparams[18];

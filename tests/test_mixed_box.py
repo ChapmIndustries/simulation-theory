@@ -245,7 +245,7 @@ def test_rm36e_votes_and_reference() -> None:
             assert math.isclose(lag * run.qct.DT, float(z["continuous_fs"]), abs_tol=1e-12)
             assert int(z["settled"]) == int(lag >= 20117)
         assert int(r["settled"]) == sum(int(z["settled"]) for z in triples)
-    net = ref.rm36e_rates(run.box_rates())
+    net = ref.rm36e_rates(run.box_rates(), run.INITIAL, run.SIDE)
     y, flow = ref.solve(run.INITIAL, 18, [0, *run.POINTS], net)
     for r in means:
         assert math.isclose(float(r["mean"]), y[int(r["tick"])][r["species"]], abs_tol=1e-11, rel_tol=1e-12)
@@ -289,7 +289,7 @@ def test_rm36e_pair_clock() -> None:
 
 def test_rm36e_pair_sums() -> None:
     data = rm36e_table("exposure")
-    net = ref.rm36e_rates(run.box_rates())
+    net = ref.rm36e_rates(run.box_rates(), run.INITIAL, run.SIDE)
     assert len(data) == 3 * 3 * 17
     prior = {(z["tick"], z["route"]): int(z["pair_phases"]) for z in rm36e_table("exposure", run.STEM_D)}
     for z in data:

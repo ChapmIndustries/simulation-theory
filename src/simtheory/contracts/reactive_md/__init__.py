@@ -47,6 +47,7 @@ from simtheory.contracts.reactive_md.hoco_escape import HOCO_ESCAPE as HOCO_ESCA
 from simtheory.contracts.reactive_md.hoco_saddle import HOCO_SADDLE as HOCO_SADDLE
 from simtheory.contracts.reactive_md.activated_oxidation import ACTIVATED_OXIDATION as ACTIVATED_OXIDATION
 from simtheory.contracts.reactive_md.mixed import MIXED_CHEMISTRY as MIXED_CHEMISTRY
+from simtheory.contracts.reactive_md.nitrogen_competition import NITROGEN_COMPETITION as NITROGEN_COMPETITION
 from simtheory.contracts.reactive_md.screened_oxidation import SCREENED_OXIDATION as SCREENED_OXIDATION
 from simtheory.contracts.reactive_md.valence import VALENCE_CHEMISTRY as VALENCE_CHEMISTRY
 from simtheory.contracts.reactive_md.bond_order import BOND_ORDER_VALENCE as BOND_ORDER_VALENCE

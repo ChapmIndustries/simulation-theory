@@ -10,7 +10,8 @@
 
     python -m simtheory.verify_tool --verify --radiate GENESIS_FILE TRUSTED_ROOT_HEX < chain
 
-Field and walk chains use the same eight fields. Supply the tick-zero
+Field and walk chains use the same eight fields. For --em the genesis
+ruleset selects the 2D or 3D layout. Supply the tick-zero
 state root independently. Coupled rulesets prescribe identity streaming
 with T=0. Pin a length and tip as well if truncation must be detected.
 
@@ -124,14 +125,13 @@ def _field_verdict(mode: str, args: list[str], lines: list[bytes]) -> tuple[int,
     from simtheory import coupled_ledger as CL
     from simtheory import em_ledger as EL
     from simtheory import rphase_ledger as RP
-    from simtheory.contracts.lattice_em import EMState
     from simtheory.contracts.rational_phase_walk import RationalPhaseWalk
 
     if len(args) != 2 or not _HEX64.match(args[1]):
         raise Unusable(f"{mode} needs GENESIS_FILE and a trusted lowercase 64-hex state root")
     try:
         path, root = Path(args[0]), bytes.fromhex(args[1])
-        state: EMState | CL.State | RationalPhaseWalk | RL.State
+        state: EL.State | CL.State | RationalPhaseWalk | RL.State
         if mode == "--radiate":
             try:
                 from simtheory import radiate_ledger as RL

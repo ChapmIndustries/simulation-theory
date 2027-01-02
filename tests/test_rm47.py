@@ -135,7 +135,7 @@ def test_ffi_dispatch_without_native_code(tag: int) -> None:
 
     def zero(*args: Any) -> None:
         kick, wire, stat, _, params = args[-5:]
-        assert stat[8] == tag - 24
+        assert stat[8] == tag - 23
         assert list(params)[13:16] == [b.nearest(m * F, 1000) for m in ab.MEV]
         for k, v in enumerate(a for p in ev.kick for a in p):
             kick[k] = v

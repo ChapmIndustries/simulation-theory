@@ -28,6 +28,7 @@ from simtheory.contracts.reactive_md import (
     hoco_path,
     hoco_saddle,
     mixed,
+    nitrogen_competition as nc,
     screened_oxidation as so,
     transfer,
     valence,
@@ -110,9 +111,9 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
     kick = (L * (3 * n))()
     wire = ct.create_string_buffer((ticks + 1) * 32)
     stat = (L * 10)()
-    stat[8] = 2 if flux else 3 if type(f) is valence.Frame else int(type(f) is so.ScreenedFrame)
+    stat[8] = 2 if flux else 4 if type(f) is valence.Frame else int(type(f) is so.ScreenedFrame)
     if type(f) in (bond_order.Frame, abstraction.Frame):
-        stat[8] = 4 if type(f) is bond_order.Frame else 5
+        stat[8] = 5 if type(f) is bond_order.Frame else 6
     stat[6] = int(vacuum)
     errors: list[Exception] = []
 
@@ -132,8 +133,8 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
             errors.append(exc)
             return 0
 
-    vp = valence_params() if stat[8] == 3 else None
-    if stat[8] in (4, 5):
+    vp = valence_params() if stat[8] == 4 else None
+    if stat[8] in (5, 6):
         fitted = [b.nearest(z * carbon.F, 1000) for z in (*abstraction.MEV, bond_order.SIGMA, bond_order.PI)]
         vp = (L * 19)(*valence_params(), *fitted[:3], bond_order._depth(carbon.CO), *fitted[3:])
     msg = lib.mixed_segment(n, f.box, ticks, sp, marks, tab, params, h, x, p, kick, wire, stat, fallback, vp)
@@ -149,6 +150,7 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
         MIXED_CHEMISTRY,
         so.SCREENED_OXIDATION,
         ao.ACTIVATED_OXIDATION,
+        nc.NITROGEN_COMPETITION,  # selector 3, driven by mixed_box_core
         valence.VALENCE_CHEMISTRY,
         bond_order.BOND_ORDER_VALENCE,
         abstraction.ABSTRACTION,

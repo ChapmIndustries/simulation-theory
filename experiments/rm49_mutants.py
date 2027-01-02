@@ -16,6 +16,9 @@ S = "tests/test_lattice_em_3d.py::test_"
 L = "tests/test_em_3d_ledger.py::test_"
 C = "tests/test_em_cone_3d.py::test_"
 A = "tests/test_em_3d_arrays.py::test_"
+EDGE = S + "edge_counterexample_and_ties"
+MAG = S + "edge_invariants"
+BIND = L + "edge_claims_and_law_binding"
 FAULTS = (
     ("floor", SCALAR, "round_half_even_div(curl, DEN)", "(curl // DEN)", S + "half_even"),
     ("reverse-Faraday", SCALAR, "-= round_half_even_div", "+= round_half_even_div", S + "cyclic_impulse"),
@@ -40,6 +43,26 @@ FAULTS = (
     ("trust-tip", LEDGER, "if root != block.state_root or", "if", L + "three_dimensional_preimage_and_replay"),
     ("skip-link", LEDGER, "block.parent_hash != parent.hash()", "False", L + "snapshot_header_and_local_audits"),
     ("skip-anchor", LEDGER, "L.H(person, data) != trusted_root", "False", L + "three_dimensional_preimage_and_replay"),
+    ("edge-as-face", SCALAR, "edge_law = self.ruleset == RULESET_EDGE_CURL_3D", "edge_law = False", EDGE),
+    ("edge-floor", SCALAR, "round_half_even_div(value, DEN)", "(value // DEN)", EDGE),
+    ("edge-half-up", SCALAR, "round_half_even_div(value, DEN)", "((value + 2) // DEN)", EDGE),
+    ("edge-float", SCALAR, "round_half_even_div(value, DEN)", "round(value / DEN)", EDGE),
+    ("edge-double-round", SCALAR, "b[z][y][x] -= curl", "b[z][y][x] -= round_half_even_div(curl, DEN)", EDGE),
+    ("edge-sign", SCALAR, "b[z][y][x] -= curl", "b[z][y][x] += curl", EDGE),
+    ("edge-miss-x", SCALAR, "edge(c[z][y][r])", "c[z][y][r]", MAG),
+    ("edge-skip-J", SCALAR, "for x, y, z, direction, sign in self.moves():",
+     "for x, y, z, direction, sign in (() if edge_law else self.moves()):", EDGE),
+    ("divB-backward-x", SCALAR, "self.bx[z][y][(x + 1)", "self.bx[z][y][(x - 1)", MAG),
+    ("divB-drop-y", SCALAR, "self.by[z][(y + 1) % self.height]", "self.by[z][y]", MAG),
+    ("divB-drop-z", SCALAR, "self.bz[(z + 1) % self.depth]", "self.bz[z]", MAG),
+    ("array-round-face", SCALAR, "_array_curl(quarter(fields[:3]), True)",
+     "quarter(_array_curl(fields[:3], True))", A + "vacuum_differential"),
+    ("cone-round-face", CONE, "if self._cp.ruleset == RULESET_EDGE_CURL_3D:", "if False:", C + "against_box"),
+    ("cone-edge-sign", CONE, "+ round_half_even_div(e, DEN)", "- round_half_even_div(e, DEN)", C + "against_box"),
+    ("skip-divB", LEDGER, "before.magnetic_divergence() != after.magnetic_divergence()", "False", BIND),
+    ("allow-law-switch", LEDGER, "if block.ruleset != parent.ruleset:", "if False:", BIND),
+    ("decode-old-law", LEDGER, "EMState3D.vacuum(w, h, depth, law)", "EMState3D.vacuum(w, h, depth)",
+     L + "three_dimensional_preimage_and_replay"),
 )
 # Read exactly one replacement module on stdin, before loading any dependent tests.
 BOOT = """

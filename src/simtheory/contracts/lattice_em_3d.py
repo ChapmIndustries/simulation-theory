@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     Arrays = tuple[NDArray[np.int64], ...]
 
 RULESET_LATTICE_EM_3D = 0x454D0008
+RULESET_EDGE_CURL_3D = 0x454D0009
+LAWS_3D = (RULESET_LATTICE_EM_3D, RULESET_EDGE_CURL_3D)
 ROOT_PERSON = b"st-em3d-root"
 _LIMIT = 1 << 63
 # Extend the old tie order, including where a thin periodic box aliases endpoints.
@@ -36,6 +38,11 @@ def _shape(w: int, h: int, d: int) -> None:
 
 def _zeros(w: int, h: int, d: int) -> Cube:
     return [[[0] * w for _ in range(h)] for _ in range(d)]
+
+
+def _check_law(ruleset: int) -> None:
+    if type(ruleset) is not int or ruleset not in LAWS_3D:
+        raise ValueError("unknown EM3D ruleset")
 
 
 @dataclass
@@ -55,12 +62,13 @@ class EMState3D:
     ruleset: int = RULESET_LATTICE_EM_3D
 
     @classmethod
-    def vacuum(cls, width: int, height: int, depth: int) -> EMState3D:
+    def vacuum(cls, width: int, height: int, depth: int, ruleset: int = RULESET_LATTICE_EM_3D) -> EMState3D:
+        _check_law(ruleset)
         _shape(width, height, depth)
         def zero() -> Cube:
             return _zeros(width, height, depth)
 
-        return cls(width, height, depth, 0, zero(), zero(), zero(), zero(), zero(), zero(), zero(), zero())
+        return cls(width, height, depth, 0, zero(), zero(), zero(), zero(), zero(), zero(), zero(), zero(), ruleset)
 
     def grids(self) -> tuple[Cube, ...]:
         return self.ex, self.ey, self.ez, self.bx, self.by, self.bz, self.pos, self.neg
@@ -71,8 +79,8 @@ class EMState3D:
             raise ValueError("expected plain EMState3D fields")
         w, h, d = self.width, self.height, self.depth
         _shape(w, h, d)
-        if (type(self.ruleset) is not int or self.ruleset != RULESET_LATTICE_EM_3D
-                or type(self.tick) is not int or not 0 <= self.tick < _LIMIT):
+        _check_law(self.ruleset)
+        if type(self.tick) is not int or not 0 <= self.tick < _LIMIT:
             raise ValueError("invalid EM3D header")
         for i, grid in enumerate(self.grids()):
             if type(grid) is not list or len(grid) != d:
@@ -128,6 +136,17 @@ class EMState3D:
             out[z][y][x] = self.divergence(x, y, z) - self.pos[z][y][x] + self.neg[z][y][x]
         return out
 
+    def magnetic_divergence(self) -> Cube:
+        """Forward divergence of the stored faces, including any initial defects."""
+        out = _zeros(self.width, self.height, self.depth)
+        for x, y, z in self._sites():
+            out[z][y][x] = (
+                self.bx[z][y][(x + 1) % self.width] - self.bx[z][y][x]
+                + self.by[z][(y + 1) % self.height][x] - self.by[z][y][x]
+                + self.bz[(z + 1) % self.depth][y][x] - self.bz[z][y][x]
+            )
+        return out
+
     def token_totals(self) -> tuple[int, int]:
         def count(g: Cube) -> int:
             return sum(sum(row) for plane in g for row in plane)
@@ -139,13 +158,17 @@ class EMState3D:
         return sum((1 if i < 3 else DEN) * v * v for i, g in enumerate(self.grids()[:6])
                    for p in g for row in p for v in row)
 
-    def curl_e(self, x: int, y: int, z: int) -> Vector:
-        """Forward curl on the three faces with this lower corner."""
+    def curl_e(self, x: int, y: int, z: int, *, quantize: bool = False) -> Vector:
+        """Forward curl of E, or of the shared integer edge flux when requested."""
+        def edge(value: int) -> int:
+            return round_half_even_div(value, DEN) if quantize else value
+
         r, u, f = (x + 1) % self.width, (y + 1) % self.height, (z + 1) % self.depth
         a, b, c = self.ex, self.ey, self.ez
-        return (c[z][u][x] - c[z][y][x] - b[f][y][x] + b[z][y][x],
-                a[f][y][x] - a[z][y][x] - c[z][y][r] + c[z][y][x],
-                b[z][y][r] - b[z][y][x] - a[z][u][x] + a[z][y][x])
+        ex, ey, ez = edge(a[z][y][x]), edge(b[z][y][x]), edge(c[z][y][x])
+        return (edge(c[z][u][x]) - ez - edge(b[f][y][x]) + ey,
+                edge(a[f][y][x]) - ex - edge(c[z][y][r]) + ez,
+                edge(b[z][y][r]) - ey - edge(a[z][u][x]) + ex)
 
     def curl_b(self, x: int, y: int, z: int) -> Vector:
         """Backward curl on links. A negative index here wraps periodically."""
@@ -177,9 +200,13 @@ class EMState3D:
         s = self.copy()
         fields = s.ex, s.ey, s.ez
         faces = s.bx, s.by, s.bz
+        edge_law = self.ruleset == RULESET_EDGE_CURL_3D
         for x, y, z in self._sites():
-            for b, curl in zip(faces, self.curl_e(x, y, z), strict=True):
-                b[z][y][x] -= round_half_even_div(curl, DEN)
+            for b, curl in zip(faces, self.curl_e(x, y, z, quantize=edge_law), strict=True):
+                if edge_law:
+                    b[z][y][x] -= curl
+                else:
+                    b[z][y][x] -= round_half_even_div(curl, DEN)
         # Scatter the exact -J onto the fresh links. No grant reads arrivals or new E.
         for x, y, z, direction, sign in self.moves():
             dx, dy, dz = DIRS[direction]
@@ -215,7 +242,7 @@ def _array_curl(v: Arrays, forward: bool) -> Arrays:
                  for i in range(3))
 
 
-def step_vacuum_arrays(fields: Arrays) -> Arrays:
+def step_vacuum_arrays(fields: Arrays, ruleset: int = RULESET_LATTICE_EM_3D) -> Arrays:
     """Advance (Ex,Ey,Ez,Bx,By,Bz) without tokens. Caller keeps the clock.
 
     M <= 2^59 bounds curl by 4M, B' by 2M, E' by 9M. Outside
@@ -223,6 +250,7 @@ def step_vacuum_arrays(fields: Arrays) -> Arrays:
     """
     import numpy as np
 
+    _check_law(ruleset)
     if len(fields) != 6 or any(type(a) is not np.ndarray or a.dtype != np.int64 or a.ndim != 3 for a in fields):
         raise TypeError("expected six int64 arrays with axes z,y,x")
     _shape(*fields[0].shape[::-1])
@@ -231,9 +259,15 @@ def step_vacuum_arrays(fields: Arrays) -> Arrays:
     wide = any(int(a.max()) > 1 << 59 or int(a.min()) < -(1 << 59) for a in fields)
     if wide:
         fields = tuple(a.astype(object) for a in fields)
-    curls = _array_curl(fields[:3], True)
-    # floor quotient parity resolves the tie for either sign.
-    faces = tuple(b - ((c + 1 + ((c >> 2) & 1)) >> 2) for b, c in zip(fields[3:], curls, strict=True))
+    def quarter(values: Arrays) -> Arrays:
+        # Floor quotient parity resolves the tie for either sign.
+        return tuple((c + 1 + ((c >> 2) & 1)) >> 2 for c in values)
+
+    if ruleset == RULESET_EDGE_CURL_3D:
+        increments = _array_curl(quarter(fields[:3]), True)
+    else:
+        increments = quarter(_array_curl(fields[:3], True))
+    faces = tuple(b - c for b, c in zip(fields[3:], increments, strict=True))
     edges = tuple(e + c for e, c in zip(fields[:3], _array_curl(faces, False), strict=True))
     result = edges + faces
     if wide:

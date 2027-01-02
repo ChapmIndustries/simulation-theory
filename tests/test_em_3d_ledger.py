@@ -11,7 +11,7 @@ from simtheory import em_ledger as EL
 from simtheory import ledger as L
 from simtheory import rollback, verify_tool
 from simtheory.contracts.lattice_em import EMState
-from simtheory.contracts.lattice_em_3d import EMState3D
+from simtheory.contracts.lattice_em_3d import LAWS_3D, RULESET_EDGE_CURL_3D, RULESET_LATTICE_EM_3D, EMState3D
 
 
 def _box() -> EMState3D:
@@ -26,10 +26,11 @@ def _commit(raw: bytes) -> bytes:
     return hashlib.blake2b(raw, digest_size=32, person=b"st-em3d-root").digest()
 
 
-def test_three_dimensional_preimage_and_replay(tmp_path: Path) -> None:
-    s = _box()
+@pytest.mark.parametrize("law", LAWS_3D)
+def test_three_dimensional_preimage_and_replay(tmp_path: Path, law: int) -> None:
+    s = replace(_box(), ruleset=law)
     fields = s.ex, s.ey, s.ez, s.bx, s.by, s.bz, s.pos, s.neg
-    raw = struct.pack("<5Q", 0x454D0008, 5, 4, 3, 0) + b"".join(
+    raw = struct.pack("<5Q", law, 5, 4, 3, 0) + b"".join(
         struct.pack("<q", field[z][y][x])
         for field in fields for z in range(3) for y in range(4) for x in range(5)
     )
@@ -43,7 +44,7 @@ def test_three_dimensional_preimage_and_replay(tmp_path: Path) -> None:
     for n in range(1, 5):
         old, parent = chain.world, chain.blocks[-1]
         b = chain.advance()
-        assert b.height == n and b.ruleset == 0x454D0008 and len(b.encode()) == 148
+        assert b.height == n and b.ruleset == law and len(b.encode()) == 148
         assert b.parent_hash == parent.hash() and b.state_root == chain.world.state_root()
         assert chain.world == L.validate(old, parent, b) == EL.validate(old, parent, b, chain.world)
         assert chain.world.gauss_residuals() == s.gauss_residuals()
@@ -65,8 +66,9 @@ def test_three_dimensional_preimage_and_replay(tmp_path: Path) -> None:
         verify_tool.verdict(args, lines[0])
 
 
-def test_bad_genesis_even_with_matching_hash() -> None:
-    s = EMState3D.vacuum(3, 3, 1)
+@pytest.mark.parametrize("law", LAWS_3D)
+def test_bad_genesis_even_with_matching_hash(law: int) -> None:
+    s = EMState3D.vacuum(3, 3, 1, law)
     raw = EL.genesis_bytes(s)
     assert EL.read_genesis(raw, _commit(raw)) == s
     for bad in (raw[:39], raw[:-8], raw + bytes(8), raw[:24] + bytes(8) + raw[32:],
@@ -132,8 +134,9 @@ def test_snapshot_header_and_local_audits() -> None:
 
 
 @pytest.mark.parametrize("fault", ["faraday", "ampere", "arrival", "tick"])
-def test_overflow_rejects_entire_block(fault: str) -> None:
-    s = EMState3D.vacuum(3, 3, 3)
+@pytest.mark.parametrize("law", LAWS_3D)
+def test_overflow_rejects_entire_block(fault: str, law: int) -> None:
+    s = EMState3D.vacuum(3, 3, 3, law)
     if fault == "faraday":
         s.bx[0][0][0], s.ez[0][0][0] = L.I64_MAX, 4
     elif fault == "ampere":
@@ -161,3 +164,34 @@ def test_totals_wider_than_header() -> None:
     chain = EL.Chain.start(s)
     assert chain.advance().mass == 0
     assert chain.world.token_totals() == (0, 3 * L.I64_MAX)
+
+
+def test_edge_claims_and_law_binding() -> None:
+    old = _box()
+    s = replace(old, ruleset=RULESET_EDGE_CURL_3D)
+    assert s.state_root() != old.state_root()
+    with pytest.raises(L.InvalidBlock, match="untrusted"):
+        EL.read_genesis(EL.genesis_bytes(s), old.state_root())
+    chain = EL.Chain.start(s)
+    parent = chain.blocks[0]
+    b = chain.advance()
+    assert chain.world.magnetic_divergence() == s.magnetic_divergence()
+    with pytest.raises(L.InvalidBlock, match="ruleset"):
+        L.validate(s, parent, replace(b, ruleset=RULESET_LATTICE_EM_3D))
+    with pytest.raises(L.InvalidBlock, match="ruleset"):
+        EL.audit_transition(s, old.step())
+    # Same law and fresh root, but a single damaged face violates the new audit.
+    bad = chain.world.copy()
+    bad.bz[1][2][3] += 1
+    with pytest.raises(L.InvalidBlock, match="magnetic"):
+        EL.check_claim(s, parent, replace(b, state_root=bad.state_root()), bad)
+    # A closed line of changes preserves both residual grids. Replay must reject.
+    bad = chain.world.copy()
+    for plane in bad.bz:
+        plane[2][3] += 1
+    forged = replace(b, state_root=bad.state_root())
+    EL.check_claim(s, parent, forged, bad)
+    with pytest.raises(L.InvalidBlock, match="A3"):
+        EL.validate(s, parent, forged, bad)
+    with pytest.raises(L.InvalidBlock, match="A3"):
+        L.validate(s, parent, forged)

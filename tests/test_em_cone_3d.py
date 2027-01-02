@@ -8,7 +8,7 @@ from itertools import product
 
 import pytest
 
-from simtheory.contracts.lattice_em_3d import RULESET_LATTICE_EM_3D, EMState3D
+from simtheory.contracts.lattice_em_3d import LAWS_3D, RULESET_LATTICE_EM_3D, EMState3D
 from simtheory.em_cone import Cell3D, Checkpoint3D, EMCone3D, Stats, Values
 
 
@@ -19,10 +19,11 @@ def _owner(s: EMState3D, c: Cell3D) -> Values:
 
 @pytest.mark.parametrize(("w", "h", "d"), [(3, 5, 1), (5, 3, 2), (4, 6, 3), (11, 7, 9)])
 @pytest.mark.parametrize("seed", [4901, 4902, 4903])
-def test_against_box(w: int, h: int, d: int, seed: int) -> None:
+@pytest.mark.parametrize("law", LAWS_3D)
+def test_against_box(w: int, h: int, d: int, seed: int, law: int) -> None:
     """Check non-square cross sections, aliases, ties, both signs and all components."""
     rng = random.Random(seed)
-    s = EMState3D.vacuum(w, h, d)
+    s = EMState3D.vacuum(w, h, d, law)
     s.tick = 23
     cells = list(product(range(w), range(h), range(d)))
     for x, y, z in cells:
@@ -57,7 +58,8 @@ def test_radius_two_is_necessary_along_z() -> None:
         assert got[6] == arrival
 
 
-def test_lazy_footprint_cache_and_overlap() -> None:
+@pytest.mark.parametrize("law", LAWS_3D)
+def test_lazy_footprint_cache_and_overlap(law: int) -> None:
     """A virtual torus too large to allocate. Refuse any read outside the cold footprint."""
     w, h, d = 10**9 + 7, 10**9 + 9, 10**9 + 11
     allowed: set[Cell3D] = set()
@@ -70,7 +72,7 @@ def test_lazy_footprint_cache_and_overlap() -> None:
         reads.add(c)
         return vacuum
 
-    cone = EMCone3D(Checkpoint3D(w, h, d, 7, RULESET_LATTICE_EM_3D, read))
+    cone = EMCone3D(Checkpoint3D(w, h, d, 7, law, read))
     assert cone.render([], 10) == {} and not reads
     seen: list[set[Cell3D]] = [set() for _ in range(4)]
     for region in ({(0, 0, 0)}, {(1, 0, 0), (0, 0, 2)}, {(0, 0, 0), (1, 0, 0)}):
@@ -122,8 +124,9 @@ def test_local_overflow_and_wide_differences() -> None:
     assert cone.stats.checkpoint_cells == 25  # failed replay cleared all cached layers
 
 
-def test_adjacent_face_overflow_is_local() -> None:
-    s = EMState3D.vacuum(5, 5, 5)
+@pytest.mark.parametrize("law", LAWS_3D)
+def test_adjacent_face_overflow_is_local(law: int) -> None:
+    s = EMState3D.vacuum(5, 5, 5, law)
     s.by[0][0][-1] = (1 << 63) - 1
     s.ex[1][0][-1] = -4
     # By of the west face becomes +2**63. Ez at the target would still fit.
@@ -135,6 +138,7 @@ def test_local_validation() -> None:
     s = EMState3D.vacuum(5, 4, 3)
     s.tick = 4
     cp = Checkpoint3D.from_state(s)
+    assert cp.ruleset == RULESET_LATTICE_EM_3D
     for bad in (replace(cp, depth=0), replace(cp, width=True), replace(cp, tick=1 << 63), replace(cp, ruleset=2)):
         with pytest.raises(ValueError):
             EMCone3D(bad)

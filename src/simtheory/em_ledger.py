@@ -16,9 +16,9 @@ from typing import Generic, TypeVar
 
 from simtheory import ledger as L
 from simtheory.contracts.lattice_em import RULESET_LATTICE_EM_V0, RULESET_PLASMA, EMState
-from simtheory.contracts.lattice_em_3d import RULESET_LATTICE_EM_3D, EMState3D
+from simtheory.contracts.lattice_em_3d import LAWS_3D, RULESET_EDGE_CURL_3D, EMState3D
 
-LAWS = (RULESET_LATTICE_EM_V0, RULESET_PLASMA, RULESET_LATTICE_EM_3D)
+LAWS = (RULESET_LATTICE_EM_V0, RULESET_PLASMA, *LAWS_3D)
 State = EMState | EMState3D
 # Preserve a known dimension, also allow callers dispatching on decoded genesis.
 _S = TypeVar("_S", EMState, EMState3D, State)
@@ -105,6 +105,10 @@ def audit_transition(before: State, after: State) -> bytes:
         raise L.InvalidBlock("A1 fixed ions moved")
     if before.gauss_residuals() != after.gauss_residuals():
         raise L.InvalidBlock("A2 Gauss residual changed")
+    if (isinstance(before, EMState3D) and isinstance(after, EMState3D)
+            and before.ruleset == RULESET_EDGE_CURL_3D
+            and before.magnetic_divergence() != after.magnetic_divergence()):
+        raise L.InvalidBlock("A2 magnetic divergence changed")
     return root
 
 
@@ -194,7 +198,7 @@ def read_genesis(data: bytes, trusted_root: bytes) -> State:
     if type(data) is not bytes or len(data) < 32:
         raise L.InvalidBlock("missing EM genesis header")
     law, w, h = struct.unpack_from("<3Q", data)
-    if law == RULESET_LATTICE_EM_3D:
+    if law in LAWS_3D:
         if len(data) < 40:
             raise L.InvalidBlock("missing EM3D genesis header")
         depth, tick = struct.unpack_from("<2Q", data, 24)
@@ -206,7 +210,7 @@ def read_genesis(data: bytes, trusted_root: bytes) -> State:
         raise L.InvalidBlock("invalid EM genesis layout")
     if type(trusted_root) is not bytes or L.H(person, data) != trusted_root:
         raise L.InvalidBlock("untrusted EM genesis root")
-    state = EMState3D.vacuum(w, h, depth) if law == RULESET_LATTICE_EM_3D else EMState.vacuum(w, h, law)
+    state = EMState3D.vacuum(w, h, depth, law) if law in LAWS_3D else EMState.vacuum(w, h, law)
     codec = struct.Struct(f"<{w}q")
     for row in _rows(state):
         row[:] = codec.unpack_from(data, offset)

@@ -1,27 +1,29 @@
 """The optional six-field vacuum accelerator must reproduce scalar integer updates."""
 
 import random
+from fractions import Fraction
 
 import pytest
 
-from simtheory.contracts.lattice_em_3d import EMState3D, step_vacuum_arrays
+from simtheory.contracts.lattice_em_3d import LAWS_3D, RULESET_EDGE_CURL_3D, EMState3D, step_vacuum_arrays
 
 np = pytest.importorskip("numpy")
 
 
-def test_vacuum_differential() -> None:
+@pytest.mark.parametrize("law", LAWS_3D)
+def test_vacuum_differential(law: int) -> None:
     rng = random.Random(4908)
     checked = 0
     for d in (1, 2, 5):
         for scale in (9, 2**43, 2**59):
-            state = EMState3D.vacuum(7, 4, d)
+            state = EMState3D.vacuum(7, 4, d, law)
             for g in state.grids()[:6]:
                 for p in g:
                     for row in p:
                         row[:] = [rng.randint(-scale, scale) for _ in row]
             fields = tuple(np.array(g, dtype=np.int64) for g in state.grids()[:6])
             for _ in range(16):
-                new = step_vacuum_arrays(fields)
+                new = step_vacuum_arrays(fields, law)
                 for a, g in zip(fields, state.grids()[:6], strict=True):
                     assert a.tolist() == g
                 state = state.step()
@@ -29,10 +31,11 @@ def test_vacuum_differential() -> None:
                     assert a.dtype == np.int64 and a.tolist() == g
                 fields = new
                 checked += 1
-    print(f"vacuum differential: {checked} complete six-field transitions")
+    print(f"vacuum differential {law:#x}: {checked} complete six-field transitions")
 
 
-def test_array_checks_and_extremes() -> None:
+@pytest.mark.parametrize("law", LAWS_3D)
+def test_array_checks_and_extremes(law: int) -> None:
     f = tuple(np.zeros((2, 4, 3), dtype=np.int64) for _ in range(6))
     for bad in (f[:5], (*f[:5], f[0].astype(float)), (*f[:5], f[0][0])):
         with pytest.raises(TypeError):
@@ -43,9 +46,40 @@ def test_array_checks_and_extremes() -> None:
         step_vacuum_arrays(tuple(g[:, :2, :] for g in f))
     f[2].fill(-(1 << 63))
     f[3].fill((1 << 63) - 1)
-    assert all(np.array_equal(a, b) for a, b in zip(f, step_vacuum_arrays(f), strict=True))
+    with pytest.raises(ValueError):
+        step_vacuum_arrays(f, 2)
+    assert all(np.array_equal(a, b) for a, b in zip(f, step_vacuum_arrays(f, law), strict=True))
     f[4][0, 0, 0] = -1
     saved = tuple(g.copy() for g in f)
     with pytest.raises(OverflowError):
-        step_vacuum_arrays(f)
+        step_vacuum_arrays(f, law)
     assert all(np.array_equal(a, b) for a, b in zip(f, saved, strict=True))
+
+
+def test_registered_magnetic_diagnostics() -> None:
+    from experiments import rm49
+
+    rm49.check_pin(True)
+    s = EMState3D.vacuum(5, 3, 2, RULESET_EDGE_CURL_3D)
+    s.ex[0][0][0], s.ey[0][0][0], s.ez[1][2][3] = 2, -2, -6
+    g = s.step()
+    old = tuple(np.array(c, dtype=np.int64) for c in s.grids()[:6])
+    new = step_vacuum_arrays(old, s.ruleset)
+    inexact = defect = different = 0
+    for x, y, z in s._sites():
+        for i, curl in enumerate(s.curl_e(x, y, z)):
+            b = g.grids()[3 + i][z][y][x]
+            inexact += int(curl % 4 != 0)
+            defect += int(curl + 4 * b != 0)
+            different += int(b != -round(Fraction(curl, 4)))
+    assert min(inexact, defect, different) > 0
+    assert rm49.face_counts(old, new) == (inexact, defect, different)
+    # Isolate B from the deliberately non-solenoidal electric input.
+    f = tuple(np.zeros_like(a) for a in new[:3]) + new[3:]
+    rm49.check_divergence(f, True)
+    f[5][0, 1, 2] += 1
+    with pytest.raises(ArithmeticError, match="magnetic"):
+        rm49.check_divergence(f, True)
+    f[5][0, 1, 2] = 1 << 60
+    with pytest.raises(OverflowError):
+        rm49.check_divergence(f, True)

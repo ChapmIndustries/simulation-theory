@@ -1,4 +1,4 @@
-"""Local replay of LatticeEM v0.1 and v0.2 and LatticeEM3D v0.1.
+"""Local replay of LatticeEM and LatticeEM3D, both v0.1 and v0.2.
 
 EMCone(state).render(region, tick) returns tuple values in EMState.grids()
 order, keyed by wrapped (x, y). Tick is absolute. The checkpoint must remain
@@ -26,7 +26,7 @@ from simtheory.contracts.lattice_em import (
     EMState,
     round_half_even_div,
 )
-from simtheory.contracts.lattice_em_3d import RULESET_LATTICE_EM_3D, EMState3D
+from simtheory.contracts.lattice_em_3d import LAWS_3D, RULESET_EDGE_CURL_3D, EMState3D
 
 Cell = tuple[int, int]
 Values = tuple[int, ...]
@@ -334,7 +334,7 @@ class EMCone3D(_LocalCone[Cell3D]):
 
     def __init__(self, source: EMState3D | Checkpoint3D):
         cp = Checkpoint3D.from_state(source) if isinstance(source, EMState3D) else source
-        if (type(cp.ruleset) is not int or cp.ruleset != RULESET_LATTICE_EM_3D
+        if (type(cp.ruleset) is not int or cp.ruleset not in LAWS_3D
                 or any(type(n) is not int or not 0 <= n < 1 << 63 for n in (cp.width, cp.height, cp.depth, cp.tick))
                 or min(cp.width, cp.height) < 3 or cp.depth < 1):
             raise ValueError("invalid EM3D checkpoint header")
@@ -367,7 +367,7 @@ class EMCone3D(_LocalCone[Cell3D]):
 
     def _step(self, old: Layer3D, targets: set[Cell3D]) -> tuple[Layer3D, int, int]:
         # First stage. Each donor reads old incident edges. Each face owner
-        # reads only its old forward neighbours, rounding one complete curl.
+        # reads only its old forward neighbours. Drift always sees raw edges.
         donors: dict[Cell3D, _Donor] = {}
         for c in self._grow(targets):
             _, _, xm, ym, _, zm = self._neighbors(c)
@@ -380,13 +380,20 @@ class EMCone3D(_LocalCone[Cell3D]):
             _, _, xm, ym, _, zm = self._neighbors(c)
             owners.update((xm, ym, zm))
         faces: dict[Cell3D, Values] = {}
+
+        def circulation(a: int, b: int, d: int, e: int) -> int:
+            if self._cp.ruleset == RULESET_EDGE_CURL_3D:
+                return (round_half_even_div(a, DEN) - round_half_even_div(b, DEN)
+                        - round_half_even_div(d, DEN) + round_half_even_div(e, DEN))
+            return round_half_even_div(a - b - d + e, DEN)
+
         for c in owners:
             xp, yp, _, _, zp, _ = self._neighbors(c)
             ex, ey, ez, bx, by, bz = old[c][:6]
             faces[c] = (
-                bx - round_half_even_div(old[yp][2] - ez - old[zp][1] + ey, DEN),
-                by - round_half_even_div(old[zp][0] - ex - old[xp][2] + ez, DEN),
-                bz - round_half_even_div(old[xp][1] - ey - old[yp][0] + ex, DEN),
+                bx - circulation(old[yp][2], ez, old[zp][1], ey),
+                by - circulation(old[zp][0], ex, old[xp][2], ez),
+                bz - circulation(old[xp][1], ey, old[yp][0], ex),
             )
             _check_words(faces[c])  # stored B, even if only needed for adjacent E
 

@@ -1,0 +1,1690 @@
+From 35867a275851790c3d3766d0c8fac8221b76d1c9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 09:08:49 +0000
+Subject: [PATCH] Land PC: RM-51 held-out barrier panel on laws 28+29+31
+ (registered FAIL: NH3+H saddle +26.5 kcal/mol), kill OF A4-A7
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LjHLEQ4c9soCaFwbZFZDYY
+---
+ experiments/rm51.py                           | 812 ++++++++++++++++++
+ runs/2027-01-02_rm51.md                       | 262 ++++++
+ runs/2027-01-02_rm51_REGISTRATION.md          | 110 +++
+ runs/2027-01-02_rm51_interior.tsv             |   3 +
+ runs/2027-01-02_rm51_interior_REGISTRATION.md |  27 +
+ runs/2027-01-02_rm51_paths.tsv                |  12 +
+ runs/2027-01-02_rm51_recovery.tsv             |  18 +
+ runs/2027-01-02_rm51_recovery_REGISTRATION.md |  23 +
+ runs/2027-01-02_rm51_roots.tsv                |  49 ++
+ runs/2027-01-02_rm51_scores.tsv               |  45 +
+ runs/2027-01-02_rm51_terms.tsv                |   7 +
+ runs/2027-01-02_rm51_wells.tsv                |   7 +
+ tests/test_abstraction_witnesses.py           |  69 ++
+ tests/test_rm51.py                            | 120 +++
+ 14 files changed, 1564 insertions(+)
+ create mode 100644 experiments/rm51.py
+ create mode 100644 runs/2027-01-02_rm51.md
+ create mode 100644 runs/2027-01-02_rm51_REGISTRATION.md
+ create mode 100644 runs/2027-01-02_rm51_interior.tsv
+ create mode 100644 runs/2027-01-02_rm51_interior_REGISTRATION.md
+ create mode 100644 runs/2027-01-02_rm51_paths.tsv
+ create mode 100644 runs/2027-01-02_rm51_recovery.tsv
+ create mode 100644 runs/2027-01-02_rm51_recovery_REGISTRATION.md
+ create mode 100644 runs/2027-01-02_rm51_roots.tsv
+ create mode 100644 runs/2027-01-02_rm51_scores.tsv
+ create mode 100644 runs/2027-01-02_rm51_terms.tsv
+ create mode 100644 runs/2027-01-02_rm51_wells.tsv
+ create mode 100644 tests/test_abstraction_witnesses.py
+ create mode 100644 tests/test_rm51.py
+
+diff --git a/experiments/rm51.py b/experiments/rm51.py
+new file mode 100644
+index 0000000..ac21561
+--- /dev/null
++++ b/experiments/rm51.py
+@@ -0,0 +1,812 @@
++"""RM-51. Run with chem-audit extras. See runs/2027-01-02_rm51.md."""
++
++from __future__ import annotations
++
++import argparse
++import csv
++import heapq
++import json
++import math
++from collections.abc import Callable, Iterable
++from dataclasses import dataclass
++from fractions import Fraction
++from functools import lru_cache
++from hashlib import sha256
++from pathlib import Path
++from types import ModuleType
++from typing import Any
++
++import numpy as np
++from scipy import optimize
++
++from simtheory.contracts import reactive_bend as b
++from simtheory.contracts.reactive_md import abstraction, bond_order, co_entry, mixed
++from simtheory.contracts.reactive_subcycle import Vecs
++
++REG = "481e3e2cca993f61977982a16f9fb8829e08b9c9a6f93f8c299263888c70be25"
++MODEL = "6b103bd99debd8d5f871f31686fa5f590e4fa0b9925f75f73659c8724fd9e61b"
++PREFIX = "2027-01-02_rm51"
++RUNS = Path(__file__).resolve().parents[1] / "runs"
++REF = dict(
++    zip(
++        "EO EH NO NH WO WH MO CO OO MH EN".split(),
++        map(Fraction, "3.69 12.02 4.39 15.20 5.10 21.20 1.27 3.17 3.60 9.70 10.40".split()),
++        strict=True,
++    )
++)
++SETS = {
++    "requested": list(REF)[:8],
++    "out_of_fit": "EO EH NO NH MO OO MH EN".split(),
++    "fresh": "NO NH MO OO MH EN".split(),
++    "all": list(REF),
++}
++Q, U, BOX = b.Q, b.U, 20 * b.Q
++K = Fraction("96.48533212331") / Fraction("4.184")
++X = np.array([1.0, 0.0, 0.0])
++Y = np.array([0.0, 1.0, 0.0])
++Pair = tuple[int, int]
++Graph = tuple[Pair, ...]
++Row = dict[str, Any]
++Array = np.ndarray
++
++
++def kcal(n: int) -> float:
++    return float(K * Fraction(n, U))
++
++
++def lattice(x: Array) -> Vecs:
++    return tuple(
++        (int(i), int(j), int(k)) for i, j, k in (np.rint(x.reshape(-1, 3) * Q).astype(np.int64) + BOX // 2) % BOX
++    )
++
++
++def real(points: Vecs) -> Array:
++    return (np.array(points) - BOX // 2) / Q
++
++
++def edges(parents: tuple[int, ...]) -> Graph:
++    return tuple(sorted((p, i) for i, p in enumerate(parents, 1)))
++
++
++@dataclass(frozen=True)
++class System:
++    name: str
++
++    def at(self, points: Vecs, law: ModuleType = co_entry) -> b.Evaluation:
++        sp = tuple(map("HONC".index, self.name))
++        ids = tuple(1 if z == "N" else i + 10 for i, z in enumerate(self.name))
++        ev = law.evaluate(sp, mixed.neighbours(BOX, points), seed=7, temperature=2000, ids=ids)
++        assert all(sum(v) == 0 for v in zip(*ev.kick, strict=True))
++        return ev
++
++    def fg(self, x: Array) -> tuple[float, Array]:
++        ev = self.at(lattice(x))
++        return ev.potential / U, -np.array(ev.kick, dtype=float).ravel() / (1 << 28)
++
++    def residual(self, x: Array) -> float:
++        h = 2.0**-14
++        a = x.ravel()
++        return max(
++            abs(self.at(lattice(a + d)).potential - self.at(lattice(a - d)).potential) for d in h * np.eye(a.size)
++        ) / (2 * h * U)
++
++    def relax(self, x: Array) -> Array:
++        opt = optimize.minimize(
++            self.fg,
++            x.ravel(),
++            method="L-BFGS-B",
++            jac=True,
++            options={"maxiter": 800, "ftol": 1e-15, "gtol": 1e-7, "maxls": 40},
++        )
++        return real(lattice(opt.x))
++
++
++def isol(name: str, x: Array, links: Graph) -> Array:
++    s = System(name)
++    p = s.relax(x)
++    ev = s.at(lattice(p))
++    assert ev.bonds == links and s.residual(p) <= 0.002, (name, ev.bonds, links, s.residual(p))
++    return p
++
++
++def orient(p: Array) -> Array:
++    p = p - p[0]
++    a = p[1] / np.linalg.norm(p[1])
++    z = np.cross(a, Y)
++    z /= np.linalg.norm(z)
++    return real(lattice(p @ np.stack([a, np.cross(z, a), z]).T))
++
++
++def arms(cosine: float, angles: Iterable[float]) -> Array:
++    d = math.sqrt(1 - cosine * cosine)
++    return np.array([(cosine, d * math.cos(t), d * math.sin(t)) for t in angles])
++
++
++def donor(tag: str) -> tuple[str, Array, Graph]:
++    a, c, d = arms(-1 / 3, (0, 2 * math.pi / 3, -2 * math.pi / 3))
++    z = 0 * X
++    if tag == "E":
++        u = 1.53 * a
++        return (
++            "CHHHCHHH",
++            np.array([z, 1.09 * X, 1.09 * c, 1.09 * d, u, u - 1.09 * X, u - 1.09 * c, u - 1.09 * d]),
++            edges((0, 0, 0, 0, 4, 4, 4)),
++        )
++    if tag == "W":
++        return "HH", np.array([z, 0.74144 * X]), ((0, 1),)
++    if tag == "N":
++        return "NHHH", np.array([z, 1.02 * X, 1.02 * c, 1.02 * d]), edges((0, 0, 0))
++    m = np.array([z, 1.09 * X, 1.09 * c, 1.09 * d, 1.43 * a, 1.43 * a - 0.97 * X])
++    if tag == "O":
++        return "OHCHHH", m[[4, 5, 0, 1, 2, 3]], edges((0, 0, 2, 2, 2))
++    return "CHHHOH", m, edges((0, 0, 0, 0, 4))
++
++
++def acceptor(tag: str) -> tuple[str, Array, float]:
++    if tag == "H":
++        return "H", np.zeros((1, 3)), 0.74144
++    if tag == "O":
++        return "OH", np.vstack([0 * X, 0.97 * arms(-math.cos(math.radians(104.5)), (0,))]), 0.96966
++    return "NHH", np.vstack([0 * X, 1.02 * arms(1 / 3, (math.pi / 3, -math.pi / 3))]), 1.02
++
++
++@dataclass
++class Channel:
++    key: str
++    sys: System
++    a: Array
++    c: Array
++    left: Graph
++    right: Graph
++    r: int
++    s: int
++
++    def pos(self, point: Pair, angle: float = 0.0) -> Array:
++        r, s = point
++        p = self.a.copy()
++        p[1] = r / Q * X
++        x = self.c + s / Q * X
++        u, v = math.cos(angle), math.sin(angle)
++        return np.vstack([p, p[1] + x @ np.array([[u, v, 0], [-v, u, 0], [0, 0, 1]])])
++
++    def ends(self, product: bool) -> Vecs:
++        return lattice(self.pos((3 * Q, self.s) if product else (self.r, 3 * Q)))
++
++    def check(self, product: bool) -> int:
++        p = self.ends(product)
++        n = len(self.a)
++        i = [k for k in range(len(p)) if k < n and not (product and k == 1)]
++        j = [k for k in range(len(p)) if k not in i]
++        ev = self.sys.at(p)
++        assert ev.bonds == (self.right if product else self.left), (self.key, ev.bonds, self.left, self.right)
++        for u, v in mixed.neighbours(BOX, p):
++            assert (u in i) == (v in i)
++        parts = [System("".join(self.sys.name[k] for k in group)).at(tuple(p[k] for k in group)) for group in (i, j)]
++        assert ev.potential == sum(e.potential for e in parts)
++        assert all(tuple(ev.kick[k] for k in group) == part.kick for group, part in zip((i, j), parts, strict=True))
++        if not product:
++            assert self.sys.residual(real(p)) <= 0.002
++        return ev.potential
++
++
++def channel(key: str) -> Channel:
++    name, start, links = donor(key[0])
++    a = orient(isol(name, start, links))
++    rad, x, length = acceptor(key[1])
++    n = len(a)
++    c = isol(rad, x, edges((0,) * (len(rad) - 1)))
++    c -= c[0].copy()
++    left = links + tuple((n, i) for i in range(n + 1, n + len(rad)))
++    right = tuple(sorted((*left[1:], (1, n))))
++    return Channel(key, System(name + rad), a, c, left, right, round(a[1, 0] * Q), round(length * Q))
++
++
++def minimax(r0: int, s0: int, step: int, energy: Callable[[Pair], int]) -> list[Pair]:
++    """Dijkstra with maximum edge cost, detachment joins added on both sides."""
++
++    def axis(v: int) -> list[int]:
++        return sorted({v, *(b.nearest(m * Q, 1000) for m in range(600, 2161, step) if m * Q >= 1000 * v - 110 * Q)})
++
++    r, s = axis(r0), axis(s0)
++    start, end = (r.index(r0), len(s) - 1), (len(r) - 1, s.index(s0))
++
++    def point(ij: Pair) -> Pair:
++        return r[ij[0]], s[ij[1]]
++
++    best = {start: energy(point(start))}
++    prev: dict[Pair, Pair] = {}
++    queue = [(best[start], 0, start)]
++    while queue:
++        height, _, here = heapq.heappop(queue)
++        if height != best[here]:
++            continue
++        if here == end:
++            route = [point(end), (3 * Q, s0)]
++            while here != start:
++                here = prev[here]
++                route.append(point(here))
++            return [(r0, 3 * Q), *route[2:][::-1], *route[:2]]
++        i, j = here
++        for u, v in ((i + 1, j), (i, j - 1), (i, j + 1), (i - 1, j)):
++            if not (0 <= u < len(r) and 0 <= v < len(s)) or best.get((u, v), 10**40) <= height:
++                continue
++            cost = max(height, energy(point((u, v))))
++            if cost < best.get((u, v), 10**40):
++                prev[u, v] = here
++                best[u, v] = cost
++                heapq.heappush(queue, (cost, abs(u - end[0]) + abs(v - end[1]), (u, v)))
++    raise AssertionError("no path")
++
++
++def fill(route: list[Pair]) -> Iterable[Pair]:
++    yield route[0]
++    for (u, v), (i, j) in zip(route, route[1:]):
++        n = (max(abs(i - u), abs(j - v)) + Q // 1000 - 1) // (Q // 1000)
++        for k in range(1, n + 1):
++            yield u + b.nearest(k * (i - u), n), v + b.nearest(k * (j - v), n)
++
++
++def wire(p: Vecs) -> str:
++    return json.dumps(p, separators=(",", ":"))
++
++
++def record(
++    sys: System, key: str, route: list[tuple[int, int, int]], p: Vecs, start: Vecs, end: Vecs, coarse: int, fine: int
++) -> Row:
++    digest = sha256()
++    for r, s, e in route:
++        digest.update(f"{r}\t{s}\t{e}\n".encode())
++    top = max(route, key=lambda t: t[2])
++    zero = sys.at(start).potential
++    ev = sys.at(p)
++    assert ev.potential == top[2]
++    result: Row = dict(
++        key=key,
++        species=sys.name,
++        n=len(route),
++        trace=digest.hexdigest(),
++        zero_U=zero,
++        peak_U=ev.potential,
++        end_U=sys.at(end).potential,
++        r_Q=top[0],
++        s_Q=top[1],
++        coarse=kcal(coarse - zero),
++        fine=kcal(fine - zero),
++        path=kcal(ev.potential - zero),
++    )
++    for m in (bond_order, abstraction):
++        result["at" + str(m.LAW)] = kcal(sys.at(p, m).potential - sys.at(start, m).potential)
++    return dict(result, start=wire(start), peak=wire(p), end=wire(end))
++
++
++def transfer(ch: Channel) -> list[Row]:
++    ch.check(False)
++    ch.check(True)
++
++    @lru_cache(None)
++    def energy(t: Pair) -> int:
++        return ch.sys.at(lattice(ch.pos(t))).potential
++
++    rough, fine = [minimax(ch.r, ch.s, d, energy) for d in (40, 20)]
++    data = [(r, s, energy((r, s))) for r, s in fill(fine)]
++    peak = max(data, key=lambda t: t[2])
++    p = lattice(ch.pos(peak[:2]))
++    common = (max(map(energy, rough)), max(map(energy, fine)))
++    row = record(ch.sys, ch.key, data, p, ch.ends(False), ch.ends(True), *common)
++    if ch.key != "WO":
++        return [row]
++    end = lattice(isol(ch.sys.name, real(ch.ends(True)), ch.right))
++    assert all(0 not in edge for edge in mixed.neighbours(BOX, end))
++    assert ch.sys.at(end).potential == System("HOH").at(end[1:]).potential
++    return [row, record(ch.sys, "WH", data, p, end, ch.ends(False), *common)]
++
++
++def hco(r: int, s: int, angle: float = 0.0) -> Array:
++    return np.array([[-r / Q * math.cos(angle), r / Q * math.sin(angle), 0.0], 0 * X, s / Q * X])
++
++
++def association() -> list[Row]:
++    sys = System("HCO")
++    lengths = isol("CO", np.array([0 * X, 1.128323 * X]), ((0, 1),))
++    start = lattice(hco(3 * Q, round((lengths[1, 0] - lengths[0, 0]) * Q)))
++    assert sys.at(start).potential == System("CO").at(start[1:]).potential
++    assert sys.at(start).bonds == ((1, 2),) and sys.residual(real(start)) <= 0.002
++
++    @lru_cache(None)
++    def at(m: int) -> tuple[int, int, int]:
++        r = b.nearest(m * Q, 1000)
++
++        def en(s: float) -> int:
++            return sys.at(lattice(hco(r, round(s * Q)))).potential
++
++        opt = optimize.minimize_scalar(
++            lambda s: en(s) / U, bounds=(1.0, 1.5), method="bounded", options={"xatol": 1e-8}
++        )
++        s = min([1.0, float(opt.x), 1.5], key=en)
++        return r, round(s * Q), en(s)
++
++    def path(d: int) -> list[tuple[int, int, int]]:
++        t = [at(m) for m in range(3000, 999, -d)]
++        k = min((j for j, z in enumerate(t) if z[0] <= 1.5 * Q), key=lambda j: t[j][2])
++        return t[: k + 1]
++
++    rough, fine = path(10), path(5)
++    top = max(fine, key=lambda t: t[2])[0]
++    route = sorted(
++        {
++            *fine,
++            *(
++                at(m)
++                for m in range(round(top * 1000 / Q) - 15, round(top * 1000 / Q) + 16)
++                if fine[-1][0] <= b.nearest(m * Q, 1000) <= 3 * Q
++            ),
++        },
++        reverse=True,
++    )
++    p = lattice(hco(*max(route, key=lambda t: t[2])[:2]))
++    end = lattice(hco(*route[-1][:2]))
++    assert sys.at(end).bonds == ((0, 1), (1, 2))
++    return [record(sys, "CO", route, p, start, end, max(t[2] for t in rough), max(t[2] for t in fine))]
++
++
++def save(dest: Path, tag: str, rows: list[Row]) -> None:
++    with (dest / f"{PREFIX}_{tag}.tsv").open("w", newline="") as f:
++        w = csv.DictWriter(f, list(rows[0]), delimiter="\t", lineterminator="\n")
++        w.writeheader()
++        w.writerows(rows)
++
++
++def paths(dest: Path) -> None:
++    rows: list[Row] = []
++    for key in REF:
++        if key == "WH":
++            continue
++        new = association() if key == "CO" else transfer(channel(key))
++        for row in new:
++            print(row["key"], row["path"], row["coarse"], row["fine"], row["trace"], flush=True)
++        rows.extend(new)
++        save(dest, "paths", rows)
++
++
++def basis(x: Array) -> Array:
++    """Remove rigid translations and rotations, preserving both bends on a line."""
++    p = x.reshape(-1, 3)
++    motions = np.array(
++        [*(np.tile(u, len(p)) for u in np.eye(3)), *(np.cross(p - p.mean(axis=0), u).ravel() for u in np.eye(3))]
++    )
++    _, sv, v = np.linalg.svd(motions, full_matrices=True)
++    return v[sv[sv > 1e-6].size :].T
++
++
++def modes(sys: System, x: Array, step: float) -> tuple[Array, Array]:
++    a = x.ravel()
++    v = basis(x)
++    h = np.array([sys.fg(a + d)[1] - sys.fg(a - d)[1] for d in step * v.T]) @ v / (2 * step)
++    vals, vec = np.linalg.eigh((h + h.T) * 0.5)
++    return vals, v @ vec[:, 0]
++
++
++def solve(sys: System, start: Array) -> Array:
++    """Local stationary root in a fixed slice transverse to rigid motions."""
++    v = basis(start)
++    p = start.ravel()
++
++    def fun(y: Array) -> Array:
++        return sys.fg(p + v @ y)[1] @ v
++
++    def jac(y: Array) -> Array:
++        g = fun(y)
++        return np.array([(fun(y + d) - g) / 0.00002 for d in 0.00002 * np.eye(y.size)]).T
++
++    out = optimize.root(
++        fun,
++        np.zeros(v.shape[1]),
++        jac=jac,
++        method="hybr",
++        options={"xtol": 1e-8, "factor": 0.12, "diag": np.ones(v.shape[1]), "maxfev": 90},
++    )
++    return real(lattice(p + v @ out.x))
++
++
++def descend(sys: System, x: Array, step: Array) -> tuple[Graph, int, Vecs]:
++    """Small monotone steps in the steep region, then local minimization."""
++    p = x.ravel() + step
++    for _ in range(180):
++        e, g = sys.fg(p)
++        if max(abs(g)) < 0.0001:
++            break
++        scale = min(0.02, float(0.025 / np.linalg.norm(g)))
++        while scale > 1e-9 and sys.fg(p - scale * g)[0] >= e:
++            scale *= 0.5
++        if scale <= 1e-9:
++            break
++        p -= scale * g
++    q = lattice(sys.relax(p))
++    ev = sys.at(q)
++    return ev.bonds, ev.potential, q
++
++
++def fmt(arr: Array) -> str:
++    return ",".join(f"{s:.7g}" for s in arr)
++
++
++def analyze(sys: System, key: str, label: str, x: Array, zero: int, left: Graph, right: Graph) -> Row:
++    p = lattice(x)
++    ev = sys.at(p)
++    res = sys.residual(x)
++    row: Row = dict(
++        key=key,
++        start=label,
++        delta=kcal(ev.potential - zero),
++        U=ev.potential,
++        residual=res,
++        force=max(abs(sys.fg(x)[1])),
++        status="residual",
++        index="",
++        index2="",
++        spectrum="",
++        spectrum2="",
++        curvature="",
++        down="",
++        up="",
++        down_U="",
++        up_U="",
++        Q32=wire(p),
++        down_Q32="",
++        up_Q32="",
++    )
++    if res > 0.002:
++        return row
++    val, d = modes(sys, x, 0.0002)
++    val2, _ = modes(sys, x, 0.0004)
++    neg = int(sum(val < -0.01)), int(sum(val2 < -0.01))
++    row.update(index=neg[0], index2=neg[1], spectrum=fmt(val), spectrum2=fmt(val2), status="index")
++    if neg != (1, 1):
++        return row
++    cuts = [sys.at(lattice(x.ravel() + t * d)).potential - ev.potential for t in (-0.001, 0.001)]
++    row.update(curvature=sum(cuts) / (1e-6 * U), status="curvature")
++    if sum(cuts) >= 0:
++        return row
++    row["status"] = "links"
++    for h in (0.03, 0.07):
++        if any(sys.at(lattice(x.ravel() + t * d)).potential >= ev.potential for t in (-h, h)):
++            continue
++        l, e, a = descend(sys, x, -h * d)
++        r, f, c = descend(sys, x, h * d)
++        row.update(down=str(l), up=str(r), down_U=e, up_U=f, down_Q32=wire(a), up_Q32=wire(c))
++        if {l, r} == {left, right} and max(e, f) < ev.potential:
++            row["status"] = "connected"
++            break
++    return row
++
++
++def guesses(ch: Channel | None, row: Row) -> Iterable[tuple[str, Array]]:
++    r, s = int(row["r_Q"]), int(row["s_Q"])
++    yield "crest", real(json.loads(row["peak"]))
++    if ch is None:
++        for a in (25, 55):
++            yield f"bent{a}", hco(r, s, math.radians(a))
++        return
++    for a in (-18, 18):
++        yield f"bent{a}", ch.pos((r, s), math.radians(a))
++    # Include transfer coordinates independent of the path peak.
++    for j, (u, v) in enumerate(((0.18, 0.25), (0.35, 0.12))):
++        yield f"inner{j}", ch.pos((ch.r + round(Q * u), ch.s + round(Q * v)))
++
++
++def saddles(dest: Path, data: list[Row]) -> None:
++    results: list[Row] = []
++    for row in data:
++        key = row["key"]
++        if key == "WH":
++            continue
++        sys = System(row["species"])
++        ch = None if key == "CO" else channel(key)
++        left = sys.at(tuple(map(tuple, json.loads(row["start"])))).bonds
++        right = sys.at(tuple(map(tuple, json.loads(row["end"])))).bonds
++        for label, p in guesses(ch, row):
++            candidate = solve(sys, p)
++            result = analyze(sys, key, label, candidate, int(row["zero_U"]), left, right)
++            print(
++                key,
++                label,
++                result["status"],
++                result["index"],
++                "{:.7g}".format(result["residual"]),
++                "{:.7f}".format(result["delta"]),
++                flush=True,
++            )
++            results.append(result)
++        save(dest, "roots", results)
++
++
++def wells(dest: Path) -> None:
++    rows: list[Row] = []
++    sys = System("COOH")
++    fragments = [("CO", 1.128323), ("OH", 0.96966)]
++    refs = [lattice(isol(k, np.array([0 * X, d * X]), ((0, 1),))) for k, d in fragments]
++    zero = sum(System(k).at(t).potential for (k, _), t in zip(fragments, refs, strict=True))
++    for tag, h, r, deg, sig, lit in [("trans", 0.96, 1.34, 127, -1, 29.59), ("cis", 0.97, 1.33, 130, 1, 27.82)]:
++        a = math.radians(deg)
++        c = math.radians(72)
++        start = np.array(
++            [
++                0 * X,
++                1.18 * (math.cos(a) * X + math.sin(a) * Y),
++                r * X,
++                r * X + h * (math.cos(c) * X + sig * math.sin(c) * Y),
++            ]
++        )
++        for dz in (0.0, 0.02, -0.02):
++            xyz = start.copy()
++            xyz[3, 2] += dz
++            x = sys.relax(xyz)
++            q = lattice(x)
++            ev = sys.at(q)
++            u, v, w = x[1:] - x[0]
++            z = float(np.dot(np.cross(v, u), np.cross(v, w)))
++            res = sys.residual(x)
++            d1, _ = modes(sys, x, 0.0002)
++            d2, _ = modes(sys, x, 0.0004)
++            ok = ev.bonds == ((0, 1), (0, 2), (2, 3)) and z * sig > 0 and res <= 0.002 and min(d1[0], d2[0]) >= -0.01
++            depth = kcal(zero - ev.potential)
++            print(tag, dz, ok, depth, z, res, fmt(d1), flush=True)
++            rows.append(
++                dict(
++                    isomer=tag,
++                    dz=dz,
++                    reference=lit,
++                    depth=depth,
++                    error=depth - lit,
++                    retained=ok,
++                    signed=z,
++                    bonds=str(ev.bonds),
++                    residual=res,
++                    spectrum=fmt(d1),
++                    spectrum2=fmt(d2),
++                    fragments_U=zero,
++                    well_U=ev.potential,
++                    CO=wire(refs[0]),
++                    OH=wire(refs[1]),
++                    Q32=wire(q),
++                )
++            )
++    save(dest, "wells", rows)
++
++
++def read(dest: Path, tag: str) -> list[Row]:
++    with (dest / f"{PREFIX}_{tag}.tsv").open() as f:
++        return list(csv.DictReader(f, delimiter="\t"))
++
++
++def scores(dest: Path) -> None:
++    paths_by_key = {row["key"]: row for row in read(dest, "paths")}
++    roots = read(dest, "roots")
++    out: list[Row] = []
++    if set(paths_by_key) != set(REF) or len(roots) != 48:
++        raise ValueError("incomplete RM-51 primary search")
++    extra = read(dest, "interior")
++    recovered = read(dest, "recovery")
++    for method in ("path", "saddle", "expanded", "recovered"):
++        trials = roots + extra if method == "expanded" else roots
++        if method == "recovered":
++            trials = roots + extra + recovered
++        errors: dict[str, Fraction] = {}
++        for key, ref in REF.items():
++            p = paths_by_key[key]
++            vals = [
++                int(row["U"])
++                for row in trials
++                if row["key"] == ("WO" if key == "WH" else key) and row["status"] == "connected"
++            ]
++            if method == "path":
++                vals = [int(p["peak_U"])]
++            result: Row = dict(method=method, key=key, target=float(ref), estimate="", error="", abs_error="")
++            if vals:
++                estimate = Fraction(min(vals) - int(p["zero_U"]), U) * K
++                errors[key] = abs(estimate - ref)
++                result.update(estimate=float(estimate), error=float(estimate - ref), abs_error=float(errors[key]))
++            out.append(result)
++        for label, keys in SETS.items():
++            valid = [errors[k] for k in keys if k in errors]
++            print(method, label, len(valid), "/", len(keys), end=" ")
++            if len(valid) == len(keys):
++                mae, peak = sum(valid, Fraction()) / len(valid), max(valid)
++                print(f"MAE={float(mae):.8f} max={float(peak):.8f}", "PASS" if mae <= 3 and peak <= 6 else "FAIL")
++            else:
++                bound = sum(valid, Fraction()) / len(keys)
++                print(f"INCOMPLETE MAE >= {float(bound):.8f} max >= {float(max(valid, default=0)):.8f}")
++    save(dest, "scores", out)
++
++
++INTERIOR = "e1d66b5b6fbccb7d4c8bfd386e5c66f113e4503ef35e7dfc1c9c1a0474ff5385"
++
++
++def interior_guesses(ch: Channel, row: Row) -> Iterable[tuple[str, Array]]:
++    """Independent gradient roots of the collinear cut to seed a free search."""
++    base = np.array([ch.r, ch.s]) / Q
++    peak = np.array([int(row["r_Q"]), int(row["s_Q"])]) / Q
++    offsets = (0.05, 0.18, 0.31, 0.44, 0.57)
++    seen: list[Array] = []
++
++    def grad(rs: Array) -> Array:
++        if not np.all(np.isfinite(rs)) or np.any(rs < 0.45) or np.any(rs > 2.6):
++            return np.array([100.0, 100.0])
++        p = ch.pos((round(Q * rs[0]), round(Q * rs[1])))
++        g = ch.sys.fg(p)[1].reshape(-1, 3)
++        force = g[len(ch.a) :, 0].sum()
++        return np.array([force + g[1, 0], force])
++
++    for i, u in enumerate(offsets):
++        for j, v in enumerate(offsets):
++            out = optimize.root(grad, base + [u, v], options={"eps": 1e-10, "maxfev": 70, "factor": 0.12})
++            q = out.x
++            if max(abs(out.fun)) > 0.001 or min(q - base) < -0.10 or max(q - base) > 0.80:
++                continue
++            if any(max(abs(q - w)) <= 0.005 for w in seen):
++                continue
++            h = np.array([grad(q + d) - grad(q - d) for d in np.eye(2) * 0.0002]) / 0.0004
++            l, hi = np.linalg.eigvalsh((h + h.T) * 0.5)
++            if l >= -0.01 or hi <= 0.01:
++                continue
++            seen.append(q.copy())
++            print(ch.key, i, j, "cut", fmt(q), fmt(np.array([l, hi])), flush=True)
++            if max(abs(q - peak)) > 0.01:
++                yield f"cut{i}{j}", ch.pos((round(Q * q[0]), round(Q * q[1])))
++
++
++def additional(dest: Path) -> None:
++    assert sha256((RUNS / f"{PREFIX}_interior_REGISTRATION.md").read_bytes()).hexdigest() == INTERIOR
++    print(INTERIOR, flush=True)
++    data = read(dest, "paths")
++    results: list[Row] = []
++    for row in data:
++        key = row["key"]
++        if key in ("CO", "WH"):
++            continue
++        ch = channel(key)
++        for label, p in interior_guesses(ch, row):
++            x = solve(ch.sys, p)
++            result = analyze(ch.sys, key, label, x, int(row["zero_U"]), ch.left, ch.right)
++            print(key, label, result["status"], result["index"], result["delta"], flush=True)
++            results.append(result)
++        if results:
++            save(dest, "interior", results)
++
++
++def account(dest: Path) -> None:
++    """Explain the six carbon/nitrogen donor entry peaks in integer energy units."""
++    from simtheory.contracts.reactive_md import carbon as ct, valence as v
++
++    results: list[Row] = []
++    for row in read(dest, "paths"):
++        key, sp = row["key"], row["species"]
++        if key not in ("EO", "EH", "NO", "NH", "MO", "MH"):
++            continue
++        n = len(donor(key[0])[1])
++        p: Vecs = tuple(map(tuple, json.loads(row["peak"])))
++        z: Vecs = tuple(map(tuple, json.loads(row["start"])))
++
++        def calc(a: Vecs, m: ModuleType, species: str = sp) -> int:
++            return System(species).at(a, m).potential
++
++        def difference(m: ModuleType, p: Vecs = p, z: Vecs = z, calc: Callable[..., int] = calc) -> int:
++            return calc(p, m) - calc(z, m)
++
++        cost = calc(p[:n], bond_order, sp[:n]) - calc(z[:n], bond_order, sp[:n])
++        assoc = calc((p[1], *p[n:]), bond_order, "H" + sp[n:]) - calc(z[n:], bond_order, sp[n:])
++        graph = mixed.neighbours(BOX, p)
++        kinds = tuple(map("HONC".index, sp))
++        amp = {
++            (i, j): ct.radial(ct.KINDS[kinds[i]][kinds[j]], math.isqrt(b.dot(d, d)))[1] for (i, j), d in graph.items()
++        }
++        assert {e for e, x in amp.items() if x and (1 in e or e[0] < n <= e[1])} == {(0, 1), (1, n)}
++        a, x, y = amp[0, 1], amp[1, n], amp.get((n, n + 1), 0)
++        # Other heavy ligands can have fractional fullness even in a stable molecule.
++        occupancy = sum(
++            v.fullness(b.nearest(t * ct.F, v.alpha(ct.KINDS[kinds[0]][kinds[j]])))[0]
++            for (i, j), t in amp.items()
++            if i == 0 and j != 1 and t
++        )
++        gain = v.bonus(kinds[0], occupancy)[0]
++        mul = ct._mul
++
++        def share(x: int, t: int) -> int:
++            return b.nearest(x * ct.F, math.isqrt(t))
++
++        lost_a = (mul(a, gain) - mul(a, mul(gain, share(a, a * a + x * x)))) << 19
++        lost_x = (mul(x, share(x, x * x + y * y)) - mul(x, share(x, x * x + y * y + a * a))) << 19
++        parent = difference(bond_order)
++        delta = difference(abstraction) - parent
++        co = difference(co_entry) - parent - delta
++        assert cost + assoc + lost_a + lost_x == parent
++        assert parent + delta + co == int(row["peak_U"]) - int(row["zero_U"])
++        result = dict(
++            key=key,
++            distortion=cost,
++            HX_association=assoc,
++            donor_loss=lost_a,
++            acceptor_loss=lost_x,
++            law28=parent,
++            delta29=delta,
++            delta31=co,
++            net=parent + delta + co,
++        )
++        print(key, *(round(kcal(value), 6) for name, value in result.items() if name != "key"))
++        results.append(result)
++    save(dest, "terms", results)
++
++
++RECOVERY = "2f05bb2c87293e18848836d1034f068c1c4a540678a6a4a56dcf2c32630e32bb"
++
++
++def follow(sys: System, start: Array) -> Array:
++    """Index-one search with an absolute floor on extremely soft modes."""
++    x = start.ravel()
++    for _ in range(40):
++        gradient = sys.fg(x)[1]
++        if max(abs(gradient)) < 0.0001:
++            break
++        v = basis(x)
++        h = np.array([sys.fg(x + d)[1] - sys.fg(x - d)[1] for d in 0.0002 * v.T]) @ v / 0.0004
++        vals, directions = np.linalg.eigh((h + h.T) * 0.5)
++        w = v @ directions
++        curvatures = np.maximum(abs(vals), 0.1)
++        curvatures[0] *= -1
++        dx = -w @ ((gradient @ w) / curvatures)
++        x = x + dx / max(1.0, float(np.linalg.norm(dx) / 0.075))
++    return real(lattice(x))
++
++
++def recovery(dest: Path) -> None:
++    assert sha256((RUNS / f"{PREFIX}_recovery_REGISTRATION.md").read_bytes()).hexdigest() == RECOVERY
++    print(RECOVERY, flush=True)
++    more = read(dest, "interior")
++    primary = read(dest, "roots")
++    assert len(primary) == 48
++    done = {row["key"] for row in primary + more if row["status"] == "connected"}
++    results: list[Row] = []
++    for row in read(dest, "paths"):
++        key = row["key"]
++        if key in done or key in ("CO", "WH"):
++            continue
++        ch = channel(key)
++        seeds = [(label, p) for label, p in guesses(ch, row) if label.startswith("inner")]
++        seeds.append(("late", ch.pos((ch.r + round(Q * 0.53), ch.s + round(Q * 0.01)))))
++        seeds.extend((z["start"], real(json.loads(z["Q32"]))) for z in more if z["key"] == key)
++        for label, p in seeds:
++            x = follow(ch.sys, p)
++            item = analyze(ch.sys, key, label, x, int(row["zero_U"]), ch.left, ch.right)
++            print(key, label, item["status"], item["index"], item["residual"], item["delta"], flush=True)
++            results.append(item)
++        save(dest, "recovery", results)
++
++
++def verify() -> None:
++    assert sha256((RUNS / f"{PREFIX}_REGISTRATION.md").read_bytes()).hexdigest() == REG
++    assert sha256(Path(co_entry.__file__).read_bytes()).hexdigest() == MODEL
++    assert mixed.marks((2,), 7, 2000, (1,)) == (2,)
++    print(REG, MODEL, flush=True)
++
++
++if __name__ == "__main__":
++    ap = argparse.ArgumentParser(description=__doc__)
++    ap.add_argument("stage", choices=("paths", "roots", "wells", "interior", "recovery", "account", "scores", "all"))
++    ap.add_argument("--dest", type=Path, default=RUNS)
++    args = ap.parse_args()
++    verify()
++    args.dest.mkdir(parents=True, exist_ok=True)
++    if args.stage in ("paths", "all"):
++        paths(args.dest)
++    if args.stage in ("wells", "all"):
++        wells(args.dest)
++    if args.stage in ("roots", "all"):
++        saddles(args.dest, read(args.dest, "paths"))
++    if args.stage in ("interior", "all"):
++        additional(args.dest)
++    if args.stage in ("recovery", "all"):
++        recovery(args.dest)
++    if args.stage in ("account", "all"):
++        account(args.dest)
++    if args.stage in ("scores", "all"):
++        scores(args.dest)
+diff --git a/runs/2027-01-02_rm51.md b/runs/2027-01-02_rm51.md
+new file mode 100644
+index 0000000..e04e931
+--- /dev/null
++++ b/runs/2027-01-02_rm51.md
+@@ -0,0 +1,262 @@
++# RM-51 | How far do the methane barriers transfer?
++
++2027-01-02b · PC · PR 151 at 8210ea06306ecc62f0d50cf6c8f52ec37556370d
++plus the OB mail patch from 5a95801e33124103fb9cb8bb987243056cc7623f.
++
++**FAIL on CO_ENTRY (28 + 29 + 31).** Three different starts for NH₃ + H
++found a saddle at 41.672 kcal/mol. Its two downhill branches end with
++the requested bonds. The frozen electronic benchmark is 15.20. The
++26.472 error alone exceeds the 6 limit and the entire absolute-error
++budget of 24 for eight rows. Even assigning zero error to every other
++row would leave a mean of 3.309. Separate path searches also fail.
++
++The conclusion concerns these measured connections. Multiple weakly
++constrained angles and intermediate wells make a claim of a unique
++global saddle unwarranted. A static energy test gives no rate estimate.
++
++## Frozen question and evidence
++
++- [Primary registration](2027-01-02_rm51_REGISTRATION.md), SHA-256
++  `481e3e2cca993f61977982a16f9fb8829e08b9c9a6f93f8c299263888c70be25`.
++- [Interior follow-up](2027-01-02_rm51_interior_REGISTRATION.md), SHA-256
++  `e1d66b5b6fbccb7d4c8bfd386e5c66f113e4503ef35e7dfc1c9c1a0474ff5385`. This was frozen
++  during the first run after seeing a reactant-side complex on EO.
++  It adds seeds and keeps the primary verdict intact.
++- [Solver recovery](2027-01-02_rm51_recovery_REGISTRATION.md), SHA-256
++  `2f05bb2c87293e18848836d1034f068c1c4a540678a6a4a56dcf2c32630e32bb`. This addresses
++  soft directions where a force-root solve stalled. Preliminary outcomes
++  were known and are documented in that registration.
++- All three are local commitments. The registration contains the numerical
++  targets, DOI and table or figure locators. No model constants changed.
++  All heights below are kcal/mol above relaxed free reactants. All errors
++  are model minus reference. A dash means no verified connection.
++
++| Key | Channel | Reference | Path | Path error | Saddle | Saddle error | With recovery |
++| --- | --- | --- | --- | --- | --- | --- | --- |
++| EO | C₂H₆ + OH | 3.690 | 6.304 | +2.614 | — | — | — |
++| EH | C₂H₆ + H | 12.020 | 14.825 | +2.805 | 14.825 | +2.805 | 14.825 |
++| NO | NH₃ + OH | 4.390 | 0.109 | -4.281 | — | — | — |
++| NH | NH₃ + H | 15.200 | 41.679 | +26.479 | 41.672 | +26.472 | 41.672 |
++| WO | H₂ + OH | 5.100 | 5.631 | +0.531 | 5.631 | +0.531 | 5.631 |
++| WH | H₂O + H | 21.200 | 20.021 | -1.179 | 20.021 | -1.179 | 20.021 |
++| MO | CH₃OH + OH, methyl | 1.270 | 6.304 | +5.034 | — | — | — |
++| CO | H + CO | 3.170 | 6.322 | +3.152 | 6.323 | +3.153 | 6.323 |
++| OO | CH₃OH + OH, hydroxyl | 3.600 | 0.000 | -3.600 | — | — | — |
++| MH | CH₃OH + H, methyl | 9.700 | 14.824 | +5.124 | 14.824 | +5.124 | 14.824 |
++| EN | C₂H₆ + NH₂ | 10.400 | 3.158 | -7.242 | — | — | — |
++
++The first eight rows follow the request. EO and EH were previously seen
++validation reactions. RM-47 fitted only three methane heights. The
++ethane H benchmark here is the W1 value of 12.02, independently frozen
++for this experiment. Using RM-47's 11.83 changes that row's constrained
++miss to 2.995. WO and WH use one saddle and two zeros. RM-13 fitted the
++TRANSFER crest and RM-16 documents the fit. Mixed chemistry uses
++transfer.correct_edges. CO was an RM-48 design check with an estimated
++entry shoulder and a formyl depth target. It would be misleading to
++describe all eight requested rows as blind. The out-of-fit set replaces
++WO, WH and CO with OO, MH and EN. The six fresh transfers also exclude
++EO and EH. Some fragment energies entered earlier fits, so even these
++rows test transfer of barrier heights only. No IID uncertainty claim.
++
++## Decisions
++
++| Measure | Set | Available | MAE | Worst | Gate |
++| --- | --- | --- | --- | --- | --- |
++| Path | Requested | 8/8 | 5.759 | 26.479 | FAIL |
++| Path | Out of fit | 8/8 | 7.147 | 26.479 | FAIL |
++| Path | Fresh | 6/6 | 8.627 | 26.479 | FAIL |
++| Path | All | 11/11 | 5.640 | 26.479 | FAIL |
++| Primary saddle | Requested | 5/8 | ≥4.267 | ≥26.472 | FAIL |
++| Primary saddle | Out of fit | 3/8 | ≥4.300 | ≥26.472 | FAIL |
++| Primary saddle | Fresh | 2/6 | ≥5.266 | ≥26.472 | FAIL |
++| Primary saddle | All | 6/11 | ≥3.569 | ≥26.472 | FAIL |
++| With recovery | Requested | 5/8 | ≥4.267 | ≥26.472 | FAIL |
++| With recovery | Out of fit | 3/8 | ≥4.300 | ≥26.472 | FAIL |
++| With recovery | Fresh | 2/6 | ≥5.266 | ≥26.472 | FAIL |
++| With recovery | All | 6/11 | ≥3.569 | ≥26.472 | FAIL |
++
++Displayed lower bounds are rounded down to three decimals.
++For incomplete sets each lower bound divides the known sum of absolute
++errors by the **full** row count. A complete MAE is undefined in those
++cases. The worst known error is also a lower bound. Neither missing
++values nor the additional search can turn the primary failure into a
++pass. Each decision uses integer potentials and rational unit conversions.
++
++## What the saddle check adds
++
++Connected counts below are per start. The two directions WO and WH
++share each verified water root. The [primary roots](2027-01-02_rm51_roots.tsv) include all 48 trials.
++The [additional roots](2027-01-02_rm51_interior.tsv) start from stationary
++points of the collinear cuts. Each trial keeps Q32 geometry and Q59
++energy. For a tested descent, down and up identify opposite eigenvector
++signs. Both go downhill. A status of links means the calculation failed to establish
++the intended graph pair. Blank downhill fields indicate that neither
++trial displacement gave two strictly lower energies. Index rejects minima and higher-order
++saddles. Residual rejects insufficient stationarity.
++
++| Search | Starts | Connected | Links | Index | Residual | Curvature |
++| --- | --- | --- | --- | --- | --- | --- |
++| roots | 48 | 15 | 9 | 13 | 11 | 0 |
++| interior | 2 | 0 | 0 | 0 | 2 | 0 |
++| recovery | 17 | 0 | 8 | 4 | 5 | 0 |
++
++- At the EO entrance, the 6.302 stationary point has a single negative
++  mode at both steps. One descent ends near the free-reactant energy
++  and the other at −29.885. Both keep C–H. At NO, the analogous 0.109
++  saddle leads to a reactant-labelled complex at −51.865. Counting
++  either of those entrance peaks as a direct abstraction would erase
++  an intermediate. A later internal saddle may lie below the separated
++  reactants. Its signed energy and the energy needed to enter the
++  complex describe different parts of the reaction.
++- The NH crest trial has max central derivative 4.22e-6 eV/Å.
++  Its lowest internal eigenvalue is −298.62 eV/Å² at 0.0002 Å.
++  Direct energy curvature is −298.61 eV/Å². The large error persists
++  when the collinearity and spectator constraints are released. The
++  initial and final graphs use the same atom labels.
++- The signed extrema in the tables use the registered −0.01 eV/Å²
++  threshold. Many transverse eigenvalues lie near zero. Connectivity
++  here means downhill relaxation to specific bond censuses. A complex
++  can carry the same bond list as free fragments. No trajectory or
++  proof of asymptotic dissociation is implied.
++- The interior cut yielded two additional starts, EO and MO. They
++  failed the free residual check at 0.423 and 0.425 eV/Å. Accordingly
++  the expanded score using only that follow-up equals the primary
++  score. The recovery column includes both follow-ups. Eigenvector
++  following found submerged stationary points at −28.326 for EO and
++  −28.327 for MO. Both directions retain the reactant graph. The
++  NO late trial failed to yield opposite downhill displacements.
++- OO's interior starts stalled and its late stationary point had
++  no unstable mode. EN's late stationary point failed connectivity.
++  The added 17 trials produce no newly verified reactions. Three of
++  the requested rows (EO, NO and MO), plus OO and EN, remain unresolved.
++  Neither the missing evidence nor a zero constrained peak demonstrates
++  a barrierless reaction.
++
++## Why H attack fails on ammonia
++
++The [energy accounting](2027-01-02_rm51_terms.tsv) is a diagnostic made
++after observing the discrepancy. At the constrained peaks below, H*
++has only two active pair amplitudes, D–H* and H*–X. The cross-fragment
++interaction uses only H*–X. Splitting off H* + X counts an isolated H*
++twice at zero energy. The remaining pair competition is the attraction
++lost at each arm when its denominator includes the competing arm.
++The script asserts exact integer closure, including actual fractional
++ligand occupancies in the donor bonus. The first four terms sum to
++law 28. The last two changes are measured on the same geometry.
++
++| Channel | Donor strain | H* + X association | D–H* loss | H*–X loss | 28 | Δ29 | Δ31 | 31 |
++|---|---:|---:|---:|---:|---:|---:|---:|---:|
++| EO | 0.000 | -2.827 | 0.868 | 0.342 | -1.617 | 7.921 | 0.000 | 6.304 |
++| EH | 0.116 | -5.261 | 8.375 | 38.543 | 41.773 | -26.947 | 0.000 | 14.825 |
++| NO | 0.000 | -0.040 | 0.109 | 0.040 | 0.109 | 0.000 | 0.000 | 0.109 |
++| NH | 0.266 | -7.771 | 9.788 | 39.396 | 41.679 | 0.000 | 0.000 | 41.679 |
++| MO | 0.000 | -2.827 | 0.868 | 0.342 | -1.617 | 7.921 | 0.000 | 6.304 |
++| MH | 0.116 | -5.261 | 8.374 | 38.543 | 41.772 | -26.947 | 0.000 | 14.824 |
++
++For NH, competition costs 49.184 kcal/mol against a 7.771 association
++gain. The ammonia donor strain is only 0.266. EH and MH inherit nearly
++the same high H-attack peak, then the carbon-only shared-H term cancels
++26.947. Ammonia receives no such term. A5 would silently extend the
++carbon fit to nitrogen. Passing that mutant through as a repair would
++use the failure itself to pick a model.
++
++EO and MO also get nearly identical predictions despite different
++reference barriers. The methyl chemistry has little sensitivity to the
++change of substituent in this geometry. Law 31 substantially lowers
++the old H + CO obstruction. At the new peak, the law-28 and law-29
++energies relative to their respective zeros are both 34.387, versus
++6.322 for 31. The comparison holds the law-31 geometries fixed across all three laws. The 3.17 reference is the W1 value. The known
++RM-48 radial scan used a different electronic benchmark and spacing.
++
++No law 32 is introduced. RM-51 is a validation panel and the tests
++exercise the existing contract. The next development step is to
++constrain the H-sharing energy against independent donor and acceptor
++cuts, including the intermediate minima, then test the replacement on
++fresh reactions. A fit to these failures would retire them as holdouts.
++
++## HOCO vs OH + CO
++
++| Isomer | Direct reference | Relaxed depth | Error | Smallest curvature, eV/Å² |
++|---|---:|---:|---:|---:|
++| trans | 29.590 | 29.592040 | +0.002040 | 3.512 |
++| cis | 27.820 | 27.820024 | +0.000024 | 6.037 |
++
++The model gives a 1.772016 gap against 1.770. Both wells retain the
++C–O, C–O′, O–H tree, correct torsion sign and positive internal curvature
++at both steps. All six starts including ±0.02 Å out-of-plane H offsets
++return to their respective basins. The largest central residual is
++below 1.2e−5 eV/Å. [Raw wells](2027-01-02_rm51_wells.tsv) include
++the separate relaxed fragments. Li et al., Fig. 1,
++[10.1063/1.3680256](https://doi.org/10.1063/1.3680256), give the
++electronic levels 0, 1.77 and 29.59 for trans, cis and dissociation.
++[RM-27c](2026-12-31_rm27c_REGISTRATION.md) used **both** well depths
++to set its quartic. This is recovery of calibration for both isomers.
++
++## Reproduction and limits
++
++Run from the patched root with the numerical packages from chem-audit.
++The observed environment used Python 3.12.16, NumPy 2.3.5 and SciPy 1.17.0.
++Use one BLAS thread for the reference search. Solver tolerances and soft
++angles can move the last digits and eigenvector signs on other platforms.
++The evidence tests require only the native-free package and pytest.
++
++    export PYTHONPATH=src:. OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
++    python3 experiments/rm51.py all --dest /tmp/rm51
++    python3 -m pytest -q tests/test_abstraction_witnesses.py tests/test_rm51.py
++    ruff check experiments/rm51.py tests/test_abstraction_witnesses.py tests/test_rm51.py
++    mypy experiments/rm51.py tests/test_abstraction_witnesses.py tests/test_rm51.py
++
++The runner also takes paths, wells, roots, interior, recovery, account and scores
++individually. Paths feeds roots, account and interior. Recovery reads paths and both earlier root sets.
++Scores consumes paths and all three root sets. Regenerate into an empty directory. The
++[score table](2027-01-02_rm51_scores.tsv) leaves missing cells empty.
++
++1. All potential and kick calls use the existing integer laws on the
++   mixed halo, 20 Å box. Use site ID 1 for N so nonce 8 is doublet,
++   seed 7, temperature label 2000. No other element reads the mark.
++   Every evaluation checks exact zero net impulse. Real-valued
++   optimizers generate proposals outside the contract. Only quantized
++   coordinates reach it. The evidence tables allow direct energy replay
++   without the optimizer.
++2. [Paths](2027-01-02_rm51_paths.tsv) use Dijkstra minimax on an
++   orthogonal grid, including the exact equilibrium axes, detached joins
++   at 3 Å and ≤0.001 Å steps along the selected fine path. The two
++   mesh columns are node maxima. There are 38,412 sampled route points
++   counting WO/WH once, including the CO radial route. Trace hashes
++   use headerless tab-separated integer r, s, potential with a final
++   LF on every row. WO and WH share the forward trace and peak.
++   Relaxation of the water endpoint changes its energy by zero Q59 units.
++   For CO, r and s denote H–C and C–O. Minimize s at fixed r, then
++   refine within ±0.015 Å of the 0.005 Å maximum on a 0.001 Å mesh.
++   The 0.0 OO path height includes its separated initial point. EN
++   peaks on the exit side. Neither identifies an interior saddle.
++3. Free searches solve projected force roots using a basis transverse
++   to translations and rotations. Seeds include the crest, ±18° bends
++   and two interior offsets. CO uses 0°, 25° and 55°. Cartesian energy
++   differences test stationarity, followed by two independent step
++   sizes for the symmetrized projected gradient derivative and a direct
++   ±0.001 Å energy curvature. Descents start at ±0.03 Å, also ±0.07 Å
++   if needed, with small decreasing-energy steps then L-BFGS-B.
++   The secondary protocol uses 25 pairs of offsets per transfer and
++   keeps distinct internal saddle seeds from the two-variable cut.
++   [Recovery trials](2027-01-02_rm51_recovery.tsv) follow the lowest mode
++   uphill and other modes downhill with a curvature floor. They use
++   the same connection checks. Both follow-ups are diagnostic.
++4. The four [OF tests](../tests/test_abstraction_witnesses.py) check
++   partial oxygen occupancy and the force on the far H, nitrogen
++   exclusion, N–O spectator preparation by permanent ID, and every
++   component of the genesis rule 16p + 7J. With pristine code all
++   four pass. In separate temporary packages each single edit kills
++   exactly its own test and leaves the other three passing. The
++   mutation run uses no source checks. [Evidence replay](../tests/test_rm51.py)
++   recomputes integer energies, validates connected graphs, checks
++   accounting and independently reconstructs the scores.
++
++The four pure-Python RM-51 evidence tests passed, as did the 69-test
++run combining them with OF witnesses and laws 28, 29 and 31. Ruff and
++mypy passed on the three added Python files.
++
++The broader law and replay suite gave 174 passes and 39 optional skips
++before building the legacy extensions. In a separate temporary tree
++with _qct and _rm36 built, the same 213 tests passed. Those builds
++are ancillary. All RM-51 searches use the Python evaluator.
+diff --git a/runs/2027-01-02_rm51_REGISTRATION.md b/runs/2027-01-02_rm51_REGISTRATION.md
+new file mode 100644
+index 0000000..37f9de0
+--- /dev/null
++++ b/runs/2027-01-02_rm51_REGISTRATION.md
+@@ -0,0 +1,110 @@
++# RM-51 | Transfer of classical barriers beyond the three methane fits
++
++PC, 2027-01-02b. Local SHA-256 freeze before any new calculation, no
++independent timestamp. PR 151 8210ea06306ecc62f0d50cf6c8f52ec37556370d
++plus git am of OB from 5a95801e33124103fb9cb8bb987243056cc7623f.
++Primary surface is co_entry.evaluate, i.e. 28 + 29 + 31, unmodified.
++SHA-256 6b103bd99debd8d5f871f31686fa5f590e4fa0b9925f75f73659c8724fd9e61b.
++Contrast 28 and 29 at identical geometries. No fitting of this panel.
++A failure stands. No replacement law is required to test this hypothesis.
++A future model fitted to these results cannot validate on them.
++
++## Fixed targets
++
++Electronic barriers in kcal/mol relative to isolated reactants. Take the
++classical values as published, including electronic corrections where
++included by the authors. No zero-point, tunnelling, thermal or entropy
++adjustment. OH denotes a radical. Hydrogen transfer makes XH + the
++specified donor radical. Positive depth means below the fragments.
++
++| key | reactants | radical or product | target | DOI and locator |
++|---|---|---|---:|---|
++| EO | C2H6 + OH | C2H5 | 3.69 | 10.1039/D0CP02560G Fig. 2, HA TS, classical |
++| EH | C2H6 + H | C2H5 | 12.02 | 10.1063/1.2132276 Table I, W1(a) forward |
++| NO | NH3 + OH | NH2 | 4.39 | 10.1021/acs.jctc.1c00406 Table 4, HT5, last column forward |
++| NH | NH3 + H | NH2 | 15.20 | 10.1039/C4CP00241E Table III, TS1 FC-CCSD(T)-F12a/AVTZ |
++| WO | H2 + OH | H | 5.10 | 10.1021/jp045141s SI Table S1, HTBH38/04 #2 forward |
++| WH | H2O + H | OH | 21.20 | 10.1021/jp045141s SI Table S1, #2 reverse |
++| MO | CH3OH + OH | CH2OH | 1.27 | 10.1063/5.0133978 Tables III–IV, TS1, lowest methyl H |
++| CO | H + CO | HCO | 3.17 | 10.1021/jp045141s Table 1, W1 association |
++| OO | CH3OH + OH | CH3O | 3.60 | 10.1063/5.0133978 Tables III–IV, TS2, hydroxyl H |
++| MH | CH3OH + H | CH2OH | 9.70 | 10.1021/jp045574v abstract, consensus forward |
++| EN | C2H6 + NH2 | C2H5 | 10.40 | 10.1021/jp045141s SI Table S1, #17 forward |
++
++HOCO depths vs OH + CO separately, trans 29.59 and cis 29.59 − 1.77 =
++27.82, Li et al. 10.1063/1.3680256 Fig. 1 direct electronic values.
++These are outside the barrier gate. Trans was fitted.
++
++## Exposure and decisions
++
++Score both the requested eight (first eight in order) and the eight
++out-of-fit transfers EO EH NO NH MO OO MH EN. Also tabulate all 11
++and the six fresh transfers NO NH MO OO MH EN.
++The targets excluded from the second set were requested explicitly.
++WO and WH share one saddle. The TRANSFER correction was fitted to the
++H2 + OH crest (RM-13, RM-16, mixed.py calls transfer.correct_edges).
++CO was a design test in RM-48 with a shoulder estimate and fitted product
++depth. Neither changing the reference nor reversing a reaction restores
++independence. EO and EH were pre-existing RM-47 holdouts with published
++path estimates, never fit targets. “Out of fit” concerns transfer barriers,
++not fragment energies or whole molecules. Do not treat rows as IID.
++
++For each set require mean absolute error <= 3 and largest absolute error
++<= 6 kcal/mol, inclusive, equal row weights before rounding. For physical
++PASS require both eight-row sets complete and passing with verified saddles.
++No missing saddle can count as success. Report the constrained path scores
++in full even on failure, separately, with the same numeric thresholds.
++A failed path test by itself does not bound the free saddle from below.
++Never substitute a path peak for a missing saddle. No pass on a subset.
++
++## Measurement
++
++Use mixed.neighbours in a 20 Å cube, integer Q32 positions, Q59 potential
++and exact opposing impulses. Use seed 7, preparation 2000, fixed site ids.
++Use the first doublet N nonce at or above 7 (avoid sampling a spectator
++as the reactive state). Preserve marks in fragments. No dynamics or native
++extension. Optimize and report in external real coordinates only. Convert
++Q59 differences with 96.48533212331/4.184 kcal/mol per eV.
++
++1. Start from staggered ethane, pyramidal ammonia, staggered methanol,
++   bent NH2 and water, diatomic H2, OH and CO. Relax isolated reactants
++   locally using contract kicks. Require intended labelled links and max
++   absolute Cartesian central energy derivative <= 0.002 eV/Å (step
++   2^-14 Å). Verify detached energies against fragment sums.
++2. RM-47-style constrained diagnostic. Rotate donor so D-H points along
++   +x. Put X collinear beyond H. Keep spectator geometry from isolated
++   relaxation. Orient OH at H-X-H = 104.5 degrees, NH2 to complete a
++   pyramidal NH3. Optimize a path in r = D-H and s = H-X from detached
++   reactants to detached products. Use four-neighbour minimax, spacings
++   0.04 and 0.02 Å from about 0.1 below equilibrium to at least 2 Å
++   on each axis. Include joins to 3 Å and the equilibrium bond lengths.
++   Densify the fine route to <= 0.001 Å per coordinate. Report mesh
++   sensitivity, highest energy including joins, exact endpoints, peak
++   geometry and route hash. WO and WH use the same path, opposite
++   references, with independently relaxed water. H + CO uses collinear
++   H-C 3 to 1 Å with CO minimized on [1,1.5] at 0.01 and 0.005 Å
++   H-C spacing. Resolve the maximum through the inner minimum to
++   <= 0.001 Å. Report parent energies on the primary peak and zero.
++3. Search for unconstrained stationary points from the fine path crest
++   and transfer-region starts including bent approaches. Allow all atoms
++   to move. Use force roots or eigenvector following. For CO include
++   linear and bent approach. Test stationarity independently using the
++   derivative bound in (1). Require exactly one unstable internal mode
++   of the Cartesian Hessian from differenced gradients at both 0.0002
++   and 0.0004 Å (eigenvalue < -0.01 eV/Å², print soft modes). Require
++   negative curvature also by direct energy differences and downhill
++   motion on opposite sides to the two intended labelled bond graphs.
++   Use small displacements along the unstable eigenvector, local
++   minimization and no forced bond operations. Classify extra minima,
++   wrong links, flat directions and numerical failures honestly. Among
++   verified connections take the lowest energy with no reference-based
++   selection. This local search cannot prove absence or global optimality.
++4. Relax trans and cis independently from rounded Li geometries (HO,
++   OC, CO', HOC, OCO' = 0.96,1.34,1.18,108,127 and 0.97,1.33,1.18,
++   108,130 in Å and degrees). Check labelled tree, signed orientation,
++   residual as in (1), and Hessian stability including out-of-plane
++   perturbations. Report even if a starting isomer is lost or unstable.
++5. OF witnesses A4–A7 get behavioural assertions without source pins.
++   Execute each mutant separately on the new tests, compare clean run.
++   Four CPU-hours total, including tests. Stop before exhaustion and
++   report incompleteness. No parameter adjustments after this freeze.
+diff --git a/runs/2027-01-02_rm51_interior.tsv b/runs/2027-01-02_rm51_interior.tsv
+new file mode 100644
+index 0000000..ff7a3ba
+--- /dev/null
++++ b/runs/2027-01-02_rm51_interior.tsv
+@@ -0,0 +1,3 @@
++key	start	delta	U	residual	force	status	index	index2	spectrum	spectrum2	curvature	down	up	down_U	up_U	Q32	down_Q32	up_Q32
++EO	cut10	2.069644869174839	-20523840558583688124	0.42284554968163945	0.4228454753756523	residual										[[42919007717,42971781178,42978237794],[49757753777,42705653441,42929814856],[41636469917,40564341266,46650621255],[41630736010,40550568812,39317062449],[40693427578,48285268435,42983107624],[36129636716,48282792876,42778217908],[42053625381,50677558822,39336829556],[42200677246,50564952477,46642607233],[54035419175,43076716091,42950723184],[54989993223,47116780792,42929507739]]		
++MO	cut10	2.2763898927545045	-15179831289707818828	0.42474731203864735	0.4247472994029522	residual										[[43039481547,43013851915,42941440723],[49882656320,42628063914,42954279850],[41375810439,40945792819,46670303330],[41379153843,40927986709,39220997268],[40788740337,48381013752,42919172452],[36625774340,48238539268,42983837550],[54157792107,42991627476,42952026510],[55118870146,47031107136,42955325997]]		
+diff --git a/runs/2027-01-02_rm51_interior_REGISTRATION.md b/runs/2027-01-02_rm51_interior_REGISTRATION.md
+new file mode 100644
+index 0000000..3a2d13e
+--- /dev/null
++++ b/runs/2027-01-02_rm51_interior_REGISTRATION.md
+@@ -0,0 +1,27 @@
++# RM-51 | Interior saddle search, PC 2027-01-02b
++
++Supplement fixed during the primary computation. The eight requested path
++peaks and both HOCO wells are known. In particular the EO entrance peak
++has one unstable mode but descends to two reactant-labelled structures.
++A lower intermediate can hide a second, internal saddle. EH has a direct
++connection and NH has a large constrained error. Keep all primary starts,
++results and scores. This additional search cannot rescue the original
++gate. Do not mix method-specific estimates.
++
++For every transfer except WH (same saddle as WO) run a second set of
++unconstrained searches. Use H-transfer internuclear distances as starting
++coordinates, with no reference energy used for selection. On the frozen
++collinear spectator cut solve the two projected force equations from
++all 25 pairs of offsets 0.05, 0.18, 0.31, 0.44, 0.57 Å added to the
++initial D-H and final H-X lengths. Keep distinct roots in both offsets
++[-0.10,0.80] with max projected residual <= 0.001 eV/Å and Hessian
++eigenvalues on opposite sides of ±0.01 eV/Å². Deduplicate within
++0.005 Å per coordinate in seed order. Skip a peak already within 0.01 Å
++in each coordinate of the registered primary path peak. Use all remaining
++roots as starts for the original full Cartesian search and its same
++stationarity, curvature and downhill criteria. Report the outcome with
++and without these extra starts. Keep signed energies, even below the
++reactants. If one path passes through a complex, a saddle connecting
++labelled graphs need not by itself predict the overall entrance barrier.
++No new CO entry coordinate, law, fitting, or change to references.
++Count against the same 14,400 CPU seconds.
+diff --git a/runs/2027-01-02_rm51_paths.tsv b/runs/2027-01-02_rm51_paths.tsv
+new file mode 100644
+index 0000000..6efecc4
+--- /dev/null
++++ b/runs/2027-01-02_rm51_paths.tsv
+@@ -0,0 +1,12 @@
++key	species	n	trace	zero_U	peak_U	end_U	r_Q	s_Q	coarse	fine	path	at28	at29	start	peak	end
++EO	CHHHCHHHOH	4085	c3220a1b4c168d2dc996eaac75c8421b5779f45e6aeda2629c64c7e3d8c5bede	-20575576928727563499	-20417999692686757498	-20763764992139899959	4564488684	6847405004	6.284556550671091	6.284556550671091	6.303668331652646	-1.6169913633606194	6.303668331652646	[[42949672960,42949672960,42949672960],[47514161644,42949672960,42949672960],[41674551664,40524553652,46600346163],[41674551664,40524553652,39298999757],[40741620232,48266593120,42949672960],[36177131970,48266593150,42949672960],[42016742115,50691712485,39298999823],[42016742115,50691712485,46600346097],[60399063532,42949672960,42949672960],[61441810617,46981676766,42949672960]]	[[42949672960,42949672960,42949672960],[47514161644,42949672960,42949672960],[41674551664,40524553652,46600346163],[41674551664,40524553652,39298999757],[40741620232,48266593120,42949672960],[36177131970,48266593150,42949672960],[42016742115,50691712485,39298999823],[42016742115,50691712485,46600346097],[54361566648,42949672960,42949672960],[55404313733,46981676766,42949672960]]	[[42949672960,42949672960,42949672960],[55834574848,42949672960,42949672960],[41674551664,40524553652,46600346163],[41674551664,40524553652,39298999757],[40741620232,48266593120,42949672960],[36177131970,48266593150,42949672960],[42016742115,50691712485,39298999823],[42016742115,50691712485,46600346097],[59999232836,42949672960,42949672960],[61041979921,46981676766,42949672960]]
++EH	CHHHCHHHH	4324	e159f807d1c0d89cf704a5f4ac48fe34aee04fcd3eea65e36cc83d793f08a604	-18032808550317162496	-17662210557846316866	-17861285104292162699	4638564680	5648904606	14.816312450740098	14.816312450740098	14.825281161217696	41.772672332387216	14.825281161217696	[[42949672960,42949672960,42949672960],[47514161644,42949672960,42949672960],[41674551664,40524553652,46600346163],[41674551664,40524553652,39298999757],[40741620232,48266593120,42949672960],[36177131970,48266593150,42949672960],[42016742115,50691712485,39298999823],[42016742115,50691712485,46600346097],[60399063532,42949672960,42949672960]]	[[42949672960,42949672960,42949672960],[47588237640,42949672960,42949672960],[41674551664,40524553652,46600346163],[41674551664,40524553652,39298999757],[40741620232,48266593120,42949672960],[36177131970,48266593150,42949672960],[42016742115,50691712485,39298999823],[42016742115,50691712485,46600346097],[53237142246,42949672960,42949672960]]	[[42949672960,42949672960,42949672960],[55834574848,42949672960,42949672960],[41674551664,40524553652,46600346163],[41674551664,40524553652,39298999757],[40741620232,48266593120,42949672960],[36177131970,48266593150,42949672960],[42016742115,50691712485,39298999823],[42016742115,50691712485,46600346097],[59019035400,42949672960,42949672960]]
++NO	NHHHOH	4155	5917350fe80d023b60fd806c92c3caa3829fa5e195488ca0676ed7ff4de7fa85	-9992948340542110955	-9990226386681288504	-10236818677178086455	4280512441	7129645711	0.06254665889933528	0.10888815404937581	0.10888815404937581	0.10888815404937581	0.10888815404937581	[[42949672960,42949672960,42949672960],[47230185401,42949672960,42949672960],[41003160005,41852633344,46600751999],[41003160005,41852633344,39298593921],[60115087289,42949672960,42949672960],[61157834374,46981676766,42949672960]]	[[42949672960,42949672960,42949672960],[47230185401,42949672960,42949672960],[41003160005,41852633344,46600751999],[41003160005,41852633344,39298593921],[54359831112,42949672960,42949672960],[55402578197,46981676766,42949672960]]	[[42949672960,42949672960,42949672960],[55834574848,42949672960,42949672960],[41003160005,41852633344,46600751999],[41003160005,41852633344,39298593921],[59999232836,42949672960,42949672960],[61041979921,46981676766,42949672960]]
++NH	NHHHH	4394	50ac05c95186932ac0079b671c60a5602897f630c307f39c025f7ed891d22d26	-7450179962131709952	-6408299936918642235	-7334338789330349195	4380866642	5591638375	41.15035045271727	41.673958967595475	41.679028553441064	41.679028553441064	41.679028553441064	[[42949672960,42949672960,42949672960],[47230185401,42949672960,42949672960],[41003160005,41852633344,46600751999],[41003160005,41852633344,39298593921],[60115087289,42949672960,42949672960]]	[[42949672960,42949672960,42949672960],[47330539602,42949672960,42949672960],[41003160005,41852633344,46600751999],[41003160005,41852633344,39298593921],[52922177977,42949672960,42949672960]]	[[42949672960,42949672960,42949672960],[55834574848,42949672960,42949672960],[41003160005,41852633344,46600751999],[41003160005,41852633344,39298593921],[59019035400,42949672960,42949672960]]
++WO	HHOH	4422	72fdd3c8fd08b137045aad1a0510838901aa2ec00e2ff897f6ff9944fbbda705	-5124159627225131382	-4983398570405304126	-5483871136662467639	3184460552	6098853560	5.494698598286	5.630959385372941	5.630959385372941	5.630959385372941	5.630959385372941	[[42949672960,42949672960,42949672960],[46134133512,42949672960,42949672960],[59019035400,42949672960,42949672960],[60061782485,46981676766,42949672960]]	[[42949672960,42949672960,42949672960],[46134133512,42949672960,42949672960],[52232987072,42949672960,42949672960],[53275734157,46981676766,42949672960]]	[[42949672960,42949672960,42949672960],[55834574848,42949672960,42949672960],[59999232836,42949672960,42949672960],[61041979921,46981676766,42949672960]]
++WH	HHOH	4422	72fdd3c8fd08b137045aad1a0510838901aa2ec00e2ff897f6ff9944fbbda705	-5483871136662467639	-4983398570405304126	-5124159627225131382	3184460552	6098853560	19.88448044459227	20.020741231679214	20.020741231679214	20.020741231679214	20.020741231679214	[[42949672960,42949672960,42949672960],[55834574848,42949672960,42949672960],[59999232836,42949672960,42949672960],[61041979921,46981676766,42949672960]]	[[42949672960,42949672960,42949672960],[46134133512,42949672960,42949672960],[52232987072,42949672960,42949672960],[53275734157,46981676766,42949672960]]	[[42949672960,42949672960,42949672960],[46134133512,42949672960,42949672960],[59019035400,42949672960,42949672960],[60061782485,46981676766,42949672960]]
++MO	CHHHOHOH	4085	d17cbb077055952dd101e1c50d6ea0133b8c1d8eea843e523f735c98db5739e1	-15236735810786490269	-15079159178820880684	-15410906153450221289	4564603716	6847405004	6.284535761036301	6.284535761036301	6.303644166425604	-1.6170155285876615	6.303644166425604	[[42949672960,42949672960,42949672960],[47514276676,42949672960,42949672960],[41509723506,40700642199,46651565897],[41509723506,40700642199,39247780023],[40868326904,48388343223,42949672960],[36706346545,48537659723,42949672960],[60399178564,42949672960,42949672960],[61441925649,46981676766,42949672960]]	[[42949672960,42949672960,42949672960],[47514276676,42949672960,42949672960],[41509723506,40700642199,46651565897],[41509723506,40700642199,39247780023],[40868326904,48388343223,42949672960],[36706346545,48537659723,42949672960],[54361681680,42949672960,42949672960],[55404428765,46981676766,42949672960]]	[[42949672960,42949672960,42949672960],[55834574848,42949672960,42949672960],[41509723506,40700642199,46651565897],[41509723506,40700642199,39247780023],[40868326904,48388343223,42949672960],[36706346545,48537659723,42949672960],[59999232836,42949672960,42949672960],[61041979921,46981676766,42949672960]]
++CO	HCO	408	4c106d30ab95ed6e6643637107b41ac4ea2bd39ce5f5ff5f5c2c90101b77295f	-6482313510724304896	-6324265807812493312	-6963559489132822528	7013681594	4983924046	6.319506868075654	6.320237919078219	6.3224887348426195	34.3865723907355	34.3865723907355	[[30064771072,42949672960,42949672960],[42949672960,42949672960,42949672960],[47795783223,42949672960,42949672960]]	[[35935991366,42949672960,42949672960],[42949672960,42949672960,42949672960],[47933597006,42949672960,42949672960]]	[[38289633444,42949672960,42949672960],[42949672960,42949672960,42949672960],[48117619593,42949672960,42949672960]]
++OO	OHCHHHOH	4183	82cd344d6be55a33782880db9123d6be5a9cba6278791b5d3f06fb8f8bc3a35a	-15236735810777053075	-15236735810777053075	-15635070190618719287	4164657960	12884901888	0.0	0.0	0.0	0.0	0.0	[[42949672960,42949672960,42949672960],[47114330920,42949672960,42949672960],[40674671098,37589122413,42949672960],[36113002122,37752778266,42949672960],[42033059710,35289910771,39247780023],[42033059710,35289910771,46651565897],[59999232808,42949672960,42949672960],[61041979893,46981676766,42949672960]]	[[42949672960,42949672960,42949672960],[47114330920,42949672960,42949672960],[40674671098,37589122413,42949672960],[36113002122,37752778266,42949672960],[42033059710,35289910771,39247780023],[42033059710,35289910771,46651565897],[59999232808,42949672960,42949672960],[61041979893,46981676766,42949672960]]	[[42949672960,42949672960,42949672960],[55834574848,42949672960,42949672960],[40674671098,37589122413,42949672960],[36113002122,37752778266,42949672960],[42033059710,35289910771,39247780023],[42033059710,35289910771,46651565897],[59999232836,42949672960,42949672960],[61041979921,46981676766,42949672960]]
++MH	CHHHOHH	4324	afe893eb83edc01dccced42a65157cfe3c7feec318a48a1e453bac7c7ca88898	-12693967432376089266	-12323389571461865972	-12508426265602484029	4638564680	5648904606	14.815528356675955	14.815528356675955	14.824475824995691	41.771866996165215	14.824475824995691	[[42949672960,42949672960,42949672960],[47514276676,42949672960,42949672960],[41509723506,40700642199,46651565897],[41509723506,40700642199,39247780023],[40868326904,48388343223,42949672960],[36706346545,48537659723,42949672960],[60399178564,42949672960,42949672960]]	[[42949672960,42949672960,42949672960],[47588237640,42949672960,42949672960],[41509723506,40700642199,46651565897],[41509723506,40700642199,39247780023],[40868326904,48388343223,42949672960],[36706346545,48537659723,42949672960],[53237142246,42949672960,42949672960]]	[[42949672960,42949672960,42949672960],[55834574848,42949672960,42949672960],[41509723506,40700642199,46651565897],[41509723506,40700642199,39247780023],[40868326904,48388343223,42949672960],[36706346545,48537659723,42949672960],[59019035400,42949672960,42949672960]]
++EN	CHHHCHHHNHH	4032	139cf95a394e8f1931d260613ef2a125dbae5add38470b83f1335a5a21bad2e2	-22788057723194310656	-22709121509702500352	-22709121509702500352	8160437862	4380866642	3.1577385269027203	3.1577385269027203	3.1577385269027203	3.1577385269027203	3.1577385269027203	[[42949672960,42949672960,42949672960],[47514161644,42949672960,42949672960],[41674551664,40524553652,46600346163],[41674551664,40524553652,39298999757],[40741620232,48266593120,42949672960],[36177131970,48266593150,42949672960],[42016742115,50691712485,39298999823],[42016742115,50691712485,46600346097],[60399063532,42949672960,42949672960],[61734312731,44838001023,46600357367],[61734312731,44838001023,39298988553]]	[[42949672960,42949672960,42949672960],[51110110822,42949672960,42949672960],[41674551664,40524553652,46600346163],[41674551664,40524553652,39298999757],[40741620232,48266593120,42949672960],[36177131970,48266593150,42949672960],[42016742115,50691712485,39298999823],[42016742115,50691712485,46600346097],[55490977464,42949672960,42949672960],[56826226663,44838001023,46600357367],[56826226663,44838001023,39298988553]]	[[42949672960,42949672960,42949672960],[55834574848,42949672960,42949672960],[41674551664,40524553652,46600346163],[41674551664,40524553652,39298999757],[40741620232,48266593120,42949672960],[36177131970,48266593150,42949672960],[42016742115,50691712485,39298999823],[42016742115,50691712485,46600346097],[60215441490,42949672960,42949672960],[61550690689,44838001023,46600357367],[61550690689,44838001023,39298988553]]
+diff --git a/runs/2027-01-02_rm51_recovery.tsv b/runs/2027-01-02_rm51_recovery.tsv
+new file mode 100644
+index 0000000..0eb30e2
+--- /dev/null
++++ b/runs/2027-01-02_rm51_recovery.tsv
+@@ -0,0 +1,18 @@
++key	start	delta	U	residual	force	status	index	index2	spectrum	spectrum2	curvature	down	up	down_U	up_U	Q32	down_Q32	up_Q32
++EO	inner0	-29.885284296111305	-21322640424125693394	3.189593553543091e-05	3.1597912311553955e-05	index	0	0	-0.0001606456,-9.614968e-05,-3.63999e-05,-2.252954e-05,-1.138448e-05,-6.109525e-06,3.994538e-06,1.002492e-05,3.016705e-05,4.621052e-05,0.04965754,0.1594608,0.1698345,0.1838996,7.092273,24.43767,43.39943,63.62264,79.55044,79.64054,79.68643,106.9907,122.2975,142.1006	-0.0006583682,-0.0001719147,-0.0001395667,-3.533572e-05,-2.224842e-05,-7.218902e-06,3.001532e-07,5.650894e-06,9.029442e-06,2.222888e-05,0.05583488,0.1459468,0.1596394,0.1845701,7.09246,24.44259,43.4071,63.62316,79.54875,79.64049,79.67848,106.9907,122.298,142.1001						[[43337272602,42993205238,42949678812],[47860367156,42993809348,42949690154],[41821468266,40709417847,46599502650],[41821144376,40709638526,39299851422],[40815024599,48168480737,42949701682],[36250535042,48166938985,42949592721],[42087633879,50595665271,39299522571],[42087534670,50595810487,46599818890],[53271640754,42989363147,42949675027],[54279705356,46874084603,42949695672]]		
++EO	inner1	-28.32562979512827	-21283652642327364508	8.437782526016235e-05	8.40798020362854e-05	links	1	1	-33.15644,-0.0003272421,-0.0001196341,-6.119221e-05,-3.774019e-05,-2.868397e-05,-2.003728e-05,6.756757e-06,3.100352e-05,0.02065148,0.04921081,0.05875392,0.09258357,0.100813,0.1687679,20.07529,35.22212,49.47652,78.96185,79.65411,79.70107,85.64911,115.1331,138.8109	-33.15641,-0.0007829392,-0.0006034351,-4.22775e-05,-3.80718e-05,-2.770163e-05,2.353692e-06,8.287427e-06,1.471675e-05,0.02856685,0.05672072,0.07284773,0.09398846,0.1058112,0.1730125,20.08056,35.23433,49.48562,78.96701,79.65436,79.70065,85.6493,115.1358,138.8109	-33.15732901783622	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9))	-21561440797309384069	-21322640428671688414	[[43680796401,43076559505,42949761950],[48200959456,43315450676,42949885653],[42034790717,40885048311,46599763667],[42035242488,40884700557,39299765327],[40831687209,48079337994,42949296844],[36267286446,48107621668,42949781354],[42120858898,50497680788,39299062933],[42121690943,50496386729,46600093869],[53444161152,42762125898,42949561742],[53968594818,46691502064,42949756262]]	[[43793505965,43118323396,42949744564],[48313301368,43600491918,42949854386],[42195862086,40902906032,46606794818],[42196323482,40902511778,39292731630],[40875542838,48081258535,42949299036],[36311054644,48078915943,42949801248],[42148782428,50500612406,39294147355],[42149584485,50499327968,46605021144],[53355899101,42591034304,42949556214],[53366212132,46521031911,42949779206]]	[[43490121812,43053602963,42949755813],[48012941536,43004164646,42949903442],[42008719801,40848229031,46661401282],[42009181578,40847879532,39238133748],[40800018648,48143644373,42949302468],[36235673659,48107555073,42949778375],[42127935941,50510565208,39279306488],[42128775177,50509255217,46619839279],[53423918559,42948265962,42949573666],[54468781816,46823252184,42949735039]]
++EO	late	-28.32563025603508	-21283652653848976593	3.5099685192108154e-05	3.5062432289123535e-05	links	1	1	-33.24245,-0.0002715642,-0.0001926514,-3.171449e-05,-1.178542e-05,-4.747348e-06,-3.18179e-06,8.487555e-06,1.776658e-05,0.006783711,0.02211584,0.03040941,0.05690867,0.06250314,0.0943991,19.93694,35.19642,49.60297,78.39183,79.66035,79.69432,85.38541,115.8688,138.815	-33.24233,-0.0008152124,-0.0007683793,-2.220714e-05,-2.055585e-05,-1.436093e-05,-4.159388e-06,4.228472e-07,2.52976e-05,0.018683,0.04098762,0.04292484,0.06359136,0.06513698,0.1063874,19.94585,35.20923,49.61615,78.39877,79.66087,79.69433,85.38797,115.8714,138.815	-33.24276447774083	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9))	-21322640428416647841	-21561440797061946300	[[43828667812,43075623038,42949587720],[48348603006,43318790504,42949651780],[42215907564,40860223221,46600008416],[42215325148,40860427165,39299300615],[40909512673,48037855339,42949959237],[36348112033,48205719855,42949395102],[42273211141,50413837121,39298988355],[42272314065,50414768054,46600659094],[53598817647,42836525802,42949551579],[54069986970,46772644090,42949627703]]	[[43641169872,43051726256,42949590233],[48163989354,43002390470,42949657849],[42191012080,40823909148,46660170886],[42190413598,40824107106,39239124679],[40877915659,48102429074,42949958156],[36314618824,48206674833,42949390057],[42280403553,50425997089,39279998043],[42279508092,50426941761,46619662129],[53575220322,43021563306,42949555903],[54566206704,46910675146,42949621666]]	[[43939762213,43116973066,42949596690],[48458342701,43610402109,42949640661],[42374163099,40879564444,46607118046],[42373598960,40879769832,39292191200],[40954187564,48039533044,42949961816],[36391736124,48175861812,42949391366],[42301285809,50416412492,39293416254],[42300400867,50417339809,46606230454],[53513407800,42665374684,42949549239],[53473572923,46595182895,42949633874]]
++EO	cut10	-28.32563027725216	-21283652654379354870	3.536790609359741e-05	3.5081058740615845e-05	links	1	1	-33.42542,-0.000415157,-0.0003006101,-2.483235e-05,-1.978663e-05,-8.484737e-06,2.272306e-06,1.479257e-05,2.116114e-05,0.003459387,0.01507984,0.0194189,0.05688393,0.06030289,0.0937622,19.89437,35.21099,49.56397,78.22709,79.65796,79.69272,85.81928,115.814,138.8189	-33.42536,-0.000985785,-0.0008764976,-2.468021e-05,-2.137814e-05,-1.550822e-05,3.231779e-06,7.847779e-06,2.130772e-05,0.01525858,0.03327756,0.03484458,0.06183515,0.06349498,0.1054935,19.90311,35.22392,49.5769,78.2335,79.65856,79.69369,85.82182,115.8167,138.819	-33.42425199051244	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9))	-21322640428857338467	-21561440797248457431	[[43805979606,43028949740,42960679382],[48325908034,43270776862,42934020067],[42173752989,40847380583,46622803754],[42166518352,40813535683,39322181042],[40938248718,48021035627,42940337831],[36382088003,48292348741,42891937627],[42395721798,50398527079,39326772020],[42314254749,50332588900,46627868111],[53586675023,42922266441,42948305075],[53957599469,46869004533,42921824688]]	[[43624518276,43006686330,42961563109],[48147103034,42944863749,42933542315],[42148957852,40812276606,46682025797],[42141940042,40778365489,39264117608],[40908963560,48083152982,42940306106],[36349608885,48294024873,42891590445],[42403037630,50410134242,39308852390],[42321036402,50343654659,46645807107],[53555994785,43104892055,42946959994],[54445586276,47018363203,42921964727]]	[[43918103928,43070511649,42959722139],[48435410741,43574908310,42935909114],[42323566506,40866242190,46624855045],[42315393465,40832554311,39318648417],[40980322336,48021701218,42940228299],[36422510872,48263669280,42891690849],[42421912602,50400782869,39321342754],[42340542940,50334151980,46633047935],[53511790812,42752141960,42949368282],[53377192539,46679750423,42921916762]]
++NO	inner0	-27.61802285932409	-10683335505303224256	2.319628076779395	2.319627244025469	residual										[[42794243381,42939213909,42949639084],[48580814894,42939337196,42949597903],[40986583516,41889327644,46688551105],[40986418724,41889368074,39210796075],[53059874760,42957067853,42949818745],[54077442946,46921647657,42949634848]]		
++NO	inner1	-26.964804754159978	-10667006552362169569	2.3808946919198064	2.380895134061575	residual										[[43071251146,42839544154,42949995393],[48909449669,42868224968,42950171965],[40986497081,41940430299,46579504890],[40987660679,41940935427,39319692304],[53333845300,42979660093,42949498176],[54270416173,46967167394,42949175032]]		
++NO	late	-9.847783791446151	-10239120326335135425	0.00010846761627192336	7.952004671096802e-05	links	1	1	-0.172933,-5.924217e-05,-1.373857e-05,1.461761e-05,2.683436e-05,0.0001934289,0.0002311531,12.92596,56.2589,93.01675,113.2119,114.5274	-0.1729188,-0.0001231122,-4.604814e-05,1.248363e-05,2.444793e-05,0.0003715187,0.0004136835,12.92635,56.25886,93.01265,113.2088,114.5273	-0.1729126219915389					[[42134430553,42864124956,42949638884],[50074888094,42782991034,42949644257],[40735807145,41857732962,46912870571],[40735683698,41857595136,38986485765],[54231470543,43042214085,42949593015],[55021229549,47131304160,42949805268]]		
++MO	inner0	-29.886555722051	-15983831088914114620	5.11854887008667e-05	5.089119076728821e-05	index	0	0	-4.77575e-05,-2.664505e-05,-2.310753e-05,-1.244427e-05,-2.90109e-06,-7.855239e-07,1.019085e-05,1.368368e-05,2.079334e-05,0.21797,7.094683,27.03489,62.04791,74.72502,79.62521,109.4217,120.2751,142.0632	-5.54101e-05,-3.374384e-05,-8.933815e-06,-1.040068e-06,2.085294e-06,5.804745e-06,1.277139e-05,1.381916e-05,3.141687e-05,0.2179515,7.094704,27.03475,62.04756,74.72501,79.62518,109.4216,120.275,142.0628						[[43374444383,42961618816,42949674643],[47897634270,42975959667,42949673289],[41670321227,40814116578,46599305881],[41670320970,40814119886,39300041579],[40919976592,48242533779,42949680880],[36765081512,48527530727,42949664794],[53308876871,42968929330,42949670670],[54318796674,46853174206,42949671943]]		
++MO	inner1	-28.327109144003085	-15944848504711804816	6.0252845287323e-05	5.994737148284912e-05	links	1	1	-33.06982,-7.221132e-05,-4.154003e-05,-3.911933e-05,-1.518624e-05,-9.384238e-06,2.945216e-07,1.021159e-05,1.957134e-05,4.168428e-05,0.2311307,20.81094,41.35829,69.69168,79.62292,89.23001,116.481,138.8046	-33.06984,-5.46977e-05,-4.284841e-05,-6.944932e-06,-4.403694e-06,8.511998e-07,2.10316e-06,7.205784e-06,1.546575e-05,2.325218e-05,0.2311158,20.81094,41.35823,69.69169,79.62291,89.23004,116.481,138.8047	-33.07060706684087	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (6, 7))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (6, 7))	-15983831094069262374	-16222647697927246756	[[43740631615,42998580473,42949691966],[48258588105,43278109979,42949693358],[41879351134,40985572658,46599218644],[41879356673,40985609319,39300142239],[40933043315,48100554753,42949666384],[36781197425,48426977887,42949652266],[53501903129,42726518013,42949631909],[54025122928,46656059908,42949686913]]	[[43548813466,42983484597,42949692141],[48071992008,42968212273,42949693404],[41847623848,40949332704,46665034193],[41847629804,40949370205,39234326831],[40915067439,48177311188,42949666046],[36757996552,48428572675,42949652243],[53482954120,42913263869,42949634956],[54527117088,46788435479,42949683865]]	[[43920961502,42983210684,42949691433],[48429808603,43559869637,42949692275],[41961250666,41067553149,46600087231],[41961255757,41067589734,39299273741],[40959484182,47997469925,42949666957],[36816697927,48423731958,42949652210],[53475067217,42564273442,42949629658],[53474668469,46494284461,42949690174]]
++MO	late	-28.3271091444681	-15944848504723429106	4.01138848218352e-05	3.9905309677124023e-05	links	1	1	-32.98502,-4.481678e-05,-1.495971e-05,-1.006903e-05,-3.293055e-06,6.207366e-06,1.833776e-05,3.022036e-05,0.02787288,0.05644612,0.1137952,20.04234,41.50759,62.74541,79.62921,91.57791,121.5159,138.8243	-32.98488,-0.0002346218,-4.284899e-05,-1.77849e-05,-5.844616e-06,2.066083e-06,6.030826e-06,1.650021e-05,0.02907947,0.06887564,0.1349011,20.04872,41.51299,62.75314,79.6256,91.58207,121.5173,138.8243	-32.98321126905986	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (6, 7))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (6, 7))	-15983831094816041371	-16222647698176372384	[[44030488177,42878543788,42949646780],[48543307188,43231436597,42949737920],[41945301320,41098804289,46599323114],[41945332494,41098742012,39299983022],[40982991763,47840948692,42949695250],[36877473862,48540306038,42949685148],[53794954278,42765808075,42949654918],[54253734774,46703393498,42949657528]]	[[43845096297,42854913237,42949644411],[48367884964,42916645225,42949752054],[41905332255,41063180408,46672896903],[41905360146,41063119442,39226406710],[40965151359,47916374088,42949693395],[36848209104,48544991954,42949684985],[53779006813,42953245850,42949655660],[54757542918,46845512785,42949649562]]	[[44155793798,42923889681,42949585558],[48662722967,43515388451,42949719078],[42101193727,41113406116,46601485031],[42101308024,41113130819,39297758230],[41037059859,47841884472,42949828968],[36929834148,48531129156,42949685592],[53722200503,42594791723,42949655440],[53663470831,46524362570,42949665782]]
++MO	cut10	-28.327109226240164	-15944848506767542919	3.079813853901214e-05	3.0513852834701538e-05	links	1	1	-33.36431,-4.083352e-05,-2.40466e-05,-1.490502e-05,-3.075327e-06,5.112924e-06,1.131866e-05,2.526963e-05,0.02290758,0.05213243,0.100458,19.90841,41.95054,64.47674,79.63028,91.34204,120.0191,138.8363	-33.3642,-0.000346485,-5.264938e-05,-1.684968e-05,-2.120682e-06,1.508513e-06,6.959984e-06,1.711633e-05,0.02403146,0.06139417,0.1276382,19.91451,41.95616,64.48596,79.62642,91.34649,120.0203,138.8364	-33.3636788248503	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (6, 7))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (6, 7))	-16222647698029516195	-15983831094746520362	[[44037090532,42950888644,42942186935],[48559818122,43137761261,42951187137],[41949378888,41179970817,46594709593],[41956185965,41160572995,39295240537],[40988328213,47912488639,42925776080],[36847344438,48352339587,42982007253],[53818490173,42759641741,42951682195],[54211642748,46704319307,42954593950]]	[[44155935484,42988142219,42942453665],[48678644410,43443449728,42950583688],[42098173402,41189242202,46598295299],[42105204376,41169946086,39292211368],[41041693713,47908955751,42926646959],[36900433187,48346390829,42981296949],[53750174153,42591722874,42951539333],[53638020355,46520133301,42954356420]]	[[43863536392,42935174320,42941927269],[48384980648,42809056186,42951494288],[41912933323,41147704078,46661564656],[41919761282,41127864742,39228307231],[40968795307,47988160366,42925149020],[36820710003,48354891735,42982372328],[53794570723,42942952159,42951813907],[54702991401,46852179406,42954754982]]
++OO	inner0	-2.3226945571121953	-15294797842156297255	0.04870274219089765	0.04870151728391647	residual										[[43856129133,42806181420,42949552686],[48023456536,42808999208,42949700761],[40835053733,37827744217,42949774336],[36270749864,37880322713,42949600542],[42080840890,35389106769,39297830918],[42081047125,35388939334,46601535622],[52397854498,42809500631,42949785093],[53440155630,46841623574,42949603721]]		
++OO	inner1	-2.32269492479728	-15294797851347580219	0.04868679546869714	0.048685699701309204	residual										[[44187354081,42582556504,42949205109],[48351921280,42734259920,42948921915],[40859551530,37803690472,42949775538],[36301200803,38042645877,42949747834],[42007704375,35367990107,39264025093],[42008338423,35368630285,46635751474],[52723461217,42892758174,42948628187],[53619497526,46959886528,42951328530]]		
++OO	late	-15.934838450152693	-15635070188098823786	0.0001447175571200887	3.4186989068984985e-05	index	0	0	-3.549961e-05,-1.928398e-05,-6.88909e-06,-1.440473e-06,8.814937e-07,4.32768e-06,6.267845e-06,1.030983e-05,0.0001186482,0.0002120716,0.1197992,12.94681,36.4497,80.60135,80.86878,93.08125,96.24164,113.2693	-5.882753e-05,-1.310122e-05,-7.809589e-06,-5.121793e-06,-3.69189e-06,-5.651295e-08,1.059513e-06,5.755104e-06,0.0002597581,0.00037276,0.1197699,12.94703,36.44972,80.60133,80.86882,93.07433,96.24166,113.2614						[[42450076400,43105135726,42949291588],[49656459133,42792210202,42949731690],[40641232925,37569864852,42949609807],[36078791464,37710341062,42950009188],[42050993006,35281340037,39260323084],[42051186145,35281445498,46638888136],[53817336020,42969654784,42949650247],[54687343676,47042425704,42949879940]]		
++EN	inner0	-7.259766969440054	-22969535230124752896	4.632025957107544e-05	4.602968692779541e-05	index	0	0	-7.100392e-05,-3.495149e-05,-2.020707e-05,-1.728006e-05,-1.195251e-05,-8.377002e-06,-5.655025e-06,-5.469901e-06,-3.27716e-06,-8.447584e-07,4.900388e-06,6.292722e-06,7.786675e-06,1.337077e-05,1.630637e-05,2.534273e-05,0.2169978,12.93492,25.00658,44.55976,64.74249,65.48363,79.41446,79.63711,79.80006,113.5018,114.3427	-5.055701e-05,-4.178475e-05,-2.341467e-05,-1.315845e-05,-1.007973e-05,-5.840208e-06,-3.298614e-06,-9.584564e-07,2.013162e-07,1.083642e-06,1.700049e-06,3.917856e-06,5.260987e-06,7.129022e-06,8.699507e-06,1.067372e-05,0.2169899,12.93488,25.00656,44.55977,64.74249,65.48367,79.41442,79.63715,79.80003,113.5017,114.3427						[[43538771630,43104658292,42949649517],[48255960687,42499802286,42949582968],[41972152934,40855368503,46599438492],[41972044493,40855110523,39300066093],[40836594524,48188305447,42948737199],[36272132129,48173056905,42951156732],[42118713713,50602196937,39293076711],[42116671973,50601459999,46605599539],[54147247232,42846041974,42949662053],[54102038215,44882268444,46715675104],[54102032016,44882470162,39183758152]]		
++EN	inner1	-3.8474969057999733	-22884236312579670016	0.7440620437264442	0.7440621294081211	residual										[[42977774532,42612360547,42949318750],[49174386568,42338879391,42948990007],[41286682795,40438140986,46590770804],[41287161912,40437321882,39308133190],[41189596440,48086274730,42951133146],[36645634748,48519941097,42949423673],[42673071878,50397377127,39305085556],[42671744183,50401738122,46594950497],[53494849392,43714060321,42949279617],[54639429163,45271442118,46772026781],[54639568452,45273203150,39127290540]]		
++EN	late	2.2865099225138406	-22730900224605683712	3.442913293838501e-05	3.463029861450195e-05	links	1	1	-0.06651509,-4.755591e-05,-1.743529e-05,-1.481805e-05,-1.005305e-05,-4.394669e-06,-6.820686e-07,4.453949e-06,7.064604e-06,9.221136e-06,1.265288e-05,2.08398e-05,2.288392e-05,3.387027e-05,0.04767302,0.0536482,0.378596,0.4195352,30.18246,49.08985,51.49804,79.65541,80.49364,82.61002,109.5297,109.537,121.2676	-0.06633323,-0.0004471818,-6.597286e-05,-8.644977e-06,-4.128461e-06,-1.356119e-06,-5.191651e-07,1.859217e-06,3.118548e-06,7.832493e-06,1.029937e-05,1.362644e-05,1.796301e-05,2.090282e-05,0.04779462,0.07166172,0.3499477,0.3812322,30.19077,49.09166,51.50221,79.65541,80.49626,82.60997,109.5158,109.5299,121.2681	-0.06666505214525387	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9), (8, 10))	((0, 2), (0, 3), (0, 4), (0, 5), (1, 8), (4, 5), (4, 6), (4, 7), (8, 9), (8, 10))	-22969535234650406912	-22855998802135351296	[[42053857713,42800189698,42949660435],[50201344051,42428478821,42949777860],[41428466789,40411476500,46819990115],[41428535051,40411491242,39079310636],[40643746787,48372112641,42948530325],[36079313464,48394288027,42951643484],[42066014421,50715401096,39298775973],[42063259812,50714796727,46599744767],[54370232795,43399677890,42949686994],[56010144546,44921457667,46599032096],[56010021878,44921369161,39300249875]]	[[43480408113,42956807337,42949723724],[48228580062,42687377644,42949799912],[41780685129,40807616023,46600268294],[41780998067,40807748707,39298955367],[40826537183,48065838403,42949686598],[36262878857,48152873955,42949555258],[42147814183,50466287437,39299121085],[42147600155,50466083994,46600463331],[54071278919,43518021238,42949725270],[55814278632,44781275941,46650705971],[55813878007,44780808791,39248397750]]	[[40480727337,43184794878,42949906390],[50293451965,42357837192,42949684603],[41382667406,40606223093,46606693160],[41382436367,40606269659,39293029778],[41375103331,48871943212,42948307751],[36503281728,46724205484,42951906463],[42186297506,50919649395,38950373040],[42183248911,50918699521,46947345987],[54443644932,43406018794,42949663537],[56061983384,44947412574,46600399617],[56062094442,44947685668,39299092234]]
+diff --git a/runs/2027-01-02_rm51_recovery_REGISTRATION.md b/runs/2027-01-02_rm51_recovery_REGISTRATION.md
+new file mode 100644
+index 0000000..45a2941
+--- /dev/null
++++ b/runs/2027-01-02_rm51_recovery_REGISTRATION.md
+@@ -0,0 +1,23 @@
++# RM-51 | Numerical recovery of unresolved connections
++
++This is a separate diagnostic on PC, 2027-01-02b. Main paths, wells,
++all two-distance follow-up seeds and part of the primary Cartesian run
++are known. The extra seeds at EO and MO have ~0.42 eV/Å Cartesian
++residual despite stationarity on the cut. Test whether the root solver
++is losing the saddle along very soft modes. Freeze before executing.
++No law or target changes. This cannot change the original decision.
++
++For each transfer lacking a verified connection in the union of previous
++searches, try regularized eigenvector following starting at each of the
++two original interior seeds plus a late seed (r = relaxed r + 0.53 Å,
++s = nominal s + 0.01 Å). WO/WH use one geometry. Also start at each
++failed additional two-distance root, using its last Cartesian iterate.
++At each step project out rigid motions, move uphill along the most
++negative internal mode and downhill along all others with absolute
++curvatures floored at 0.1 eV/Å². Limit the total step to 0.075 Å.
++Use up to 40 steps and stop at max force < 0.0001 eV/Å. Test the final
++iterate with the original two Hessians, central residual, negative
++curvature and two-sided relaxation. Include failed starts. Keep this
++third set of outcomes separate, with the expanded comparison taking
++the lowest verified connection across all starts. No other rescue.
++Use the same CPU budget.
+diff --git a/runs/2027-01-02_rm51_roots.tsv b/runs/2027-01-02_rm51_roots.tsv
+new file mode 100644
+index 0000000..03191f4
+--- /dev/null
++++ b/runs/2027-01-02_rm51_roots.tsv
+@@ -0,0 +1,49 @@
++key	start	delta	U	residual	force	status	index	index2	spectrum	spectrum2	curvature	down	up	down_U	up_U	Q32	down_Q32	up_Q32
++EO	crest	6.301787220402548	-20418046716149268573	3.66839104515293e-06	7.450580596923828e-09	links	1	1	-91.83374,-5.11446e-05,-2.541748e-05,-1.939679e-05,-1.262617e-05,-9.866643e-06,-3.291438e-06,-2.425857e-06,8.872046e-07,5.454956e-06,9.800857e-06,1.129882e-05,2.276915e-05,3.452673e-05,0.001213701,0.1999496,26.02104,48.1119,74.04625,79.64527,79.65623,79.75085,95.01573,116.1686	-91.83342,-0.0009837362,-0.0005092637,-0.0001074331,-2.239017e-05,-1.285121e-05,-6.895507e-06,-5.07172e-06,1.726938e-06,1.172384e-05,1.731773e-05,5.947204e-05,0.004689674,0.005326702,0.00681501,0.2000491,26.02506,48.11489,74.04762,79.64604,79.65606,79.75144,95.01576,116.1689	-91.82962644677627	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9))	-21322640428935462236	-20575576928725976941	[[42950755636,42952292081,42948181530],[47511007198,42952269624,42948268572],[41678280702,40527838549,46600220388],[41679054666,40522693145,39299293911],[40740890727,48268458384,42951634072],[36176403662,48269113404,42948083292],[42020524338,50685737447,39297341396],[42014909222,50688605793,46605990185],[54359092741,42952145778,42948829048],[55400135852,46977259985,42948887205]]	[[43476203536,43016633292,42948498334],[47990132906,43304434721,42948389006],[41871233137,40797972638,46600368756],[41872181921,40793069026,39299194350],[40816074375,48122405508,42951488265],[36251591991,48117109392,42948033686],[42090445263,50548400665,39301132945],[42084917744,50551004924,46602036581],[53384404008,42875816702,42948751392],[54693869862,46669567321,42948836285]]	[[42736963795,42886580178,42948111665],[47297755419,43070252379,42948321050],[41557146192,40492100894,46650686323],[41557698039,40486826799,39248777520],[40734189350,48284174308,42951636050],[36169727325,48269042996,42948077997],[42022359734,50689077608,39292179847],[42016742866,50691961330,46611169308],[55026589201,42889800440,42948882061],[55411882824,47036597257,42948887777]]
++EO	bent-18	6.30178723457264	-20418046715795048828	2.1952441358052965e-06	7.450580596923828e-09	links	1	1	-93.07836,-2.930508e-05,-1.93343e-05,-1.480123e-05,-9.570026e-06,-3.178501e-06,-2.864348e-06,7.98802e-07,1.946253e-06,2.176152e-06,8.881672e-06,1.267225e-05,1.658944e-05,2.788015e-05,3.0887e-05,0.1859617,26.33072,48.36243,74.66196,79.66995,79.67585,79.72163,95.0061,116.1614	-93.07812,-0.001012143,-2.666702e-05,-1.534298e-05,-9.045352e-06,-4.667489e-06,-3.281749e-06,-7.180536e-07,3.523629e-07,2.464325e-06,6.63785e-06,1.119172e-05,1.613919e-05,1.934188e-05,0.008802656,0.1859457,26.33334,48.36498,74.66198,79.67002,79.67582,79.72293,95.00617,116.1615	-93.07488932080479	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9))	-20575576928720787315	-21322640428806824433	[[42952488809,42951852017,42947893013],[47512740368,42951799636,42948027837],[41679117336,40530013725,46601354329],[41674225896,40525946626,39298840784],[40740627437,48267188916,42949283226],[36176140096,48263997455,42949859618],[42019556520,50689106456,39297816256],[42015650425,50687537205,46603155931],[54025625211,40835528828,42950225955],[56259532959,44341947416,42950272651]]	[[42739418335,42912274632,42948650332],[47294771569,43200906752,42946494864],[41616949664,40493356313,46653168139],[41613683695,40489599502,39247580058],[40725168969,48305597909,42949285759],[36160871279,48263877470,42949861503],[42024066555,50697446537,39285069651],[42020148025,50695873997,46615914251],[54573380346,40595161894,42950432688],[56287246620,44390823275,42950272355]]	[[43504636424,43006967784,42948066013],[48026498528,42901399455,42948418358],[41878637273,40805074245,46600781951],[41874067093,40801460988,39299571146],[40826961047,48103558763,42949909157],[36262490090,48092908160,42948570410],[42096863702,50532918425,39300230602],[42094725348,50531635926,46601185155],[53090311342,40993596544,42949938848],[55400514210,44275397990,42950057960]]
++EO	bent18	6.301787228683346	-20418046715942267645	3.3124716196653026e-06	2.2351741790771484e-08	links	1	1	-93.08287,-0.001519234,-0.000266999,-3.278584e-05,-1.298841e-05,-6.355613e-06,-6.973909e-07,1.165646e-06,3.067215e-06,6.237707e-06,1.736202e-05,2.682304e-05,0.0009861377,0.01883516,0.03076318,0.2145748,26.34587,48.32965,74.71708,79.65946,79.66171,79.76449,95.00796,116.1173	-93.08289,-0.00211101,-0.0006406223,-2.541048e-05,-1.703901e-05,-1.032205e-05,-4.881024e-06,-2.436567e-06,-1.071878e-06,9.085374e-08,3.316974e-06,1.284321e-05,0.001389979,0.03314856,0.05359117,0.214773,26.3588,48.33804,74.72244,79.65873,79.66175,79.76704,95.00798,116.1184	-93.07901453740018	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7), (8, 9))	-20575576928724790824	-21322640429195606139	[[42952073931,42951699804,42948248560],[47512325014,42953763057,42947907198],[41672694192,40530581191,46600087461],[41672584935,40527104987,39298755022],[40741890251,48267732568,42953019427],[36177411463,48260741256,42946717041],[42018415460,50685055707,39297668905],[42017666150,50690006294,46605353071],[54025760891,45068337940,42949349235],[53772967375,49218206673,42949623679]]	[[42773341340,42880079871,42948181433],[47337813382,42892248425,42947896808],[41504529182,40508737773,46636190131],[41504081920,40505179396,39262617295],[40737059969,48265121027,42942879894],[36172682045,48241811302,42964691339],[42043275070,50677066926,39294471710],[42017302676,50676767814,46600679083],[54708538189,45224906001,42949494439],[53765165890,49281310943,42949627465]]	[[43388090126,43011011355,42948455296],[47870288752,43617869585,42948250979],[41830347203,40759057803,46600399969],[41830371935,40755775918,39298525861],[40799337993,48153341609,42951554355],[36234857181,48145333886,42949048872],[42072186615,50578716641,39300257686],[42068172351,50582752056,46601565497],[53157601166,44769488900,42949160668],[53312536339,48779881723,42949510417]]
++EO	inner0	-29.885284460520715	-21322640428235551175	4.584143923125339e-06	1.1175870895385742e-08	index	0	0	-3.40037e-05,-2.743745e-05,-2.110697e-05,-1.311776e-05,-5.976243e-06,-4.266733e-06,3.698583e-06,7.297182e-06,1.373269e-05,2.248576e-05,3.482453e-05,0.003101451,0.02364391,0.02921791,7.089465,24.49403,42.38943,63.84747,79.15432,79.61641,81.3923,105.9131,122.4747,142.1155	-6.959848e-05,-2.426895e-05,-1.581411e-05,-8.45299e-06,-5.543481e-06,-2.106954e-06,-1.800863e-06,2.781816e-06,5.642041e-06,1.27102e-05,3.440702e-05,0.006191707,0.04328691,0.05379364,7.090582,24.50617,42.39924,63.85691,79.15564,79.61698,81.39633,105.9147,122.475,142.1152						[[43331610400,43010230000,42986819381],[47854573651,43032783425,42960841498],[41854555869,40681071127,46623835199],[41680411613,40840323532,39326272469],[40695473961,48126992876,42865471666],[36136769946,48319732821,42990468539],[42266079864,50408446177,39237424927],[42319179293,50297760663,46537787476],[53265469538,43092013989,42936419419],[54228202564,46987059577,43031389026]]		
++EO	inner1	2.071146423752908	-20523803023166574186	0.43987877000321873	0.4398787096142769	residual										[[42557885629,43060787412,42982398429],[49399599204,43043761635,43021935968],[41323693521,40412255103,46502279300],[41800797047,40670813859,39157419725],[40674815520,48504804922,43025260380],[36151008562,47883613075,43137976068],[41526888670,50587618797,39050739770],[42504929329,50803398220,46521965116],[53693796346,42956967971,43050743376],[55072654699,46872393195,43046011469]]		
++EH	crest	14.825282478763778	-17662210524910689700	1.0084207929139666e-05	7.450580596923828e-09	connected	1	1	-70.34668,-0.0004100075,-2.580493e-05,-2.009861e-05,-4.653794e-06,-4.289968e-06,1.855109e-06,4.388818e-06,8.058994e-06,1.876827e-05,2.606757e-05,0.01397056,0.0242315,0.02555601,24.52295,45.4368,67.2811,79.65595,79.66248,79.69035,115.6533	-70.34631,-0.0009312101,-1.214273e-05,-8.607067e-06,-5.759204e-06,-3.110262e-06,2.73551e-07,4.236806e-07,2.160132e-06,6.196021e-06,1.145191e-05,0.02691123,0.04624567,0.04884671,24.54044,45.45138,67.28944,79.65657,79.66244,79.69536,115.655	-70.34289546944093	((0, 2), (0, 3), (0, 4), (1, 8), (4, 5), (4, 6), (4, 7))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7))	-17954890979576297465	-18032808550308249600	[[42949622388,42949988265,42950006974],[47587633814,42949842871,42949902226],[41673880889,40524217017,46600030630],[41675141038,40525642350,39298596372],[40741394892,48266839796,42950156112],[36176906573,48265648387,42949744320],[42016207258,50690742730,39298566978],[42018586471,50691986806,46600087462],[53237019284,42949829202,42949965566]]	[[42700560018,42925562593,42949990537],[48834699435,42950730612,42949908252],[41661394374,40495930315,46672095601],[41662692212,40497410931,39226557411],[40716858489,48329224421,42949810888],[36152866097,48261933298,42950357227],[42025754911,50701519714,39276452734],[42027287762,50702594017,46621928375],[52294279309,42949831521,42949955616]]	[[42593564127,42842400480,42949776275],[47147751438,43148884516,42950327786],[41474926820,40463951055,46681556548],[41475738620,40465321022,39216879827],[40731195690,48290034794,42950157119],[36166773234,48265488894,42949742829],[42018913152,50695609973,39290984121],[42021298663,50696857882,46607668867],[54446230863,42946188809,42949963268]]
++EH	bent-18	14.825282481860249	-17662210524833285019	8.881692139084407e-06	7.450580596923828e-09	connected	1	1	-70.92263,-0.0004196883,-0.0003675085,-1.855188e-05,-1.010861e-05,-5.588087e-06,4.168212e-07,4.390335e-06,8.491481e-06,1.990958e-05,0.008653862,0.01849214,0.02177955,0.02542077,24.92014,45.78562,67.68692,79.66224,79.66398,79.66881,115.6778	-70.92235,-0.00105006,-0.0008616873,-1.434716e-05,-9.734374e-06,-2.360684e-06,-1.823656e-06,-3.661527e-07,3.285577e-06,5.463944e-06,0.01955929,0.03656845,0.04148593,0.04782127,24.94006,45.80128,67.69525,79.66219,79.6694,79.67033,115.6798	-70.91980696626553	((0, 2), (0, 3), (0, 4), (1, 8), (4, 5), (4, 6), (4, 7))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7))	-17954890979594320329	-18032808550308773888	[[42949941234,42949841119,42949464020],[47587952650,42950139890,42949282531],[41675188078,40524836786,46600342487],[41674514406,40524678469,39298926014],[40741477813,48266594652,42949752611],[36176989320,48266659274,42949707521],[42016686380,50691399348,39298900587],[42016620604,50691496249,46600563250],[52960545050,41203484114,42950117619]]	[[42683178292,42933374335,42949474430],[48810587902,42644980686,42949417755],[41661137534,40493505945,46669626298],[41660445087,40493332030,39229626976],[40711682779,48341498494,42949754126],[36147860302,48263488567,42949707596],[42027059790,50705425341,39273316092],[42026994539,50705525287,46626151245],[52070969310,41487999215,42949982122]]	[[42617924567,42909234764,42949490149],[47159937481,43361642398,42949060327],[41572101744,40473720789,46665547152],[41571414952,40473554347,39233735174],[40689598275,48333872597,42949755870],[36125614841,48265978536,42949708185],[42022480181,50702146516,39282432567],[42022414895,50702247802,46617037451],[54018428599,40846732150,42950289766]]
++EH	bent18	14.82528247356599	-17662210525040622462	7.409340838648859e-06	7.450580596923828e-09	connected	1	1	-70.92058,-0.00065245,-0.000412325,-2.924346e-05,-2.200033e-05,-1.043995e-05,-3.022193e-06,3.655793e-06,1.160858e-05,2.300735e-05,0.009288864,0.01610308,0.02036318,0.02830959,24.91936,45.78342,67.68571,79.6615,79.66564,79.66712,115.6785	-70.92028,-0.0012628,-0.0008744296,-1.419079e-05,-7.438193e-06,-4.394794e-06,-2.643539e-06,2.013219e-06,2.165056e-06,7.006945e-06,0.01902723,0.03152352,0.04365514,0.05117148,24.93951,45.79955,67.69406,79.66141,79.668,79.67197,115.6804	-70.91604907746851	((0, 2), (0, 3), (0, 4), (1, 8), (4, 5), (4, 6), (4, 7))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (4, 6), (4, 7))	-17954890979597830216	-18032808550314541056	[[42949752571,42949780453,42949561321],[47587763947,42950483737,42949511897],[41674745748,40524577241,46600219096],[41675129670,40524436214,39298863170],[40741006624,48266416622,42949853347],[36176518320,48267734048,42949935001],[42016881068,50690632666,39298843051],[42017092004,50691204157,46600410391],[52961025584,44695079808,42949859365]]	[[42683261896,42917343618,42949551398],[48808020328,43257393340,42949570137],[41658786329,40489389040,46676819914],[41659179612,40489248218,39222266538],[40716881536,48327332661,42949845478],[36152819747,48264924131,42949949875],[42025476187,50701883947,39277837699],[42025670406,50702457958,46621412769],[52069819496,44410372034,42949802831]]	[[42669934957,42813283237,42949483665],[47234389149,42831024218,42949594527],[41352564768,40496066237,46654830748],[41352745475,40495893803,39244180025],[40749023182,48240550807,42949836040],[36184536138,48243647074,42949958838],[42025647352,50664176805,39298696294],[42025824175,50664736061,46600542547],[54205250340,45110966705,42949933954]]
++EH	inner0	4.7183624830241495	-17914860320874282975	0.08916798120546332	0.08916077390313148	residual										[[43053290252,42979987266,42917090206],[48051174416,42981471893,42933416858],[41566632359,40657657708,46554970177],[41753151219,40551284393,39277211215],[40730487498,48247046987,43008036659],[36166721183,48332338529,42984853084],[42050644095,50435503615,39226049724],[42150709895,50542793092,46688765763],[52560915693,43086653942,42956662955]]		
++EH	inner1	3.1169890787945027	-17954890979473608033	3.2647187140355527e-06	7.450580596923828e-09	index	0	0	-0.000582975,-0.0002792011,-2.582569e-05,-1.629062e-05,-8.16381e-06,-6.775702e-06,3.917777e-06,4.71694e-06,1.499036e-05,2.252464e-05,2.605139e-05,0.01012854,0.01872672,14.45459,35.90803,36.57354,57.51705,79.61754,79.68321,81.42172,114.6864	-0.001023437,-0.0005931751,-1.887302e-05,-1.545412e-05,-1.422817e-05,-6.628242e-06,-5.524979e-06,2.03254e-06,4.135486e-06,7.660086e-06,8.697427e-06,0.02309089,0.03409574,14.45657,35.90898,36.58386,57.51966,79.61864,79.68621,81.42178,114.6876						[[42945486520,42920327673,42950190941],[49079575587,42955651516,42948341606],[41713523893,40559396543,46657658624],[41744138429,40592230756,39212040084],[40712746772,48225885742,42973849397],[36149806820,48344552670,42966630293],[42055147046,50568938834,39293819686],[42046221174,50661873174,46596330068],[52539023503,42985880517,42948195940]]		
++NO	crest	0.1088600903901598	-9990227088208339070	8.254828429699046e-07	7.450580596923828e-09	links	1	1	-26.51878,-5.957759e-05,-3.058376e-05,-9.5095e-06,5.864503e-06,5.66151e-05,0.001634694,0.002917722,45.16321,93.23452,106.3441,109.4947	-26.51777,-0.001598743,-0.0001101664,3.932471e-06,1.21571e-05,0.001212641,0.0028261,0.02542791,45.17795,93.23568,106.3507,109.4914	-26.516473278186474	((0, 1), (0, 2), (0, 3), (4, 5))	((0, 1), (0, 2), (0, 3), (4, 5))	-9992948340542635243	-11289458749112516390	[[42949862155,42950019336,42949841166],[47229859674,42949929230,42949772182],[41003006568,41852368262,46600553722],[41003627761,41852511190,39298754440],[54359854079,42949982246,42949582988],[55402377444,46981152070,42949533262]]	[[42826097823,42907215970,42949640175],[47105513371,43004114411,42950126063],[40892010958,41847346654,46618260126],[40892164566,41847448307,39280909988],[54820414439,42903732842,42949568633],[55412386525,47026104149,42949532775]]	[[43585481390,42696805032,42949823765],[47782990369,43333341477,42949746155],[41453626565,42023825425,46600175961],[41454189742,42023944827,39299118724],[53157152337,42838733030,42949615146],[54515147278,46619312543,42949558008]]
++NO	bent-18	0.10886008972021188	-9990227088225086230	8.373952624651793e-07	3.725290298461914e-09	links	1	1	-27.25022,-7.209841e-05,-1.949638e-05,1.975061e-06,2.036596e-05,5.431126e-05,0.002437517,0.02300169,45.55603,93.2424,106.6905,109.4866	-27.24974,-0.0001326396,-5.826076e-06,-3.784295e-06,1.05245e-05,6.412505e-05,0.002428032,0.04040298,45.57395,93.24319,106.6951,109.4865	-27.247888485029684	((0, 1), (0, 2), (0, 3), (4, 5))	((0, 1), (0, 2), (0, 3), (4, 5))	-9992948340542110474	-11289458748970901452	[[42950327990,42949021331,42949746470],[47230325259,42949273988,42951192844],[41001831691,41852612030,46599956813],[41003099864,41853428868,39298614247],[54011634379,40746851154,42950458944],[56248391121,44258844703,42948068442]]	[[42827553631,42932606854,42950426593],[47104120059,43116363019,42950163708],[40924774160,41843366730,46626807056],[40927868433,41844354267,39272154053],[54391338162,40578232699,42950440660],[56269955859,44295108505,42948045690]]	[[43604426208,42613626604,42949850063],[47843160872,42853216372,42950398683],[41450296429,42013644620,46599854690],[41451587002,42014472584,39298948926],[52882565677,40921740352,42950665819],[55213574117,44193331543,42948319578]]
++NO	bent18	0.10886008968486599	-9990227088225969796	9.61676761335184e-07	3.725290298461914e-09	links	1	1	-27.25186,-1.034892e-05,-2.886193e-06,2.307055e-06,1.153872e-05,2.862868e-05,0.00017867,0.002975504,45.54732,93.24225,106.6598,109.4978	-27.25103,-0.0006697609,-9.270006e-05,-2.950571e-06,1.801961e-06,0.0005606558,0.002947027,0.01715129,45.55712,93.24346,106.6645,109.4958	-27.249412907260492	((0, 1), (0, 2), (0, 3), (4, 5))	((0, 1), (0, 2), (0, 3), (4, 5))	-9992948340543681537	-11289458749132349912	[[42949791709,42949898326,42949962446],[47229789227,42949936641,42949829084],[41002841934,41852254466,46600626941],[41003780758,41852714496,39298659151],[54010828889,45153189071,42949502552],[53756662393,49309218969,42949457585]]	[[42840954699,42894659692,42950228174],[47121305903,42857533692,42949439683],[40882932944,41851699252,46610989280],[40884610434,41852122996,39288449658],[54471449525,45254537284,42949473842],[53752441405,49356659054,42949457122]]	[[43483724178,42780626502,42949928732],[47622483918,43726631584,42949791078],[41384885625,42010743616,46600263115],[41385745803,42011169284,39299009200],[52918709981,44764051847,42949555169],[53158145405,48773989135,42949490465]]
++NO	inner0	-26.69663043560614	-10660302810085208481	1.9248295665445312	1.9248284883797169	residual										[[42764220806,42956274013,42950667770],[48617814343,42933124430,42946272484],[40884466568,41859772080,46709957274],[40886111649,41859964727,39190509440],[53158284423,42970411886,42950827329],[54174480432,46956415198,42949803463]]		
++NO	inner1	-26.577546835407514	-10657325993477827066	1.8583970592284516	1.8583992533385754	residual										[[42934952800,42965211760,42950192662],[48791793417,42942855841,42947615434],[41011471117,41847135941,46684309682],[41012499248,41847007589,39215701408],[53353358511,42982257152,42950248406],[54455044955,46951494051,42949970168]]		
++NH	crest	41.67219940060179	-6408470650060942136	4.215307541244329e-06	7.450580596923828e-09	connected	1	1	-298.6188,-2.244782e-05,-1.492339e-05,-2.52612e-06,2.348784e-05,0.02247371,35.87726,90.13543,109.4867	-298.6178,-2.644917e-05,-1.275953e-05,-5.506313e-06,6.100702e-06,0.03962082,35.89147,90.14423,109.4867	-298.60842809001537	((0, 1), (0, 2), (0, 3))	((0, 2), (0, 3), (1, 4))	-7450179962132758528	-7499870507414307537	[[42957557136,42949000520,42949824665],[47321261942,42949017277,42949802586],[41009045451,41853638366,46600341161],[41009631062,41853635855,39298996404],[52911214958,42948993549,42949399984]]	[[42630141735,42857677273,42949677206],[46904711676,43083151835,42950201184],[40734349569,41833571837,46648321231],[40734725751,41833469030,39250868830],[54204781818,42946415592,42949296349]]	[[42660941183,43003167227,42949815769],[48633543003,42948095010,42949729677],[40967072059,41827011185,46702214663],[40967685209,41827015575,39197138713],[51979469095,42948996569,42949465979]]
++NH	bent-18	41.672199419199536	-6408470649596041229	9.859718588245414e-06	0.0	connected	1	1	-299.5078,-3.299656e-05,-1.400077e-05,-1.24066e-06,7.756584e-06,0.02117872,36.91141,90.74632,109.4874	-299.507,-2.389698e-05,-7.904287e-06,-1.86245e-06,4.081044e-06,0.03854382,36.92581,90.75491,109.4873	-299.5005712420149	((0, 2), (0, 3), (1, 4))	((0, 1), (0, 2), (0, 3))	-7499870507540851988	-7450179962132758528	[[42957165368,42949474897,42949820924],[47320870174,42949491848,42949778996],[41009555321,41852617503,46600369607],[41010150982,41852494685,39298991412],[52637294443,41222295351,42949403861]]	[[42644499395,43031804427,42949810402],[48604466558,42639633682,42949709315],[40966624255,41824942967,46699644222],[40967248398,41824824593,39199735427],[51752197682,41505168615,42949465433]]	[[42652335107,42906385321,42949770455],[46900673630,43430223676,42949940565],[40824641529,41818162246,46664348948],[40825132384,41818046582,39234984344],[53732253638,40853556459,42949320488]]
++NH	bent18	41.672199420874264	-6408470649554176837	1.3145185121743452e-05	1.1175870895385742e-08	connected	1	1	-299.5081,-1.65273e-05,-4.915817e-06,-1.424356e-06,8.051279e-06,2.850983e-05,36.87956,90.71331,109.5238	-299.5068,-3.521092e-05,-1.523436e-05,-1.290736e-05,-7.314152e-06,1.877108e-06,36.87952,90.71324,109.5238	-299.50036837832556	((0, 2), (0, 3), (1, 4))	((0, 1), (0, 2), (0, 3))	-7499870507548751566	-7450179962132758528	[[42957131812,42948468421,42949758231],[47320836618,42948484367,42949722209],[41009730135,41854837985,46601386074],[41010020157,41854899652,39297957266],[52637317565,44675506427,42949541020]]	[[42644359031,42984157192,42949754751],[48611087594,43254631669,42949687327],[40961189292,41824475120,46712082566],[40961494548,41824542595,39187269450],[51756905821,44394390277,42949570705]]	[[42693226923,42813859771,42949637582],[46970629260,42650715447,42950010871],[40708520915,41865995865,46621869057],[40708633636,41865964006,39277353660],[53854025554,45085661763,42949493630]]
++NH	inner0	2.6499831074451325	-7383936468398188414	0.44210096091498485	0.44209958240389824	residual										[[43080712174,42929012880,42949253735],[47793901311,42947380109,42949944412],[41020609266,41863274608,46553663815],[41019417093,41863231776,39345539555],[52306114529,42951386194,42949963283]]		
++NH	inner1	-1.987804361615374	-7499870507479784854	9.055346197328618e-07	3.725290298461914e-09	index	0	0	-3.52426e-05,-1.798188e-05,-9.361475e-06,1.299662e-05,0.02048994,12.05464,47.40949,73.93858,109.4633	-8.214362e-05,3.516841e-06,6.254627e-06,1.184671e-05,0.03615723,12.06247,47.4095,73.95492,109.4633						[[43056082483,42463092899,42747727594],[48991875362,43042034357,43073604766],[41156149161,42035081288,46560874957],[40581122991,42018182980,39282231373],[52337467511,42995894045,43083926111]]		
++WO	crest	5.630997437760924	-4983397619182966968	0.00028047307867495874	7.450580596923828e-09	connected	1	1	-53.13894,-0.001696867,-0.0008807343,3.734727,45.55033,96.16414	-53.14769,-0.003380342,-0.001734626,3.734752,45.54311,96.16267	-53.13949732680193	((1, 2), (2, 3))	((0, 1), (2, 3))	-5483871136662450766	-5124159627225126491	[[42949017706,42949536269,42949664341],[46133478258,42949531747,42949686080],[52233727622,42949789856,42949668459],[53276304114,46981837774,42949672960]]	[[41754153178,42875594649,42949655252],[47761929258,43123902606,42949696137],[51921909366,42926566265,42949667713],[53154535898,46904632127,42949672737]]	[[42569367074,42950143270,42949664055],[45753820494,42943403122,42949687100],[52969165112,42892833278,42949667663],[53300175020,47044315976,42949673022]]
++WO	bent-18	5.630997437760924	-4983397619182966971	0.0002804590875342683	3.725290298461914e-09	connected	1	1	-53.85681,-0.003873029,-0.0001496675,3.492073,46.5255,96.15348	-53.86393,-0.007803141,-0.0002976179,3.49207,46.52008,96.15243	-53.858253931331205	((1, 2), (2, 3))	((0, 1), (2, 3))	-5483871136660532229	-5124159627224878771	[[42949006143,42949688246,42949641327],[46133466693,42949735213,42949718981],[51935238573,41064931397,42949666292],[54172740034,44577475115,42949665240]]	[[41738614343,42974061414,42949621075],[47749798466,42838276920,42949738813],[51583930818,41212298808,42949668204],[54118107816,44517192829,42949663748]]	[[42607249709,42936294297,42949631583],[45781796734,43187372360,42949735359],[52588007996,40791890567,42949659645],[54213397003,44626272747,42949665253]]
++WO	bent18	5.630997437760924	-4983397619182966970	0.0002804568821375142	7.450580596923828e-09	connected	1	1	-54.04672,-0.001851526,-0.0005653869,3.951559,46.24264,96.16595	-54.05409,-0.003730228,-0.00113777,3.951609,46.23674,96.16497	-54.047670978201594	((1, 2), (2, 3))	((0, 1), (2, 3))	-5483871136662464585	-5124159627225070915	[[42949088035,42949413667,42949672606],[46133548586,42949321383,42949673504],[51935155522,44834632850,42949672683],[51680743906,48991512796,42949673046]]	[[41757913138,42779633071,42949667497],[47735554680,43430346093,42949680264],[51708981941,44677844364,42949670285],[51496086290,48837057168,42949673794]]	[[42609882405,42963696146,42949676223],[45783495170,42701072825,42949667828],[52622474250,45001437433,42949675475],[51682684224,49058674292,42949672312]]
++WO	inner0	2.2926105392117737e-13	-5124159627225125651	1.812366861031478e-07	3.725290298461914e-09	index	0	0	-8.600087e-05,-1.456156e-05,1.376614e-05,0.02375558,71.65552,93.3372	-0.000161979,-7.060429e-06,8.551634e-06,0.04615673,71.66266,93.33774						[[42575899550,42625864819,42950403634],[45739994142,42985434515,42948390269],[52954839698,43084080047,42950224977],[53920169154,47135316265,42949672960]]		
++WO	inner1	-10.169701593303012	-5378378818990941707	0.000537239105142362	5.21540641784668e-08	index	0	0	-0.004598188,-0.0009297132,12.05187,23.88681,83.4762,106.0105	-0.009162867,-0.001861858,12.05224,23.90069,83.49557,106.0095						[[44443247201,43415941079,42949402717],[47539255540,42670607780,42950213888],[51700593552,42836864854,42949402275],[52581548079,46907281933,42949672960]]		
++MO	crest	6.3017632533642765	-15079206197329127510	6.007873906810346e-06	3.725290298461914e-09	links	1	1	-91.83003,-2.980548e-05,-1.31066e-05,-8.635834e-06,-5.694816e-06,-2.562196e-06,2.250019e-06,6.289681e-06,9.791864e-06,1.692303e-05,2.54864e-05,0.2000478,31.26209,74.8298,79.6636,80.82997,95.0316,110.524	-91.82972,-2.126938e-05,-1.705588e-05,-8.568105e-06,-7.249542e-06,-5.268809e-06,5.501392e-07,2.973612e-06,1.015545e-05,1.323426e-05,1.520992e-05,0.2000524,31.26207,74.82979,79.6636,80.82998,95.0316,110.5241	-91.82676427644394	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (6, 7))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (6, 7))	-15236735810785939878	-15983831094671290528	[[42953785842,42951962834,42948915010],[47514151946,42951809036,42949018819],[41511334230,40700286395,46648224724],[41508036149,40699756403,39251215750],[40866683588,48388429077,42948760697],[36704683688,48537191684,42950398574],[54362239547,42951714236,42950412910],[55403265551,46976833324,42950437196]]	[[42698516146,42928731248,42949412744],[47262723669,42988838353,42948039510],[41454501461,40661892164,46710991254],[41452243028,40661539095,39188794699],[40855976689,48452876881,42948754659],[36692179825,48537538126,42950403483],[54993152473,42891658848,42950550430],[55414887249,47034908275,42950436901]]	[[43541399150,42894055545,42948873396],[48047162949,43290957229,42949244017],[41673480650,40890548480,46600237981],[41670356760,40890185722,39299307709],[40926249997,48097272453,42948796506],[36784277386,48531362732,42950367878],[53442972686,42882491321,42950231429],[54738280962,46681109508,42950324765]]
++MO	bent-18	6.30176326155416	-15079206197124399227	6.851349397152262e-06	3.725290298461914e-09	links	1	1	-93.07746,-3.996613e-05,-2.012107e-05,-7.908543e-06,-4.384998e-06,-1.243544e-06,5.834198e-07,7.609013e-06,1.435318e-05,1.764722e-05,2.614607e-05,0.1862066,31.81604,75.44623,79.82396,80.89045,95.02119,110.321	-93.07718,-1.523963e-05,-1.36186e-05,-8.100072e-06,-5.597451e-06,-4.726811e-06,-1.041574e-06,5.805017e-06,7.973952e-06,1.229993e-05,1.932499e-05,0.1861951,31.81602,75.44617,79.82398,80.89043,95.02126,110.321	-93.07484939693676	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (6, 7))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (6, 7))	-15236735810785442267	-15983831094746236885	[[42951255288,42952543366,42951790677],[47511621395,42952498988,42951725248],[41506719479,40700037821,46649782141],[41512152330,40705291782,39248488259],[40873305268,48392479325,42932257605],[36710878075,48525308723,42962792368],[54024432670,40835994098,42950282506],[56258466349,44342332977,42950264877]]	[[42703677806,42944326084,42951836253],[47263726052,43148202985,42951852410],[41484967145,40662018493,46712344489],[41490600586,40667554577,39186154247],[40860745272,48468304468,42931877924],[36696597463,48525636362,42962897980],[54562491657,40599581702,42950155232],[56286024873,44390862409,42950265145]]	[[43564973359,42872086199,42951278650],[48088104536,42898839209,42951436846],[41669354346,40888587351,46599288798],[41674151507,40893103161,39298329708],[40939244555,48069945486,42934025585],[36798944463,48518833984,42962171733],[53152075632,40991537629,42950460047],[55461982456,44273554061,42950392313]]
++MO	bent18	6.301763253326605	-15079206197330069210	3.945583500808425e-06	3.725290298461914e-09	links	1	1	-93.0865,-5.603787e-05,-1.838651e-05,-1.51438e-05,-8.965946e-06,-8.16892e-07,8.453855e-07,2.882597e-06,7.249072e-06,2.519957e-05,2.811737e-05,0.2143161,31.7853,75.42972,79.71839,80.87738,95.02266,110.4664	-93.0862,-2.4887e-05,-1.180533e-05,-7.48789e-06,-7.16817e-06,-5.429504e-06,-1.397099e-06,1.446978e-06,4.103297e-06,5.047992e-06,9.69069e-06,0.2143078,31.78526,75.42964,79.71844,80.87731,95.02274,110.4665	-93.08310575166686	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (6, 7))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (6, 7))	-15236735810788058664	-15983831094858393724	[[42951601656,42951628368,42948793213],[47511967762,42951626416,42948899437],[41510121511,40702330867,46649928383],[41510945333,40699405700,39249116442],[40869207065,48389899289,42950587349],[36707062729,48534573227,42950221645],[54024898809,45067762968,42949906165],[53771110593,49217571440,42949931045]]	[[42739125470,42910268273,42948664560],[47302730235,42814786030,42949019449],[41416850915,40673313130,46701427197],[41417371038,40670292113,39197521059],[40863422906,48423241190,42950598410],[36700258478,48534769906,42950221015],[54653339341,45209787144,42950001007],[53763817076,49278340488,42949930982]]	[[43446610713,42921228241,42948919020],[47918541779,43600408972,42949062472],[41640341510,40861630373,46600090908],[41641190779,40858788602,39298931411],[40914508633,48165361579,42950510184],[36765917545,48530832008,42950226234],[53199060763,44782659831,42949779744],[53330743736,48793888669,42949863705]]
++MO	inner0	-29.88655594544343	-15983831094498412517	7.0126193634223455e-06	1.4901161193847656e-08	index	0	0	-2.005221e-05,-1.510906e-05,-1.090493e-05,-8.036288e-06,-2.363369e-06,-6.528084e-07,7.784064e-06,1.306562e-05,2.055726e-05,0.02684826,7.195801,28.11317,59.63621,79.52492,80.8482,107.3487,117.4322,142.0178	-1.934948e-05,-4.581295e-06,-3.980379e-06,-1.709924e-06,2.123172e-06,5.969782e-06,9.050268e-06,1.373399e-05,1.754715e-05,0.04813574,7.196505,28.12229,59.64132,79.52522,80.85058,107.3493,117.4321,142.0175						[[43248325353,42990038376,42939510496],[47771524385,42978983165,42939221737],[41673298673,40751837524,46592639876],[41765854103,40680250737,39292214729],[41141362188,48418934781,42955784217],[36976818894,48427667466,42985433089],[53182683833,43009553302,42943067544],[54165585069,46900717638,42949511992]]		
++MO	inner1	2.2790943632069323	-15179763684155555283	0.4400831208050988	0.4400831535458565	residual										[[42546394643,43021624984,42949653539],[49398451176,43043132955,42948153946],[41412900120,40545082204,46626453866],[41426152423,40539380938,39272677736],[40834225877,48583728277,42951815387],[36669514149,48475953807,42951507538],[53689671418,43008392181,42947766189],[55021884518,46940687643,42949355479]]		
++CO	crest	6.322535617352908	-6324264635857371136	5.587935447692871e-07	7.450580596923828e-09	connected	1	1	-68.79372,6.177504e-06,164.9248	-68.79306,2.917561e-05,164.9248	-68.79120064695599	((0, 1), (1, 2))	((1, 2),)	-6963615330524463104	-6482313510724829184	[[35936835765,42949711985,42949663408],[42949088672,42949579017,42949695954],[47933336896,42949727878,42949659518]]	[[37436681662,42949686382,42949669675],[42107309376,42949619756,42949685982],[47275270295,42949712742,42949663224]]	[[35217478622,42949726173,42949659932],[43377836172,42949554981,42949701838],[48223946538,42949737726,42949657110]]
++CO	bent25	6.322535617352908	-6324264635857371136	5.587935447692871e-07	3.725290298461914e-09	connected	1	1	-70.35767,-8.744494e-06,170.8572	-70.35714,-7.125932e-06,170.8574	-70.3550040270784	((1, 2),)	((0, 1), (1, 2))	-6482313510725353472	-6963615330524987392	[[36593871668,45913459657,42949672960],[42949134397,42949960628,42949672960],[47933382617,42949708519,42949672960]]	[[35981446982,46202795926,42949672960],[43329203316,42652922160,42949672960],[48165738384,42957410718,42949672960]]	[[37909634733,45322701551,42949672960],[42212629244,43506386206,42949672960],[47354124705,42984041048,42949672960]]
++CO	bent55	6.3225356171222	-6324264635863138304	4.023313522338867e-07	3.725290298461914e-09	connected	1	1	-73.32397,-1.338331e-05,189.3398	-73.32337,-2.103859e-05,189.3398	-73.32133100135252	((0, 1), (1, 2))	((1, 2),)	-6963615330524463104	-6482313510722207744	[[38927249218,48694346958,42949672960],[42949281507,42950224126,42949672960],[47933529708,42949719411,42949672960]]	[[39678648001,47653699718,42949672960],[42527054009,43952166730,42949672960],[47604358423,42988424047,42949672960]]	[[38586326081,49184274954,42949672960],[43201769247,42454759343,42949672960],[48021965104,42955256198,42949672960]]
++OO	crest	-3.985188375120901e-10	-15236735810787015131	2.504866074559686e-07	7.450580596923828e-09	index	0	0	-2.900066e-05,-1.61538e-05,-1.453047e-05,-9.570208e-06,-5.546428e-06,-1.104991e-06,-4.77328e-07,3.222158e-06,1.036513e-05,1.501063e-05,1.981771e-05,2.041028e-05,35.3949,79.64312,80.91492,80.93828,93.33679,110.604	-1.574215e-05,-1.063593e-05,-7.563285e-06,-5.693795e-06,-3.606809e-06,-1.402045e-06,-3.936475e-07,1.458562e-06,5.711753e-06,7.346961e-06,8.177198e-06,1.224984e-05,35.39488,79.64309,80.91486,80.93825,93.33683,110.604						[[42949733545,42949606332,42949842400],[47114391516,42949362544,42949560400],[40674928160,37588972388,42949809370],[36113295864,37753643214,42949491479],[42033294793,35289924788,39247806398],[42032656333,35289307700,46651663274],[59998813748,42949841825,42949921422],[61041895263,46981759075,42949288937]]		
++OO	bent-18	-3.985188775157638e-10	-15236735810787015132	2.0196517880322062e-07	7.450580596923828e-09	index	0	0	-2.325851e-05,-1.77756e-05,-9.996671e-06,-4.676176e-06,-1.377101e-06,-7.06988e-07,6.357665e-07,5.884803e-06,8.676862e-06,1.207148e-05,1.569906e-05,3.47562e-05,35.39447,79.63984,80.91412,80.93855,93.33679,110.6083	-2.20282e-05,-1.303477e-05,-1.092576e-05,-6.829014e-06,-5.943924e-06,-1.660598e-06,-7.092145e-07,-2.009907e-07,1.877997e-06,3.680591e-06,4.755916e-06,1.235086e-05,35.39447,79.63977,80.9141,80.93849,93.33678,110.6082						[[42949664898,42949667731,42949671604],[47114322886,42949651454,42949667135],[40674670436,37589114027,42949674188],[36113002768,37752802366,42949676366],[42033071797,35289916118,39247777309],[42033071486,35289912668,46651569039],[59368599038,38968019863,42949668466],[61606263964,42480459448,42949679573]]		
++OO	bent18	-3.7754543144383457e-10	-15236735810786490844	2.431848713513318e-07	7.450580596923828e-09	index	0	0	-2.21325e-05,-1.40358e-05,-8.141239e-06,-6.785643e-06,-5.999675e-06,-1.37424e-06,2.149039e-06,5.139451e-06,1.002029e-05,1.052573e-05,1.346347e-05,1.643877e-05,35.39469,79.64147,80.91407,80.93808,93.33677,110.6068	-1.697369e-05,-9.933911e-06,-9.12889e-06,-5.993685e-06,-3.085476e-06,-2.19779e-06,-6.486578e-07,1.429945e-06,5.656821e-06,7.346686e-06,8.555953e-06,1.158177e-05,35.39472,79.64145,80.91407,80.93805,93.33684,110.6068						[[42949689004,42949727153,42949645889],[47114346984,42949544768,42949836482],[40674711546,37589166233,42949713786],[36113042199,37752807717,42949553188],[42033050345,35289986601,39247782599],[42033104758,35289913039,46651579319],[59368663222,46931296287,42949662176],[59114143821,51088169635,42949610241]]		
++OO	inner0	-2.0752666835229747	-15288612713372812948	0.10581653246195799	0.10581643506884575	residual										[[43432932917,43000597832,42924031402],[47597098998,42769403034,42918913594],[40936158663,37739787312,42986643545],[36387117261,38116525498,42938620805],[42269124579,35347733548,39333807004],[42201787220,35258868256,46603990288],[52544713014,42747023519,42915338935],[53616354756,46772478868,42976038107]]		
++OO	inner1	-2.3200735247245503	-15294732322364092353	0.04709386672337246	0.04630053788423538	residual										[[43904448432,42715627509,43145068337],[48068491003,42787169966,43148615177],[41151695212,37586809786,42990335725],[36621737943,38128375241,42808852907],[42341857867,35764824263,38977231052],[41950833589,35389934059,46912353750],[52451472215,42713859951,43155437688],[53568492974,46665817092,42459489043]]		
++MH	crest	14.824479995219978	-12323389467215832995	4.426898669862567e-06	1.1175870895385742e-08	connected	1	1	-70.35805,-2.204555e-05,-1.200363e-05,-7.293422e-06,-5.22201e-06,-2.565803e-06,4.854943e-06,1.04214e-05,1.79079e-05,4.504531e-05,28.37991,66.38677,79.66398,80.91347,110.212	-70.35766,-1.370226e-05,-9.925716e-06,-6.526887e-06,-4.009815e-06,-4.400482e-07,2.198786e-06,2.941895e-06,7.760424e-06,1.538706e-05,28.37991,66.3868,79.66401,80.91347,110.2121	-70.3542436367912	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5))	((0, 2), (0, 3), (0, 4), (1, 6), (4, 5))	-12693967432370838791	-12614938440793745354	[[42949726005,42949660351,42949655607],[47587860831,42949694502,42949682662],[41509706595,40700652596,46651535449],[41509748072,40700597838,39247792899],[40868413967,48388421329,42949672807],[36706427594,48537570862,42949702312],[53237290243,42949708746,42949668983]]	[[42556905880,42880500137,42949655970],[47117867988,43062785957,42949684510],[41370435699,40641060714,46746076058],[41370485308,40641005672,39153252893],[40849266676,48447824732,42949672998],[36685981490,48554744032,42949702462],[54418230266,42948384981,42949665826]]	[[42708119724,42946347168,42949654123],[48835514578,42949874846,42949681755],[41488481376,40665540954,46711428705],[41488523412,40665485219,39187899706],[40857720322,48465815553,42949672918],[36693612948,48533535151,42949702388],[52297200945,42949707333,42949671125]]
++MH	bent-18	14.824480006810868	-12323389466926087357	4.321542149909874e-06	7.450580596923828e-09	connected	1	1	-70.93333,-3.879701e-05,-1.577845e-05,-1.047182e-05,-8.092272e-06,-3.216393e-06,-1.300399e-06,5.207879e-06,9.648339e-06,2.322792e-05,28.9884,66.92835,79.66587,80.91305,110.2173	-70.93308,-1.658899e-05,-1.447999e-05,-8.705482e-06,-3.126195e-06,-2.255466e-06,2.04743e-06,4.571042e-06,6.231664e-06,1.254016e-05,28.9884,66.9284,79.66583,80.91301,110.2174	-70.92884022288568	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5))	((0, 2), (0, 3), (0, 4), (1, 6), (4, 5))	-12693967432373468332	-12614938440788787054	[[42949749344,42949728157,42949585871],[47587884169,42949756948,42949680915],[41509570196,40700843262,46651478212],[41509838240,40700541543,39247772567],[40868422037,48388483293,42949611558],[36706426389,48537373518,42949897720],[52960805862,41203971980,42949683877]]	[[42554635378,42918063158,42949563099],[47101627025,43318655106,42949707800],[41475572843,40638652637,46754233972],[41475828973,40638335470,39145010143],[40834693022,48481599481,42949612225],[36671038936,48573036932,42949899710],[53979300061,40862355918,42949683772]]	[[42689965034,42954288674,42949577200],[48809515496,42644317229,42949687306],[41488539511,40664419713,46711706855],[41488812287,40664113929,39187546579],[40853854397,48478526807,42949610757],[36689605956,48536930508,42949898902],[52072403556,41488101840,42949683121]]
++MH	bent18	14.824479999708633	-12323389467103626933	6.473841963838822e-06	3.725290298461914e-09	connected	1	1	-70.93329,-2.969423e-05,-1.411334e-05,-1.154303e-05,-3.220454e-06,-1.630678e-06,3.715201e-06,6.300893e-06,8.937776e-06,1.733994e-05,28.9879,66.92614,79.65996,80.91468,110.2239	-70.93299,-2.190797e-05,-1.173709e-05,-8.82379e-06,-6.054247e-06,-3.10208e-06,-5.225275e-07,1.581886e-06,6.781003e-06,1.351593e-05,28.98795,66.92623,79.66006,80.9147,110.224	-70.92878177813664	((0, 2), (0, 3), (0, 4), (1, 6), (4, 5))	((0, 1), (0, 2), (0, 3), (0, 4), (4, 5))	-12614938440808151159	-12693967432371296026	[[42949735917,42949581913,42949699144],[47587870743,42949631071,42949672133],[41509724008,40700588502,46651590618],[41509892808,40700575030,39247750196],[40868320155,48388303197,42949640740],[36706348210,48537854799,42949723118],[52960804394,44695379235,42949634771]]	[[42689975620,42936403610,42949697345],[48809064837,43255406330,42949664019],[41486056524,40659884220,46719125428],[41486230437,40659873902,39180219949],[40856607480,48461551474,42949639683],[36692643353,48537638922,42949723384],[52072117983,44411155290,42949640911]]	[[42632447950,42851604633,42949671405],[47195260057,42723737397,42949735112],[41295485144,40664184748,46726353127],[41295590521,40664163222,39172963344],[40865210234,48400298239,42949640104],[36702827931,48537965922,42949723236],[54105874397,45079959585,42949624392]]
++MH	inner0	4.71432785015358	-12576120059492079019	0.08990029946897948	0.08990109339356422	residual										[[43016263083,42907216695,42875320032],[48013616316,42902532553,42857181226],[41460747185,40927503085,46682645586],[41487938621,40717985439,39173137935],[41021942147,48376952354,43011735774],[36858038984,48297994696,43010535585],[52518191039,43046121403,43037154582]]		
++MH	inner1	3.1614499918370016	-12614938440781873133	1.7161631831186241e-06	1.1175870895385742e-08	index	0	0	-1.490667e-05,-1.104216e-05,-5.797891e-06,-2.297026e-06,5.01156e-07,4.371814e-06,1.786383e-05,2.137515e-05,2.154521e-05,14.66703,35.7495,51.8318,79.86665,80.85774,109.868	-1.971241e-05,-9.143798e-06,-6.478901e-06,-1.95408e-06,1.08885e-08,3.560051e-06,8.889909e-06,1.555915e-05,1.956281e-05,14.66702,35.74952,51.83175,79.86665,80.85772,109.868						[[42968761693,42952057609,42949978372],[49096157556,42952417108,42949986441],[41524949575,40704070525,46651667624],[41520414286,40706916388,39248333689],[40886562791,48388320741,42950292976],[36723990684,48520083842,42947447983],[52557843925,42952440011,42950003636]]		
++EN	crest	2.2865095552058796	-22730900233787539456	4.917383193969727e-07	7.450580596923828e-09	index	0	0	-0.001297127,-0.0007702551,-0.0003701197,-0.0002300673,-2.187417e-05,-1.661318e-05,-9.603831e-06,-6.64423e-06,-1.952816e-06,2.856156e-07,4.445621e-06,1.180756e-05,1.656144e-05,0.005365759,0.01478406,0.01906181,0.01933857,0.02935964,33.87286,48.67941,55.19709,78.86797,79.51944,80.09774,109.49,109.4936,118.0897	-0.002464864,-0.001790851,-0.0007500019,-0.0004836515,-1.862936e-05,-1.376395e-05,-9.572049e-06,-7.623317e-06,-3.688774e-06,-3.030578e-06,-1.451416e-07,1.686159e-06,9.889971e-06,0.009548958,0.02719448,0.03281953,0.03515072,0.05185604,33.88432,48.7093,55.20044,78.86793,79.52062,80.10081,109.493,109.4975,118.0904						[[42842235108,43033068315,42882288579],[51302022483,42693194182,42970118836],[41562287808,40685083930,46613938132],[41584007942,40632050610,39177091886],[40546547139,48301827079,42951031219],[35987032023,48157305825,43107518242],[41618871508,50716571850,39228977912],[41869084416,50761956355,46561185201],[55543528265,43269616912,42982458229],[57313123311,44625698121,46636546878],[57335814330,44614366289,39335247446]]		
++EN	bent-18	2.2865095553946406	-22730900233782820864	6.332993507385254e-07	1.4901161193847656e-08	index	0	0	-0.001150723,-0.0007335367,-0.0004257343,-2.375183e-05,-1.871869e-05,-1.460867e-05,-6.11124e-06,-4.456332e-06,-1.69712e-07,8.744561e-07,4.011018e-06,8.613369e-06,1.186921e-05,2.605397e-05,0.006093325,0.01579305,0.02357706,0.03056717,34.06065,48.68431,55.00767,78.39321,79.08906,82.03972,109.4907,109.4924,117.042	-0.002618544,-0.001871199,-0.000859242,-1.562263e-05,-1.380634e-05,-1.198728e-05,-6.128405e-06,-3.996812e-06,-2.529627e-06,-1.511063e-06,5.835887e-07,3.422332e-06,5.24202e-06,7.159548e-06,0.01047911,0.03162823,0.0369648,0.0529465,34.06863,48.71382,55.00943,78.39323,79.08923,82.0419,109.4932,109.4962,117.0425						[[42855896038,42996039013,42921116072],[51090628389,42524449772,42949227665],[41492328634,40633511434,46613764379],[41552156894,40617060311,39217438341],[40608248818,48285913290,42927428507],[36047374388,48304087599,43108112779],[42065287314,50561437898,39248627172],[42038425310,50626876965,46575583789],[55343851331,42041963191,42958610798],[57393654537,42913670664,46613911009],[57409805485,42914370509,39312582049]]		
++EN	bent18	2.2865095553317203	-22730900233784393728	5.21540641784668e-07	6.332993507385254e-08	index	0	0	-0.0006702047,-0.0004039073,-1.848306e-05,-1.339554e-05,-1.316214e-05,-9.089633e-06,-7.013849e-06,-4.133234e-06,7.324343e-07,3.205081e-06,5.034379e-06,8.862421e-06,1.258047e-05,1.528155e-05,2.231651e-05,0.005667293,0.02244337,0.03194469,33.7662,48.68393,55.57913,77.44409,80.20366,80.55416,109.4902,109.4931,118.0808	-0.001554108,-0.0009920796,-1.865514e-05,-1.507589e-05,-1.185539e-05,-8.602289e-06,-5.609649e-06,-3.305181e-06,-2.480205e-06,1.37114e-07,1.755528e-06,3.472109e-06,3.786701e-06,6.772523e-06,1.021346e-05,0.009408359,0.03335617,0.05240158,33.76619,48.71135,55.57914,77.44407,80.20368,80.55418,109.4922,109.4968,118.0808						[[42830974153,42962036707,42965022763],[51174220696,42849484262,42943311811],[41545462939,40496794241,46618315066],[41509322830,40531292492,39301523822],[40605632922,48261317240,42950532736],[36042610092,48368750539,42907714332],[42075428530,50565973611,39295014638],[42018419745,50546052137,46640867753],[55053841661,44658164694,42945061619],[56343577648,46494726602,46590114191],[56364064072,46457820354,39288923830]]		
++EN	inner0	-4.273486939414061	-22894885085412589568	0.25940117985010147	0.25940054282546043	residual										[[42973006946,42902468066,42934197328],[48992551265,42855809882,42894569681],[41546058266,40689757090,46674709962],[41411636065,40712393937,39233910097],[40669463038,48187831047,42982396439],[36100809800,48239188686,42920838884],[41991239415,50606817427,39339828588],[41835577141,50705761787,46612772743],[53609695895,43104887764,42952397357],[55137334824,44761351075,46593169624],[55166986889,44724472710,39307611858]]		
++EN	inner1	-4.263672001665425	-22894639734502457344	0.25531958043575287	0.25531868264079094	residual										[[43010155593,42963190825,42941267189],[49027335947,42954884779,42942635974],[41857493976,40563414258,46660747749],[41772737334,40499456863,39291001179],[40885347631,48324821469,42943790592],[36319941241,48155088739,42873366440],[42041784375,50760149650,39254207904],[42041631893,50658556758,46697232729],[53664436034,42971920895,42945503875],[55027315046,44815730556,46566248212],[55031720994,44823524678,39330400718]]		
+diff --git a/runs/2027-01-02_rm51_scores.tsv b/runs/2027-01-02_rm51_scores.tsv
+new file mode 100644
+index 0000000..3ddd678
+--- /dev/null
++++ b/runs/2027-01-02_rm51_scores.tsv
+@@ -0,0 +1,45 @@
++method	key	target	estimate	error	abs_error
++path	EO	3.69	6.303668331652646	2.6136683316526463	2.6136683316526463
++path	EH	12.02	14.825281161217696	2.805281161217696	2.805281161217696
++path	NO	4.39	0.10888815404937581	-4.281111845950624	4.281111845950624
++path	NH	15.2	41.679028553441064	26.47902855344106	26.47902855344106
++path	WO	5.1	5.630959385372941	0.5309593853729411	0.5309593853729411
++path	WH	21.2	20.020741231679214	-1.1792587683207874	1.1792587683207874
++path	MO	1.27	6.303644166425604	5.033644166425604	5.033644166425604
++path	CO	3.17	6.3224887348426195	3.1524887348426196	3.1524887348426196
++path	OO	3.6	0.0	-3.6	3.6
++path	MH	9.7	14.824475824995691	5.124475824995691	5.124475824995691
++path	EN	10.4	3.1577385269027203	-7.24226147309728	7.24226147309728
++saddle	EO	3.69			
++saddle	EH	12.02	14.82528247356599	2.8052824735659905	2.8052824735659905
++saddle	NO	4.39			
++saddle	NH	15.2	41.67219940060179	26.47219940060179	26.47219940060179
++saddle	WO	5.1	5.630997437760924	0.5309974377609239	0.5309974377609239
++saddle	WH	21.2	20.020779284067196	-1.1792207159328045	1.1792207159328045
++saddle	MO	1.27			
++saddle	CO	3.17	6.3225356171222	3.1525356171221994	3.1525356171221994
++saddle	OO	3.6			
++saddle	MH	9.7	14.824479995219978	5.1244799952199775	5.1244799952199775
++saddle	EN	10.4			
++expanded	EO	3.69			
++expanded	EH	12.02	14.82528247356599	2.8052824735659905	2.8052824735659905
++expanded	NO	4.39			
++expanded	NH	15.2	41.67219940060179	26.47219940060179	26.47219940060179
++expanded	WO	5.1	5.630997437760924	0.5309974377609239	0.5309974377609239
++expanded	WH	21.2	20.020779284067196	-1.1792207159328045	1.1792207159328045
++expanded	MO	1.27			
++expanded	CO	3.17	6.3225356171222	3.1525356171221994	3.1525356171221994
++expanded	OO	3.6			
++expanded	MH	9.7	14.824479995219978	5.1244799952199775	5.1244799952199775
++expanded	EN	10.4			
++recovered	EO	3.69			
++recovered	EH	12.02	14.82528247356599	2.8052824735659905	2.8052824735659905
++recovered	NO	4.39			
++recovered	NH	15.2	41.67219940060179	26.47219940060179	26.47219940060179
++recovered	WO	5.1	5.630997437760924	0.5309974377609239	0.5309974377609239
++recovered	WH	21.2	20.020779284067196	-1.1792207159328045	1.1792207159328045
++recovered	MO	1.27			
++recovered	CO	3.17	6.3225356171222	3.1525356171221994	3.1525356171221994
++recovered	OO	3.6			
++recovered	MH	9.7	14.824479995219978	5.1244799952199775	5.1244799952199775
++recovered	EN	10.4			
+diff --git a/runs/2027-01-02_rm51_terms.tsv b/runs/2027-01-02_rm51_terms.tsv
+new file mode 100644
+index 0000000..e551d1c
+--- /dev/null
++++ b/runs/2027-01-02_rm51_terms.tsv
+@@ -0,0 +1,7 @@
++key	distortion	HX_association	donor_loss	acceptor_loss	law28	delta29	delta31	net
++EO	0	-70676529065595279	21710228617166848	8545228727255040	-40421071721173391	197998307761979392	0	157577236040806001
++EH	2897173522939904	-131501890220156738	209346331160870912	963479290231390208	1044220904695044286	-673622912224198656	0	370597992470845630
++NO	0	-1010572540238413	2720805927518208	1011720473542656	2721953860822451	0	0	2721953860822451
++NH	6656612409278464	-194268591130517051	244673911548018688	984818092386287616	1041880025213067717	0	0	1041880025213067717
++MO	0	-70676529065595279	21710214007357440	8544639261868032	-40421675796369807	197998307761979392	0	157576631965609585
++MH	2888026101907456	-131501890220156738	209335347025281024	963479290231390208	1044200773138421950	-673622912224198656	0	370577860914223294
+diff --git a/runs/2027-01-02_rm51_wells.tsv b/runs/2027-01-02_rm51_wells.tsv
+new file mode 100644
+index 0000000..37ef317
+--- /dev/null
++++ b/runs/2027-01-02_rm51_wells.tsv
+@@ -0,0 +1,7 @@
++isomer	dz	reference	depth	error	retained	signed	bonds	residual	spectrum	spectrum2	fragments_U	well_U	CO	OH	Q32
++trans	0.0	29.59	29.59204028065997	0.002040280659969085	True	-1.5385180201843351	((0, 1), (0, 2), (2, 3))	1.1466443538665771e-05	3.51185,8.511183,17.69056,76.19513,103.0387,179.4155	3.511838,8.511177,17.69055,76.19491,103.0388,179.4154	-9025081889134705902	-9764814957389595784	[[42949673021,42949672960,42949672960],[47795783284,42949672960,42949672960]]	[[42949672960,42949672960,42949672960],[47114330948,42949672960,42949672960]]	[[42953387540,42955456096,42949672960],[39906423755,46985416181,42949672960],[48705525217,42955225120,42949672960],[49967961356,39028761883,42949672960]]
++trans	0.02	29.59	29.5920402794683	0.002040279468300099	True	-1.5385169279545161	((0, 1), (0, 2), (2, 3))	1.1242926120758057e-05	3.511831,8.51119,17.69055,76.19507,103.0388,179.4154	3.511848,8.511175,17.69053,76.19489,103.0388,179.4155	-9025081889134705902	-9764814957359806810	[[42949673021,42949672960,42949672960],[47795783284,42949672960,42949672960]]	[[42949672960,42949672960,42949672960],[47114330948,42949672960,42949672960]]	[[42953393637,42955563574,42976702423],[39906491931,46985289193,42929052105],[48705517101,42955084685,42964376517],[49967895200,39028921828,43014460140]]
++trans	-0.02	29.59	29.5920402794683	0.002040279468300099	True	-1.5385169279545161	((0, 1), (0, 2), (2, 3))	1.1242926120758057e-05	3.511841,8.5112,17.69056,76.1951,103.0388,179.4154	3.511841,8.511187,17.69052,76.19491,103.0388,179.4154	-9025081889134705902	-9764814957359806810	[[42949673021,42949672960,42949672960],[47795783284,42949672960,42949672960]]	[[42949672960,42949672960,42949672960],[47114330948,42949672960,42949672960]]	[[42953393637,42955563574,42922643497],[39906491931,46985289193,42970293815],[48705517101,42955084685,42934969403],[49967895200,39028921828,42884885780]]
++cis	0.0	27.82	27.82002442978869	2.442978868799628e-05	True	1.4623483384162383	((0, 1), (0, 2), (2, 3))	4.023313522338867e-07	6.037476,6.885788,30.26826,53.80847,98.49587,169.4766	6.037463,6.885783,30.26828,53.80832,98.49557,169.4766	-9025081889134705902	-9720518629392975608	[[42949673021,42949672960,42949672960],[47795783284,42949672960,42949672960]]	[[42949672960,42949672960,42949672960],[47114330948,42949672960,42949672960]]	[[42959413087,42955290386,42949672960],[39682379197,46829728263,42949672960],[48656260051,42949340996,42949672960],[49954966781,46908906411,42949672960]]
++cis	0.02	27.82	27.820024430186184	2.443018618336623e-05	True	1.4623491468632264	((0, 1), (0, 2), (2, 3))	4.544854164123535e-06	6.037476,6.8858,30.26831,53.80849,98.49583,169.4766	6.037466,6.885802,30.26829,53.80836,98.49559,169.4766	-9025081889134705902	-9720518629402912074	[[42949673021,42949672960,42949672960],[47795783284,42949672960,42949672960]]	[[42949672960,42949672960,42949672960],[47114330948,42949672960,42949672960]]	[[42959581477,42955486751,42931592880],[39682373552,46829675673,42959676409],[48656314980,42949437611,42967594018],[49954749107,46908666021,43025727879]]
++cis	-0.02	27.82	27.820024430186184	2.443018618336623e-05	True	1.4623491468632264	((0, 1), (0, 2), (2, 3))	4.544854164123535e-06	6.037474,6.885792,30.2683,53.80846,98.49586,169.4767	6.037467,6.8858,30.26829,53.80833,98.49559,169.4766	-9025081889134705902	-9720518629402912074	[[42949673021,42949672960,42949672960],[47795783284,42949672960,42949672960]]	[[42949672960,42949672960,42949672960],[47114330948,42949672960,42949672960]]	[[42959581477,42955486751,42967753040],[39682373552,46829675673,42939669511],[48656314980,42949437611,42931751902],[49954749107,46908666021,42873618041]]
+diff --git a/tests/test_abstraction_witnesses.py b/tests/test_abstraction_witnesses.py
+new file mode 100644
+index 0000000..bf2095e
+--- /dev/null
++++ b/tests/test_abstraction_witnesses.py
+@@ -0,0 +1,69 @@
++"""OF A4–A7. Exercise the public law on the supplied geometric witnesses."""
++
++from __future__ import annotations
++
++import math
++from fractions import Fraction
++
++from simtheory.contracts import reactive_bend as b
++from simtheory.contracts.reactive_md import ABSTRACTION, abstraction, bond_order, carbon, mixed, nitrogen
++from simtheory.contracts.reactive_subcycle import Vecs
++
++Q, U, BOX = b.Q, b.U, 20 * b.Q
++H, O, C, N = b.H, b.O, carbon.C, nitrogen.N
++
++
++def line(*milli: int) -> Vecs:
++    return tuple((BOX // 2 + b.nearest(x * Q, 1000), BOX // 2, BOX // 2) for x in milli)
++
++
++def test_a4_half_occupied_oxygen() -> None:
++    # The second O-H is halfway through its contact switch. Its occupancy
++    # is 1/2 and so is the cubic of that occupancy. Partial coordination
++    # must interpolate the atomic and occupied terms AND push on the far H.
++    sp = (C, H, O, H)
++    edges = mixed.neighbours(BOX, line(0, 1060, 2600, 4150))
++    before = bond_order.evaluate(sp, edges)
++    after = abstraction.evaluate(sp, edges)
++    t = (1.8 - 1.54) / 0.5
++    y = t * t * (3 - 2 * t)
++    atomic = -0.343 * 256 / 27 * y**3 * (1 - y)
++    occupied = 0.932 * y
++    delta = (after.potential - before.potential) / U
++    assert math.isclose(delta, (atomic + occupied) / 2, abs_tol=2e-8)
++    # d switch / d occupancy = 1.5 and d occupancy / d distance = -3 / Å.
++    impulse = (after.kick[3][0] - before.kick[3][0]) / (1 << 28)
++    assert math.isclose(impulse, 4.5 * (occupied - atomic), abs_tol=2e-7)
++
++
++def test_a5_nitrogen_is_not_carbon() -> None:
++    edges = mixed.neighbours(BOX, line(0, 1040, 2400))
++    sp = (N, H, H)
++    assert abstraction.evaluate(sp, edges) == bond_order.evaluate(sp, edges)
++    control = (C, H, H)
++    assert abstraction.evaluate(control, edges).potential < bond_order.evaluate(control, edges).potential
++
++
++def test_a6_permanent_nitrogen_mark() -> None:
++    sp = (N, O)
++    edges = mixed.neighbours(BOX, line(0, 1150))
++    active, spectator = (2, 9), (6, 9)
++    assert mixed.marks(sp, 0, 2000, active) == (2, -1)
++    assert mixed.marks(sp, 0, 2000, spectator) == (6, -1)
++    open_pair = abstraction.evaluate(sp, edges, ids=active)
++    closed = abstraction.evaluate(sp, edges, ids=spectator)
++    assert open_pair.bonds == ((0, 1),) and open_pair.potential < 0
++    assert closed.bonds == () and closed.potential > 0
++    assert closed.kick[0][0] < 0 and closed.kick[0][0] == -closed.kick[1][0]
++    assert closed == bond_order.evaluate(sp, edges, ids=spectator)
++
++
++def test_a7_genesis_stagger() -> None:
++    p = ((3, 2, -5), (-1, 4, 7), (-2, -6, -2))
++    frame = abstraction.Frame(BOX, (C, H, O), line(0, 1060, 2580), p, seed=18, temperature=2500)
++    kick = frame.forces().kick
++    assert any(v != b.ZERO for v in kick)
++    start = ABSTRACTION.start(frame, Fraction(1, 10))
++    for i, momentum in enumerate(start.frame.p):
++        for j, value in enumerate(momentum):
++            assert value == 16 * p[i][j] + 7 * kick[i][j]
+diff --git a/tests/test_rm51.py b/tests/test_rm51.py
+new file mode 100644
+index 0000000..d35f3dd
+--- /dev/null
++++ b/tests/test_rm51.py
+@@ -0,0 +1,120 @@
++"""Replay the RM-51 evidence directly with the pure integer evaluator."""
++
++from __future__ import annotations
++
++import csv
++import json
++import math
++from fractions import Fraction
++from pathlib import Path
++from types import ModuleType
++
++from simtheory.contracts import reactive_bend as b
++from simtheory.contracts.reactive_md import abstraction, bond_order, co_entry, mixed
++
++RUNS = Path(__file__).resolve().parents[1] / "runs"
++KEYS = "EO EH NO NH WO WH MO CO OO MH EN".split()
++K = Fraction("96.48533212331") / Fraction("4.184") / b.U
++
++
++def table(name: str) -> list[dict[str, str]]:
++    with (RUNS / f"2027-01-02_rm51_{name}.tsv").open() as f:
++        return list(csv.DictReader(f, delimiter="\t"))
++
++
++def evaluate(symbols: str, text: str, law: ModuleType = co_entry) -> b.Evaluation:
++    x = tuple(tuple(p) for p in json.loads(text))
++    assert len(x) == len(symbols)
++    sp = tuple("HONC".index(z) for z in symbols)
++    ids = tuple(1 if z == "N" else i + 10 for i, z in enumerate(symbols))
++    ev = law.evaluate(sp, mixed.neighbours(20 * b.Q, x), seed=7, ids=ids, temperature=2000)
++    assert all(sum(v) == 0 for v in zip(*ev.kick, strict=True))
++    return ev
++
++
++def test_detached_limits_and_crest_energies() -> None:
++    rows = table("paths")
++    assert [r["key"] for r in rows] == KEYS
++    assert rows[4]["peak"] == rows[5]["peak"]
++    assert rows[4]["trace"] == rows[5]["trace"]
++    for r in rows:
++        sp = r["species"]
++        a = evaluate(sp, r["start"])
++        p = evaluate(sp, r["peak"])
++        c = evaluate(sp, r["end"])
++        assert (a.potential, p.potential, c.potential) == tuple(int(r[f]) for f in ("zero_U", "peak_U", "end_U"))
++        assert a.bonds != c.bonds
++        assert math.isclose(float(r["path"]), float((p.potential - a.potential) * K), abs_tol=1e-10)
++        for m, k in ((bond_order, "at28"), (abstraction, "at29")):
++            e = evaluate(sp, r["peak"], m).potential - evaluate(sp, r["start"], m).potential
++            assert math.isclose(float(r[k]), float(e * K), abs_tol=1e-10)
++
++
++def test_saddles_and_missing_scores() -> None:
++    paths = {r["key"]: r for r in table("paths")}
++    roots = table("roots")
++    extra = table("interior")
++    assert len(roots) == 48
++    recovery = table("recovery")
++    for r in roots + extra + recovery:
++        path = paths[r["key"]]
++        sp = path["species"]
++        ev = evaluate(sp, r["Q32"])
++        assert ev.potential == int(r["U"])
++        assert math.isclose(float(r["delta"]), float((ev.potential - int(path["zero_U"])) * K), abs_tol=1e-10)
++        if r["status"] == "connected":
++            assert float(r["residual"]) <= 0.002
++            assert float(r["curvature"]) < 0
++            for field in ("spectrum", "spectrum2"):
++                assert sum(float(x) < -0.01 for x in r[field].split(",")) == 1
++            ends = set()
++            for field in ("down", "up"):
++                endpoint = evaluate(sp, r[field + "_Q32"])
++                assert endpoint.potential == int(r[field + "_U"]) < ev.potential
++                ends.add(endpoint.bonds)
++            assert ends == {evaluate(sp, path[k]).bonds for k in ("start", "end")}
++    scores = table("scores")
++    assert len(scores) == 4 * len(KEYS)
++    for r in scores:
++        key = r["key"]
++        p = paths[key]
++        pool = roots + extra if r["method"] == "expanded" else roots
++        if r["method"] == "recovered":
++            pool = roots + extra + recovery
++        values = [
++            int(v["U"]) for v in pool if v["key"] == ("WO" if key == "WH" else key) and v["status"] == "connected"
++        ]
++        if r["method"] == "path":
++            values = [int(p["peak_U"])]
++        if not values:
++            assert r["estimate"] == r["error"] == r["abs_error"] == ""
++            continue
++        e = float(K * (min(values) - int(p["zero_U"])))
++        assert math.isclose(e, float(r["estimate"]), abs_tol=1e-10)
++        assert math.isclose(e - float(r["target"]), float(r["error"]), abs_tol=1e-10)
++        assert math.isclose(abs(float(r["error"])), float(r["abs_error"]), abs_tol=1e-10)
++
++
++def test_well_evidence() -> None:
++    rows = table("wells")
++    assert len(rows) == 6 and {r["isomer"] for r in rows} == {"trans", "cis"}
++    for r in rows:
++        zero = sum(evaluate(z, r[z]).potential for z in ("CO", "OH"))
++        ev = evaluate("COOH", r["Q32"])
++        assert ev.bonds == ((0, 1), (0, 2), (2, 3))
++        assert zero == int(r["fragments_U"]) and ev.potential == int(r["well_U"])
++        assert math.isclose(float((zero - ev.potential) * K), float(r["depth"]), abs_tol=1e-10)
++        assert r["retained"] == "True" and (float(r["signed"]) < 0) == (r["isomer"] == "trans")
++
++
++def test_energy_accounting() -> None:
++    peaks = {p["key"]: int(p["peak_U"]) - int(p["zero_U"]) for p in table("paths")}
++    t = table("terms")
++    assert {r["key"] for r in t} == {"EO", "EH", "NO", "NH", "MO", "MH"}
++    for r in t:
++        assert sum(int(r[n]) for n in ("distortion", "HX_association", "donor_loss", "acceptor_loss")) == int(
++            r["law28"]
++        )
++        assert sum(int(r[n]) for n in ("law28", "delta29", "delta31")) == int(r["net"]) == peaks[r["key"]]
++        assert int(r["delta31"]) == 0
++        assert (int(r["delta29"]) == 0) == r["key"].startswith("N")
+-- 
+2.43.0
+

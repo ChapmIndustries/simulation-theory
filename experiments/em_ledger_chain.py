@@ -1,4 +1,4 @@
-"""Build and verify both registered EM chains. Run with PYTHONPATH=src.
+"""Build and verify both registered 2D EM chains. Run with PYTHONPATH=src.
 
     python experiments/em_ledger_chain.py [--blocks 1000] [--output NEW_DIRECTORY]
 
@@ -86,7 +86,8 @@ def main() -> None:
         if args.output is not None:
             directory = args.output
             directory.mkdir(parents=True, exist_ok=False)
-        for law in EL.LAWS:
+        # The tile sampler and fixture here are specific to the two 2D laws.
+        for law in (em.RULESET_LATTICE_EM_V0, em.RULESET_PLASMA):
             run(law, args.blocks, directory)
 
 

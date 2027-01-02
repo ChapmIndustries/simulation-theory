@@ -1,0 +1,17 @@
+panel	case	score	last_t	observable	value	units	trace_sha256
+A	1	included	160	mean_power	5.680784801393686e-10	eV/tick	faa5366f00a7de8c38fbde5d40e88b1cadc755cb9335f5d845a6e5e7e487b46e
+A	2	included	160	mean_power	2.272313920537511e-09	eV/tick	a6df60334e3c43e676c9a24e1f0ff969393d39fa2882a73f536e118e341769f4
+A	4	included	160	mean_power	9.089255681703294e-09	eV/tick	26450f2bfd2719c0c35976972b65df730ca01fe91b7f345bfe2de8a0b3f1a2b4
+A	8	included	160	mean_power	3.635702272703096e-08	eV/tick	f43db0bd6a25c61d4e51273b419c62caea0aa26a1f302c7710f58faf62426c68
+A	power	PASS	160	log_slope	1.9999999999704257	1	-
+A	amplitude	PASS	160	log_slope	-1.021229339846379	1	-
+B	initial	PASS	0	max_curl_over_R	6.892518302135744e-12	1	58c0c94a62d66b60357ad4faa079a5d25e0ace37707cfce9df266f0d7f27ebd9
+B	0.350	FAIL	366	outward_saddle	299	tick	29baf76a32727c6fe802ac7c11295d3dea1b26d436afd7a57b7c7fa6d55c237a
+B	0.350	PASS	366	peak_abs_drift	0.003949957530878104	meV	-
+B	0.350	observed	366	fluence_at_crossing	0.0795678973594	meV	-
+B	0.040	control	720	first_outer	354	tick	836e9d1fac6acc4055142c8e9254b3fe2976d71b0d1ac31d92148723f6ba1dff
+B	0.040	control	720	peak_abs_drift	0.004071341052140953	meV	-
+B	0.040	control	720	first_depth	0.0399175643664	meV	-
+B	0.040	control	720	fluence_at_first_outer	0.0798841034108	meV	-
+C	1	PASS	16	matched_boundaries	17	count	a8cc1e1aa04115727adda5f95f5f41901a77ceda0360942e2b2371f19b66d772
+C	32	PASS	16	matched_boundaries	17	count	4e81f729059d53b96a231904b2e5cf900facdc94027b46ff639a8c9f63b59073

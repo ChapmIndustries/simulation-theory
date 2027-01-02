@@ -1,4 +1,8 @@
-# CONTRACT_LatticeEM3D v0.1
+# CONTRACT_LatticeEM3D v0.1 and v0.2
+
+Sections through Worked vectors specify v0.1. The errata clarify that law.
+The final section defines the opt-in v0.2 delta, ruleset `0x454D0009`.
+Unspecified behavior is inherited. The original law remains the default.
 
 Draft for review, OC, 2027-01-02a. Ruleset `0x454D0008`.
 The reference is `src/simtheory/contracts/lattice_em_3d.py`. This extends
@@ -164,3 +168,104 @@ The scalar rule remains authoritative. Experiments and gates are in
 
 See `tests/test_lattice_em_3d.py`, `tests/test_em_3d_ledger.py`,
 `tests/test_em_cone_3d.py` and `tests/test_em_3d_arrays.py`.
+
+## Errata and conventions for v0.1
+
+* R4(c) means nearest integer to c/4 with ties to even. The numerator is
+  an integer. Use divmod(c,4) as above, with no second division. For
+  c = -10,-6,-2,2,6,10 the outputs are -2,-2,0,0,2,2. Round the signed
+  sum around a face once in v0.1. The 3D drift threshold is inclusive
+  for either sign, evaluated separately against all six old links.
+* Define div+ B(p) = sum_i (B_i(p+e_i) - B_i(p)). All differences
+  wrap. Coordinates in examples are (x,y,z), the origin is (0,0,0),
+  and unspecified input words are zero. Grid subscripts are [z][y][x].
+  The scalar site accessors expect canonical indices. A box need not
+  have equal side lengths. Only depth may be 1 or 2.
+* A link is identified by lower owner and axis. Traversing backward uses
+  the link based at the destination, even when that destination is also
+  the forward neighbour. At D=1 the two z choices traverse one edge in
+  opposite directions. Both species may use it. Ez=2 with both stocks
+  present and other fields zero gives Jz=2, no stock change and Ez'=0.
+* The Python class and exception names are implementation choices.
+  Production validates the plain EMState3D record, no missing or extra
+  attributes or subclass, with plain ints and plain lists throughout.
+  Repeated list references denote equal values at distinct sites, never
+  shared writes. A malformed input or unrepresentable successor rejects
+  the transition. Equivalence concerns rejection and unchanged input,
+  independent of exception class. Header words are bounded as specified
+  above, including the successor tick. A digest is 32 raw bytes, shown
+  as 64 lowercase hexadecimal digits. An independent v0.1 implementation
+  with its own record layout is in `impl/lattice_em_3d_ref.py`.
+* The optional accelerator takes six same-shape base NumPy ndarrays of
+  native signed int64, shape (D,H,W). It returns fresh grids in the same
+  order. The caller supplies the law and owns the clock. Empty stocks
+  are implicit. A checkpoint reader supplies a stable plain eight-tuple
+  in grid order. Region coordinates wrap and deduplicate. Target ticks
+  are absolute, at least the checkpoint tick and below 2^63.
+* The 148-byte block layout and chain text are external conventions,
+  distinct from the state preimage. See ledger.Block.encode and
+  verify_tool.format_block. The eight text fields are height, block
+  hash, state root, mass, two momentum and two obstacle impulse words.
+  The verifier derives law and link from the anchored history. Global
+  audits, including validity of remote words, require the full box.
+
+## v0.2 | Integer edge curl (PB, 2027-01-02b)
+
+Select `RULESET_EDGE_CURL_3D = 0x454D0009` in EMState3D.vacuum or
+step_vacuum_arrays. The preimage layout and personalization are unchanged.
+The first word commits the new law. No extra state, time accumulator,
+global projection or change to the block format is needed. Law switches
+inside a chain are invalid. The verifier and cone select the law from
+the authenticated genesis or the supplied fixed checkpoint, respectively.
+
+At each tick an edge has a unique integer flux F_i(p) = R4(E_i(p)).
+Neighbouring faces use exactly that same value with their respective
+orientations. Recomputing this function locally is equivalent to sharing
+its result. Only Faraday changes. The synchronous update is
+
+    B' = B - curl+ F
+    E' = E + curl- B' - J.
+
+Do not round any face. Grants and J still use **unrounded old E**.
+Full-precision addition, final range checks and locality are unchanged.
+For |fields| <= M = 2^59 the integer edge flux magnitude is at most
+M/4, so |curl+ F| <= M, |B'| <= 2M, and in vacuum |E'| <= 9M.
+The same safe array bound and wide fallback apply. In the 3-cubed
+counterexample above all F are zero. B stays zero and in vacuum E stays
+fixed. Adding one token of each sign at the origin instead sends + along
+x and - along y, giving Ex'=1 and Ey'=-1 there. The v0.1 lift theorem
+does not extend to v0.2. Repeating the two-edge vacuum example on every
+plane gives Bz'(0)=-1 in ruleset 2 versus zero here.
+
+Forward shifts commute on a periodic product grid at every depth.
+In div+ curl+ F each d+i d+j F_k cancels its reversed mixed difference.
+This identity holds for any integer F, including quantized F. Hence
+div+ B' = div+ B pointwise for every accepted transition. Zero initial
+divergence gives zero at all later boundaries by induction. Nonzero
+initial defects remain unchanged. The adapter checks equality of the
+whole grid in v0.2. The old A1 and electric A2 proofs still apply
+because Ampere and charge transport are exact. A constant B offset
+can preserve both divergence grids, so A3 replay remains essential.
+Neither the causal radius nor the communication pattern increases.
+
+### Energy and dispersion
+
+Define the integer edge error U = E - 4F, |U_i| <= 2. The previous
+staggered energy identity applies with the exact substitution
+
+    curl+ E + 4(B'-B) = curl+ U.
+
+Thus the rounding contribution is sum (B+B') dot curl+ U, equivalently
+sum curl- (B+B') dot U on the torus. The drift work term is unchanged.
+An individual face defect can reach 8 (four oriented edges each carrying
+2), compared with 2 under independent rounding. There is no sign bound,
+exact energy law or guarantee for weak waves. In particular |E_i| <= 2
+on all edges with B=0 and no charge can freeze even a nonzero curl.
+In vacuum if U vanishes at every step, S is conserved exactly.
+
+For the unrounded transverse approximation the same relation follows
+from the same two curls, sin²(omega/2) = sum_i sin²(k_i/2)/4. At finite
+amplitude the extra forcing in the second difference of E is
+curl- curl+ U / 4. Frequency and energy tolerances are empirical for
+the specified inputs. See `runs/2027-01-02_rm49b_REGISTRATION.md` and
+`runs/2027-01-02_rm49b.md` for the gates and measurements.

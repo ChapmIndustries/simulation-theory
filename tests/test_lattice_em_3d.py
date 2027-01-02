@@ -1,14 +1,15 @@
-"""Independent scalar fixtures for CONTRACT_LatticeEM3D_v0.1."""
+"""Scalar fixtures for both periodic EM3D laws."""
 
 import hashlib
 import random
 import struct
 from dataclasses import replace
+from fractions import Fraction
 
 import pytest
 
 from simtheory.contracts.lattice_em import EMState
-from simtheory.contracts.lattice_em_3d import RULESET_LATTICE_EM_3D, EMState3D
+from simtheory.contracts.lattice_em_3d import LAWS_3D, RULESET_EDGE_CURL_3D, RULESET_LATTICE_EM_3D, EMState3D
 
 LO, HI = -(1 << 63), (1 << 63) - 1
 
@@ -164,8 +165,9 @@ def test_wide_ampere_with_cancelling_current(bound: int, unit: int, donor: int) 
 
 
 @pytest.mark.parametrize("overflow", ["tick", "arrival", "faraday", "ampere"])
-def test_atomic_rejection(overflow: str) -> None:
-    a = EMState3D.vacuum(3, 3, 3)
+@pytest.mark.parametrize("law", LAWS_3D)
+def test_atomic_rejection(overflow: str, law: int) -> None:
+    a = EMState3D.vacuum(3, 3, 3, law)
     if overflow == "tick":
         a.tick = HI
     elif overflow == "arrival":
@@ -267,10 +269,11 @@ def test_uniform_z_swap() -> None:
     assert b.token_totals() == (1, 1)
 
 
-def test_shadow_work_and_rounding_identity() -> None:
+@pytest.mark.parametrize("law", LAWS_3D)
+def test_shadow_work_and_rounding_identity(law: int) -> None:
     """Use actual link grants for work, including both directions and signs."""
     rng = random.Random(49)
-    a = EMState3D.vacuum(5, 4, 3)
+    a = EMState3D.vacuum(5, 4, 3, law)
     for i, g in enumerate(a.grids()):
         for plane in g:
             for row in plane:
@@ -298,3 +301,68 @@ def test_shadow_work_and_rounding_identity() -> None:
         if step:
             assert shadow - old_shadow == rounding - work - old_work
         a, old_shadow, old_work = b, shadow, end_work
+
+
+def test_edge_counterexample_and_ties() -> None:
+    s = EMState3D.vacuum(3, 3, 3, RULESET_EDGE_CURL_3D)
+    assert s.ruleset == 0x454D0009
+    with pytest.raises(ValueError):
+        EMState3D.vacuum(3, 3, 3, 2)
+    s.ex[0][0][0], s.ey[0][0][0] = 2, -2
+    s.pos[0][0][0] = s.neg[0][0][0] = 1
+    b = s.step()
+    assert (b.bx, b.by, b.bz) == (s.bx, s.by, s.bz)
+    assert (b.ex[0][0][0], b.ey[0][0][0]) == (1, -1)
+    assert b.pos[0][0][1] == b.neg[0][1][0] == 1
+    assert b.gauss_residuals() == s.gauss_residuals()
+    for n in (-10, -6, -3, -2, 2, 3, 6, 10, 2**55 + 3):
+        s = EMState3D.vacuum(3, 3, 3, RULESET_EDGE_CURL_3D)
+        s.ez[0][1][0] = n
+        b = s.step()
+        assert b.bx[0][0][0] == -round(Fraction(n, 4))
+        assert b.magnetic_divergence() == s.magnetic_divergence()
+    # All four edge errors add with the same orientation. Face defect reaches 8.
+    s = EMState3D.vacuum(3, 3, 1, RULESET_EDGE_CURL_3D)
+    s.ex[0][0][0] = s.ey[0][0][1] = 2
+    s.ex[0][1][0] = s.ey[0][0][0] = -2
+    assert s.curl_e(0, 0, 0)[2] == 8 and s.step().bz[0][0][0] == 0
+
+
+@pytest.mark.parametrize("depth", [1, 2, 5])
+@pytest.mark.parametrize("clean", [False, True])
+def test_edge_invariants(depth: int, clean: bool) -> None:
+    rng = random.Random(4909 + depth)
+    w, h = 5, 4
+    a = EMState3D.vacuum(w, h, depth, RULESET_EDGE_CURL_3D)
+    for i, grid in enumerate(a.grids()):
+        for plane in grid:
+            for row in plane:
+                if clean and 3 <= i < 6:
+                    continue
+                row[:] = [rng.randint(-17, 17) if i < 6 else rng.randrange(5) for _ in row]
+    mag, gauss, totals = a.magnetic_divergence(), a.gauss_residuals(), a.token_totals()
+    assert any(v for plane in mag for row in plane for v in row) is not clean
+    for _ in range(16):
+        b = a.step()
+        assert b.magnetic_divergence() == mag
+        assert b.gauss_residuals() == gauss and b.token_totals() == totals
+        assert b.ruleset == RULESET_EDGE_CURL_3D and b.tick == a.tick + 1
+        for z in range(depth):
+            for y in range(h):
+                for x in range(w):
+                    # Independent forward samples and exact rational rounding.
+                    owners = (((x+1) % w, y, z), (x, (y+1) % h, z), (x, y, (z+1) % depth))
+                    div = 0
+                    for i, (u, v, t) in enumerate(owners):
+                        face = b.grids()[3+i]
+                        div += face[t][v][u] - face[z][y][x]
+                        j, k = (i+1) % 3, (i+2) % 3
+                        ej, ek = a.grids()[j], a.grids()[k]
+                        xj, yj, zj = owners[j]
+                        xk, yk, zk = owners[k]
+                        loop = (ej[z][y][x], ek[zj][yj][xj], -ej[zk][yk][xk], -ek[z][y][x])
+                        flux = sum(round(Fraction(e, 4)) for e in loop)
+                        assert face[z][y][x] == a.grids()[3+i][z][y][x] - flux
+                        assert abs(sum(loop) - 4 * flux) <= 8
+                    assert div == mag[z][y][x]
+        a = b

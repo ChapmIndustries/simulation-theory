@@ -12,11 +12,12 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from experiments import mixed_box as box, mixed_sources as src
+from simtheory import mixed_box_core as box, mixed_sources_core as src
 from simtheory import mixed_paths as mp, mixed_reference as ref, qct
 from simtheory.contracts import reactive_bend as b, reactive_subcycle as sub
-from simtheory.contracts.reactive_md import activated_oxidation as ao, mixed, nitrogen as air
+from simtheory.contracts.reactive_md import DT_FS, activated_oxidation as ao, mixed, nitrogen as air
 
+NATIVE = Path(__file__).with_name("_rm36.so")
 PIN = "ba3c07363e2696b8f31e54a4c7f00c9bec5327ba242f35b9305038da89eb5869"
 STEM = "2027-01-01_rm36f_"
 RADIUS = 3.6
@@ -128,7 +129,7 @@ def launch(j: int, i: int) -> tuple[ao.FluxFrame, Row]:
     n, o = MASS[2], MASS[1]
     oxygen = sub.vector(*(mid - b.nearest(n * v, n + o) for v in u))
     nitrogen = box.add(oxygen, u)
-    unit = 16 * Q * box.DT_FS
+    unit = 16 * Q * DT_FS
     p = math.sqrt(2 * ev * mu(s) / qct.AMU)
     p0 = (round(1024 * unit * p), 0, 0)
     relative = direction(rng, math.sqrt(2 * internal * (n * o / (1024 * (n + o))) / qct.AMU))
@@ -178,10 +179,10 @@ def shot(job: tuple[int, int]) -> tuple[float, Row]:
     status = "open"
     ever = False
     while f.tick < cutoff:
-        f, ev, wire, stat = box.advance(f, min(box.PERIOD, cutoff - f.tick), vacuum=True)
+        f, ev, wire, stat = box.advance(NATIVE, f, min(box.PERIOD, cutoff - f.tick), vacuum=True)
         _, defect, part = box.audit(wire, origin - defect, 0, defect, origin, partial=True)
         peak = max(peak, part)
-        graphs = box.graphs()
+        graphs = box.graphs(NATIVE)
         check(graphs[-1][1] == ev.bonds, "endpoint bonds")
         ever |= any(len(g) == 1 and fate(f.species[0], g[0]) == "product" for _, g in graphs)
         if len(ev.bonds) == 1 and box.outgoing(f, ev.bonds[0], RADIUS):
@@ -199,7 +200,7 @@ def campaign(raw: Path, workers: int, stage: str, cap: float) -> None:
     """Persist complete, ordered batches without putting large raw files in git."""
     check(1 <= workers <= 9 and 0 < cap <= 8800, "budget")
     raw.mkdir(exist_ok=True, parents=True)
-    box.library()
+    box.library(NATIVE)
     tail = stage == "tail"
     plan = [3, 4, 4, 3, 4, 4, 4] * 8 if tail else [5] * 4 if stage == "corrected" else [0] * 4 + [1, 2]
     numbers: Counter[int] = Counter()

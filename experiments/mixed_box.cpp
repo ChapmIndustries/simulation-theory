@@ -178,9 +178,15 @@ struct Box {
     template<class Fn> void each(int v,Fn fn){
         for(int h=first[v];h>=0;h=rows[h].next[rows[h].b==v]) fn(h);
     }
+    #include "rm47.hpp"
     // Mirrors valence.pairs term by term, including rounding order.
     I stars_valence(){
         int m=int(rows.size());
+        int co=-1;
+        if(ordered){
+            std::fill_n(extra,m,0);
+            for(int e=0;e<m;e++) if(type(e)==7) co=e;
+        }
         factor.assign(m,0); used.assign(n,0); fw.assign(m,0); fd.assign(m,0); tau.assign(m,0);
         for(int e=0;e<m;e++){
             auto& a=rows[e]; int t=kind[sp[a.a]][sp[a.b]];
@@ -189,7 +195,7 @@ struct Box {
             tau[e]=x;
             if(x>=F){fw[e]=F;fd[e]=0;}
             else{L u=F-x,u2=mul(u,u);fw[e]=F-mul(u2,u);fd[e]=3*u2;}
-            for(int v:{a.a,a.b}) if(centre(sp[v])) used[v]+=nu[t]*fw[e];
+            for(int v:{a.a,a.b}) if(centre(sp[v])) used[v]+=units(t)*fw[e];
         }
         I value=0;
         for(int e=0;e<m;e++){
@@ -217,24 +223,31 @@ struct Box {
                     if(f==e) return;
                     int tf=kind[sp[rows[f].a]][sp[rows[f].b]];
                     L rho=mul(nearest(I(y.a)*F,alpha[tf]),fd[f]);
-                    factor[f]+=I(nu[tf])*(I(mul(dg,mul(rho,bs)))-nearest(mul(big,mul(dpsi,rho)),2));
+                    factor[f]+=I(units(tf))*(I(mul(dg,mul(rho,bs)))-nearest(mul(big,mul(dpsi,rho)),2));
                 });
             } else {
                 I power=sums[a.a]+sums[a.b]-sq(y.a);
+                bool omit=co>=0 && t==1;
+                if(omit) power-=sq(rows[co].p.a);
                 y.norm=power==sq(y.a)?y.a:root(power);
                 y.share=y.norm?nearest(I(y.a)*F,y.norm):0;
+                if(e==co){
+                    y.share=promoted(e,y.share);
+                    value+=y.rep-mul(y.a,y.share);
+                    continue;
+                }
                 value+=y.rep-mul(y.a,y.share);
                 if(!y.norm) continue;
                 L s2=mul(y.share,y.share);
                 factor[e]+=2*I(y.share);
                 // Union of both stars: e itself is in both, count once.
-                each(a.a,[&](int f){ factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),s2); });
-                each(a.b,[&](int f){ if(f!=e) factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),s2); });
+                each(a.a,[&](int f){ if(!omit || f!=co) factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),s2); });
+                each(a.b,[&](int f){ if(f!=e && (!omit || f!=co)) factor[f]-=mul(nearest(I(rows[f].p.a)*F,y.norm),s2); });
             }
         }
         for(int e=0;e<m;e++){
             auto& a=rows[e]; Pair& y=a.p;
-            L slope=narrow(I(y.dr)-nearest(I(y.da)*narrow(factor[e]),F));
+            L slope=narrow(I(y.dr)-nearest(I(y.da)*narrow(factor[e]),F)+(ordered?extra[e]:0));
             radial(a.a,a.b,y.d,y.r,slope);
         }
         return value;
@@ -415,7 +428,8 @@ struct Box {
             } else rows.push_back({a,b,f,{},ho});
         }
         value+=stars(false);
-        observe();
+        if(shared) value+=abstraction();
+        if(!ordered) observe();  // RM-47 uses Python endpoint census only.
         // Walk the full graph before constructing the restricted stars.
         for(auto& r:rows){
             if(sp[r.a]==1 && sp[r.b]==1){
@@ -464,8 +478,14 @@ struct Box {
         if(observe_positions) positions.reserve(3*n*(ticks+1));
         const std::vector<int> inventory(sp,sp+n);
         const bool vacuum=stat[6]!=0;
-        check(stat[8]>=0 && stat[8]<=3,"oxidation selector");
-        valence=stat[8]==3;
+        check(stat[8]>=0 && stat[8]<=5,"oxidation selector");
+        ordered=stat[8]>=4;
+        shared=stat[8]==5;
+        valence=stat[8]>=3;
+        if(ordered){
+            check((n==6 || n==7) && sp[0]==3 && (sp[5]==1 || (sp[5]==0 && n==6)), "RM47 inventory");
+            for(int i=1;i<n;i++) if(i!=5) check(sp[i]==0,"RM47 hydrogens");
+        }
         check(!valence || alpha[3],"law 27 constants");
         screened=stat[8]==1;
         activated=stat[8]==2;
@@ -558,6 +578,11 @@ extern "C" const char* mixed_segment(int n, L side,int ticks,const int* sp,const
         if(vparams){
             std::copy_n(vparams,10,box.alpha);
             box.beta[2]=vparams[10]; box.beta[3]=vparams[11]; box.kappa=vparams[12];
+        }
+        if(stat[8]==4 || stat[8]==5){
+            check(vparams,"RM47 parameters");
+            box.ah=vparams[13]; box.ao=vparams[14]; box.water=vparams[15];
+            box.depthCO=vparams[16]; box.sigma=vparams[17]; box.piCO=vparams[18];
         }
         box.run(ticks,pos,mom,kick,wire,stat); return nullptr;
     }catch(const std::exception& e){err=e.what();return err.c_str();}

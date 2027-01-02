@@ -50,6 +50,7 @@ from simtheory.contracts.reactive_md.mixed import MIXED_CHEMISTRY as MIXED_CHEMI
 from simtheory.contracts.reactive_md.screened_oxidation import SCREENED_OXIDATION as SCREENED_OXIDATION
 from simtheory.contracts.reactive_md.valence import VALENCE_CHEMISTRY as VALENCE_CHEMISTRY
 from simtheory.contracts.reactive_md.bond_order import BOND_ORDER_VALENCE as BOND_ORDER_VALENCE
+from simtheory.contracts.reactive_md.abstraction import ABSTRACTION as ABSTRACTION
 from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH as ZELDOVICH
 from simtheory.contracts.reactive_md.nitrogen import ZELDOVICH_ENTRY as ZELDOVICH_ENTRY
 from simtheory.contracts.reactive_md.spin import SINGLET_CAPTURE as SINGLET_CAPTURE

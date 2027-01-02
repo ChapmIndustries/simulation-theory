@@ -1,4 +1,4 @@
-"""Native driver for the mixed-chemistry chamber (laws 23, 24, 25 and 27).
+"""Native driver for the mixed-chemistry chamber (laws 23–25, 27 and RM-47 inventories).
 
 Shared by experiments/mixed_box.py (RM-36 family) and
 experiments/nature_chamber.py: the exact bath contact, the accelerated kernel
@@ -20,6 +20,8 @@ from typing import Any
 from simtheory.contracts import heat_bath, reactive_bend as b, reactive_subcycle as sub
 from simtheory.contracts.reactive_md import (
     MIXED_CHEMISTRY,
+    abstraction,
+    bond_order,
     activated_oxidation as ao,
     carbon,
     coordination,
@@ -111,7 +113,7 @@ def valence_params() -> Any:
 
 
 def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.Frame, b.Evaluation, bytes, list[int]]:
-    """Native ticks. The frame type selects the law: 23, 24 (screened), 25 (flux) or 27 (valence)."""
+    """Native ticks. For laws 28 and 29 only RM-47 inventories and endpoint census are supported."""
     lib, tab, params, h = library()
     n = len(f.x)
     check(0 < n <= 256 and 0 <= ticks <= PERIOD, "native extent")
@@ -125,6 +127,8 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
     wire = ct.create_string_buffer((ticks + 1) * 32)
     stat = (L * 10)()
     stat[8] = 2 if flux else 3 if type(f) is valence.Frame else int(type(f) is so.ScreenedFrame)
+    if type(f) in (bond_order.Frame, abstraction.Frame):
+        stat[8] = 4 if type(f) is bond_order.Frame else 5
     stat[6] = int(vacuum)
     errors: list[Exception] = []
 
@@ -145,6 +149,9 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
             return 0
 
     vp = valence_params() if stat[8] == 3 else None
+    if stat[8] in (4, 5):
+        fitted = [b.nearest(z * carbon.F, 1000) for z in (*abstraction.MEV, bond_order.SIGMA, bond_order.PI)]
+        vp = (L * 19)(*valence_params(), *fitted[:3], bond_order._depth(carbon.CO), *fitted[3:])
     msg = lib.mixed_segment(n, f.box, ticks, sp, marks, tab, params, h, x, p, kick, wire, stat, fallback, vp)
     if errors:
         raise errors[0]
@@ -154,7 +161,8 @@ def advance(f: mixed.Frame, ticks: int, *, vacuum: bool = False) -> tuple[mixed.
     ticks = stat[6]
     child = replace(f, x=vectors(x, n), p=vectors(p, n), tick=f.tick + ticks)
     check(tuple(sp) == child.species == f.species and child.momentum() == f.momentum(), "atom or momentum mismatch")
-    laws = (MIXED_CHEMISTRY, so.SCREENED_OXIDATION, ao.ACTIVATED_OXIDATION, valence.VALENCE_CHEMISTRY)
+    laws = (MIXED_CHEMISTRY, so.SCREENED_OXIDATION, ao.ACTIVATED_OXIDATION, valence.VALENCE_CHEMISTRY,
+            bond_order.BOND_ORDER_VALENCE, abstraction.ABSTRACTION)
     expected = laws[stat[8]].forces(child)
     check(vectors(kick, n) == expected.kick, f"accelerated kick at {child.tick}")
     raw = wire.raw[: 32 * (ticks + 1)]
